@@ -5,6 +5,8 @@ module.exports = {
   ...base,
   preset: 'ts-jest',
   testEnvironment: 'node',
+  // 実ファイルの DB を作るテストは、負荷が高い環境や CI で既定の 5 秒を超える。
+  testTimeout: 30_000,
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.test.ts'],
   moduleNameMapper: {

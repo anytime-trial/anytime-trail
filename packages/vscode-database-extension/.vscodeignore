@@ -1,0 +1,14 @@
+.vscode/**
+src/**
+scripts/**
+coverage/**
+node_modules/**
+# better-sqlite3 prebuilt のステージ用（webpack が dist/node_modules へコピー済み）
+prebuilt-vscode/**
+.gitignore
+MANUAL_TEST.md
+jest.config.js
+tsconfig*.json
+webpack.config.js
+**/*.map
+**/*.tsbuildinfo
