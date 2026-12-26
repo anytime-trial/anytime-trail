@@ -338,6 +338,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
+          # 片方の拡張の公開をやり直すと、成功済みの拡張のこのジョブも再実行される。既にあれば添付だけをそろえる。
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" vsix/*.vsix --clobber
+            exit 0
+          fi
           gh release create "$TAG" vsix/*.vsix \
             --title "Anytime ${EXTENSION^} $TAG" \
             --generate-notes \

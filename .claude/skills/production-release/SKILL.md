@@ -49,7 +49,11 @@ git switch -c feature/release-<versions>   # 版と CHANGELOG はこの作業ブ
 
 ### 段 2: バージョン更新
 
-公開の判定は、拡張の `package.json` の `version` で行う（タグ `<ext>-v<version>`）。出さない拡張の版は変えない。
+公開の判定は、拡張の `package.json` の `version` で行う（タグ `<ext>-v<version>`）。出さない拡張の版は変えない。版を上げたことが公開の合図なので、前回の公開に失敗した版が残っていると、その拡張も一緒に公開される。段 8 の前に次を実行し、`publish=` が出す拡張だけであることを確かめる。
+
+```bash
+VSCE_SPEC=@vscode/vsce@4.1.1 GITHUB_SHA="$(git rev-parse HEAD)" node scripts/release/check-publish.mjs
+```
 
 | 拡張 | 同期セット（同じ版にする） |
 | --- | --- |
@@ -67,7 +71,7 @@ git switch -c feature/release-<versions>   # 版と CHANGELOG はこの作業ブ
 出す拡張ごとに、次を同時に直す。
 
 - 拡張の `CHANGELOG.md`（英語）と `CHANGELOG.ja.md`（日本語）
-- 同期セットのほかのパッケージの `CHANGELOG.md`（英語のみ）
+- 同期セットのほかのパッケージの `CHANGELOG.md` と `CHANGELOG.ja.md`
 
 - `## [Unreleased]` の下の項目を `## [x.y.z] - YYYY-MM-DD` の節へ移し、`## [Unreleased]` は空で残す。
 - 節の見出しは、英語が Added / Changed / Fixed / Removed / Security、日本語が 追加 / 変更 / 修正 / 削除 / セキュリティ。
@@ -149,6 +153,7 @@ git branch --show-current     # feature/release-<versions> であること
 git status --porcelain
 git add package-lock.json <同期セットの package.json と CHANGELOG をファイル名で>
 git diff --cached --stat      # 版と CHANGELOG のファイルだけであること
+git diff --cached             # 依存の版の変更や、無関係な項目が混ざっていないこと
 git commit -m "release: trail v<version> / database v<version>"   # 出す拡張だけを書く
 # ここでマージ前レビュー（pr-review-toolkit:code-reviewer）を行い、error / warn を直す
 git switch develop
@@ -261,7 +266,7 @@ Marketplace への認証は、GitHub Actions の OIDC で行う（`vsce publish 
 ```plaintext
 [ ] 切り出し元（anytime-markdown）の両拡張の版が、本リポジトリより新しくない
 [ ] 同期セットの package.json と package-lock.json の版がそろっている
-[ ] CHANGELOG（拡張の英日と、同期セットの各パッケージ）を更新した
+[ ] CHANGELOG（拡張と同期セットの各パッケージの英日）を更新した
 [ ] npm audit で critical / high なし
 [ ] npm run test:release と全ワークスペースのテストが通過（HOME は一時フォルダ）
 [ ] 両拡張のビルドが通過
