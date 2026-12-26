@@ -1,0 +1,30 @@
+{
+  "name": "@anytime-markdown/trail-web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "jest --passWithNoTests"
+  },
+  "dependencies": {
+    "@anytime-markdown/trail-activity": "*",
+    "@anytime-markdown/trail-viewer": "*",
+    "@supabase/supabase-js": "2.103.0",
+    "next": "16.4.6",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@anytime-markdown/graph-core": "*",
+    "@types/jest": "30.0.0",
+    "@types/node": "22.19.13",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "jest": "30.5.2",
+    "jest-environment-jsdom": "30.5.2",
+    "ts-jest": "29.4.11",
+    "typescript": "6.0.3"
+  }
+}
