@@ -10,6 +10,7 @@
 
 ### 修正
 
+- ページ取得の応答が遅れて届いたとき、新しい表示を古い内容で上書きする問題を直した。
 - `BetterSqlite3Adapter` は、開いた時点で WAL へ変換せず、トランザクションも開始しない。最初の変更文で開始し、`save` / `revert` で閉じる。
 - `BetterSqlite3Adapter.executeSql` は、書き込みを SQLite の判定で検知する。`INSERT ... RETURNING` と `PRAGMA` の代入が `isMutation: true` になる。
 - `BetterSqlite3Adapter` は、英数字と `_` 以外を含むテーブル名を扱える。

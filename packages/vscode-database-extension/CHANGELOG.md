@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- `INSERT ... SELECT`, `UPDATE` and `DELETE` run from the SQL input are no longer silently limited to `anytimeDatabase.query.maxRows` + 1 rows (1,001 by default). Data changed with these statements in 0.3.14 or earlier may have been only partly updated.
+- A page response that arrives late no longer overwrites newer content.
 - Merely opening a database no longer blocks writes from other processes. The write lock is taken on the first mutating statement and released on save or revert. Opened databases are no longer converted to WAL.
 - The extension no longer creates or migrates `activity.db` on activation. The Trail DB is opened only when a Supabase sync runs, and never when no folder is open.
 - `INSERT ... RETURNING` and `PRAGMA user_version = n` now mark the document as unsaved.

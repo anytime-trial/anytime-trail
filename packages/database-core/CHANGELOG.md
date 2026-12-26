@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A page response that arrives late no longer overwrites newer content.
 - `BetterSqlite3Adapter` no longer converts the database to WAL or begins a transaction on open. The transaction begins on the first mutating statement and ends on `save` / `revert`.
 - `BetterSqlite3Adapter.executeSql` detects writes from SQLite itself, so `INSERT ... RETURNING` and `PRAGMA` assignments report `isMutation: true`.
 - `BetterSqlite3Adapter` handles table names containing characters other than alphanumerics and `_`.
