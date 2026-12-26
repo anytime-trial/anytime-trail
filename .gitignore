@@ -2,6 +2,8 @@ out
 dist
 node_modules
 prebuilt-vscode
+.next
+next-env.d.ts
 coverage/
 .vscode-test/
 *.vsix

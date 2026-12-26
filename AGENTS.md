@@ -35,7 +35,7 @@
 | 3 | 実装計画（承認不要） | 3 ファイル以上の変更で作る。検証コマンドは対象 `package.json` の `scripts` / `devDependencies` で実在確認。検証手段を決められないタスクは実装に入らず分解し直す |
 | 4 | 実装 | 着手前にループ形状（固定手順 / 反復 / 探索）・1 ターンの定義・終了条件・進捗指標を 1 行で宣言。純粋関数の新規作成は TDD。不具合修正は fail するリグレッションテストを先に書き修正後も残す。変更後はテスト・ビルド・`git diff --stat` でスコープ確認 |
 | 5 | 設計書更新・ドリフト検知 | 振る舞い・I/F・画面・データモデルが変わったら `<docsRoot>/spec/` を更新。enum・設定値の変更は兄弟値リテラルで横断 grep し、TS union・nls・設計書のミラーを同時更新 |
-| 6 | マージ前レビュー | error / warn を対処してからマージ（`~/.claude/docs/pre-merge-review.md`）。`npm test` と `npm run package` の両方を回す。高重大度（永続データ・セキュリティ・公開経路・破壊的操作）は実装と別系統モデルの独立レビュー必須 |
+| 6 | マージ前レビュー | error / warn を対処してからマージ（`~/.claude/docs/pre-merge-review.md`）。`npm test` と `npm run package` の両方を回す。`trail-viewer`・`trail-activity` と共有パッケージに触れた変更は `npm run build -w @anytime-markdown/trail-web` も回す。高重大度（永続データ・セキュリティ・公開経路・破壊的操作）は実装と別系統モデルの独立レビュー必須 |
 | 7 | マージ | `develop` へローカルマージのみ。push・本番リリースは明示指示時だけ |
 
 種別（新機能 / リファクタ / 不具合修正 / typo・deps・docs）ごとの実施・省略工程は同規約 §1.2 のルート表に従う。着手時に「判定種別・実施工程・省略工程と理由・段4 の実行手段」を 1 ブロックで宣言し、黙って省略しない。
@@ -81,6 +81,7 @@
 | パッケージ | 内容 |
 | --- | --- |
 | `packages/vscode-trail-extension` | 拡張本体と、同梱するスキル（`skills/`） |
+| `packages/trail-web` | trail ビューアの Web アプリ（Next.js）。設計書は `<docsRoot>/spec/31.trail/25.trail-web/` |
 | `packages/trail-viewer` | 画面（React） |
 | `packages/trail-server` | データサーバー、デーモン、解析の実行 |
 | `packages/trail-activity` | ドメイン（スキーマ・C4・解析の型） |
@@ -101,7 +102,8 @@
 | --- | --- |
 | 全パッケージのテスト | `npm test` |
 | 1 パッケージのテスト | `npx jest <path>`（対象パッケージのフォルダで実行） |
-| ビルド | `npm run package` |
+| 拡張のビルド | `npm run package` |
+| Web アプリのビルド | `npm run build -w @anytime-markdown/trail-web` |
 | VSIX の作成と VS Code への導入 | `bash scripts/vscode-extension/build-trail.sh` |
 
 - jest は全件実行を避け、関連テスト・該当パッケージに絞る。

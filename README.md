@@ -1,16 +1,17 @@
 # anytime-trail
 
-VS Code 拡張 **Anytime Trail**（`anytime-trial.anytime-trail`）のリポジトリ。
+VS Code 拡張 **Anytime Trail**（`anytime-trial.anytime-trail`）と、trail ビューアの Web アプリのリポジトリ。
 
 拡張の説明は [packages/vscode-trail-extension/README.ja.md](packages/vscode-trail-extension/README.ja.md)（[English](packages/vscode-trail-extension/README.md)）にある。
 
 ## 構成
 
-npm workspace で 21 パッケージを持つ。
+npm workspace で 22 パッケージを持つ。
 
 | パッケージ | 内容 |
 | --- | --- |
 | `packages/vscode-trail-extension` | 拡張本体と、同梱するスキル（`skills/`） |
+| `packages/trail-web` | trail ビューアの Web アプリ（Next.js） |
 | `packages/trail-viewer` | 画面（React） |
 | `packages/trail-server` | データサーバー、デーモン、解析の実行 |
 | `packages/trail-activity` | ドメイン（スキーマ・C4・解析の型） |
@@ -33,6 +34,23 @@ npm test            # 全パッケージの jest
 npm run package     # 依存パッケージをビルドし、拡張を webpack する
 bash scripts/vscode-extension/build-trail.sh   # VSIX を作り、開いている VS Code へ入れる
 ```
+
+### Web アプリ
+
+```bash
+npm run dev -w @anytime-markdown/trail-web     # 開発サーバー
+npm run build -w @anytime-markdown/trail-web   # 本番ビルド
+```
+
+| 環境変数 | 用途 |
+| --- | --- |
+| `SUPABASE_URL`・`SUPABASE_ANON_KEY` | Supabase の接続先と匿名キー（`NEXT_PUBLIC_` 付きでも読む） |
+| `TRAIL_API_CACHE_TTL_MS` | API の応答を保持する時間 |
+| `DOCS_GITHUB_REPO` | ドキュメントのリポジトリ（`owner/repo`） |
+| `DOCS_GITHUB_TOKEN` | `/api/docs-index` が GitHub API を呼ぶためのトークン |
+| `TRAIL_EMBED_ALLOWED_ORIGINS` | `/embed` を iframe に入れてよいオリジン。空白で区切る |
+
+### テスト
 
 拡張のテストは `~/.claude` と `~/.vscode-server` への書き込みを禁じている。手元で回すときも、`HOME` を一時フォルダへ向ける。
 

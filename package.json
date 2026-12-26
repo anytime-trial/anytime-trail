@@ -23,7 +23,8 @@
     "packages/trail-caravan-book",
     "packages/markdown-catalog",
     "packages/markdown-eval-core",
-    "packages/process-core"
+    "packages/process-core",
+    "packages/trail-web"
   ],
   "scripts": {
     "test": "npm test --workspaces --if-present",
@@ -41,12 +42,14 @@
     "serialize-javascript": "7.1.4",
     "diff": "8.0.3",
     "postcss": "8.5.25",
+    "next": "16.4.6",
     "handlebars": "4.7.10",
     "brace-expansion": "1.1.21",
     "ignore": "7.0.5",
     "ws": "8.23.1",
     "semver@7": "7.8.6",
     "dompurify": "3.5.1",
+    "sharp": "0.35.5",
     "proxy-addr": "2.0.8",
     "source-map-js": "1.2.2",
     "nanoid": "3.3.18",
