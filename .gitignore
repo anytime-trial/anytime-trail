@@ -22,3 +22,6 @@ coverage/
 
 # build 時生成の第三者ライセンス表記（配布物に同梱・コミットしない）
 packages/vscode-*-extension/THIRD-PARTY-NOTICES.md
+
+# 環境ごとの絶対パスを持つ MCP の設定（拡張が作る）
+.mcp.json
