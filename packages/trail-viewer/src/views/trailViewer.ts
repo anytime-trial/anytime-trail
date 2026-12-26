@@ -164,8 +164,6 @@ export function mountTrailViewer(
   let messagesPopupSize: ResizablePopupSize | null = null;
   let messagesPopupMaximized = false;
 
-  // ── Call hierarchy state ──
-
   // ── Root layout ──
   const root = document.createElement('div');
   root.style.cssText = [
