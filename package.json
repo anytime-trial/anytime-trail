@@ -14,7 +14,6 @@
     "packages/trail-viewer",
     "packages/mcp-trail",
     "packages/trail-caravan-book",
-    "packages/markdown-eval-core",
     "packages/trail-web",
     "packages/database-viewer",
     "packages/vscode-database-extension"

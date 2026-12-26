@@ -1,6 +1,6 @@
 import { handleEvaluateReverseSpec } from '../../tools/evaluateReverseSpec';
 
-jest.mock('@anytime-markdown/markdown-eval-core', () => ({
+jest.mock('@anytime-trial/markdown-eval-core', () => ({
   evaluateReverseSpec: jest.fn(),
 }));
 
@@ -11,11 +11,12 @@ describe('handleEvaluateReverseSpec', () => {
 
   test('delegates to markdown-eval-core.evaluateReverseSpec with full input', async () => {
     const { evaluateReverseSpec: mockEval } = jest.requireMock(
-      '@anytime-markdown/markdown-eval-core',
+      '@anytime-trial/markdown-eval-core',
     );
     const stubOutput = {
       pairs: [],
       unmatched: { reference: [], candidate: [] },
+      unreadable: [],
       meta: {
         golden_count: 0,
         candidate_count: 0,
@@ -42,11 +43,12 @@ describe('handleEvaluateReverseSpec', () => {
 
   test('passes through with only required fields (optional defaults handled downstream)', async () => {
     const { evaluateReverseSpec: mockEval } = jest.requireMock(
-      '@anytime-markdown/markdown-eval-core',
+      '@anytime-trial/markdown-eval-core',
     );
     mockEval.mockResolvedValue({
       pairs: [],
       unmatched: { reference: [], candidate: [] },
+      unreadable: [],
       meta: {
         golden_count: 0,
         candidate_count: 0,
