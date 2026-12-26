@@ -17,9 +17,9 @@ import {
   MINIMAP_ZOOM_DELTA as ZOOM_DELTA,
   screenToWorld,
   zoom,
-} from '@anytime-markdown/graph-core/engine';
-import { getCanvasColors } from '@anytime-markdown/graph-core';
-import type { GraphNode, Viewport } from '@anytime-markdown/graph-core/types';
+} from '@anytime-trial/graph-core/engine';
+import { getCanvasColors } from '@anytime-trial/graph-core';
+import type { GraphNode, Viewport } from '@anytime-trial/graph-core/types';
 
 // ---------------------------------------------------------------------------
 // Public types

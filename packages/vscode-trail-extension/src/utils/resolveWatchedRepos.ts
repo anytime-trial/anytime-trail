@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { resolveGitExecutable } from '@anytime-markdown/process-core';
+import { resolveGitExecutable } from '@anytime-trial/process-core';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 

@@ -7,7 +7,7 @@
 import {
   KeyboardArrowDown as KeyboardArrowDownIcon,
   KeyboardArrowUp as KeyboardArrowUpIcon,
-} from '@anytime-markdown/ui-core';
+} from '@anytime-trial/ui-core';
 
 import type { TrailMessage, TrailSession, TrailTreeNode } from '../../domain/parser/types';
 import { toolActionColors } from '../../theme/designTokens';

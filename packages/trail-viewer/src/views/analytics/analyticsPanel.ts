@@ -33,7 +33,7 @@ interface CommitCategoryContextValue {
 import { mountOverviewCards } from './panels/overviewCards';
 import { mountToolUsageChart } from './charts/toolUsageChart';
 import { mountCombinedChartsSection } from './panels/combinedChartsSection';
-import { setBusyState } from '@anytime-markdown/ui-core';
+import { setBusyState } from '@anytime-trial/ui-core';
 
 // ---------------------------------------------------------------------------
 // Props contract

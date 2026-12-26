@@ -9,7 +9,7 @@
  * テーマ色は {@link themeCssVars} が documentElement へ設定する `--dbv-color-*` を参照する。
  */
 
-import { ensureStyle } from "@anytime-markdown/ui-core/dom";
+import { ensureStyle } from "@anytime-trial/ui-core/dom";
 
 const STYLE_ELEMENT_ID = "anytime-database-ui-styles";
 

@@ -9,7 +9,7 @@ import {
   ArrowDownward,
   ArrowUpward,
   Cached,
-} from '@anytime-markdown/ui-core';
+} from '@anytime-trial/ui-core';
 import type { VanillaViewHandle } from '../shared/vanillaIsland';
 import type { TrailMessage, TrailSession } from '../domain/parser/types';
 

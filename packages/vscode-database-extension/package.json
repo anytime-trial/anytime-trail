@@ -242,9 +242,9 @@
   "devDependencies": {
     "@anytime-markdown/database-core": "*",
     "@anytime-markdown/database-viewer": "*",
-    "@anytime-markdown/spreadsheet-core": "*",
-    "@anytime-markdown/spreadsheet-viewer": "*",
-    "@anytime-markdown/vscode-common": "*",
+    "@anytime-trial/spreadsheet-core": "0.8.5",
+    "@anytime-trial/spreadsheet-viewer": "0.8.5",
+    "@anytime-trial/vscode-common": "0.1.2",
     "@types/better-sqlite3": "7.6.13",
     "@types/jest": "30.0.0",
     "@types/node": "22.x",

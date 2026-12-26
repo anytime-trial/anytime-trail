@@ -28,7 +28,7 @@
     "@anytime-markdown/code-analysis-core": "*",
     "@anytime-markdown/code-analysis-python": "*",
     "@anytime-markdown/code-analysis-typescript": "*",
-    "@anytime-markdown/process-core": "*",
+    "@anytime-trial/process-core": "0.1.0",
     "@anytime-markdown/trail-caravan-book": "*",
     "@anytime-markdown/trail-activity": "*",
     "@anytime-markdown/trail-db": "*",

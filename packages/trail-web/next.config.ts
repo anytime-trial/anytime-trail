@@ -16,14 +16,14 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // workspace パッケージは TypeScript のソースを直接公開している
   transpilePackages: [
-    '@anytime-markdown/chart-core',
-    '@anytime-markdown/cooccurrence-viewer',
-    '@anytime-markdown/graph-core',
-    '@anytime-markdown/spreadsheet-core',
-    '@anytime-markdown/spreadsheet-viewer',
+    '@anytime-trial/chart-core',
+    '@anytime-trial/cooccurrence-viewer',
+    '@anytime-trial/graph-core',
+    '@anytime-trial/spreadsheet-core',
+    '@anytime-trial/spreadsheet-viewer',
     '@anytime-markdown/trail-activity',
     '@anytime-markdown/trail-viewer',
-    '@anytime-markdown/ui-core',
+    '@anytime-trial/ui-core',
   ],
   async headers() {
     return [

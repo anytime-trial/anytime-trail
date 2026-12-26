@@ -6,7 +6,7 @@
  * semantics only. ctx is null in jsdom — all drawing paths are guarded.
  */
 
-import type { GraphNode, Viewport } from '@anytime-markdown/graph-core/types';
+import type { GraphNode, Viewport } from '@anytime-trial/graph-core/types';
 import { mountMinimapCanvas } from '../minimapCanvas';
 import type { MinimapCanvasViewProps } from '../minimapCanvas';
 

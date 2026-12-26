@@ -3,7 +3,7 @@
  *
  * 4 列の KPI カード行 + 日次チャート + テーブルのプレースホルダーを素 DOM で描画する。
  */
-import { createSkeleton } from '@anytime-markdown/ui-core';
+import { createSkeleton } from '@anytime-trial/ui-core';
 
 /** AnalyticsPanelSkeleton を container へマウントし、root 要素を返す（{el} パターン）。 */
 export function mountAnalyticsPanelSkeleton(container: HTMLElement): { el: HTMLElement } {

@@ -10,7 +10,7 @@
  *   - S2 項目（未解決・学習候補・user feedback）が空でも空状態表示で成立する（FR-18）。
  *   - 監査の保存の成否は視覚フィードバックで返す（成功 / サーバーの理由付き失敗）。
  */
-import { createSelect } from '@anytime-markdown/ui-core';
+import { createSelect } from '@anytime-trial/ui-core';
 import { escapeHtml } from '../shared/escapeHtml';
 import type { VanillaViewHandle } from '../shared/vanillaIsland';
 import type {

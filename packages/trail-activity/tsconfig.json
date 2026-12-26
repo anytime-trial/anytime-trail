@@ -6,10 +6,7 @@
     "lib": ["ES2023"],
     "noEmit": true,
     "isolatedModules": true,
-    "declaration": true,
-    "paths": {
-      "@anytime-markdown/graph-core": ["../graph-core/src/index.ts"]
-    }
+    "declaration": true
   },
   "include": ["src/**/*"]
 }

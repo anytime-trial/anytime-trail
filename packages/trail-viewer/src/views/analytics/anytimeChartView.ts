@@ -6,7 +6,7 @@
  * theme（dark/light）/ palette は属性で同期、category-click を onCategoryClick へ橋渡しする。
  * テーマは React Context ではなく props（isDark）で受ける。枠（Paper 等）は呼び元が持つ。
  */
-import type { ChartSpec } from '@anytime-markdown/chart-core';
+import type { ChartSpec } from '@anytime-trial/chart-core';
 import type { VanillaViewHandle } from '../../shared/vanillaIsland';
 
 interface AnytimeChartElement extends HTMLElement {
@@ -41,7 +41,7 @@ export function mountAnytimeChartView(
   };
 
   void (async () => {
-    await import('@anytime-markdown/chart-core/element');
+    await import('@anytime-trial/chart-core/element');
     if (cancelled) return;
     el = document.createElement('anytime-chart') as AnytimeChartElement;
     el.setAttribute('theme', props.isDark ? 'dark' : 'light');

@@ -3,7 +3,7 @@ import { findService } from '../services/catalog';
 import type {
   NodeType, NodeStyle, EdgeStyle,
   GraphNode, GraphDocument,
-} from '@anytime-markdown/graph-core';
+} from '@anytime-trial/graph-core';
 
 // --- Node mapping ---
 

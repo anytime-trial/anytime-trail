@@ -4,8 +4,8 @@
  * 画面設計書: spec/31.trail/02.trail-viewer/trail-viewer-screen/trail-viewer-screen-knowledge-graph.ja.md §3.3
  */
 
-import { computeSpecHash, type CooccurrenceFile } from '@anytime-markdown/graph-core';
-import type { CooccurrenceLinkTuple } from '@anytime-markdown/graph-core';
+import { computeSpecHash, type CooccurrenceFile } from '@anytime-trial/graph-core';
+import type { CooccurrenceLinkTuple } from '@anytime-trial/graph-core';
 
 export interface KnowledgeGraphNodeDto {
   /** 実体 ID（caravan_entities.id）。旧サーバ応答には無い（§2.5 で追加）。 */

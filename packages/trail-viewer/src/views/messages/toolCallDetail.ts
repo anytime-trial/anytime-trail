@@ -4,7 +4,7 @@
  * ツール呼び出しの入力と結果をカード形式で表示する。
  * --am-color-* CSS 変数でテーマに追従し、React / MUI に依存しない。
  */
-import { createChip, Commit as CommitIcon } from '@anytime-markdown/ui-core';
+import { createChip, Commit as CommitIcon } from '@anytime-trial/ui-core';
 import type { TrailToolCall } from '../../domain/parser/types';
 import type { VanillaViewHandle } from '../../shared/vanillaIsland';
 import { applyThinScrollbar } from '../../theme/thinScrollbar';

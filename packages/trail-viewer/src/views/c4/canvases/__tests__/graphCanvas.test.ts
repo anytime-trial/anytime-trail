@@ -6,8 +6,8 @@
  * semantics.
  */
 
-import type { GraphDocument, Viewport } from '@anytime-markdown/graph-core';
-import type { Action } from '@anytime-markdown/graph-core/state';
+import type { GraphDocument, Viewport } from '@anytime-trial/graph-core';
+import type { Action } from '@anytime-trial/graph-core/state';
 import { mountGraphCanvas } from '../graphCanvas';
 import type { GraphCanvasViewProps } from '../graphCanvas';
 

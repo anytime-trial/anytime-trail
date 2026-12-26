@@ -60,9 +60,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build vscode-common
-        run: npm run build -w @anytime-markdown/vscode-common
-
       - name: Run tests (isolated HOME)
         run: bash scripts/release/run-tests.sh ${{ matrix.group }}
 
@@ -98,10 +95,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Why not `npm run build:deps`: Windows では execFileSync('npm') が npm.cmd を見つけられない。
-      - name: Build vscode-common
-        run: npm run build -w @anytime-markdown/vscode-common
-
       # path.sep・realpath・child_process の実際の挙動は、Windows の上でしか確かめられない。
       # native module の要らないテストだけを選ぶ。
       - name: Run path / process tests on Windows
@@ -109,7 +102,6 @@ jobs:
         run: |
           (cd packages/trail-db && npx jest --maxWorkers=2 src/__tests__/sessionMeta.osPathForms.test.ts)
           (cd packages/trail-activity && npx jest --maxWorkers=2 src/domain/engine/__tests__/c4Mapper.test.ts)
-          (cd packages/process-core && npx jest --maxWorkers=2 src/__tests__/gitExecutable.test.ts -t '^findGitExecutable win32')
 
       - name: Generate third-party notices
         run: node scripts/generate-third-party-notices.mjs "$EXTENSION_DIR" "$EXTENSION_DIR/THIRD-PARTY-NOTICES.md"

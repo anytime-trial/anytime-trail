@@ -1,5 +1,5 @@
 /**
- * trail-viewer の vanilla UI（@anytime-markdown/ui-core ベース）が参照する
+ * trail-viewer の vanilla UI（@anytime-trial/ui-core ベース）が参照する
  * `--am-color-*` CSS カスタムプロパティを `document.documentElement` へ注入する。
  *
  * vanilla 化以前のホストは `--trv-color-*`（旧自前 UI キット）のみ注入していたが、

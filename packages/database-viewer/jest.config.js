@@ -11,8 +11,6 @@ module.exports = {
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json'],
   maxWorkers: 1,
   moduleNameMapper: {
-    '^@anytime-markdown/spreadsheet-core$': '<rootDir>/../spreadsheet-core/src/index.ts',
-    '^@anytime-markdown/spreadsheet-viewer$': '<rootDir>/../spreadsheet-viewer/src/index.ts',
     '^@anytime-markdown/database-core$': '<rootDir>/../database-core/src/index.ts',
   },
 };

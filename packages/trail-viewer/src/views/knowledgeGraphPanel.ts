@@ -12,12 +12,12 @@
  *   - 描画は cooccurrence-viewer に委ね、本パネルはツールバーと取得状態だけを持つ。
  *   - 色はテーマトークンから取り、要素側へインラインで置かない（ダーク / ライト両対応）。
  */
-import { createSelect, setBusyState } from '@anytime-markdown/ui-core';
+import { createSelect, setBusyState } from '@anytime-trial/ui-core';
 import {
   createInlineLayoutWorker,
   mountCooccurrenceViewer,
   type CooccurrenceViewerHandle,
-} from '@anytime-markdown/cooccurrence-viewer';
+} from '@anytime-trial/cooccurrence-viewer';
 import type { VanillaViewHandle } from '../shared/vanillaIsland';
 import type { TrailThemeTokens } from '../theme/designTokens';
 import { buildKnowledgeGraphCoocFile, type KnowledgeGraphResponse } from './knowledgeGraphCoocFile';

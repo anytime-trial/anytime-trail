@@ -10,7 +10,7 @@ import {
   createText,
   createTooltip,
   OpenInNew,
-} from '@anytime-markdown/ui-core';
+} from '@anytime-trial/ui-core';
 import type { CaravanBugCausalInfo } from '../../data/types';
 import type { CaravanReader } from '../../data/readers/CaravanReader';
 import type { VanillaViewHandle } from '../../shared/vanillaIsland';

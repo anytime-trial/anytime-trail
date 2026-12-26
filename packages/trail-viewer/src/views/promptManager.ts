@@ -8,7 +8,7 @@
  * `onSelect` is called when the user picks a prompt; the .tsx wrapper uses
  * it to update the selected prompt ID and drive the preview pane.
  */
-import { createChip, createCollapse } from '@anytime-markdown/ui-core';
+import { createChip, createCollapse } from '@anytime-trial/ui-core';
 import type { TrailPromptEntry } from '../domain/parser/types';
 import type { VanillaViewHandle } from '../shared/vanillaIsland';
 import { buildPromptTree } from '../components/messages/promptTree';

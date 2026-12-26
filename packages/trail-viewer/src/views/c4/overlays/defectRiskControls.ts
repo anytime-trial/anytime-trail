@@ -6,7 +6,7 @@ import {
   createSwitch,
   createSelect,
   createInputLabel,
-} from '@anytime-markdown/ui-core';
+} from '@anytime-trial/ui-core';
 import type { VanillaViewHandle } from '../../../shared/vanillaIsland';
 import type { DefectRiskControlsValue } from '../../../c4/components/overlays/DefectRiskControls';
 

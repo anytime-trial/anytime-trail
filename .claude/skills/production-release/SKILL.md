@@ -92,7 +92,6 @@ critical / high があれば、該当パッケージの更新を人に承認し�
 ```bash
 (
   npm run test:release || exit 1
-  npm run build -w @anytime-markdown/vscode-common || exit 1
   logs="$(mktemp -d)"
   pids=()
   for group in trail-server trail-db trail-caravan-book rest; do
@@ -276,5 +275,5 @@ Marketplace への認証は、GitHub Actions の OIDC で行う（`vsce publish 
 [ ] develop → main の PR を、検証した SHA のままマージした
 [ ] main の CI が成功し、reason=new-version で公開された（認証は Trusted Publishing）
 [ ] タグ <ext>-v<version> と GitHub Release（VSIX 4 本）があり、Marketplace に 4 ターゲットともある
-[ ] 完了を log.md に書き、共有 10 パッケージの未反映があれば報告した
+[ ] 完了を log.md に書き、`database-core` の未反映があれば報告した
 ```

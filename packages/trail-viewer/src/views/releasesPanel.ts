@@ -4,7 +4,7 @@
  * Renders a repository-filter dropdown + sticky table of releases.
  * Mirrors the React `components/ReleasesPanel.tsx` without any React/MUI dependency.
  */
-import { createChip, createSelect, createTooltip, createInputLabel } from '@anytime-markdown/ui-core';
+import { createChip, createSelect, createTooltip, createInputLabel } from '@anytime-trial/ui-core';
 import { formatLocalDate } from '@anytime-markdown/trail-activity/formatDate';
 import type { TrailRelease } from '@anytime-markdown/trail-activity/domain';
 import type { VanillaViewHandle } from '../shared/vanillaIsland';

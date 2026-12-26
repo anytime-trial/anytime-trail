@@ -7,7 +7,7 @@
  * Exported from GraphCanvas.tsx for back-compat; types remain there.
  */
 
-import type { GraphDocument, GraphGroup, GraphNode, SelectionState, Viewport } from '@anytime-markdown/graph-core';
+import type { GraphDocument, GraphGroup, GraphNode, SelectionState, Viewport } from '@anytime-trial/graph-core';
 import {
   drawSelectionRect,
   hitTestFrameBody,
@@ -18,8 +18,8 @@ import {
   render,
   screenToWorld,
   zoom,
-} from '@anytime-markdown/graph-core/engine';
-import type { Action } from '@anytime-markdown/graph-core/state';
+} from '@anytime-trial/graph-core/engine';
+import type { Action } from '@anytime-trial/graph-core/state';
 
 import {
   GHOST_EDGE_COMMIT_DARK,

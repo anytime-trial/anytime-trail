@@ -5,7 +5,7 @@
  * plus the list of existing evaluations for the selected session.
  * Mirrors `components/EvaluationPanel.tsx` without any React/MUI dependency.
  */
-import { createButton, createRating, createTextField } from '@anytime-markdown/ui-core';
+import { createButton, createRating, createTextField } from '@anytime-trial/ui-core';
 import type { TrailEvaluation } from '../domain/parser/types';
 import type { VanillaViewHandle } from '../shared/vanillaIsland';
 

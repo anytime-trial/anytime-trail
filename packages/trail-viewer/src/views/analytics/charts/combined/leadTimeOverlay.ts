@@ -2,7 +2,7 @@
  * vanilla 版 LeadTimeOverlay
  * (`components/analytics/charts/combined/LeadTimeOverlay.tsx` の素 DOM 等価)。
  */
-import type { ChartSpec, Series } from '@anytime-markdown/chart-core';
+import type { ChartSpec, Series } from '@anytime-trial/chart-core';
 import { capTopN } from '../../../../domain/analytics/calculators';
 import { LEAD_TIME_LOC_COLOR } from '../../../../theme/designTokens';
 import { mountAnytimeChartView } from '../../anytimeChartView';

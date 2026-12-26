@@ -12,18 +12,18 @@
     "./supabase": "./src/supabase/index.ts"
   },
   "dependencies": {
-    "@anytime-markdown/chart-core": "*",
-    "@anytime-markdown/cooccurrence-viewer": "*",
-    "@anytime-markdown/spreadsheet-viewer": "*",
+    "@anytime-trial/chart-core": "0.1.0",
+    "@anytime-trial/cooccurrence-viewer": "0.1.0",
+    "@anytime-trial/spreadsheet-viewer": "0.8.5",
     "@anytime-markdown/trail-activity": "*",
-    "@anytime-markdown/ui-core": "*",
+    "@anytime-trial/ui-core": "0.1.0",
     "dompurify": "3.5.1",
     "graphology": "0.26.0",
     "marked": "17.0.3",
     "sigma": "3.0.2"
   },
   "peerDependencies": {
-    "@anytime-markdown/graph-core": "*",
+    "@anytime-trial/graph-core": "*",
     "react": ">=19",
     "react-dom": ">=19"
   },

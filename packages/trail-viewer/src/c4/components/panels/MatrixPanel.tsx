@@ -1,10 +1,10 @@
 import type { C4Element, C4ElementType, C4Model, ComplexityMatrix, CoverageMatrix } from '@anytime-markdown/trail-activity/c4';
 import { buildC4ElementById, collectDescendantIds, computeCommunityOverlay, mapFileToC4Elements } from '@anytime-markdown/trail-activity/c4';
-import type { CellAlign, HeaderSpan } from '@anytime-markdown/spreadsheet-core';
+import type { CellAlign, HeaderSpan } from '@anytime-trial/spreadsheet-core';
 import {
   createInMemorySheetAdapter,
   type SpreadsheetGridOptions,
-} from '@anytime-markdown/spreadsheet-viewer';
+} from '@anytime-trial/spreadsheet-viewer';
 import { useMemo, useState } from 'react';
 import { VanillaIsland } from '../../../shared/vanillaIsland';
 import { mountMatrixPanel, type MatrixPanelVanillaProps } from '../../../views/c4/panels/matrixPanel';

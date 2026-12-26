@@ -3,7 +3,7 @@
  *
  * ツールバー行 + フレックスボディ（左: flex:1 / 右: 300px 詳細ペイン）のプレースホルダーを素 DOM で描画する。
  */
-import { createSkeleton } from '@anytime-markdown/ui-core';
+import { createSkeleton } from '@anytime-trial/ui-core';
 
 /** C4PanelSkeleton を container へマウントし、root 要素を返す（{el} パターン）。 */
 export function mountC4PanelSkeleton(container: HTMLElement): { el: HTMLElement } {

@@ -3,7 +3,7 @@
  * キャンバス (BubbleCanvas / GalaxyCanvas / CodeCityCanvas / TourMode) は
  * React 側に残るため、このビューはツールバーと凡例のみを担当する。
  */
-import { createButton } from '@anytime-markdown/ui-core';
+import { createButton } from '@anytime-trial/ui-core';
 import type { VanillaViewHandle } from '../../../shared/vanillaIsland';
 import type { COMPLEXITY_TIERS, ComplexityTier } from '../../../c4/components/panels/FunctionScatterPlot';
 import type { FunctionRole } from '@anytime-markdown/trail-activity/c4';
