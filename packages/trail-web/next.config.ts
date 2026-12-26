@@ -7,6 +7,11 @@ const COMMON_HEADERS = [
   { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
 ];
 
+export const API_HEADERS = [
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Content-Security-Policy', value: "default-src 'none'; frame-ancestors 'none'" },
+];
+
 const nextConfig: NextConfig = {
   devIndicators: false,
   // workspace パッケージは TypeScript のソースを直接公開している
@@ -23,9 +28,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: '/(.*)', headers: COMMON_HEADERS },
-      // 画面の frame-ancestors は src/proxy.ts が CSP で与える（/embed だけを許す）。
-      // proxy を通らない API は、ここで iframe への埋め込みを禁じる。
-      { source: '/api/:path*', headers: [{ key: 'X-Frame-Options', value: 'DENY' }] },
+      // 画面の CSP は src/proxy.ts が与える（iframe に入れられるのは /embed だけ）。
+      // proxy を通らない API は JSON と転送しか返さないので、何も読み込ませず、埋め込みも禁じる。
+      { source: '/api/:path*', headers: API_HEADERS },
     ];
   },
 };

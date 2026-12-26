@@ -4,6 +4,11 @@ import React from 'react';
 
 import type { Messages } from './messages';
 
+export function isChunkLoadError(error: Error | null): boolean {
+  if (!error) return false;
+  return error.name === 'ChunkLoadError' || /Loading chunk|Failed to load chunk/i.test(error.message);
+}
+
 interface TrailErrorBoundaryProps {
   readonly children: React.ReactNode;
   readonly height: string;
@@ -31,6 +36,18 @@ export class TrailErrorBoundary extends React.Component<
     console.error('[trail-web] viewer render failed', error);
   }
 
+  /**
+   * チャンクの読み込みに失敗したときは、ページを読み込み直す。
+   * next/dynamic は失敗した読み込みを保持するので、状態を消すだけでは同じ例外が出る。
+   */
+  private retry(): void {
+    if (isChunkLoadError(this.state.error)) {
+      window.location.reload();
+      return;
+    }
+    this.setState({ error: null });
+  }
+
   override render(): React.ReactNode {
     const { error } = this.state;
     if (!error) return this.props.children;
@@ -42,7 +59,7 @@ export class TrailErrorBoundary extends React.Component<
         <button
           type="button"
           className="trail-header__button"
-          onClick={() => this.setState({ error: null })}
+          onClick={() => this.retry()}
         >
           {messages.retry}
         </button>

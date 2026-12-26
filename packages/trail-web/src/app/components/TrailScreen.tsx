@@ -31,13 +31,15 @@ export function TrailScreen({ locale }: Readonly<{ locale: Locale }>) {
       <main>
         {ready ? (
           <TrailErrorBoundary height={VIEWER_HEIGHT} messages={messages}>
-            <LazyTrailViewer
-              locale={locale}
-              isDark={mode === 'dark'}
-              containerHeight={VIEWER_HEIGHT}
-              initialTab={parseNonNegativeInt(searchParams.get('tab'))}
-              initialC4Level={parseNonNegativeInt(searchParams.get('c4level'))}
-            />
+            <div style={{ height: VIEWER_HEIGHT }}>
+              <LazyTrailViewer
+                locale={locale}
+                isDark={mode === 'dark'}
+                containerHeight={VIEWER_HEIGHT}
+                initialTab={parseNonNegativeInt(searchParams.get('tab'))}
+                initialC4Level={parseNonNegativeInt(searchParams.get('c4level'))}
+              />
+            </div>
           </TrailErrorBoundary>
         ) : (
           <TrailViewerSkeleton height={VIEWER_HEIGHT} label={messages.loading} />

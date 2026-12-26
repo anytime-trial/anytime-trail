@@ -47,8 +47,22 @@ export function useThemeMode(forced?: ThemeMode): {
   }, [forced]);
 
   useEffect(() => {
+    if (!ready) return;
     // ビューアを読み込む前の背景と文字色（Canvas / CanvasText）を、選んだモードに合わせる
-    if (ready) document.documentElement.style.colorScheme = mode;
+    document.documentElement.style.colorScheme = mode;
+    // --am-color-* はここで与える。ビューアの中で与えると、ビューアが例外で外れている間は
+    // 切り替えが配色に効かない。関数はビューアと同じチャンクにあるので、遅延して読む
+    let cancelled = false;
+    void import('@anytime-markdown/trail-viewer')
+      .then((m) => {
+        if (!cancelled) m.applyTrailThemeVars(mode === 'dark');
+      })
+      .catch((error: unknown) => {
+        console.error('[trail-web] failed to load theme variables', error);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [mode, ready]);
 
   const toggle = useCallback(() => {

@@ -2,7 +2,6 @@ import type { Locale } from '../../lib/viewerParams';
 
 export interface Messages {
   readonly siteName: string;
-  readonly switchLocaleLabel: string;
   readonly switchLocaleText: string;
   readonly toDark: string;
   readonly toLight: string;
@@ -15,7 +14,6 @@ export interface Messages {
 export const MESSAGES: Record<Locale, Messages> = {
   ja: {
     siteName: 'Anytime Trail',
-    switchLocaleLabel: '英語で表示する',
     switchLocaleText: 'English',
     toDark: 'ダークモードに切り替える',
     toLight: 'ライトモードに切り替える',
@@ -26,7 +24,6 @@ export const MESSAGES: Record<Locale, Messages> = {
   },
   en: {
     siteName: 'Anytime Trail',
-    switchLocaleLabel: 'Switch to Japanese',
     switchLocaleText: '日本語',
     toDark: 'Switch to dark mode',
     toLight: 'Switch to light mode',

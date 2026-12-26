@@ -6,7 +6,8 @@ import { buildDocsBlobUrl } from '../../../../lib/docsBlobUrl';
  * GET /api/docs/open?path=<docs リポジトリ内の .md のパス>
  *
  * ドキュメントリンクを GitHub の該当ファイルへ転送する。
- * リポジトリ名をブラウザへ配らずに済むよう、組み立てはサーバーで行う。
+ * 組み立てはサーバーで行う（画面のバンドルへ設定値を埋め込まないため）。
+ * リポジトリ名は転送先の URL に現れるので、秘密にはならない。
  */
 export function GET(request: NextRequest): NextResponse {
   const result = buildDocsBlobUrl(

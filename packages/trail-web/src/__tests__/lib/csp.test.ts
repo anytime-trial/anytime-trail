@@ -17,6 +17,18 @@ describe('parseAllowedOrigins', () => {
     expect(parseAllowedOrigins("not-a-url javascript:alert(1) 'self' *")).toEqual([]);
   });
 
+  it('ワイルドカードと CSP の区切り文字を含むホスト名は捨てる', () => {
+    expect(
+      parseAllowedOrigins(
+        "https://* https://*.example.com https://a.example.com; https://a.example.com,https://b.example.com https://a'b.example.com",
+      ),
+    ).toEqual([]);
+  });
+
+  it('ポート付きのオリジンは残す', () => {
+    expect(parseAllowedOrigins('http://localhost:3000')).toEqual(['http://localhost:3000']);
+  });
+
   it('重複を除く', () => {
     expect(parseAllowedOrigins('https://a.example.com https://a.example.com/')).toEqual([
       'https://a.example.com',
@@ -60,6 +72,11 @@ describe('buildCsp', () => {
   it('Supabase の URL はオリジンだけを connect-src に足す', () => {
     const csp = buildCsp({ ...base, pathname: '/', supabaseUrl: 'https://x.supabase.co/rest/v1' });
     expect(csp).toContain("connect-src 'self' https://x.supabase.co;");
+  });
+
+  it('ワイルドカードの Supabase の URL は足さない', () => {
+    const csp = buildCsp({ ...base, pathname: '/', supabaseUrl: 'https://*' });
+    expect(csp).toContain("connect-src 'self';");
   });
 
   it('読めない Supabase の URL は足さない', () => {

@@ -8,10 +8,14 @@
 /** iframe への埋め込みを許すパス。 */
 export const EMBED_PATH = '/embed';
 
+/** ホスト名に許す文字。`*`（ワイルドカード）と `;` `,` `'`（CSP の区切り）を通さない。 */
+const HOSTNAME_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/;
+
 /**
  * 空白区切りのオリジン一覧を読む。
- * CSP へそのまま連結する値なので、URL として読めた http(s) のオリジンだけを残す
- * （`'self'` や `*`、区切り文字を含む値をここで落とす）。
+ * CSP へそのまま連結する値なので、http(s) で、ホスト名が英数字・`.`・`-` だけの
+ * オリジンを残す。`URL.origin` はホスト名の `*` や `;` を保つため、URL として
+ * 読めることだけでは足りない。
  */
 export function parseAllowedOrigins(raw: string | undefined): string[] {
   if (!raw) return [];
@@ -33,6 +37,7 @@ function toHttpOrigin(value: string): string | null {
     return null;
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  if (!HOSTNAME_RE.test(url.hostname)) return null;
   return url.origin;
 }
 

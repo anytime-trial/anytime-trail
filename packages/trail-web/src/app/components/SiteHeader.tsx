@@ -27,17 +27,14 @@ export function SiteHeader({
           className="trail-header__button"
           href={otherHref}
           hrefLang={otherLocale}
-          lang={otherLocale}
-          aria-label={messages.switchLocaleLabel}
         >
-          {messages.switchLocaleText}
+          <span lang={otherLocale}>{messages.switchLocaleText}</span>
         </a>
         <button
           type="button"
           className="trail-header__button"
           onClick={onToggleTheme}
           aria-label={mode === 'dark' ? messages.toLight : messages.toDark}
-          aria-pressed={mode === 'dark'}
         >
           <span aria-hidden="true">{mode === 'dark' ? '☀' : '☾'}</span>
         </button>

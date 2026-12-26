@@ -22,13 +22,15 @@ export function TrailEmbed() {
     <main>
       {ready ? (
         <TrailErrorBoundary height={EMBED_HEIGHT} messages={messages}>
-          <LazyTrailViewer
-            locale={locale}
-            isDark={mode === 'dark'}
-            containerHeight={EMBED_HEIGHT}
-            initialTab={parseNonNegativeInt(searchParams.get('tab'))}
-            initialC4Level={parseNonNegativeInt(searchParams.get('c4level'))}
-          />
+          <div style={{ height: EMBED_HEIGHT }}>
+            <LazyTrailViewer
+              locale={locale}
+              isDark={mode === 'dark'}
+              containerHeight={EMBED_HEIGHT}
+              initialTab={parseNonNegativeInt(searchParams.get('tab'))}
+              initialC4Level={parseNonNegativeInt(searchParams.get('c4level'))}
+            />
+          </div>
         </TrailErrorBoundary>
       ) : (
         <TrailViewerSkeleton height={EMBED_HEIGHT} label={messages.loading} />

@@ -34,13 +34,11 @@ function resolveLocale(pathname: string, searchParams: URLSearchParams): string 
 export const config = {
   matcher: [
     {
-      // API と静的ファイルは対象外にする。API の埋め込み禁止は next.config.ts が与える。
-      source:
-        '/((?!api|_next/static|_next/image|.*\\.(?:ico|png|jpe?g|gif|svg|webp|avif|json|txt|xml|js|mjs|css|map|wasm|woff2?|ttf)$).*)',
-      missing: [
-        { type: 'header', key: 'next-router-prefetch' },
-        { type: 'header', key: 'purpose', value: 'prefetch' },
-      ],
+      // API と Next の静的ファイルだけを対象外にする。API のヘッダーは next.config.ts が与える。
+      // 拡張子や prefetch のヘッダーでは外さない。外すと、拡張子付きパスの 404 や prefetch の
+      // 応答が CSP を持たずに返り、iframe に入れられる。
+      // Next はこの値をビルド時に静的に読む。定数を参照せず、文字列をここに直接書く。
+      source: '/((?!api/|api$|_next/static|_next/image).*)',
     },
   ],
 };
