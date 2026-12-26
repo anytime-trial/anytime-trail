@@ -6,6 +6,21 @@
 
 ## [Unreleased]
 
+### 修正
+
+- `BetterSqlite3Adapter` は、開いた時点で WAL へ変換せず、トランザクションも開始しない。最初の変更文で開始し、`save` / `revert` で閉じる。
+- `BetterSqlite3Adapter.executeSql` は、書き込みを SQLite の判定で検知する。`INSERT ... RETURNING` と `PRAGMA` の代入が `isMutation: true` になる。
+- `BetterSqlite3Adapter` は、英数字と `_` 以外を含むテーブル名を扱える。
+- `isMutationSql` は、`WITH` 句に続く `INSERT` / `UPDATE` / `DELETE` / `REPLACE` を書き込みと判定する。
+
+### 変更
+
+- `BetterSqlite3Adapter.executeSql` は、トランザクション制御文を拒否する。
+
+### 追加
+
+- `quoteIdentifier` と、メッセージ型 `InitErrorMessage`。
+
 ## [0.3.14] - 2026-11-30
 
 ### 追加

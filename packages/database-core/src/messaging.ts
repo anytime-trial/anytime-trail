@@ -29,6 +29,12 @@ export interface InitMessage {
   readonly config: { readonly queryMaxRows: number; readonly openMode: OpenMode; readonly fileName: string };
 }
 
+/** init を組み立てられなかった（スキーマの取得失敗など）ことを webview へ知らせる。 */
+export interface InitErrorMessage {
+  readonly type: 'initError';
+  readonly message: string;
+}
+
 export interface MarkDirtyMessage { readonly type: 'markDirty' }
 export interface RequestSaveMessage { readonly type: 'requestSave' }
 export interface SaveAckMessage { readonly type: 'saveAck' }
@@ -41,7 +47,7 @@ export interface ConfigChangedMessage {
 export interface ReadyMessage { readonly type: 'ready' }
 
 export type ExtToWvMessage =
-  | InitMessage | RpcResultMessage | RequestSaveMessage | RequestRevertMessage | ConfigChangedMessage;
+  | InitMessage | InitErrorMessage | RpcResultMessage | RequestSaveMessage | RequestRevertMessage | ConfigChangedMessage;
 
 export type WvToExtMessage =
   | ReadyMessage | RpcRequest | MarkDirtyMessage | SaveAckMessage | RevertAckMessage;

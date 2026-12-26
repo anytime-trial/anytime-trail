@@ -24,6 +24,8 @@ export class PaginatedSqlSheetAdapter implements SheetAdapter {
   private readonly listeners = new Set<() => void>();
   private readonly adapter: DatabaseAdapter;
   private readonly tableName: string;
+  // 表示へ反映する要求の通し番号。遅れて届いた古い応答で、新しい表示を上書きしないために使う。
+  private latestRequest = 0;
 
   constructor(opts: PaginatedSqlSheetAdapterOptions) {
     this.adapter = opts.databaseAdapter;
@@ -61,15 +63,19 @@ export class PaginatedSqlSheetAdapter implements SheetAdapter {
   }
 
   async loadPage(page: number, pageSize: number): Promise<void> {
+    const request = ++this.latestRequest;
     const result = await this.adapter.selectRows({
       table: this.tableName,
       limit: pageSize,
       offset: (page - 1) * pageSize,
     });
+    // 取得中に別のページ取得や結果の差し替えがあれば、この応答は古いので捨てる。
+    if (request !== this.latestRequest) return;
     this.applyResult(result);
   }
 
   applyQueryResult(result: QueryResult): void {
+    this.latestRequest++;
     this.applyResult(result);
   }
 
