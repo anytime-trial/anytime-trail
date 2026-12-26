@@ -36,7 +36,7 @@
 | 4 | 実装 | 着手前にループ形状（固定手順 / 反復 / 探索）・1 ターンの定義・終了条件・進捗指標を 1 行で宣言。純粋関数の新規作成は TDD。不具合修正は fail するリグレッションテストを先に書き修正後も残す。変更後はテスト・ビルド・`git diff --stat` でスコープ確認 |
 | 5 | 設計書更新・ドリフト検知 | 振る舞い・I/F・画面・データモデルが変わったら `<docsRoot>/spec/` を更新。enum・設定値の変更は兄弟値リテラルで横断 grep し、TS union・nls・設計書のミラーを同時更新 |
 | 6 | マージ前レビュー | error / warn を対処してからマージ（`~/.claude/docs/pre-merge-review.md`）。`npm test` と `npm run package` の両方を回す。`trail-viewer`・`trail-activity` と共有パッケージに触れた変更は `npm run build -w @anytime-markdown/trail-web` も回す。高重大度（永続データ・セキュリティ・公開経路・破壊的操作）は実装と別系統モデルの独立レビュー必須 |
-| 7 | マージ | `develop` へローカルマージのみ。push・本番リリースは明示指示時だけ |
+| 7 | マージ | `develop` へローカルマージのみ。リリースは別指示で、`production-release` スキルに従う |
 
 種別（新機能 / リファクタ / 不具合修正 / typo・deps・docs）ごとの実施・省略工程は同規約 §1.2 のルート表に従う。着手時に「判定種別・実施工程・省略工程と理由・段4 の実行手段」を 1 ブロックで宣言し、黙って省略しない。
 
@@ -92,7 +92,7 @@
 | `packages/markdown-eval-core` | 逆生成した設計書の採点 |
 
 - 共有 10 パッケージ（`graph-core`・`ui-core`・`cooccurrence-viewer`・`chart-core`・`spreadsheet-viewer`・`spreadsheet-core`・`database-core`・`process-core`・`vscode-common`・`markdown-catalog`）は、anytime-markdown リポジトリにある同名パッケージの複製である。確認なしに片側だけ修正しない。直したら、相手のリポジトリへ同じ変更を入れるか、未反映であることを完了報告に書く。`process-core` と `vscode-common` は anytime-agent にも複製がある。
-- `.claude/skills/` は拡張が配置する複製で、Git の管理外にある。Trail が同梱するスキルを直すときは `packages/vscode-trail-extension/skills/` のソースを直す。
+- `.claude/skills/` は拡張が配置する複製で、Git の管理外にある。Trail が同梱するスキルを直すときは `packages/vscode-trail-extension/skills/` のソースを直す。例外は `.claude/skills/production-release/` で、本リポジトリのリリース手順として Git で管理し、直接直す。
 - `package.nls.json` と `package.nls.ja.json` は同時に直す。
 - SQLite のテーブル・インデックス・マイグレーションを変えるときは、anytime-markdown の `.claude/skills/anytime-coding-conventions/` の `references/` に従う。
 
@@ -102,12 +102,14 @@
 | --- | --- |
 | 全パッケージのテスト | `npm test` |
 | 1 パッケージのテスト | `npx jest <path>`（対象パッケージのフォルダで実行） |
+| リリース前の全テスト（隔離した HOME） | `bash scripts/release/run-tests.sh all` |
+| リリース用スクリプトのテスト | `npm run test:release` |
 | 拡張のビルド | `npm run package` |
 | Web アプリのビルド | `npm run build -w @anytime-markdown/trail-web` |
 | VSIX の作成と VS Code への導入 | `bash scripts/vscode-extension/build-trail.sh` |
 
 - jest は全件実行を避け、関連テスト・該当パッケージに絞る。
-- 拡張のテストは `~/.claude` と `~/.vscode-server` への書き込みを禁じている。`HOME` を一時フォルダへ向けて実行する。
+- 拡張のテストは `~/.claude` と `~/.vscode-server` への書き込みを禁じている。`HOME` を一時フォルダへ向けて実行する。`HOME` は `TMPDIR` の外に置く（中に置くと trail-db のガードのテストが落ちる）。`scripts/release/run-tests.sh` はこの形で実行する。
 
 ## Git 基本ルール
 
@@ -117,4 +119,6 @@
 - 広域 add 禁止（`git add .` / `-A` / `--all` / `commit -a`）。ファイル名を明示する。
 - コミットメッセージは Conventional Commits（`build` / `chore` / `ci` / `docs` / `feat` / `fix` / `perf` / `refactor` / `revert` / `style` / `test` ＋固有型 `a11y` / `security`。一覧外の型は使わない）。リリースコミットだけは `release: trail vX.Y.Z` とする（`~/.claude/rules/git-workflow.md`）。
 - リモート push・本番リリース・破壊的操作（`reset --hard` / `checkout`（作業ツリー上書き）/ `clean -f` / `branch -D` / `push --force` 系）はユーザーの明示指示があるまで行わない。「develop にマージ」の指示はローカルのマージまでとする。
-- 公開の経路（Marketplace への公開・リリース手順）は本リポジトリに未整備である。anytime-markdown に trail 拡張と `publish-trail` ジョブが残っている間、リリースは anytime-markdown から行い、両方で別々に版を上げない。
+- 本番リリースは、ユーザーのリリース指示を受けて `production-release` スキル（`.claude/skills/production-release/SKILL.md`）で行う。スキルの起動だけでは承認にならない。
+- Marketplace への公開は、`main` への push で CI（`.github/workflows/ci.yml` の `publish-trail`）が行う。対象は Anytime Trail だけで、Anytime Database は含まない。認証は Trusted Publishing（GitHub Actions の OIDC）で、PAT とシークレットは使わない。手元からは公開しない。同じ版のタグ `trail-v<version>` があるか、Marketplace に同じ版があれば公開しない（判定は `scripts/release/decidePublish.mjs`）。
+- anytime-markdown の GitHub に trail 拡張と `publish-trail` ジョブが残っている間は、両方で別々に版を上げない。

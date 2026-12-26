@@ -1,0 +1,336 @@
+name: CI / Publish VS Code Extension
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+
+# main は取り消さない。公開の途中で止まると、一部のターゲットだけが Marketplace に出た状態になる。
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+# VSCE_SPEC は scripts/vscode-extension/build-trail.sh と同じ版にする（scripts/release/targets.test.mjs が照合する）。
+env:
+  VSCE_SPEC: "@vscode/vsce@4.1.1"
+  EXTENSION_ID: "anytime-trial.anytime-trail"
+  EXTENSION_DIR: packages/vscode-trail-extension
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Security audit
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: npm audit --audit-level=high
+
+      - name: Run release script tests
+        run: npm run test:release
+
+  # 全件を 1 つのジョブで流すと 15 分を超えるので、重い 3 パッケージを分ける。
+  # rest は package.json の workspaces から求めるので、新しいパッケージも漏れない。
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [trail-server, trail-db, trail-caravan-book, rest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build vscode-common
+        run: npm run build -w @anytime-markdown/vscode-common
+
+      - name: Run tests (isolated HOME)
+        run: bash scripts/release/run-tests.sh ${{ matrix.group }}
+
+  # better-sqlite3 の native binding を同梱するので、ターゲットごとに VSIX を作る。
+  # win32 用を Linux で作らない。webpack が焼き込むビルド時の絶対パス（file:///home/…）が、
+  # Windows では ERR_INVALID_FILE_URL_PATH になるためである。
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, os: ubuntu-24.04, platform: linux, arch: x64 }
+          - { target: linux-arm64, os: ubuntu-24.04, platform: linux, arch: arm64 }
+          - { target: win32-x64, os: windows-2022, platform: win32, arch: x64 }
+          - { target: win32-arm64, os: windows-2022, platform: win32, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Why not `npm run build:deps`: Windows では execFileSync('npm') が npm.cmd を見つけられない。
+      - name: Build vscode-common
+        run: npm run build -w @anytime-markdown/vscode-common
+
+      # path.sep・realpath・child_process の実際の挙動は、Windows の上でしか確かめられない。
+      # native module の要らないテストだけを選ぶ。
+      - name: Run path / process tests on Windows
+        if: matrix.target == 'win32-x64'
+        run: |
+          (cd packages/trail-db && npx jest --maxWorkers=2 src/__tests__/sessionMeta.osPathForms.test.ts)
+          (cd packages/trail-activity && npx jest --maxWorkers=2 src/domain/engine/__tests__/c4Mapper.test.ts)
+          (cd packages/process-core && npx jest --maxWorkers=2 src/__tests__/gitExecutable.test.ts -t '^findGitExecutable win32')
+
+      - name: Generate third-party notices
+        run: node scripts/generate-third-party-notices.mjs "$EXTENSION_DIR" "$EXTENSION_DIR/THIRD-PARTY-NOTICES.md"
+
+      # ビルドは vsce が vscode:prepublish（npm run package）で行う。
+      # Node 24 の webpack は不定期に segfault（exit 139）するので、3 回まで試す。
+      - name: Build and package VSIX
+        working-directory: ${{ env.EXTENSION_DIR }}
+        env:
+          TARGET_PLATFORM: ${{ matrix.platform }}
+          TARGET_ARCH: ${{ matrix.arch }}
+          VSIX_TARGET: ${{ matrix.target }}
+        run: |
+          for attempt in 1 2 3; do
+            if npx "$VSCE_SPEC" package --no-dependencies --target "$VSIX_TARGET" --out "anytime-trail-$VSIX_TARGET.vsix"; then
+              exit 0
+            fi
+            echo "::warning::packaging failed (attempt $attempt/3)"
+          done
+          exit 1
+
+      - name: Upload VSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vsix-trail-ci-${{ matrix.target }}
+          path: ${{ env.EXTENSION_DIR }}/anytime-trail-${{ matrix.target }}.vsix
+          if-no-files-found: error
+          # main は長く残す。公開の失敗の原因を直してから、失敗したジョブだけを再実行できるようにする。
+          retention-days: ${{ github.ref == 'refs/heads/main' && 30 || 3 }}
+
+  # 4 本の中身を検査する。検査の内容は scripts/release/verifyVsix.mjs にある。
+  verify-vsix:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.node-version'
+
+      - name: Download all VSIX
+        uses: actions/download-artifact@v4
+        with:
+          pattern: vsix-trail-ci-*
+          path: ${{ env.EXTENSION_DIR }}
+          merge-multiple: true
+
+      - name: Verify VSIX contents
+        run: node scripts/release/verify-vsix.mjs "$EXTENSION_DIR"
+
+  # 公開するかを決める。権限は読み取りだけにする。ここで動く Marketplace の照会（npx）に、
+  # 公開用の OIDC トークンを要求させないためである。判定の規則は scripts/release/decidePublish.mjs にある。
+  release-check:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      publish: ${{ steps.decide.outputs.publish }}
+      release: ${{ steps.decide.outputs.release }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.node-version'
+
+      - name: Resolve version and tag
+        id: version
+        run: node scripts/release/check-publish.mjs tag
+
+      # ls-remote は一致なしを 2 で返す。それ以外の失敗を「タグなし」と読まない。
+      - name: Check if tag already exists
+        id: tag_check
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          status=0
+          line="$(git ls-remote --exit-code --tags origin "refs/tags/$TAG")" || status=$?
+          case "$status" in
+            0)
+              echo "exists=true" >> "$GITHUB_OUTPUT"
+              echo "sha=${line%%[[:space:]]*}" >> "$GITHUB_OUTPUT"
+              ;;
+            2) echo "exists=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::git ls-remote failed with status $status"; exit 1 ;;
+          esac
+
+      - name: Query Marketplace versions
+        if: steps.tag_check.outputs.exists == 'false'
+        run: npx "${{ env.VSCE_SPEC }}" show "$EXTENSION_ID" --json > "$RUNNER_TEMP/marketplace.json"
+
+      # タグの push の後で Release の作成だけが失敗した実行を、後の実行で復旧するために調べる。
+      # 照会の失敗を「無い」と読んでも、作成が重複で失敗するだけで、公開には影響しない。
+      - name: Check if GitHub Release exists
+        id: release_check
+        if: steps.tag_check.outputs.exists == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Decide whether to publish
+        id: decide
+        env:
+          TAG_EXISTS: ${{ steps.tag_check.outputs.exists }}
+          TAG_SHA: ${{ steps.tag_check.outputs.sha }}
+          RELEASE_EXISTS: ${{ steps.release_check.outputs.exists || 'true' }}
+        run: |
+          node scripts/release/check-publish.mjs decide \
+            --tag-exists "$TAG_EXISTS" \
+            --tag-sha "$TAG_SHA" \
+            --head-sha "$GITHUB_SHA" \
+            --release-exists "$RELEASE_EXISTS" \
+            --marketplace-json "$RUNNER_TEMP/marketplace.json"
+
+  # Marketplace へ公開する。id-token: write を持つのはこのジョブだけで、公開すると決まったときにしか動かない。
+  # 認証は Trusted Publishing（GitHub Actions の OIDC）。PAT もシークレットも使わない。
+  # Marketplace の publisher 側のポリシーは、このファイル名（ci.yml）に結び付いている。名前を変えるならポリシーも作り直す。
+  publish-trail:
+    if: needs.release-check.outputs.publish == 'true'
+    needs: [check, test, build, verify-vsix, release-check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.node-version'
+
+      - name: Download all VSIX
+        uses: actions/download-artifact@v4
+        with:
+          pattern: vsix-trail-ci-*
+          path: ${{ env.EXTENSION_DIR }}
+          merge-multiple: true
+
+      # 4 本は順に公開され、途中で止まり得る。再実行で残りだけを公開できるよう、公開済みのものは飛ばす。
+      - name: Publish to Marketplace
+        working-directory: ${{ env.EXTENSION_DIR }}
+        run: |
+          npx "$VSCE_SPEC" publish --oidc --skip-duplicate --packagePath \
+            anytime-trail-linux-x64.vsix \
+            anytime-trail-linux-arm64.vsix \
+            anytime-trail-win32-x64.vsix \
+            anytime-trail-win32-arm64.vsix
+
+  # タグと GitHub Release を作る。contents: write を持つのはこのジョブだけ。
+  # 公開した実行に加えて、タグはあるが Release が無い実行（release=true・publish=false）でも動く。
+  # このジョブだけが失敗したら、失敗したジョブを再実行する。判定の結果は元の実行のものが使われる。
+  release-trail:
+    if: >-
+      ${{ !cancelled()
+      && needs.check.result == 'success'
+      && needs.test.result == 'success'
+      && needs.verify-vsix.result == 'success'
+      && needs.release-check.result == 'success'
+      && needs.release-check.outputs.release == 'true'
+      && (needs.publish-trail.result == 'success' || needs.publish-trail.result == 'skipped') }}
+    needs: [check, test, verify-vsix, release-check, publish-trail]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download all VSIX
+        uses: actions/download-artifact@v4
+        with:
+          pattern: vsix-trail-ci-*
+          path: ${{ env.EXTENSION_DIR }}
+          merge-multiple: true
+
+      # 再実行でタグが既にあれば作らない。別のコミットを指していたら止める。
+      # タグを新しく作るのは、この実行で公開したときだけ。Release だけを作る経路でタグが消えていたら、
+      # 人が意図して消した可能性があるので、作り直さずに止める。
+      - name: Create git tag
+        env:
+          TAG: ${{ needs.release-check.outputs.tag }}
+          PUBLISH_RESULT: ${{ needs.publish-trail.result }}
+        run: |
+          status=0
+          line="$(git ls-remote --exit-code --tags origin "refs/tags/$TAG")" || status=$?
+          case "$status" in
+            0)
+              if [ "${line%%[[:space:]]*}" != "$GITHUB_SHA" ]; then
+                echo "::error::$TAG already exists and points at another commit"
+                exit 1
+              fi
+              echo "$TAG already exists at this commit"
+              ;;
+            2)
+              if [ "$PUBLISH_RESULT" != "success" ]; then
+                echo "::error::$TAG is missing, but this run did not publish. Not recreating the tag."
+                exit 1
+              fi
+              git tag "$TAG"
+              git push origin "refs/tags/$TAG"
+              ;;
+            *) echo "::error::git ls-remote failed with status $status"; exit 1 ;;
+          esac
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-check.outputs.tag }}
+        run: |
+          gh release create "$TAG" "$EXTENSION_DIR"/anytime-trail-*.vsix \
+            --title "Anytime Trail $TAG" \
+            --generate-notes \
+            --verify-tag

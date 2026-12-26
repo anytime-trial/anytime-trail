@@ -30,6 +30,7 @@
   ],
   "scripts": {
     "test": "npm test --workspaces --if-present",
+    "test:release": "node --test \"scripts/release/*.test.mjs\"",
     "build:deps": "node scripts/vscode-extension/_build-workspace-deps.mjs packages/vscode-trail-extension",
     "package": "npm run build:deps && npm run package -w anytime-trail"
   },
