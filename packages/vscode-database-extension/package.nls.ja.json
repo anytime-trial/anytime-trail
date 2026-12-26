@@ -20,6 +20,7 @@
   "config.s3.bucket.description": "バックアップ世代のアップロード先 AWS S3 バケット名。空の場合 S3 アップロード機能は無効。",
   "config.s3.region.description": "S3 バケットのリージョン（例: ap-northeast-1）。",
   "config.s3.prefix.description": "バケット下のキー先頭 prefix。最終キーは `<prefix>/<dbName>/<ISO タイムスタンプ>.bak.gz`。",
-  "config.s3.accessKeyId.description": "AWS IAM アクセスキー ID。**User Settings への保存を推奨**: ワークスペースの `.vscode/settings.json` に書くと git で漏洩する恐れがあります。",
-  "config.s3.secretAccessKey.description": "AWS IAM シークレットアクセスキー。**User Settings への保存を推奨**: ワークスペースの `.vscode/settings.json` に書くと git で漏洩する恐れがあります。"
+  "config.s3.accessKeyId.description": "AWS IAM アクセスキー ID。ユーザー設定またはリモート設定からのみ読みます。ワークスペースの `.vscode/settings.json` に書いた値は無視します。",
+  "config.s3.secretAccessKey.description": "AWS IAM シークレットアクセスキー。ユーザー設定またはリモート設定からのみ読みます。ワークスペースの `.vscode/settings.json` に書いた値は無視します。",
+  "capabilities.untrustedWorkspaces.description": "信頼されていないワークスペースでは、保存先と開き方のワークスペース設定を無視します。アップロード・同期の送信先と認証情報は、ワークスペース設定からは読みません。"
 }

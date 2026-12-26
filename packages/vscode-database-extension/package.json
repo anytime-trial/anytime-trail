@@ -160,31 +160,37 @@
         },
         "anytimeDatabase.s3.bucket": {
           "type": "string",
+          "scope": "machine",
           "default": "",
           "markdownDescription": "%config.s3.bucket.description%"
         },
         "anytimeDatabase.s3.region": {
           "type": "string",
+          "scope": "machine",
           "default": "ap-northeast-1",
           "markdownDescription": "%config.s3.region.description%"
         },
         "anytimeDatabase.s3.prefix": {
           "type": "string",
+          "scope": "machine",
           "default": "anytime-database-backups",
           "markdownDescription": "%config.s3.prefix.description%"
         },
         "anytimeDatabase.s3.accessKeyId": {
           "type": "string",
+          "scope": "machine",
           "default": "",
           "markdownDescription": "%config.s3.accessKeyId.description%"
         },
         "anytimeDatabase.s3.secretAccessKey": {
           "type": "string",
+          "scope": "machine",
           "default": "",
           "markdownDescription": "%config.s3.secretAccessKey.description%"
         },
         "anytimeTrail.remote.provider": {
           "type": "string",
+          "scope": "machine",
           "enum": [
             "none",
             "supabase",
@@ -195,20 +201,33 @@
         },
         "anytimeTrail.remote.supabaseUrl": {
           "type": "string",
+          "scope": "machine",
           "default": "",
           "markdownDescription": "Supabase project URL used when `#anytimeTrail.remote.provider#` is `supabase`."
         },
         "anytimeTrail.remote.supabaseServiceRoleKey": {
           "type": "string",
+          "scope": "machine",
           "default": "",
           "markdownDescription": "Supabase **service_role** key used for sync writes (upsert/delete). This key bypasses Row-Level Security, so keep it secret: store it only in local/machine settings and never expose it in a browser bundle. RLS restricts the public anon key to read-only, so writes require this key."
         },
         "anytimeTrail.remote.supabaseAnonKey": {
           "type": "string",
+          "scope": "machine",
           "default": "",
           "markdownDescription": "Deprecated. Previously used for sync writes; writes now require `#anytimeTrail.remote.supabaseServiceRoleKey#`. Retained for backward compatibility only."
         }
       }
+    }
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "%capabilities.untrustedWorkspaces.description%",
+      "restrictedConfigurations": [
+        "anytimeDatabase.storagePath",
+        "anytimeDatabase.openMode"
+      ]
     }
   },
   "scripts": {

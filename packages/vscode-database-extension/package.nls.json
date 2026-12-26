@@ -20,6 +20,7 @@
   "config.s3.bucket.description": "AWS S3 bucket name to upload backup generations to. Leave empty to disable S3 upload.",
   "config.s3.region.description": "AWS region of the S3 bucket (e.g. ap-northeast-1).",
   "config.s3.prefix.description": "Key prefix under the bucket. Final key is `<prefix>/<dbName>/<ISO timestamp>.bak.gz`.",
-  "config.s3.accessKeyId.description": "AWS IAM access key ID. **Recommend storing in User Settings**: committing this to a workspace `.vscode/settings.json` may leak credentials via git.",
-  "config.s3.secretAccessKey.description": "AWS IAM secret access key. **Recommend storing in User Settings**: committing this to a workspace `.vscode/settings.json` may leak credentials via git."
+  "config.s3.accessKeyId.description": "AWS IAM access key ID. Read from User or Remote settings only; a value in a workspace `.vscode/settings.json` is ignored.",
+  "config.s3.secretAccessKey.description": "AWS IAM secret access key. Read from User or Remote settings only; a value in a workspace `.vscode/settings.json` is ignored.",
+  "capabilities.untrustedWorkspaces.description": "In untrusted workspaces, workspace settings for the storage path and the open mode are ignored. Upload and sync destinations and credentials are never read from workspace settings."
 }
