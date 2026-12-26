@@ -55,7 +55,7 @@
   "peerDependencies": {
     "@anytime-markdown/code-analysis-core": "*",
     "@anytime-markdown/code-analysis-typescript": "*",
-    "@anytime-trial/graph-core": "*",
+    "@anytime-trial/graph-core": "1.3.7",
     "typescript": ">=5.0.0"
   },
   "devDependencies": {

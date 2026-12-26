@@ -14,7 +14,8 @@ export const API_HEADERS = [
 
 const nextConfig: NextConfig = {
   devIndicators: false,
-  // workspace パッケージは TypeScript のソースを直接公開している
+  // trail-* は TypeScript のソースを直接公開しているので、transpile が要る。
+  // @anytime-trial/* は dist の JS を配る。外したときの実行時の動作を確かめていないので、一覧に残している。
   transpilePackages: [
     '@anytime-trial/chart-core',
     '@anytime-trial/cooccurrence-viewer',

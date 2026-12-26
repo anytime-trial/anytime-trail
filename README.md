@@ -6,7 +6,7 @@ VS Code 拡張 **Anytime Trail**（`anytime-trial.anytime-trail`）と、trail �
 
 ## 構成
 
-npm workspace で 22 パッケージを持つ。
+npm workspace で 15 パッケージを持つ。
 
 | パッケージ | 内容 |
 | --- | --- |
