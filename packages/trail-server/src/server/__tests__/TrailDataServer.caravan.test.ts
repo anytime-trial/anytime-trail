@@ -11,7 +11,6 @@ jest.mock('@anytime-markdown/trail-activity/c4', () => {
 // (TrailDataServer が /tmp の nativeBinding を渡すと better-sqlite3 が解決失敗するため)
 jest.mock('../CaravanApiHandler', () => {
   const mockHandler = {
-    handleStatus: jest.fn().mockResolvedValue({ exists: true }),
     listDriftEvents: jest.fn().mockResolvedValue([{ id: 'drift-1', resolvedAt: null }]),
     getDriftEventDetail: jest.fn().mockImplementation(async (id: string) => {
       if (id === 'known-id') return { id: 'known-id', detailJson: { x: 1 } };
@@ -22,10 +21,6 @@ jest.mock('../CaravanApiHandler', () => {
     getBugCausalInfo: jest.fn().mockResolvedValue({ bugEntityId: 'ent-1' }),
     listUnaddressedReviewFindings: jest.fn().mockResolvedValue([{ id: 'rf-1' }]),
     getReviewHistory: jest.fn().mockResolvedValue([{ id: 'rf-1' }]),
-    listPipelineRunStatsByDay: jest.fn().mockResolvedValue([{ day: '2026-05-01', worstStatus: 'success' }]),
-    listPipelineRuns: jest.fn().mockResolvedValue([{ id: 'run-1', status: 'success' }]),
-    listPipelineRunLogs: jest.fn().mockResolvedValue([{ id: 1, message: 'started' }]),
-    listFailedItems: jest.fn().mockResolvedValue([{ itemKey: 'item-1' }]),
     listInvalidations: jest.fn().mockResolvedValue([{ id: 'inv-1', reason: 'superseded' }]),
     dispose: jest.fn(),
   };
@@ -54,13 +49,6 @@ describe('Caravan API HTTP endpoints via TrailDataServer (routing tests)', () =>
   afterEach(async () => {
     await server.stop();
     trailDb.close();
-  });
-
-  it('GET /api/caravan/status returns 200 with exists field', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/status`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as { exists: boolean };
-    expect(typeof body.exists).toBe('boolean');
   });
 
   it('GET /api/caravan/drift/events returns 200 with array', async () => {
@@ -152,39 +140,6 @@ describe('Caravan API HTTP endpoints via TrailDataServer (routing tests)', () =>
   it('GET /api/caravan/reviews/history supports targetFilePath param', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/api/caravan/reviews/history?targetFilePath=src/foo.ts&limit=10`);
     expect(res.status).toBe(200);
-  });
-
-  it('GET /api/caravan/pipeline/runs/by-day returns 200 with pipeline stats', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/pipeline/runs/by-day`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as Array<{ day: string; worstStatus: string }>;
-    expect(Array.isArray(body)).toBe(true);
-  });
-
-  it('GET /api/caravan/pipeline/runs/by-day supports scope and since params', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/pipeline/runs/by-day?scope=drift&since=2026-01-01T00:00:00.000Z`);
-    expect(res.status).toBe(200);
-  });
-
-  it('GET /api/caravan/pipeline/runs returns 200 with pipeline runs', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/pipeline/runs?wave=memory&status=error&limit=10`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as unknown[];
-    expect(Array.isArray(body)).toBe(true);
-  });
-
-  it('GET /api/caravan/pipeline/runs/:runId/logs returns 200 with run logs', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/pipeline/runs/run-1/logs?limit=10`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as unknown[];
-    expect(Array.isArray(body)).toBe(true);
-  });
-
-  it('GET /api/caravan/pipeline/failed returns 200 with failed items', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/pipeline/failed`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as unknown[];
-    expect(Array.isArray(body)).toBe(true);
   });
 
   it('GET /api/caravan/entities/top は撤去済みで 404 を返す', async () => {

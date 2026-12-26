@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- Removed the call hierarchy service (the `./c4/callHierarchy` export), because the function tree screen was removed.
+- Removed the spec alignment check (`checkArchitecturalAlignment`, `IFileChangeResolver`, and `ISpecDocIndex`).
+
 ### Changed
 
 - Moved the C4 sequence model types (`SequenceModel` and others) from the removed `trace-core` package to `@anytime-markdown/trail-activity/c4/sequence`.

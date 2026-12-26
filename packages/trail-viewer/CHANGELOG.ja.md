@@ -8,6 +8,8 @@
 
 ### 削除
 
+- 「関数ツリー」タブと、C4 モデルの関数一覧にあった「関数ツリーを表示」ボタンを削除しました。`onOpenFunctionTree` も削除しています。`?tab=7` はアクティビティを開きます。
+- 「パイプライン」タブを削除しました。`CaravanReader` の `probe`・`listPipeline*`・`listFailedItems` も削除しています。`?tab=6` はアクティビティを開きます。
 - 指標「タスク完了率（TCR）」のカードを削除しました。入力だった `.tickets/` のチケットを使わなくなったためです。
 - Chat タブを廃止した。
 - 「トレース」タブと、C4 図の右クリックメニューの「シーケンス表示」を削除しました。`useTraceFiles` と `traceFiles`・`onJumpToSource` の props もなくなります。

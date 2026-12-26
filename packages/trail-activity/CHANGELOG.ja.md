@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+### 削除
+
+- 呼び出し階層のサービス（export `./c4/callHierarchy`）を削除した。関数ツリーの画面を削除したためである。
+- 設計書追随チェック（`checkArchitecturalAlignment`、`IFileChangeResolver`、`ISpecDocIndex`）を削除した。
+
 ### 変更
 
 - C4 シーケンスモデルの型（`SequenceModel` など）を、削除した `trace-core` から `@anytime-markdown/trail-activity/c4/sequence` へ移しました。

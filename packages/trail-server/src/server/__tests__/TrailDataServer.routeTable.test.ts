@@ -84,7 +84,6 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "GET", kind: "exact", path: "/api/c4/flowchart" },
   { method: "GET", kind: "exact", path: "/api/c4/sequence" },
   { method: "GET", kind: "exact", path: "/api/c4/function-graph" },
-  { method: "GET", kind: "exact", path: "/api/c4/call-hierarchy" },
   { method: "POST", kind: "exact", path: "/api/c4/communities/upsert-summaries" },
   { method: "POST", kind: "exact", path: "/api/c4/communities/upsert-mappings" },
   { method: "GET", kind: "exact", path: "/api/code-graph" },
@@ -97,12 +96,10 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "GET", kind: "exact", path: "/api/defect-risk" },
   { method: "GET", kind: "exact", path: "/api/bus-factor" },
   { method: "GET", kind: "exact", path: "/api/hotspot" },
-  { method: "GET", kind: "exact", path: "/api/alignment" },
   { method: "GET", kind: "exact", path: "/api/activity-heatmap" },
   { method: "GET", kind: "exact", path: "/api/activity-trend" },
   { method: "GET", kind: "exact", path: "/api/author-heatmap" },
   { method: "GET", kind: "exact", path: "/api/caravan/rationale" },
-  { method: "GET", kind: "exact", path: "/api/caravan/status" },
   { method: "GET", kind: "exact", path: "/api/caravan/knowledge-graph" },
   { method: "GET", kind: "exact", path: "/api/caravan/knowledge-graph/search" },
   { method: "GET", kind: "exact", path: "/api/caravan/drift/by-day" },
@@ -116,10 +113,6 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "GET", kind: "exact", path: "/api/caravan/reviews/flight-counts" },
   { method: "GET", kind: "exact", path: "/api/caravan/reviews/flight-summary" },
   { method: "GET", kind: "exact", path: "/api/caravan/reviews/flight-findings" },
-  { method: "GET", kind: "exact", path: "/api/caravan/pipeline/runs/by-day" },
-  { method: "GET", kind: "exact", path: "/api/caravan/pipeline/runs" },
-  { method: "GET", kind: "pattern", path: "^\\/api\\/caravan\\/pipeline\\/runs\\/([^/]+)\\/logs$" },
-  { method: "GET", kind: "exact", path: "/api/caravan/pipeline/failed" },
   // UI の消費者が無くても撤去しない経路。理由は CaravanApiHandler.listInvalidations のコメント参照
   { method: "GET", kind: "exact", path: "/api/caravan/edges/invalidations" },
 ];
@@ -173,15 +166,6 @@ describe('routes without prior HTTP coverage', () => {
     await server.stop();
     db.close();
     fs.rmSync(distDir, { recursive: true, force: true });
-  });
-
-  it('GET /api/alignment reaches the alignment handler', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/alignment`);
-    // gitRoot 未設定のテスト構成では 409 + JSON 本文を返す。ルータの 404（本文・
-    // Content-Type なし）と区別できる形で、ハンドラまで到達したことを確認する。
-    expect(res.status).toBe(409);
-    expect(res.headers.get('content-type')).toContain('application/json');
-    expect(await res.json()).toHaveProperty('error');
   });
 
   it('POST /api/trail/refresh reaches importAll', async () => {

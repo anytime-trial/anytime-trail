@@ -225,52 +225,6 @@ export interface CaravanFlightReviewFindingSummary {
   readonly weakLinked: number;
 }
 
-export type CaravanPipelineRunStatus = 'error' | 'partial' | 'success' | 'running' | 'skipped';
-
-export interface CaravanPipelineRunStatsByDayRow {
-  readonly day: string;
-  readonly scope: string;
-  readonly wave: string;
-  readonly runs: number;
-  readonly durationSec: number;
-  readonly itemsProcessed: number;
-  readonly worstStatus: CaravanPipelineRunStatus;
-}
-
-export interface CaravanPipelineRunRow {
-  readonly id: string;
-  readonly scope: string;
-  readonly wave: string;
-  readonly tier: number;
-  readonly status: string;
-  readonly startedAt: string;
-  readonly finishedAt: string | null;
-  readonly durationMs: number;
-  readonly itemsProcessed: number;
-  readonly itemsFailed: number;
-  readonly errorDetail: string;
-}
-
-export interface CaravanPipelineRunLogRow {
-  readonly id: number;
-  readonly timestamp: string;
-  readonly level: string;
-  readonly source: string;
-  readonly component: string;
-  readonly message: string;
-  readonly metadata: string | null;
-  readonly stack: string | null;
-}
-
-export interface CaravanFailedItemRow {
-  readonly scope: string;
-  readonly itemKey: string;
-  readonly failedAt: string;
-  readonly reason: string;
-  readonly detail: string;
-  readonly attemptCount: number;
-}
-
 export interface CaravanInvalidationRow {
   readonly id: string;
   readonly edgeId: string;

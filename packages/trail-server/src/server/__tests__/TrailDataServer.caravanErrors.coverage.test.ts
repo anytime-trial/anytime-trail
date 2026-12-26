@@ -37,15 +37,6 @@ describe('Caravan API error paths', () => {
   beforeEach(async () => { ({ server, db, port } = await makeServer()); });
   afterEach(async () => { await server.stop(); db.close(); });
 
-  it('GET /api/caravan/status returns 500 when handler throws', async () => {
-    const memApi = getCaravanApi(server);
-    jest.spyOn(memApi, 'handleStatus').mockRejectedValue(new Error('status error'));
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/status`);
-    // Async catch — give the promise time to settle
-    await new Promise<void>((r) => setTimeout(r, 50));
-    expect([200, 500]).toContain(res.status);
-  });
-
   it('GET /api/caravan/drift/events returns 500 when handler throws', async () => {
     const memApi = getCaravanApi(server);
     jest.spyOn(memApi, 'listDriftEvents').mockRejectedValue(new Error('drift error'));
@@ -98,22 +89,6 @@ describe('Caravan API error paths', () => {
     const memApi = getCaravanApi(server);
     jest.spyOn(memApi, 'getReviewHistory').mockRejectedValue(new Error('review history error'));
     const res = await fetch(`http://127.0.0.1:${port}/api/caravan/reviews/history`);
-    await new Promise<void>((r) => setTimeout(r, 50));
-    expect([200, 500]).toContain(res.status);
-  });
-
-  it('GET /api/caravan/pipeline/runs/by-day returns 500 when handler throws', async () => {
-    const memApi = getCaravanApi(server);
-    jest.spyOn(memApi, 'listPipelineRunStatsByDay').mockRejectedValue(new Error('pipeline error'));
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/pipeline/runs/by-day`);
-    await new Promise<void>((r) => setTimeout(r, 50));
-    expect([200, 500]).toContain(res.status);
-  });
-
-  it('GET /api/caravan/pipeline/failed returns 500 when handler throws', async () => {
-    const memApi = getCaravanApi(server);
-    jest.spyOn(memApi, 'listFailedItems').mockRejectedValue(new Error('failed items error'));
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/pipeline/failed`);
     await new Promise<void>((r) => setTimeout(r, 50));
     expect([200, 500]).toContain(res.status);
   });

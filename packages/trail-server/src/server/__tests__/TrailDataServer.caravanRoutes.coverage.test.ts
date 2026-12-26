@@ -17,26 +17,6 @@ async function makeServer(): Promise<{ server: TrailDataServer; db: TrailDatabas
 }
 
 // ---------------------------------------------------------------------------
-// GET /api/caravan/status
-// ---------------------------------------------------------------------------
-
-describe('GET /api/caravan/status', () => {
-  let server: TrailDataServer;
-  let db: TrailDatabase;
-  let port: number;
-
-  beforeEach(async () => { ({ server, db, port } = await makeServer()); });
-  afterEach(async () => { await server.stop(); db.close(); });
-
-  it('returns 200 with status data', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/status`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as Record<string, unknown>;
-    expect(typeof body).toBe('object');
-  });
-});
-
-// ---------------------------------------------------------------------------
 // GET /api/caravan/drift/events
 // ---------------------------------------------------------------------------
 
@@ -247,66 +227,6 @@ describe('GET /api/caravan/reviews/history', () => {
 
   it('returns 200 with targetFilePath filter', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/api/caravan/reviews/history?targetFilePath=src/foo.ts`);
-    expect(res.status).toBe(200);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// GET /api/caravan/pipeline/runs/by-day
-// ---------------------------------------------------------------------------
-
-describe('GET /api/caravan/pipeline/runs/by-day', () => {
-  let server: TrailDataServer;
-  let db: TrailDatabase;
-  let port: number;
-
-  beforeEach(async () => { ({ server, db, port } = await makeServer()); });
-  afterEach(async () => { await server.stop(); db.close(); });
-
-  it('returns 200 with pipeline run stats', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/pipeline/runs/by-day`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as unknown;
-    expect(body).toBeDefined();
-  });
-
-  it('returns 200 with scope filter', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/pipeline/runs/by-day?scope=test`);
-    expect(res.status).toBe(200);
-  });
-
-  it('returns 200 with since filter', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/pipeline/runs/by-day?since=2026-01-01T00:00:00.000Z`);
-    expect(res.status).toBe(200);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// GET /api/caravan/pipeline/failed
-// ---------------------------------------------------------------------------
-
-describe('GET /api/caravan/pipeline/failed', () => {
-  let server: TrailDataServer;
-  let db: TrailDatabase;
-  let port: number;
-
-  beforeEach(async () => { ({ server, db, port } = await makeServer()); });
-  afterEach(async () => { await server.stop(); db.close(); });
-
-  it('returns 200 with failed items', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/pipeline/failed`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as unknown;
-    expect(body).toBeDefined();
-  });
-
-  it('returns 200 with scope filter', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/pipeline/failed?scope=test`);
-    expect(res.status).toBe(200);
-  });
-
-  it('returns 200 with limit filter', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/pipeline/failed?limit=5`);
     expect(res.status).toBe(200);
   });
 });

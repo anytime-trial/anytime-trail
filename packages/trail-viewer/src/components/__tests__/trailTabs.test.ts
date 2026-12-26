@@ -11,7 +11,7 @@ describe('trail viewer tab definitions', () => {
 
   // 掲示順の正本。`value` は歴史的な採番で順序を表さないため、i18n キーの並びで検査する
   // （値の列だけを見ると「番号順に並んでいないのは壊れている」と読み違える）。
-  it('orders tabs as Activity / Flight Record / C4 / Knowledge Graph / Pipeline / Function Tree', () => {
+  it('orders tabs as Activity / Flight Record / C4 / Knowledge Graph', () => {
     const tabs = getTrailViewerTabDefs({ hasC4: true });
 
     expect(tabs.map((tab) => tab.i18nKey)).toEqual([
@@ -19,29 +19,36 @@ describe('trail viewer tab definitions', () => {
       'viewer.tab.flightRecord',
       'viewer.tab.model',
       'viewer.tab.knowledgeGraph',
-      'viewer.tab.caravan',
-      'viewer.tab.functionTree',
     ]);
-    expect(tabs.map((tab) => tab.value)).toEqual([0, 9, 4, 11, 6, 7]);
+    expect(tabs.map((tab) => tab.value)).toEqual([0, 9, 4, 11]);
     // panelId は value 由来。並べ替えで対応がずれるとタブと中身が食い違う。
     expect(tabs.map((tab) => tab.panelId)).toEqual(tabs.map((tab) => `trail-panel-${tab.value}`));
   });
 
-  it('keeps the relative order when the C4 tabs are unavailable', () => {
+  it('keeps the relative order when the C4 tab is unavailable', () => {
     const tabs = getTrailViewerTabDefs({ hasC4: false });
 
-    // C4 依存タブ（model=4 / functionTree=7）が落ちても残りの順序は変わらない。
+    // C4 依存タブ（model=4）が落ちても残りの順序は変わらない。
     expect(tabs.map((tab) => tab.i18nKey)).toEqual([
       'viewer.tab.analytics',
       'viewer.tab.flightRecord',
       'viewer.tab.knowledgeGraph',
-      'viewer.tab.caravan',
     ]);
   });
 
   it('sends the retired 5 (Trace) to Activity', () => {
     expect(getTrailViewerTabDefs({ hasC4: true }).some((tab) => (tab.value as number) === 5)).toBe(false);
     expect(normalizeTrailInitialTab(5, { hasC4: true })).toBe(0);
+  });
+
+  it('sends the retired 6 (Pipeline) to Activity', () => {
+    expect(getTrailViewerTabDefs({ hasC4: true }).some((tab) => (tab.value as number) === 6)).toBe(false);
+    expect(normalizeTrailInitialTab(6, { hasC4: true })).toBe(0);
+  });
+
+  it('sends the retired 7 (Function Tree) to Activity', () => {
+    expect(getTrailViewerTabDefs({ hasC4: true }).some((tab) => (tab.value as number) === 7)).toBe(false);
+    expect(normalizeTrailInitialTab(7, { hasC4: true })).toBe(0);
   });
 
   it('accepts 11 (Knowledge Graph) and sends the retired 10 (Chat) to Activity', () => {
@@ -57,15 +64,15 @@ describe('trail viewer tab definitions', () => {
 });
 
 describe('isC4RelatedTab', () => {
-  it('returns true only for C4-dependent tabs (model=4 / functionTree=7)', () => {
+  it('returns true only for the C4-dependent tab (model=4)', () => {
     expect(isC4RelatedTab(4)).toBe(true);
-    expect(isC4RelatedTab(7)).toBe(true);
   });
 
-  it('returns false for non-C4 tabs so C4 fetch stays deferred (analytics=0 / memory=6 / flightReview=9)', () => {
+  it('returns false for non-C4 tabs so C4 fetch stays deferred (analytics=0 / flightReview=9)', () => {
     expect(isC4RelatedTab(0)).toBe(false);
     expect(isC4RelatedTab(5)).toBe(false);
     expect(isC4RelatedTab(6)).toBe(false);
+    expect(isC4RelatedTab(7)).toBe(false);
     expect(isC4RelatedTab(9)).toBe(false);
     expect(isC4RelatedTab(10)).toBe(false);
   });

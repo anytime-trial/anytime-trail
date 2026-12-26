@@ -3,8 +3,7 @@
  * No DOM rendering — tests the pure logic pipeline: fetch params → filter → display data.
  */
 import { filterDriftRows } from '../driftFilter';
-import { buildStackedChartData } from '../pipelineChartData';
-import type { CaravanDriftEventRow, CaravanBugHistoryRow, CaravanReviewHistoryRow, CaravanPipelineRunStatsByDayRow } from '../../../data/types';
+import type { CaravanDriftEventRow, CaravanBugHistoryRow, CaravanReviewHistoryRow } from '../../../data/types';
 
 // ---- Synthetic dataset ----
 
@@ -50,19 +49,6 @@ const REVIEW_HISTORY: readonly CaravanReviewHistoryRow[] = Array.from({ length: 
   addressedAt: i % 3 === 0 ? `2026-02-${String(i + 1).padStart(2, '0')}T00:00:00.000Z` : null,
   precedesBugEntityIds: [],
 }));
-
-// 4 days × 5 scopes pre-aggregated stats. Day 4 of each scope は error worst.
-const PIPELINE_STATS: readonly CaravanPipelineRunStatsByDayRow[] = ['drift', 'spec', 'code', 'bug_history', 'review'].flatMap((scope, si) =>
-  Array.from({ length: 4 }, (_, i) => ({
-    day: `2026-01-${String(si * 4 + i + 1).padStart(2, '0')}`,
-    scope,
-    wave: 'memory',
-    runs: 1,
-    durationSec: 10 + i,
-    itemsProcessed: 5 + i,
-    worstStatus: i === 3 ? ('error' as const) : ('success' as const),
-  }))
-);
 
 // ---- Drift tab ----
 
@@ -123,33 +109,5 @@ describe('Phase 5 integration: Review tab', () => {
   it('severity filter: 2 error findings', () => {
     const errors = REVIEW_HISTORY.filter((r) => r.severity === 'error');
     expect(errors).toHaveLength(2);
-  });
-});
-
-// ---- Pipeline Runs tab ----
-
-describe('Phase 5 integration: Pipeline Runs tab', () => {
-  it('aggregates to 20 unique days (each scope occupies its own 4-day range)', () => {
-    const result = buildStackedChartData(PIPELINE_STATS);
-    expect(result.xLabels).toHaveLength(20);
-  });
-
-  it('produces one series per scope (5 series)', () => {
-    const result = buildStackedChartData(PIPELINE_STATS);
-    expect(result.series).toHaveLength(5);
-    expect(result.series.map((s) => s.scope).sort()).toEqual(['bug_history', 'code', 'drift', 'review', 'spec']);
-  });
-
-  it('each series data array aligns with xLabels (length=20)', () => {
-    const result = buildStackedChartData(PIPELINE_STATS);
-    for (const s of result.series) {
-      expect(s.data).toHaveLength(20);
-    }
-  });
-
-  it('marks 5 days as worst=error (1 per scope)', () => {
-    const result = buildStackedChartData(PIPELINE_STATS);
-    const errorDays = [...result.dayWorstStatus.entries()].filter(([, st]) => st === 'error');
-    expect(errorDays).toHaveLength(5);
   });
 });

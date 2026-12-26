@@ -10,7 +10,6 @@ export interface TrailI18n {
   'viewer.tab.matrix': string;
   'viewer.tab.graph': string;
   'viewer.tab.scatter': string;
-  'viewer.tab.functionTree': string;
   'viewer.loading': string;
   'viewer.selectSession': string;
   'viewer.loaded': string;
@@ -494,10 +493,7 @@ export interface TrailI18n {
   'analytics.combined.missingRate': string;
 
   // memory tab
-  'viewer.tab.caravan': string;
   'caravan.loading': string;
-  'caravan.noDb': string;
-  'caravan.noDb.description': string;
   'flightRecord.tab.drift': string;
   // drift sub-tab
   'flightRecord.drift.empty': string;
@@ -554,35 +550,6 @@ export interface TrailI18n {
   'flightRecord.bugfix.causal.findingsUnit': string;
   // review sub-tab
   // pipeline sub-tab
-  'caravan.runs.empty': string;
-  'caravan.runs.filterScope': string;
-  'caravan.runs.filterStatus': string;
-  'caravan.runs.filterWave': string;
-  'caravan.runs.failedItems': string;
-  'caravan.runs.timeline': string;
-  'caravan.runs.runList': string;
-  'caravan.runs.errorDetail': string;
-  'caravan.runs.logs': string;
-  'caravan.runs.wave.all': string;
-  'caravan.runs.column.startedAt': string;
-  'caravan.runs.column.timestamp': string;
-  'caravan.runs.column.scope': string;
-  'caravan.runs.column.wave': string;
-  'caravan.runs.column.status': string;
-  'caravan.runs.column.duration': string;
-  'caravan.runs.column.itemsProcessed': string;
-  'caravan.runs.column.level': string;
-  'caravan.runs.column.component': string;
-  'caravan.runs.column.message': string;
-  'caravan.runs.column.key': string;
-  'caravan.runs.column.attempts': string;
-  'caravan.runs.column.reason': string;
-  'caravan.runs.column.detail': string;
-  'caravan.runs.status.running': string;
-  'caravan.runs.status.success': string;
-  'caravan.runs.status.partial': string;
-  'caravan.runs.status.error': string;
-  'caravan.runs.status.skipped': string;
 
 
   // metrics
@@ -600,20 +567,6 @@ export interface TrailI18n {
   'metrics.meanTimeToRecovery.description': string;
   'metrics.empty': string;
   // c4 call hierarchy
-  'c4.callHierarchy.empty': string;
-  'c4.callHierarchy.tab.callers': string;
-  'c4.callHierarchy.tab.callees': string;
-  'c4.callHierarchy.loading': string;
-  'c4.callHierarchy.error': string;
-  'c4.callHierarchy.cycle': string;
-  'c4.callHierarchy.showFunctionTree': string;
-  'c4.callHierarchy.noChildren': string;
-  'c4.callHierarchy.scope': string;
-  'c4.callHierarchy.scope.project': string;
-  'c4.callHierarchy.scope.package': string;
-  'c4.callHierarchy.scope.file': string;
-  'c4.callHierarchy.excludeTests': string;
-  'c4.callHierarchy.revisited': string;
   // logs (extension/daemon log streaming)
   // flightReview (Phase 6 S3: Flight Review UI)
   'viewer.tab.flightRecord': string;

@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Removed the runtime trace feature: the "Run with Trace" command, the CodeLens shown on tests and `package.json` scripts, the Trace tab in Trail Viewer, and the notification shown when a trace file is saved. Saved trace files (`<TRAIL_HOME>/trace/*.json`) are left in place.
 - Removed "Show Sequence" from the C4 diagram context menu, because the Trace tab it opened no longer exists.
+- Removed the function tree: the Function Tree tab in Trail Viewer, the "Show function tree" button in the C4 model's function list, and `/api/c4/call-hierarchy`. Links that specify `?tab=7` now open the Activity tab.
+- Removed the Trail Pipeline tab from Trail Viewer. The screen that listed pipeline runs, their logs, and failed items is gone. The records stay in `caravan-book.db`, and the pipeline itself is unchanged. Links that specify `?tab=6` now open the Activity tab. The `/api/caravan/status` and `/api/caravan/pipeline/*` endpoints the screen used are removed as well.
+- Removed the spec alignment check, including the sidebar view, the command, diagnostics in the Problems panel, `/api/alignment`, and the `check_alignment` MCP tool.
 
 ## [2.3.0] - 2026-12-26
 

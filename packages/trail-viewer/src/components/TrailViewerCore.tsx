@@ -37,7 +37,7 @@ import { mountTrailViewer } from '../views/trailViewer';
 import type { TrailViewerViewProps } from '../views/trailViewer';
 
 /** C4-related props forwarded to the embedded C4ViewerCore. */
-type C4Props = Omit<C4ViewerCoreProps, 'isDark' | 'containerHeight' | 'onShowSequence' | 'onOpenFunctionTree'>;
+type C4Props = Omit<C4ViewerCoreProps, 'isDark' | 'containerHeight' | 'onShowSequence'>;
 
 export interface TrailViewerCoreProps {
   readonly isDark?: boolean;
@@ -65,7 +65,7 @@ export interface TrailViewerCoreProps {
   readonly sessionsLoading?: boolean;
   /** C4 viewer props. When provided, the C4 tab is shown. */
   readonly c4?: C4Props;
-  /** 初期表示タブ番号（0=Analytics, 4=C4, 6=Pipeline, 7=FunctionTree, 9=FlightRecord, 11=KnowledgeGraph）*/
+  /** 初期表示タブ番号（0=Analytics, 4=C4, 9=FlightRecord, 11=KnowledgeGraph）*/
   readonly initialTab?: number;
   /** タブ訪問時（初期タブ含む）に呼ばれる。親側で C4 等のデータ取得を遅延起動するために使う。*/
   readonly onTabVisit?: (tab: number) => void;
