@@ -9,7 +9,7 @@ import type {
   SchemaInfo,
   TableInfo,
 } from './types';
-import { assertSafeIdentifier } from './identifier';
+import { quoteIdentifier } from './identifier';
 import { isMutationSql } from './sqlMutationCheck';
 
 export interface BetterSqlite3AdapterOptions {
@@ -28,7 +28,6 @@ export class BetterSqlite3Adapter implements DatabaseAdapter {
   readonly displayName: string;
   readonly capabilities: DatabaseCapabilities;
   private readonly db: Database.Database;
-  private inTransaction = false;
 
   constructor(opts: BetterSqlite3AdapterOptions) {
     this.displayName = `SQLite (${opts.filePath})`;
@@ -48,18 +47,20 @@ export class BetterSqlite3Adapter implements DatabaseAdapter {
       canTransactionalSave: !readonly,
       canExportBytes: false,
     };
-    if (!readonly) {
-      const mode = this.db.pragma('journal_mode', { simple: true }) as string | undefined;
-      if (mode?.toLowerCase() !== 'wal') {
-        this.db.exec('PRAGMA journal_mode = WAL');
-      }
-      this.beginTransaction();
-    }
+    // 開いた時点では journal_mode の変更もトランザクションの開始もしない。
+    // 閲覧しているだけで他プロセス（デーモン等）の書き込みを SQLITE_BUSY にしたり、
+    // 他人の DB を WAL へ変換して -wal / -shm を残したりしないため。
+    // 書き込みロックは最初の変更文で取り、save / revert で手放す。
   }
 
-  private beginTransaction(): void {
+  /**
+   * 未保存の変更を溜めるトランザクションを、まだ無ければ開始する。
+   * @returns この呼び出しで開始したなら true
+   */
+  private ensureWriteTransaction(): boolean {
+    if (this.db.inTransaction) return false;
     this.db.exec('BEGIN IMMEDIATE TRANSACTION');
-    this.inTransaction = true;
+    return true;
   }
 
   async listSchema(): Promise<SchemaInfo> {
@@ -72,9 +73,15 @@ export class BetterSqlite3Adapter implements DatabaseAdapter {
     const tables: TableInfo[] = [];
     const views: TableInfo[] = [];
 
+    // テーブル名は束縛パラメータで渡す。名前に使える文字を絞らないので、
+    // ハイフンや非 ASCII を含むテーブルが 1 つあっても一覧全体は失敗しない。
+    const tableInfo = this.db.prepare('SELECT name, type, "notnull", pk FROM pragma_table_info(?)');
+    const foreignKeyList = this.db.prepare(
+      'SELECT id, seq, "table", "from", "to" FROM pragma_foreign_key_list(?)',
+    );
+
     for (const r of masterRows) {
-      const safe = assertSafeIdentifier(r.name);
-      const colRows = this.db.pragma(`table_info("${safe}")`) as ReadonlyArray<{
+      const colRows = tableInfo.all(r.name) as ReadonlyArray<{
         name: string;
         type: string;
         notnull: number;
@@ -90,7 +97,7 @@ export class BetterSqlite3Adapter implements DatabaseAdapter {
       }));
       let foreignKeys: ForeignKeyInfo[] | undefined;
       if (r.type === 'table') {
-        const fkRows = this.db.pragma(`foreign_key_list("${safe}")`) as ReadonlyArray<{
+        const fkRows = foreignKeyList.all(r.name) as ReadonlyArray<{
           id: number;
           seq: number;
           table: string;
@@ -113,8 +120,8 @@ export class BetterSqlite3Adapter implements DatabaseAdapter {
         }
       }
       const info: TableInfo = foreignKeys
-        ? { name: safe, columns, foreignKeys }
-        : { name: safe, columns };
+        ? { name: r.name, columns, foreignKeys }
+        : { name: r.name, columns };
       if (r.type === 'table') tables.push(info);
       else views.push(info);
     }
@@ -127,9 +134,9 @@ export class BetterSqlite3Adapter implements DatabaseAdapter {
     limit: number;
     offset: number;
   }): Promise<QueryResult> {
-    const safe = assertSafeIdentifier(p.table);
+    const quoted = quoteIdentifier(p.table);
     const start = performance.now();
-    const stmt = this.db.prepare(`SELECT * FROM "${safe}" LIMIT ? OFFSET ?`);
+    const stmt = this.db.prepare(`SELECT * FROM ${quoted} LIMIT ? OFFSET ?`);
     const rowsRaw = stmt.all(p.limit, p.offset) as ReadonlyArray<Record<string, unknown>>;
     const columns = stmt.columns().map((c) => c.name);
     const rows = rowsRaw.map((r) => columns.map((c) => formatCell(r[c])));
@@ -142,63 +149,89 @@ export class BetterSqlite3Adapter implements DatabaseAdapter {
   }
 
   async countRows(table: string): Promise<number> {
-    const safe = assertSafeIdentifier(table);
-    const row = this.db.prepare(`SELECT COUNT(*) AS n FROM "${safe}"`).get() as { n: number };
+    const quoted = quoteIdentifier(table);
+    const row = this.db.prepare(`SELECT COUNT(*) AS n FROM ${quoted}`).get() as { n: number };
     return row.n;
   }
 
   async executeSql(sql: string): Promise<QueryResult> {
-    const isWrite = isMutationSql(sql);
-    if (this.capabilities.readOnly && isWrite) {
+    if (isTransactionControlSql(sql)) {
+      // 利用者が COMMIT / ROLLBACK を直接打つと、未保存の変更を溜めるトランザクションが
+      // 保存・取り消しの操作を経ずに閉じ、エディタの未保存表示と実態がずれる。
+      throw new Error(
+        'transaction control statements (BEGIN / COMMIT / ROLLBACK / SAVEPOINT / RELEASE) are not supported; use Save or Revert instead',
+      );
+    }
+    if (this.capabilities.readOnly && isMutationSql(sql)) {
       throw new Error('database is opened in read-only mode');
     }
 
     const start = performance.now();
     const stmt = this.db.prepare(sql);
-
-    if (stmt.reader) {
-      const rowsRaw = stmt.all() as ReadonlyArray<Record<string, unknown>>;
-      const columns = stmt.columns().map((c) => c.name);
-      const rows = rowsRaw.map((r) => columns.map((c) => formatCell(r[c])));
-      return {
-        columns,
-        rows,
-        executionTimeMs: performance.now() - start,
-        isMutation: false,
-      };
+    // 書き込みかどうかは SQL の先頭語でなく SQLite の判定で決める。先頭語では
+    // `INSERT ... RETURNING`（行を返す書き込み）や `PRAGMA user_version = n` を取りこぼす。
+    const isWrite = !stmt.readonly;
+    if (isWrite && this.capabilities.readOnly) {
+      throw new Error('database is opened in read-only mode');
     }
 
-    const result = stmt.run();
-    return {
-      columns: [],
-      rows: [],
-      rowsAffected: result.changes,
-      executionTimeMs: performance.now() - start,
-      isMutation: true,
-    };
+    const startedTransaction = isWrite && this.ensureWriteTransaction();
+    try {
+      if (stmt.reader) {
+        const rowsRaw = stmt.all() as ReadonlyArray<Record<string, unknown>>;
+        const columns = stmt.columns().map((c) => c.name);
+        const rows = rowsRaw.map((r) => columns.map((c) => formatCell(r[c])));
+        return {
+          columns,
+          rows,
+          executionTimeMs: performance.now() - start,
+          isMutation: isWrite,
+        };
+      }
+
+      const result = stmt.run();
+      return {
+        columns: [],
+        rows: [],
+        rowsAffected: result.changes,
+        executionTimeMs: performance.now() - start,
+        isMutation: isWrite,
+      };
+    } catch (e) {
+      // この文のために取った書き込みロックを、失敗したまま持ち続けない。
+      if (startedTransaction && this.db.inTransaction) this.db.exec('ROLLBACK');
+      throw e;
+    }
   }
 
+  /** 未保存の変更を DB ファイルへ確定（COMMIT）し、書き込みロックを手放す。 */
   async save(): Promise<void> {
-    if (!this.inTransaction) return;
+    if (!this.db.inTransaction) return;
     this.db.exec('COMMIT');
-    this.inTransaction = false;
-    this.beginTransaction();
   }
 
+  /** 未保存の変更を破棄（ROLLBACK）し、書き込みロックを手放す。 */
   async revert(): Promise<void> {
-    if (!this.inTransaction) return;
+    if (!this.db.inTransaction) return;
     this.db.exec('ROLLBACK');
-    this.inTransaction = false;
-    this.beginTransaction();
   }
 
   async dispose(): Promise<void> {
-    if (this.inTransaction) {
+    if (this.db.inTransaction) {
       this.db.exec('ROLLBACK');
-      this.inTransaction = false;
     }
     this.db.close();
   }
+}
+
+const TRANSACTION_CONTROL_KEYWORDS = new Set([
+  'BEGIN', 'COMMIT', 'END', 'ROLLBACK', 'SAVEPOINT', 'RELEASE',
+]);
+
+function isTransactionControlSql(sql: string): boolean {
+  const stripped = sql.replace(/--[^\n]*\n?/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ').trimStart();
+  const firstToken = /^[A-Za-z]+/.exec(stripped)?.[0]?.toUpperCase() ?? '';
+  return TRANSACTION_CONTROL_KEYWORDS.has(firstToken);
 }
 
 function formatCell(v: unknown): string {

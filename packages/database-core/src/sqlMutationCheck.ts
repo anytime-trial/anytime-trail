@@ -24,7 +24,10 @@ function stripCommentsAndLeadingWith(sql: string): string {
       else if (c === ')') depth--;
       else if (
         depth === 0 &&
-        /\b(SELECT|INSERT|UPDATE|DELETE)\b/i.test(s.substring(i, i + 8))
+        // 位置 i から始まる語だけを見る。窓の途中の語まで拾うと、CTE の括弧内の
+        // SELECT を本体と誤認し、`WITH ... INSERT` を読み取りと判定してしまう。
+        !/\w/.test(s[i - 1] ?? ' ') &&
+        /^(SELECT|INSERT|UPDATE|DELETE|REPLACE)\b/i.test(s.substring(i, i + 8))
       ) {
         return s.substring(i);
       }

@@ -62,6 +62,22 @@ function withSpecialCellDb(): { path: string; cleanup: () => void } {
   return { path, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
+/**
+ * 失敗した Promise のエラーメッセージを返す（成功したら空文字）。
+ *
+ * SQLite が投げるエラーに `rejects.toThrow` を使わない。native addon はプロセスで 1 度だけ
+ * 読み込まれ、エラークラスは最初に読み込んだテストファイルのものに固定される。そのため
+ * 別ファイルが先に better-sqlite3 を読み込んだ実行順では、jest が Error と認識せず失敗する。
+ */
+async function rejectionMessage(p: Promise<unknown>): Promise<string> {
+  try {
+    await p;
+    return '';
+  } catch (e) {
+    return String((e as { message?: unknown }).message ?? e);
+  }
+}
+
 describe('BetterSqlite3Adapter', () => {
   it('listSchema returns tables and views', async () => {
     const t = withTempDb();
@@ -92,10 +108,12 @@ describe('BetterSqlite3Adapter', () => {
     t.cleanup();
   });
 
-  it('rejects unsafe identifier in selectRows', async () => {
+  it('rejects a table that does not exist in selectRows', async () => {
     const t = withTempDb();
     const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readonly' });
-    await expect(a.selectRows({ table: '1bad', limit: 1, offset: 0 })).rejects.toThrow(/unsafe/);
+    expect(await rejectionMessage(a.selectRows({ table: '1bad', limit: 1, offset: 0 }))).toMatch(
+      /no such table/,
+    );
     await a.dispose();
     t.cleanup();
   });
@@ -177,13 +195,11 @@ describe('BetterSqlite3Adapter', () => {
     t.cleanup();
   });
 
-  it('second readwrite open skips WAL setup when journal_mode is already WAL', async () => {
-    // 最初の readwrite オープンで WAL に変換される
+  it('reopening in readwrite after save still reads the table', async () => {
     const t = withTempDb();
     const a1 = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readwrite' });
     await a1.save();
     await a1.dispose();
-    // 2 回目: journal_mode = WAL 判定で PRAGMA journal_mode = WAL をスキップするパス (L53)
     const a2 = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readwrite' });
     expect(await a2.countRows('users')).toBe(100);
     await a2.dispose();
@@ -244,6 +260,193 @@ describe('BetterSqlite3Adapter', () => {
     // id=2: data=BLOB(3 bytes) → '<BLOB:3b>'
     const blobRow = r.rows.find((row) => row[0] === '2');
     expect(blobRow?.[1]).toBe('<BLOB:3b>');
+    await a.dispose();
+    t.cleanup();
+  });
+});
+
+describe('BetterSqlite3Adapter: 閲覧だけでは DB を占有・変更しない', () => {
+  const INSERT_USER = "INSERT INTO users(name,email) VALUES ('Zed', 'z@x.com')";
+
+  it('readwrite で開いているだけなら他の接続が書き込める', async () => {
+    const t = withTempDb();
+    const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readwrite' });
+    await a.listSchema();
+    await a.executeSql('SELECT COUNT(*) FROM users');
+    const other = new Database(t.path, { timeout: 0 });
+    expect(() => other.exec(INSERT_USER)).not.toThrow();
+    other.close();
+    await a.dispose();
+    t.cleanup();
+  });
+
+  it('readwrite で開いても journal_mode を書き換えない', async () => {
+    const t = withTempDb();
+    const readMode = (): unknown => {
+      const db = new Database(t.path, { readonly: true });
+      const mode = db.pragma('journal_mode', { simple: true });
+      db.close();
+      return mode;
+    };
+    const before = readMode();
+    const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readwrite' });
+    await a.listSchema();
+    await a.dispose();
+    expect(readMode()).toBe(before);
+    t.cleanup();
+  });
+
+  it('保存または取り消しの後は書き込みロックを手放す', async () => {
+    const t = withTempDb();
+    const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readwrite' });
+    const other = new Database(t.path, { timeout: 0 });
+
+    await a.executeSql(INSERT_USER);
+    let lockError = '';
+    try {
+      other.exec(INSERT_USER);
+    } catch (e) {
+      lockError = String((e as { message?: unknown }).message ?? e);
+    }
+    expect(lockError).toMatch(/locked|busy/i);
+    await a.save();
+    expect(() => other.exec(INSERT_USER)).not.toThrow();
+
+    await a.executeSql(INSERT_USER);
+    await a.revert();
+    expect(() => other.exec(INSERT_USER)).not.toThrow();
+
+    other.close();
+    expect(await a.countRows('users')).toBe(103);
+    await a.dispose();
+    t.cleanup();
+  });
+
+  it('実行に失敗した変更文は書き込みロックを残さない', async () => {
+    const t = withTempDb();
+    const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readwrite' });
+    expect(await rejectionMessage(a.executeSql('VACUUM'))).toMatch(/VACUUM/i);
+    const other = new Database(t.path, { timeout: 0 });
+    expect(() => other.exec(INSERT_USER)).not.toThrow();
+    other.close();
+    await a.dispose();
+    t.cleanup();
+  });
+});
+
+describe('BetterSqlite3Adapter: 変更の検知', () => {
+  it('INSERT ... RETURNING は行を返し、isMutation=true になる', async () => {
+    const t = withTempDb();
+    const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readwrite' });
+    const r = await a.executeSql(
+      "INSERT INTO users(name,email) VALUES ('Ret', 'r@x.com') RETURNING name",
+    );
+    expect(r.rows).toEqual([['Ret']]);
+    expect(r.isMutation).toBe(true);
+    await a.dispose();
+    t.cleanup();
+  });
+
+  it('PRAGMA user_version = n は isMutation=true になり、取り消しで戻る', async () => {
+    const t = withTempDb();
+    const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readwrite' });
+    const r = await a.executeSql('PRAGMA user_version = 42');
+    expect(r.isMutation).toBe(true);
+    await a.revert();
+    const after = await a.executeSql('PRAGMA user_version');
+    expect(after.rows).toEqual([['0']]);
+    expect(after.isMutation).toBe(false);
+    await a.dispose();
+    t.cleanup();
+  });
+
+  it.each(['BEGIN', 'COMMIT', 'ROLLBACK', 'END', 'SAVEPOINT s1', 'RELEASE s1', '-- c\n commit;'])(
+    'トランザクション制御文 %s の直接実行を拒否する',
+    async (sql) => {
+      const t = withTempDb();
+      const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readwrite' });
+      await a.executeSql("INSERT INTO users(name,email) VALUES ('Tx', 't@x.com')");
+      await expect(a.executeSql(sql)).rejects.toThrow(/transaction control/i);
+      // 拒否後も保存が成立する（トランザクションの状態がずれていない）
+      await expect(a.save()).resolves.toBeUndefined();
+      expect(await a.countRows('users')).toBe(101);
+      await a.dispose();
+      t.cleanup();
+    },
+  );
+
+  it('readonly では RETURNING 付きの書き込みも拒否する', async () => {
+    const t = withTempDb();
+    const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readonly' });
+    await expect(a.executeSql('PRAGMA user_version = 1')).rejects.toThrow(/read-only/i);
+    await a.dispose();
+    t.cleanup();
+  });
+});
+
+describe('BetterSqlite3Adapter: 英数字以外を含むテーブル名', () => {
+  function withOddNamesDb(): { path: string; cleanup: () => void } {
+    const dir = mkdtempSync(join(tmpdir(), 'amd-db-odd-'));
+    const path = join(dir, 'odd.sqlite');
+    const db = new Database(path);
+    db.exec(`
+      CREATE TABLE "order-items" (id INTEGER PRIMARY KEY, qty INTEGER);
+      CREATE TABLE "注文" (id INTEGER PRIMARY KEY, "order-item_id" INTEGER REFERENCES "order-items"(id));
+      CREATE TABLE "we""ird; DROP TABLE plain; --" (id INTEGER PRIMARY KEY);
+      CREATE TABLE plain (id INTEGER PRIMARY KEY);
+      INSERT INTO "order-items" VALUES (1, 2), (2, 5);
+      INSERT INTO "注文" VALUES (1, 1);
+      INSERT INTO plain VALUES (1);
+    `);
+    db.close();
+    return { path, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  }
+
+  it('listSchema は該当テーブルも他のテーブルも返す', async () => {
+    const t = withOddNamesDb();
+    const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readonly' });
+    const schema = await a.listSchema();
+    expect(schema.tables.map((x) => x.name).sort()).toEqual(
+      ['order-items', 'plain', 'we"ird; DROP TABLE plain; --', '注文'].sort(),
+    );
+    const orders = schema.tables.find((x) => x.name === '注文');
+    expect(orders?.columns.map((c) => c.name)).toEqual(['id', 'order-item_id']);
+    expect(orders?.foreignKeys).toEqual([
+      { fromColumn: 'order-item_id', toTable: 'order-items', toColumn: 'id' },
+    ]);
+    await a.dispose();
+    t.cleanup();
+  });
+
+  it('selectRows と countRows が該当テーブルを読める', async () => {
+    const t = withOddNamesDb();
+    const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readonly' });
+    expect(await a.countRows('order-items')).toBe(2);
+    const r = await a.selectRows({ table: '注文', limit: 10, offset: 0 });
+    expect(r.rows).toEqual([['1', '1']]);
+    await a.dispose();
+    t.cleanup();
+  });
+
+  it('引用符を含むテーブル名を渡しても別の文として実行されない', async () => {
+    const t = withOddNamesDb();
+    const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readwrite' });
+    expect(await a.countRows('we"ird; DROP TABLE plain; --')).toBe(0);
+    expect(
+      await rejectionMessage(
+        a.selectRows({ table: 'plain"; DROP TABLE plain; --', limit: 1, offset: 0 }),
+      ),
+    ).toMatch(/no such table/i);
+    expect(await a.countRows('plain')).toBe(1);
+    await a.dispose();
+    t.cleanup();
+  });
+
+  it('空文字や NUL を含むテーブル名は拒否する', async () => {
+    const t = withOddNamesDb();
+    const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readonly' });
+    await expect(a.countRows('')).rejects.toThrow(/invalid identifier/i);
+    await expect(a.countRows('a\u0000b')).rejects.toThrow(/invalid identifier/i);
     await a.dispose();
     t.cleanup();
   });
