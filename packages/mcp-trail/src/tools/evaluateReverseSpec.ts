@@ -11,7 +11,11 @@ export const EvaluateReverseSpecInputSchema = z.object({
   goldenFiles: z
     .array(
       z.object({
-        relativePath: z.string().describe('candidate からの相対パス (例: "01-system-overview.ja.md")'),
+        relativePath: z
+          .string()
+          .describe(
+            'candidate からの相対パス (例: "01-system-overview.ja.md")。先頭に "./" を付けない。documentGlob に合わないものと ".." を含むものは、結果のどこにも出ない',
+          ),
         content: z.string().describe('ファイル本文。git show HEAD:... の出力をそのまま渡す'),
       }),
     )

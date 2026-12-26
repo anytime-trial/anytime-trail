@@ -23,7 +23,7 @@ describe('handleEvaluateReverseSpec（公開版をそのまま呼ぶ）', () => 
     rmSync(candidateDir, { recursive: true, force: true });
   });
 
-  test('ペア・片側だけの文書・読めなかった文書・件数を返す', async () => {
+  test('ペア・片側だけの文書・件数を返し、読めなかった文書が無ければ unreadable は空', async () => {
     const result = await handleEvaluateReverseSpec({
       goldenFiles: [
         { relativePath: '01.ja.md', content: '# A\n本文 alpha\n' },
@@ -47,8 +47,30 @@ describe('handleEvaluateReverseSpec（公開版をそのまま呼ぶ）', () => 
       candidateDir,
     });
 
+    // フェンス内の `# not heading` を candidate の見出しに数えると、design は 1 にならない。
     expect(result.pairs[0].heuristic.design).toBe(1);
+  });
+
+  test('golden のコードフェンスの中の # を、欠けた見出しに数えない', async () => {
+    const result = await handleEvaluateReverseSpec({
+      goldenFiles: [
+        { relativePath: '01.ja.md', content: '# A\n\n```\n# only in fence\n```\n本文 alpha\n' },
+      ],
+      candidateDir,
+    });
+
     expect(result.pairs[0].heuristic.completeness).toBe(1);
+  });
+
+  test('先頭に ./ を付けた relativePath の golden は、結果のどこにも出ない', async () => {
+    const result = await handleEvaluateReverseSpec({
+      goldenFiles: [{ relativePath: './01.ja.md', content: '# A\n本文 alpha\n' }],
+      candidateDir,
+    });
+
+    expect(result.pairs).toEqual([]);
+    expect(result.unmatched.reference).toEqual([]);
+    expect(result.meta.golden_count).toBe(0);
   });
 
   test('candidateDir の外を指すリンクは読まず、ペアにもしない', async () => {
@@ -63,6 +85,9 @@ describe('handleEvaluateReverseSpec（公開版をそのまま呼ぶ）', () => 
       });
 
       expect(result.pairs).toEqual([]);
+      // リンクは candidate として列挙されないので、golden だけにある文書として返る。
+      expect(result.unmatched.reference).toEqual(['link.ja.md']);
+      expect(result.unreadable).toEqual([]);
       expect(JSON.stringify(result)).not.toContain('SECRET');
     } finally {
       rmSync(outside, { recursive: true, force: true });
