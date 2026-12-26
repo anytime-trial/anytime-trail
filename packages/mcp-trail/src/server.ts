@@ -584,7 +584,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   );
 
   // -------------------------------------------------------------------------
-  //  Reverse spec evaluation (markdown-eval-core)
+  //  Reverse spec evaluation (@anytime-trial/markdown-eval-core)
   // -------------------------------------------------------------------------
 
   server.registerTool(

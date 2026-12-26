@@ -2,10 +2,10 @@ import { z } from 'zod';
 
 import {
   evaluateReverseSpec,
-} from '@anytime-markdown/markdown-eval-core';
+} from '@anytime-trial/markdown-eval-core';
 import type {
   EvaluateReverseSpecOutput,
-} from '@anytime-markdown/markdown-eval-core';
+} from '@anytime-trial/markdown-eval-core';
 
 export const EvaluateReverseSpecInputSchema = z.object({
   goldenFiles: z
@@ -20,11 +20,11 @@ export const EvaluateReverseSpecInputSchema = z.object({
   documentGlob: z
     .string()
     .optional()
-    .describe('ペアリング対象の fast-glob パターン (default: "**/*.ja.md")'),
+    .describe('ペアリング対象の glob パターン (picomatch。default: "**/*.ja.md")。否定・絶対パス・".." を含むパターンはどの文書にも合わない'),
   excludeGlobs: z
     .array(z.string())
     .optional()
-    .describe('除外する fast-glob パターン (default: ["_eval/**"])'),
+    .describe('除外する glob パターン (picomatch。default: ["_eval/**"])。golden と candidate の両方に当てる。否定・絶対パス・".." を含むパターンは無視する'),
   maxExcerptChars: z
     .number()
     .int()
@@ -37,8 +37,8 @@ export type EvaluateReverseSpecToolInput = z.infer<typeof EvaluateReverseSpecInp
 
 /**
  * MCP ツール evaluate_reverse_spec の handler。
- * markdown-eval-core を呼ぶ薄いラッパー。LLM 推論は行わず、
- * ペアリング + heuristic スコア + excerpt のみを返す。
+ * 公開版の @anytime-trial/markdown-eval-core を呼ぶ薄いラッパー。LLM 推論は行わず、
+ * ペアリング + heuristic スコア + excerpt と、読めなかった文書（unreadable）を返す。
  */
 export async function handleEvaluateReverseSpec(
   input: EvaluateReverseSpecToolInput,
