@@ -1,6 +1,6 @@
 import type { TrailI18n } from '../i18n/types';
 
-export type TrailViewerTabValue = 0 | 4 | 6 | 9 | 11;
+export type TrailViewerTabValue = 0 | 4 | 9 | 11;
 
 export interface TrailViewerTabDef {
   readonly value: TrailViewerTabValue;
@@ -18,9 +18,10 @@ export function getTrailViewerTabDefs({
   hasC4,
 }: TrailViewerTabOptions): ReadonlyArray<TrailViewerTabDef> {
   // 並び順は push 順が決める（`value` は歴史的な採番で、順序を表さない）。
-  // 掲示順: アクティビティ → 実行記録 → C4モデル → 知識グラフ → パイプライン。
-  // value 5 は廃止した Trace タブ、value 7 は廃止した関数ツリータブ、value 10 は廃止した Chat タブの
-  // 番号。保存済みの深いリンクを別画面へ誤誘導しないよう再利用しない。
+  // 掲示順: アクティビティ → 実行記録 → C4モデル → 知識グラフ。
+  // value 5 は廃止した Trace タブ、value 6 は廃止したパイプラインタブ、value 7 は廃止した関数ツリー
+  // タブ、value 10 は廃止した Chat タブの番号。保存済みの深いリンクを別画面へ誤誘導しないよう
+  // 再利用しない。
   const tabs: TrailViewerTabDef[] = [
     { value: 0, id: 'trail-tab-0', panelId: 'trail-panel-0', i18nKey: 'viewer.tab.analytics', preloadIndex: 0 },
     { value: 9, id: 'trail-tab-9', panelId: 'trail-panel-9', i18nKey: 'viewer.tab.flightRecord' },
@@ -31,7 +32,6 @@ export function getTrailViewerTabDefs({
   }
 
   tabs.push({ value: 11, id: 'trail-tab-11', panelId: 'trail-panel-11', i18nKey: 'viewer.tab.knowledgeGraph' });
-  tabs.push({ value: 6, id: 'trail-tab-6', panelId: 'trail-panel-6', i18nKey: 'viewer.tab.caravan' });
 
   return tabs;
 }

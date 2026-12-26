@@ -4,14 +4,10 @@ import type {
   CaravanBugHistoryRow,
   CaravanDriftEventDetail,
   CaravanDriftEventRow,
-  CaravanFailedItemRow,
   CaravanFlightReviewFindingCountRow,
   CaravanFlightReviewFindingRow,
   CaravanFlightReviewFindingSummary,
   CaravanInvalidationRow,
-  CaravanPipelineRunLogRow,
-  CaravanPipelineRunRow,
-  CaravanPipelineRunStatsByDayRow,
   CaravanRecurringBugRow,
   CaravanReviewHistoryRow,
   CaravanUnaddressedReviewFindingRow,
@@ -19,17 +15,6 @@ import type {
 
 export class CaravanReader {
   constructor(private readonly serverUrl: string) {}
-
-  async probe(): Promise<boolean> {
-    try {
-      const res = await fetch(`${this.serverUrl}/api/caravan/status`);
-      if (!res.ok) return false;
-      const body = await res.json() as { exists: boolean };
-      return body.exists === true;
-    } catch {
-      return false;
-    }
-  }
 
   async listDriftEvents(params: {
     unresolvedOnly?: boolean;
@@ -206,49 +191,6 @@ export class CaravanReader {
     }
     if (params.limit !== undefined) q.set('limit', String(params.limit));
     return this.fetchJson<CaravanFlightReviewFindingRow[]>(`/api/caravan/reviews/flight-findings?${q}`);
-  }
-
-  async listPipelineRunStatsByDay(params: {
-    scope?: string;
-    since?: string;
-  } = {}): Promise<readonly CaravanPipelineRunStatsByDayRow[]> {
-    const q = new URLSearchParams();
-    if (params.scope) q.set('scope', params.scope);
-    if (params.since) q.set('since', params.since);
-    return this.fetchJson<CaravanPipelineRunStatsByDayRow[]>(`/api/caravan/pipeline/runs/by-day?${q}`);
-  }
-
-  async listPipelineRuns(params: {
-    since?: string;
-    wave?: string;
-    status?: string;
-    limit?: number;
-  } = {}): Promise<readonly CaravanPipelineRunRow[]> {
-    const q = new URLSearchParams();
-    if (params.since) q.set('since', params.since);
-    if (params.wave) q.set('wave', params.wave);
-    if (params.status) q.set('status', params.status);
-    if (params.limit !== undefined) q.set('limit', String(params.limit));
-    return this.fetchJson<CaravanPipelineRunRow[]>(`/api/caravan/pipeline/runs?${q}`);
-  }
-
-  async listPipelineRunLogs(params: {
-    runId: string;
-    limit?: number;
-  }): Promise<readonly CaravanPipelineRunLogRow[]> {
-    const q = new URLSearchParams();
-    if (params.limit !== undefined) q.set('limit', String(params.limit));
-    return this.fetchJson<CaravanPipelineRunLogRow[]>(`/api/caravan/pipeline/runs/${encodeURIComponent(params.runId)}/logs?${q}`);
-  }
-
-  async listFailedItems(params: {
-    scope?: string;
-    limit?: number;
-  } = {}): Promise<readonly CaravanFailedItemRow[]> {
-    const q = new URLSearchParams();
-    if (params.scope) q.set('scope', params.scope);
-    if (params.limit !== undefined) q.set('limit', String(params.limit));
-    return this.fetchJson<CaravanFailedItemRow[]>(`/api/caravan/pipeline/failed?${q}`);
   }
 
   /**

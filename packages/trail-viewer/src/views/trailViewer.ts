@@ -25,8 +25,6 @@ import { mountAnalyticsPanel } from './analytics/analyticsPanel';
 import type { AnalyticsPanelViewProps } from './analytics/analyticsPanel';
 import { mountC4Viewer } from './c4/c4Viewer';
 import type { C4ViewerViewProps } from './c4/c4Viewer';
-import { mountCaravanPanel } from './caravan/caravanPanel';
-import type { CaravanPanelViewProps } from './caravan/caravanPanel';
 import { mountFlightRecordPanel, type FlightRecordPanelProps } from './flightRecordPanel';
 import { mountKnowledgeGraphPanel, type KnowledgeGraphPanelProps } from './knowledgeGraphPanel';
 import { createFlightReviewStore, type FlightReviewStore } from '../data/flightReviewStore';
@@ -201,7 +199,6 @@ export function mountTrailViewer(
   // ── Sub-mount handles (keyed by tab number) ──
   let analyticsHandle: ReturnType<typeof mountAnalyticsPanel> | null = null;
   let c4Handle: ReturnType<typeof mountC4Viewer> | null = null;
-  let caravanHandle: ReturnType<typeof mountCaravanPanel> | null = null;
   let flightRecordHandle: ReturnType<typeof mountFlightRecordPanel> | null = null;
   let knowledgeGraphHandle: ReturnType<typeof mountKnowledgeGraphPanel> | null = null;
   let flightReviewStore: FlightReviewStore | null = null;
@@ -349,16 +346,6 @@ export function mountTrailViewer(
       containerHeight: '100%',
       t: props.t,
       locale: props.locale,
-    };
-  }
-
-  // ── Derive CaravanPanel props ──
-  function buildCaravanProps(): CaravanPanelViewProps {
-    return {
-      serverUrl: props.serverUrl ?? '',
-      tokens: props.tokens,
-      isDark: props.isDark ?? true,
-      t: props.t,
     };
   }
 
@@ -742,12 +729,6 @@ export function mountTrailViewer(
         }
         break;
       }
-      case 6: {
-        if (!caravanHandle) {
-          caravanHandle = mountCaravanPanel(panelEl, buildCaravanProps());
-        }
-        break;
-      }
       case 9: {
         if (!flightRecordHandle && props.serverUrl) {
           flightRecordHandle = mountFlightRecordPanel(panelEl, buildFlightRecordProps());
@@ -810,9 +791,6 @@ export function mountTrailViewer(
       const c4Props = buildC4Props();
       if (c4Props) c4Handle.update(c4Props);
     }
-    if (caravanHandle) {
-      caravanHandle.update(buildCaravanProps());
-    }
     if (flightRecordHandle) {
       flightRecordHandle.update(buildFlightRecordProps());
     }
@@ -843,7 +821,6 @@ export function mountTrailViewer(
 
     analyticsHandle?.destroy();
     c4Handle?.destroy();
-    caravanHandle?.destroy();
     flightRecordHandle?.destroy();
     flightRecordHandle = null;
     flightReviewStore?.dispose();

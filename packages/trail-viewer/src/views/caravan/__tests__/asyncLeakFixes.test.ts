@@ -7,18 +7,13 @@
  *  2. renderTable() leaks Tooltip/IconButton handles on filter change
  */
 import { mountBugHistoryPanel, type BugHistoryPanelProps } from '../bugHistoryPanel';
-import { mountPipelineRunsPanel, type PipelineRunsPanelProps } from '../pipelineRunsPanel';
 import type { CaravanReader } from '../../../data/readers/CaravanReader';
 import type {
   CaravanBugHistoryRow,
   CaravanRecurringBugRow,
   CaravanReviewHistoryRow,
   CaravanUnaddressedReviewFindingRow,
-  CaravanPipelineRunLogRow,
-  CaravanPipelineRunRow,
-  CaravanPipelineRunStatsByDayRow,
   CaravanInvalidationRow,
-  CaravanFailedItemRow,
 } from '../../../data/types';
 
 // ---------------------------------------------------------------------------
@@ -89,12 +84,7 @@ function makeReader(overrides: Partial<CaravanReader> = {}): CaravanReader {
     listUnaddressedReviewFindings: () =>
       Promise.resolve([] as readonly CaravanUnaddressedReviewFindingRow[]),
     getReviewHistory: () => Promise.resolve([] as readonly CaravanReviewHistoryRow[]),
-    listPipelineRunStatsByDay: () =>
-      Promise.resolve([] as readonly CaravanPipelineRunStatsByDayRow[]),
-    listPipelineRuns: () => Promise.resolve([] as readonly CaravanPipelineRunRow[]),
-    listPipelineRunLogs: () => Promise.resolve([] as readonly CaravanPipelineRunLogRow[]),
     listInvalidations: () => Promise.resolve([] as readonly CaravanInvalidationRow[]),
-    listFailedItems: () => Promise.resolve([] as readonly CaravanFailedItemRow[]),
     ...overrides,
   } as unknown as CaravanReader;
 }
@@ -159,63 +149,6 @@ describe('mountBugHistoryPanel — ワークスペース切替の世代ガード
   });
 });
 
-
-// ---------------------------------------------------------------------------
-// Fix A: mountPipelineRunsPanel — late async does not mutate after destroy
-// ---------------------------------------------------------------------------
-
-describe('mountPipelineRunsPanel — Fix A: destroy guard', () => {
-  it('late-resolving loadData() does not mutate container after destroy()', async () => {
-    const { promise, resolve } = deferred<readonly CaravanPipelineRunStatsByDayRow[]>();
-    const reader = makeReader({
-      listPipelineRunStatsByDay: () => promise,
-    } as Partial<CaravanReader>);
-
-    const c = document.createElement('div');
-    const handle = mountPipelineRunsPanel(c, {
-      t,
-      reader,
-      isDark: false,
-    } as PipelineRunsPanelProps);
-
-    handle.destroy();
-
-    resolve([]);
-    await flush();
-
-    // root should be removed, no re-render
-    expect(c.querySelector('[aria-label="pipeline-runs"]')).toBeNull();
-  });
-
-  it('stale loadData() response from old reader is ignored after update()', async () => {
-    const { promise: stalePromise, resolve: resolveStale } =
-      deferred<readonly CaravanPipelineRunStatsByDayRow[]>();
-
-    const reader1 = makeReader({
-      listPipelineRunStatsByDay: () => stalePromise,
-    } as Partial<CaravanReader>);
-    const reader2 = makeReader();
-
-    const c = document.createElement('div');
-    const handle = mountPipelineRunsPanel(c, {
-      t,
-      reader: reader1,
-      isDark: false,
-    } as PipelineRunsPanelProps);
-
-    // Switch to reader2 — invalidates token
-    handle.update({ t, reader: reader2, isDark: false } as PipelineRunsPanelProps);
-    await flush();
-
-    // Stale promise resolves — must not call renderSections with stale data
-    // (No crash and container still valid from reader2 load)
-    resolveStale([]);
-    await flush();
-
-    // Pipeline panel should still exist (reader2 load rendered it)
-    expect(c.querySelector('[aria-label="pipeline-runs"]')).not.toBeNull();
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Fix B: mountBugHistoryPanel — renderTable does not accumulate row handles

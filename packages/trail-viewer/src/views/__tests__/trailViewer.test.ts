@@ -209,25 +209,16 @@ describe('mountTrailViewer', () => {
     expect(container.children.length).toBe(0);
   });
 
-  it('メモリタブのパネルコンテナが存在しない(まだ訪問前)', () => {
+  it('タブは アクティビティ / 実行記録 / 知識グラフ の順に並ぶ', () => {
     const container = document.createElement('div');
-    const h = mountTrailViewer(container, makeBaseProps({ initialTab: 0 }));
-    // Tab 6 (memory) should not have been mounted yet
-    const caravanPanel = container.querySelector('#trail-panel-6');
-    expect(caravanPanel).toBeNull();
-    h.destroy();
-  });
-
-  it('タブは アクティビティ / 実行記録 / 知識グラフ / パイプライン の順に並ぶ', () => {
-    const container = document.createElement('div');
-    // C4 / トレースのデータが無い props なので、C4 依存タブ（4 / 5 / 7）は出ない。
+    // C4 のデータが無い props なので、C4 依存タブ（4）は出ない。
     const h = mountTrailViewer(container, makeBaseProps({ initialTab: 0 }));
 
     // ui-core createTabs は id / aria-controls を描画しないため data-value で順序を見る
     const tabValues = [...container.querySelectorAll('[role="tab"]')].map((el) =>
       el.getAttribute('data-value'),
     );
-    expect(tabValues).toEqual(['0', '9', '11', '6']);
+    expect(tabValues).toEqual(['0', '9', '11']);
 
     h.destroy();
   });
