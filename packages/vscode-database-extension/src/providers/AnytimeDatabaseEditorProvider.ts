@@ -145,7 +145,13 @@ export class AnytimeDatabaseEditorProvider
     await document.adapter.revert();
   }
 
-  async backupCustomDocument(): Promise<vscode.CustomDocumentBackup> {
+  async backupCustomDocument(document: DatabaseDocument): Promise<vscode.CustomDocumentBackup> {
+    // 未保存の変更は SQLite のトランザクションにあり、別の場所へ退避できない。成功を返すと
+    // VS Code は復元できるものとして確認なしにウィンドウを閉じ、変更が ROLLBACK で消える。
+    // 失敗させて、VS Code 側の保存確認に委ねる。
+    if (document.adapter.hasUncommittedChanges) {
+      throw new Error("unsaved database changes cannot be backed up; save or revert them first");
+    }
     return { id: "noop", delete: () => {} };
   }
 

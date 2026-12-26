@@ -1,29 +1,18 @@
-import { hasTopLevelLimit, isMutationSql } from "@anytime-markdown/database-core";
-
-const LEADING_COMMENTS = /^(?:\s+|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*/;
-
-/** コメントと空白を飛ばした先頭のキーワードを大文字で返す。 */
-function firstKeyword(sql: string): string {
-  const body = sql.slice(LEADING_COMMENTS.exec(sql)?.[0].length ?? 0);
-  return /^[A-Za-z]+/.exec(body)?.[0].toUpperCase() ?? "";
-}
-
-/** LIMIT を後置できる文（SELECT、または本体が SELECT の WITH）か。 */
-function acceptsTrailingLimit(sql: string): boolean {
-  const keyword = firstKeyword(sql);
-  if (keyword === "SELECT") return true;
-  return keyword === "WITH" && !isMutationSql(sql);
-}
+import { analyzeSqlStatement, hasTopLevelLimit } from "@anytime-markdown/database-core";
 
 /**
  * 結果の取り過ぎを防ぐ LIMIT を、付けられる文にだけ付ける。
  *
- * DDL・PRAGMA・INSERT ... RETURNING などは LIMIT を後置すると構文エラーになるため変えない。
+ * 付けるのは SELECT と、本体が SELECT の WITH だけである。DDL・PRAGMA・VALUES・
+ * INSERT ... RETURNING は LIMIT を後置すると構文エラーになり、WITH に続く INSERT は
+ * 構文エラーにならないまま登録件数が減る。判定できない文も変えない。
  * 既に末尾へ LIMIT がある文も変えない。
  */
 export function applyRowLimit(sql: string, limit: number): string {
-  if (!acceptsTrailingLimit(sql) || hasTopLevelLimit(sql)) return sql;
-  const trimmed = sql.trim();
-  const body = trimmed.endsWith(";") ? trimmed.slice(0, -1).trimEnd() : trimmed;
-  return `${body} LIMIT ${limit}`;
+  const info = analyzeSqlStatement(sql);
+  if (info.explain || info.keyword !== "SELECT") return sql;
+  // 末尾のコメントと `;` を除いてから付ける。行コメントの後ろへ付けると LIMIT がコメントに飲まれる。
+  const body = sql.slice(0, info.contentEnd);
+  if (hasTopLevelLimit(body)) return sql;
+  return `${body.trimStart()} LIMIT ${limit}`;
 }

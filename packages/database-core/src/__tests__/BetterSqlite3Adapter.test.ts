@@ -360,7 +360,10 @@ describe('BetterSqlite3Adapter: 変更の検知', () => {
     t.cleanup();
   });
 
-  it.each(['BEGIN', 'COMMIT', 'ROLLBACK', 'END', 'SAVEPOINT s1', 'RELEASE s1', '-- c\n commit;'])(
+  it.each([
+    'BEGIN', 'COMMIT', 'ROLLBACK', 'END', 'SAVEPOINT s1', 'RELEASE s1', '-- c\n commit;',
+    ';COMMIT', '/* -- */ COMMIT', ' ; ;ROLLBACK',
+  ])(
     'トランザクション制御文 %s の直接実行を拒否する',
     async (sql) => {
       const t = withTempDb();
@@ -447,6 +450,54 @@ describe('BetterSqlite3Adapter: 英数字以外を含むテーブル名', () => 
     const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readonly' });
     await expect(a.countRows('')).rejects.toThrow(/invalid identifier/i);
     await expect(a.countRows('a\u0000b')).rejects.toThrow(/invalid identifier/i);
+    await a.dispose();
+    t.cleanup();
+  });
+});
+
+describe('BetterSqlite3Adapter: 参照だけの文は書き込み扱いにしない', () => {
+  it.each(['PRAGMA journal_mode', 'EXPLAIN INSERT INTO users(name,email) VALUES (1, 2)'])(
+    'readwrite で %p を実行しても、未保存にならずロックも取らない',
+    async (sql) => {
+      const t = withTempDb();
+      const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readwrite' });
+      const r = await a.executeSql(sql);
+      expect(r.isMutation).toBe(false);
+      const other = new Database(t.path, { timeout: 0 });
+      expect(() =>
+        other.exec("INSERT INTO users(name,email) VALUES ('O', 'o@x.com')"),
+      ).not.toThrow();
+      other.close();
+      await a.dispose();
+      t.cleanup();
+    },
+  );
+
+  it.each(['PRAGMA journal_mode', 'EXPLAIN INSERT INTO users(name,email) VALUES (1, 2)'])(
+    'readonly でも %p を実行できる',
+    async (sql) => {
+      const t = withTempDb();
+      const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readonly' });
+      expect(await rejectionMessage(a.executeSql(sql))).toBe('');
+      await a.dispose();
+      t.cleanup();
+    },
+  );
+});
+
+describe('BetterSqlite3Adapter: SQLite がトランザクションを取り消したとき', () => {
+  it('先行する未保存の変更も消えたことをエラーで知らせ、保存を成功扱いにしない', async () => {
+    const t = withTempDb();
+    const a = new BetterSqlite3Adapter({ filePath: t.path, openMode: 'readwrite' });
+    await a.executeSql("INSERT INTO users(name,email) VALUES ('First', 'f@x.com')");
+    // id=1 は既にあるので主キー違反になり、OR ROLLBACK がトランザクション全体を取り消す
+    const message = await rejectionMessage(
+      a.executeSql("INSERT OR ROLLBACK INTO users(id,name,email) VALUES (1, 'Dup', 'd@x.com')"),
+    );
+    expect(message).toMatch(/earlier unsaved changes were discarded/i);
+    expect(await a.countRows('users')).toBe(100);
+    // 取り消されたことは通知済みなので、以後の保存は何もせず成功してよい
+    await expect(a.save()).resolves.toBeUndefined();
     await a.dispose();
     t.cleanup();
   });

@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The editor no longer stays on "Loading database..." after the webview is reloaded.
 - DDL, `PRAGMA` and `INSERT ... RETURNING` no longer fail with a syntax error when run from the SQL input.
 - Opening a table no longer re-fetches its rows endlessly.
+- Reading `PRAGMA journal_mode` or running an `EXPLAIN` statement no longer marks the document as unsaved.
+- When SQLite rolls back the whole transaction for a failed statement, the error now says that earlier unsaved changes were discarded as well.
+- Closing the window with unsaved changes is no longer treated as backed up, so the confirmation is not skipped.
+- The row limit now applies to a `SELECT` that ends with a line comment.
 
 ### Changed
 

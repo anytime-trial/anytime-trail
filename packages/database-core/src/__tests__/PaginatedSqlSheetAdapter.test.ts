@@ -144,3 +144,46 @@ describe('PaginatedSqlSheetAdapter', () => {
     expect(sa.getSnapshot()).toBe(before);
   });
 });
+
+describe('PaginatedSqlSheetAdapter: 応答の順序', () => {
+  function deferredAdapter(): {
+    adapter: DatabaseAdapter;
+    resolvers: Array<(r: QueryResult) => void>;
+  } {
+    const resolvers: Array<(r: QueryResult) => void> = [];
+    const adapter = {
+      id: 'sqlite-better',
+      displayName: 'deferred',
+      capabilities: { readOnly: false, canTransactionalSave: true, canExportBytes: false },
+      selectRows: () => new Promise<QueryResult>((resolve) => resolvers.push(resolve)),
+    } as unknown as DatabaseAdapter;
+    return { adapter, resolvers };
+  }
+  const result = (value: string): QueryResult => ({
+    columns: ['c'],
+    rows: [[value]],
+    executionTimeMs: 0,
+    isMutation: false,
+  });
+
+  it('ページ取得中に結果を差し替えたら、遅れて届いた取得結果で上書きしない', async () => {
+    const { adapter, resolvers } = deferredAdapter();
+    const sheet = new PaginatedSqlSheetAdapter({ databaseAdapter: adapter, tableName: 't' });
+    const loading = sheet.loadPage(1, 10);
+    sheet.applyQueryResult(result('schema'));
+    resolvers[0]?.(result('stale rows'));
+    await loading;
+    expect(sheet.getSnapshot().cells).toEqual([['schema']]);
+  });
+
+  it('ページ取得が重なったら、後から要求したページを表示する', async () => {
+    const { adapter, resolvers } = deferredAdapter();
+    const sheet = new PaginatedSqlSheetAdapter({ databaseAdapter: adapter, tableName: 't' });
+    const first = sheet.loadPage(1, 10);
+    const second = sheet.loadPage(2, 10);
+    resolvers[1]?.(result('page 2'));
+    resolvers[0]?.(result('page 1'));
+    await Promise.all([first, second]);
+    expect(sheet.getSnapshot().cells).toEqual([['page 2']]);
+  });
+});

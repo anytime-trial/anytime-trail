@@ -122,4 +122,15 @@ describe('AnytimeDatabaseEditorProvider', () => {
     expect(posted).toContainEqual({ type: 'initError', message: 'schema boom' });
     expect(logger.error).toHaveBeenCalled();
   });
+
+  it('未保存の変更がある間は、バックアップを成功扱いにしない', async () => {
+    const dirty = makeProvider({ hasUncommittedChanges: true });
+    await expect(dirty.provider.backupCustomDocument(dirty.document)).rejects.toThrow(
+      /cannot be backed up/,
+    );
+    const clean = makeProvider({ hasUncommittedChanges: false });
+    await expect(clean.provider.backupCustomDocument(clean.document)).resolves.toMatchObject({
+      id: 'noop',
+    });
+  });
 });

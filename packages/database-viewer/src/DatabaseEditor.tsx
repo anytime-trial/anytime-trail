@@ -386,7 +386,7 @@ const DatabaseEditorInner: React.FC<Readonly<InnerProps>> = ({
       const name = headers[col];
       if (!name) return;
       // 列名にスペースや特殊記号が含まれる場合はダブルクォートで囲んで安全に
-      const ident = /^[A-Za-z_]\w*$/.test(name) ? name : `"${name.replaceAll('"', '""')}"`;
+      const ident = /^[A-Za-z_]\w*$/.test(name) ? name : quoteIdentifier(name);
       sqlPanelRef.current?.insertText(ident);
     },
     [activeTab],

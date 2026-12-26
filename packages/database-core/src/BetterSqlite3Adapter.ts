@@ -10,7 +10,8 @@ import type {
   TableInfo,
 } from './types';
 import { quoteIdentifier } from './identifier';
-import { isMutationSql } from './sqlMutationCheck';
+import { isMutationSql, isTransactionControlSql } from './sqlMutationCheck';
+import { analyzeSqlStatement } from './sqlStatement';
 
 export interface BetterSqlite3AdapterOptions {
   readonly filePath: string;
@@ -168,40 +169,39 @@ export class BetterSqlite3Adapter implements DatabaseAdapter {
 
     const start = performance.now();
     const stmt = this.db.prepare(sql);
-    // 書き込みかどうかは SQL の先頭語でなく SQLite の判定で決める。先頭語では
-    // `INSERT ... RETURNING`（行を返す書き込み）や `PRAGMA user_version = n` を取りこぼす。
-    const isWrite = !stmt.readonly;
+    const isWrite = isWriteStatement(stmt, sql);
     if (isWrite && this.capabilities.readOnly) {
       throw new Error('database is opened in read-only mode');
     }
 
+    const hadTransaction = this.db.inTransaction;
     const startedTransaction = isWrite && this.ensureWriteTransaction();
     try {
-      if (stmt.reader) {
-        const rowsRaw = stmt.all() as ReadonlyArray<Record<string, unknown>>;
-        const columns = stmt.columns().map((c) => c.name);
-        const rows = rowsRaw.map((r) => columns.map((c) => formatCell(r[c])));
-        return {
-          columns,
-          rows,
-          executionTimeMs: performance.now() - start,
-          isMutation: isWrite,
-        };
+      const result = runStatement(stmt, start, isWrite);
+      if ((hadTransaction || startedTransaction) && !this.db.inTransaction) {
+        // 制御文は拒否しているので通常は起きない。起きたら黙って進めず、状態のずれを知らせる。
+        throw new Error('the statement ended the transaction that holds unsaved changes');
       }
-
-      const result = stmt.run();
-      return {
-        columns: [],
-        rows: [],
-        rowsAffected: result.changes,
-        executionTimeMs: performance.now() - start,
-        isMutation: isWrite,
-      };
+      return result;
     } catch (e) {
+      if (hadTransaction && !this.db.inTransaction) {
+        // `INSERT OR ROLLBACK` の制約違反やトリガの RAISE(ROLLBACK) では、SQLite が
+        // トランザクション全体を取り消す。先行する未保存の変更も消えたことを知らせないと、
+        // 利用者は保存できたと誤認する。
+        const reason = e instanceof Error ? e.message : String(e);
+        throw new Error(
+          `${reason} (the statement rolled back the transaction, so earlier unsaved changes were discarded as well)`,
+        );
+      }
       // この文のために取った書き込みロックを、失敗したまま持ち続けない。
       if (startedTransaction && this.db.inTransaction) this.db.exec('ROLLBACK');
       throw e;
     }
+  }
+
+  /** 未保存の変更（開いたままのトランザクション）があるか。 */
+  get hasUncommittedChanges(): boolean {
+    return this.db.inTransaction;
   }
 
   /** 未保存の変更を DB ファイルへ確定（COMMIT）し、書き込みロックを手放す。 */
@@ -224,14 +224,37 @@ export class BetterSqlite3Adapter implements DatabaseAdapter {
   }
 }
 
-const TRANSACTION_CONTROL_KEYWORDS = new Set([
-  'BEGIN', 'COMMIT', 'END', 'ROLLBACK', 'SAVEPOINT', 'RELEASE',
-]);
+/**
+ * 文が DB を変更するかを返す。
+ *
+ * 出所は SQLite の判定（stmt.readonly）である。先頭語では `INSERT ... RETURNING` や
+ * `PRAGMA user_version = n` を取りこぼす。ただし SQLite は、変更しない次の 2 つも
+ * 「読み取り専用でない」と報告するので除く。除かないと、参照しただけで書き込みロックを取る。
+ * - EXPLAIN 付きの文: 接頭辞を除いた文と同じ値が返るが、実行はされない
+ * - 値を渡さない PRAGMA（`PRAGMA journal_mode` など）: 参照だけである
+ */
+function isWriteStatement(stmt: Database.Statement, sql: string): boolean {
+  if (stmt.readonly) return false;
+  const info = analyzeSqlStatement(sql);
+  if (info.explain) return false;
+  return !(info.keyword === 'PRAGMA' && !info.hasAssignmentOrCall);
+}
 
-function isTransactionControlSql(sql: string): boolean {
-  const stripped = sql.replace(/--[^\n]*\n?/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ').trimStart();
-  const firstToken = /^[A-Za-z]+/.exec(stripped)?.[0]?.toUpperCase() ?? '';
-  return TRANSACTION_CONTROL_KEYWORDS.has(firstToken);
+function runStatement(stmt: Database.Statement, start: number, isWrite: boolean): QueryResult {
+  if (stmt.reader) {
+    const rowsRaw = stmt.all() as ReadonlyArray<Record<string, unknown>>;
+    const columns = stmt.columns().map((col) => col.name);
+    const rows = rowsRaw.map((r) => columns.map((col) => formatCell(r[col])));
+    return { columns, rows, executionTimeMs: performance.now() - start, isMutation: isWrite };
+  }
+  const result = stmt.run();
+  return {
+    columns: [],
+    rows: [],
+    rowsAffected: result.changes,
+    executionTimeMs: performance.now() - start,
+    isMutation: isWrite,
+  };
 }
 
 function formatCell(v: unknown): string {
