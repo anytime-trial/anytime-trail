@@ -202,40 +202,6 @@ describe('CaravanApiHandler — additional coverage', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  describe('handleStatus', () => {
-    it('returns exists:false when no dbPath configured', async () => {
-      const h = new CaravanApiHandler(makeMockLogger(), null);
-      const result = await h.handleStatus();
-      expect(result).toEqual({ exists: false });
-    });
-
-    it('未設定時に cwd 配下の本番 DB へ暗黙フォールバックしない', async () => {
-      // 実行場所に本番と同じ配置の caravan-book.db があっても掴まない。
-      // 掴むと「未設定」の判定が実行場所依存になり、CI では常に不在で pass するため
-      // 永久に検知されない（code-quality.md §15 の保護領域フォールバック禁止）。
-      const cwdDir = fs.mkdtempSync(path.join(os.tmpdir(), 'memory-api-cwd-'));
-      const prodDbDir = path.join(cwdDir, '.anytime', 'trail', 'db');
-      fs.mkdirSync(prodDbDir, { recursive: true });
-      fs.writeFileSync(path.join(prodDbDir, 'caravan-book.db'), '');
-      const originalCwd = process.cwd();
-      const originalTrailHome = process.env['TRAIL_HOME'];
-      delete process.env['TRAIL_HOME'];
-      process.chdir(cwdDir);
-      try {
-        const h = new CaravanApiHandler(makeMockLogger(), null);
-        expect(await h.handleStatus()).toEqual({ exists: false });
-      } finally {
-        process.chdir(originalCwd);
-        if (originalTrailHome === undefined) {
-          delete process.env['TRAIL_HOME'];
-        } else {
-          process.env['TRAIL_HOME'] = originalTrailHome;
-        }
-        fs.rmSync(cwdDir, { recursive: true, force: true });
-      }
-    });
-  });
-
   describe('dispose', () => {
     it('can be called multiple times without throwing', () => {
       const h = new CaravanApiHandler(makeMockLogger(), dbPath);
@@ -310,30 +276,6 @@ describe('CaravanApiHandler — additional coverage', () => {
     it('returns empty when db not available', async () => {
       const h = new CaravanApiHandler(makeMockLogger(), path.join(tmpDir, 'no-such.db'));
       expect(await h.getReviewHistory({})).toEqual([]);
-    });
-  });
-
-  describe('listPipelineRunStatsByDay', () => {
-    it('returns empty when db not available', async () => {
-      const h = new CaravanApiHandler(makeMockLogger(), path.join(tmpDir, 'no-such.db'));
-      expect(await h.listPipelineRunStatsByDay({})).toEqual([]);
-    });
-
-    it('filters by scope', async () => {
-      const rows = await handler.listPipelineRunStatsByDay({ scope: 'nonexistent-scope' });
-      expect(rows).toEqual([]);
-    });
-  });
-
-  describe('listFailedItems', () => {
-    it('returns empty when db not available', async () => {
-      const h = new CaravanApiHandler(makeMockLogger(), path.join(tmpDir, 'no-such.db'));
-      expect(await h.listFailedItems({})).toEqual([]);
-    });
-
-    it('filters by scope', async () => {
-      const rows = await handler.listFailedItems({ scope: 'no-such-scope' });
-      expect(rows).toEqual([]);
     });
   });
 

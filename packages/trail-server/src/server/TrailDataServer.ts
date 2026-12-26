@@ -1015,9 +1015,6 @@ export class TrailDataServer {
       });
     });
 
-    t.exact('GET', '/api/caravan/status', ({ res }) =>
-      this.respondCaravanJson(res, '/api/caravan/status', this.caravanApi.handleStatus()));
-
     // 知識グラフ（共起ネットワーク表示用）。DB 未設定・不在は 200 + null（0 件の空配列と区別する）
     t.exact('GET', '/api/caravan/knowledge-graph', (ctx) =>
       this.respondCaravanJson(ctx.res, '/api/caravan/knowledge-graph', this.caravanApi.getKnowledgeGraph({
@@ -1167,32 +1164,6 @@ export class TrailDataServer {
           limit: clampInt(ctx.url.searchParams.get('limit'), 200, 1, 1000),
         }));
     });
-
-    t.exact('GET', '/api/caravan/pipeline/runs/by-day', (ctx) =>
-      this.respondCaravanJson(ctx.res, '/api/caravan/pipeline/runs/by-day', this.caravanApi.listPipelineRunStatsByDay({
-        scope: ctx.queryOpt('scope'),
-        since: ctx.queryOpt('since'),
-      })));
-
-    t.exact('GET', '/api/caravan/pipeline/runs', (ctx) =>
-      this.respondCaravanJson(ctx.res, '/api/caravan/pipeline/runs', this.caravanApi.listPipelineRuns({
-        since: ctx.queryOpt('since'),
-        wave: ctx.queryOpt('wave'),
-        status: ctx.queryOpt('status'),
-        limit: clampInt(ctx.url.searchParams.get('limit'), 100, 1, 200),
-      })));
-
-    t.pattern('GET', /^\/api\/caravan\/pipeline\/runs\/([^/]+)\/logs$/, (ctx) =>
-      this.respondCaravanJson(ctx.res, '/api/caravan/pipeline/runs/:runId/logs', this.caravanApi.listPipelineRunLogs({
-        runId: decodeURIComponent(ctx.params[0] ?? ''),
-        limit: clampInt(ctx.url.searchParams.get('limit'), 200, 1, 200),
-      })));
-
-    t.exact('GET', '/api/caravan/pipeline/failed', (ctx) =>
-      this.respondCaravanJson(ctx.res, '/api/caravan/pipeline/failed', this.caravanApi.listFailedItems({
-        scope: ctx.queryOpt('scope'),
-        limit: clampInt(ctx.url.searchParams.get('limit'), 50, 1, 200),
-      })));
 
     // 消費者は将来のグラフ表示。撤去可否は CaravanApiHandler.listInvalidations のコメント参照
     t.exact('GET', '/api/caravan/edges/invalidations', (ctx) =>
