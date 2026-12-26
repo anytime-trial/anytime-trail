@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-26
+
 ### Removed
 
 - Removed the runtime trace feature: the "Run with Trace" command, the CodeLens shown on tests and `package.json` scripts, the Trace tab in Trail Viewer, and the notification shown when a trace file is saved. Saved trace files (`<TRAIL_HOME>/trace/*.json`) are left in place.

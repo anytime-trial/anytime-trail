@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-26
+
 ### Removed
 
 - Removed the call hierarchy service (the `./c4/callHierarchy` export), because the function tree screen was removed.

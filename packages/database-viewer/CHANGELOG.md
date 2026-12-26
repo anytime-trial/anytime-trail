@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
 ### Fixed
 
+- `INSERT ... SELECT`, `UPDATE` and `DELETE` run from the SQL input are no longer silently limited to the row limit + 1 rows.
 - Opening a table tab no longer issues `countRows` and `selectRows` endlessly.
 - `LIMIT` is appended only to `SELECT` (and `WITH` whose body is `SELECT`). DDL, `PRAGMA` and `INSERT ... RETURNING` used to fail with a syntax error.
 - Double quotes in a table name are escaped in the initial SQL of the input.

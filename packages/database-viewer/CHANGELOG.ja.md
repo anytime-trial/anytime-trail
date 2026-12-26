@@ -6,8 +6,11 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
 ### 修正
 
+- SQL 入力欄から実行した `INSERT ... SELECT`・`UPDATE`・`DELETE` が、行数の上限 + 1 件で黙って打ち切られる問題を直した。
 - テーブルタブを開くと `countRows` と `selectRows` が止まらずに繰り返される問題を直した。
 - SQL の実行時、`LIMIT` を `SELECT`（と本体が `SELECT` の `WITH`）にだけ付けるようにした。DDL・`PRAGMA`・`INSERT ... RETURNING` が構文エラーになっていた。
 - 入力欄の初期 SQL で、テーブル名の引用符を二重化する。
