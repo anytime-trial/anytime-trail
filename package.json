@@ -1,0 +1,89 @@
+{
+  "name": "anytime-trail-monorepo",
+  "version": "2.4.0",
+  "private": true,
+  "workspaces": [
+    "packages/spreadsheet-core",
+    "packages/spreadsheet-viewer",
+    "packages/chart-core",
+    "packages/database-core",
+    "packages/graph-core",
+    "packages/ui-core",
+    "packages/vscode-common",
+    "packages/vscode-trail-extension",
+    "packages/trail-server",
+    "packages/code-analysis-core",
+    "packages/code-analysis-typescript",
+    "packages/code-analysis-python",
+    "packages/trail-activity",
+    "packages/trail-db",
+    "packages/trail-viewer",
+    "packages/cooccurrence-viewer",
+    "packages/mcp-trail",
+    "packages/trail-caravan-book",
+    "packages/markdown-catalog",
+    "packages/markdown-eval-core",
+    "packages/process-core",
+    "packages/trail-web",
+    "packages/database-viewer",
+    "packages/vscode-database-extension"
+  ],
+  "scripts": {
+    "test": "npm test --workspaces --if-present",
+    "test:release": "node --test \"scripts/release/*.test.mjs\"",
+    "build:deps": "node scripts/vscode-extension/_build-workspace-deps.mjs packages/vscode-trail-extension",
+    "package": "npm run build:deps && npm run package -w anytime-trail"
+  },
+  "devDependencies": {
+    "tsx": "4.23.1",
+    "typescript": "6.0.3"
+  },
+  "overrides": {
+    "parse5": "8.1.1",
+    "ip-address": "10.7.5",
+    "fast-uri": "3.1.9",
+    "serialize-javascript": "7.1.4",
+    "diff": "8.0.3",
+    "postcss": "8.5.25",
+    "next": "16.4.6",
+    "handlebars": "4.7.10",
+    "brace-expansion": "1.1.21",
+    "ignore": "7.0.5",
+    "ws": "8.23.1",
+    "semver@7": "7.8.6",
+    "dompurify": "3.5.1",
+    "sharp": "0.35.5",
+    "proxy-addr": "2.0.8",
+    "source-map-js": "1.2.2",
+    "nanoid": "3.3.18",
+    "browserslist": "4.28.9",
+    "body-parser": "2.4.0",
+    "zod": "4.6.7",
+    "gray-matter": {
+      "js-yaml": {
+        ".": "3.15.2",
+        "argparse": "2.0.1"
+      }
+    },
+    "@istanbuljs/load-nyc-config": {
+      "js-yaml": {
+        ".": "3.15.2",
+        "argparse": "2.0.1"
+      }
+    },
+    "typed-rest-client": {
+      "qs": "6.17.1"
+    },
+    "qs": "6.17.1",
+    "hono": "4.13.23",
+    "@hono/node-server": "2.1.11",
+    "glob@>=9.0.0 <14.0.2": "14.0.6",
+    "minimatch@>=7.0.0 <11.0.1": {
+      ".": "11.0.9",
+      "brace-expansion": "5.1.2"
+    },
+    "minimatch@>=11.0.1": {
+      "brace-expansion": "5.1.2"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+out
+dist
+node_modules
+prebuilt-vscode
+.next
+next-env.d.ts
+# jest の出力だけを除外する。`coverage/` と書くと、ソースの `src/**/coverage/` まで除外される。
+/coverage/
+/packages/*/coverage/
+.vscode-test/
+*.vsix
+*.tsbuildinfo
+.env*
+!.env*.example
+.anytime
+.claude/*
+# リリース手順スキルだけを追跡する。他のスキルは拡張が配置する複製で、管理外のままにする。
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/production-release/
+.vscode
+.worktrees
+.serena
+
+# build 時生成の第三者ライセンス表記（配布物に同梱・コミットしない）
+packages/vscode-*-extension/THIRD-PARTY-NOTICES.md

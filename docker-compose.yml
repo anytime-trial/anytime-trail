@@ -1,0 +1,24 @@
+services:
+  anytime-trail:
+    build:
+      context: .
+      target: local
+    extra_hosts:
+      # Docker Desktop は自動で解決するが、素の Linux Docker Engine では未定義のため、
+      # host-gateway でブリッジ GW を host.docker.internal に割り当てる（ローカルの ollama 用）。
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - .:/anytime-trail                                       # プロジェクトソースコードを共有
+      - node_modules:/anytime-trail/node_modules               # node_modules を名前付きボリュームで永続化（ホストと分離）
+      - ${HOME}/.ssh:/home/user/.ssh:cached                    # SSH 鍵を共有（git push/pull 用）
+      - ${HOME}/.claude:/home/user/.claude:cached              # Claude Code 設定を共有
+      - ${HOME}/.gemini:/home/user/.gemini:cached              # gemini 設定を共有
+      - ${HOME}/.codex:/home/user/.codex:cached                # codex 設定・認証を共有
+      # ホストに無いディレクトリは Docker が root 所有で作り、ホスト側から書けなくなる。.codex / .gemini / .kiro は起動前にホストで mkdir -p しておく
+      - ${HOME}/.kiro:/home/user/.kiro:cached                  # Kiro CLI 設定・サインインを共有
+      - ${HOME}/Shared:/Shared                                 # 他リポジトリ（anytime-markdown-docs・anytime-markdown など）
+
+
+# 名前付きボリューム: コンテナ削除後も node_modules を保持
+volumes:
+  node_modules:
