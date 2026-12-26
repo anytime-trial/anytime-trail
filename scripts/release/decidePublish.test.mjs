@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { decidePublish, decideRelease, parseMarketplaceVersions, tagNameFor } from './decidePublish.mjs';
-import { TARGETS } from './targets.mjs';
+import { TARGETS } from './extensions.mjs';
 
 test('tagNameFor: 版から trail-v 接頭辞のタグ名を作る', () => {
-  assert.equal(tagNameFor('2.3.1'), 'trail-v2.3.1');
+  assert.equal(tagNameFor('trail-v', '2.3.1'), 'trail-v2.3.1');
 });
 
 test('tagNameFor: semver の形でない版は例外にする', () => {
   for (const bad of ['', '2.3', 'v2.3.1', '2.3.1-beta.1', '2.3.1; rm -rf /', undefined]) {
-    assert.throws(() => tagNameFor(bad), /version/);
+    assert.throws(() => tagNameFor('trail-v', bad), /version/);
   }
 });
 

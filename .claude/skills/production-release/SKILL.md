@@ -1,13 +1,15 @@
 ---
 name: production-release
-description: Anytime Trail 拡張の本番リリース手順。「リリース」「本番リリース」「拡張機能をリリース」「Marketplace に公開」「バージョンを上げてリリース」などの指示で使用する。VSIX を手元で作るだけの依頼には使わない（`scripts/vscode-extension/build-trail.sh` で足りる）。
+description: Anytime Trail 拡張と Anytime Database 拡張の本番リリース手順。「リリース」「本番リリース」「拡張機能をリリース」「Marketplace に公開」「バージョンを上げてリリース」などの指示で使用する。VSIX を手元で作るだけの依頼には使わない（`scripts/vscode-extension/build-trail.sh`・`build-database.sh` で足りる）。
 ---
 
-# Anytime Trail 本番リリース
+# Anytime Trail・Anytime Database 本番リリース
 
 更新日: 2026-12-26
 
-Anytime Trail 拡張（`anytime-trial.anytime-trail`）を Marketplace へ公開する手順。公開は `main` への push で CI（`.github/workflows/ci.yml` の `publish-trail`）が行う。設計書は `<docsRoot>/spec/31.trail/01.vscode-trail-extension/release-pipeline.ja.md`。
+Anytime Trail（`anytime-trial.anytime-trail`）と Anytime Database（`anytime-trial.anytime-database`）を Marketplace へ公開する手順。両方でも片方でもよい。公開は `main` への push で CI（`.github/workflows/ci.yml` の `publish`）が行う。設計書は `<docsRoot>/spec/31.trail/01.vscode-trail-extension/release-pipeline.ja.md`。
+
+以下の `<ext>` は `trail` か `database`、`<versions>` は出す拡張と版を並べたもの（例: `trail-v2.4.0-database-v0.4.0`）とする。両方を出すときは、版上げからマージまでを 1 回で行う。
 
 ## 実行モデル
 
@@ -25,38 +27,47 @@ git branch --show-current   # develop であること
 git status                  # 未コミットの変更が無いこと
 git fetch origin main       # main は GitHub 上のマージで進む。以降は origin/main を基準にする
 git pull origin develop     # 最新にする（origin に develop が無ければ段 8 の push で作られる）
-git switch -c feature/release-trail-v<version>   # 版と CHANGELOG はこの作業ブランチで直す
+git switch -c feature/release-<versions>   # 版と CHANGELOG はこの作業ブランチで直す
 ```
 
 - 永続ブランチへ直接コミットしない。版上げも例外ではなく、ゲートの脱出口（`ANYTIME_ALLOW_PERSISTENT_BRANCH_COMMIT`）は使わない。
 - 未コミットの変更があれば、コミット・退避・破棄のどれにするかを人へ聞く。
-- **切り出し元の版を確かめる。** anytime-markdown の GitHub に trail 拡張と `publish-trail` ジョブが残っている間は、両方で別々に版を上げない。
+- **切り出し元の版を確かめる。** anytime-markdown に拡張と公開ジョブが残っている間は、両方で別々に版を上げない。
 
   ```bash
-  gh api "repos/anytime-trial/anytime-markdown/contents/packages/vscode-trail-extension/package.json?ref=develop" \
-    -H "Accept: application/vnd.github.raw" | grep '"version"'
+  gh api repos/anytime-trial/anytime-markdown --jq .full_name   # 読めることを先に確かめる
+  for ref in develop master; do
+    for ext in trail database; do
+      echo "== $ref $ext"
+      gh api "repos/anytime-trial/anytime-markdown/contents/packages/vscode-$ext-extension/package.json?ref=$ref" \
+        -H "Accept: application/vnd.github.raw" | grep '"version"'
+    done
+  done
   ```
 
-  404 なら切り出し元から除かれている。本リポジトリより新しい版が返ったら止めて、人へ報告する。
+  リポジトリを読めたうえでの 404 は、切り出し元から除かれたことを示す。残っていれば、その旨を人へ報告する。本リポジトリより新しい版が返ったら止める。
 
 ### 段 2: バージョン更新
 
-公開の判定は `packages/vscode-trail-extension/package.json` の `version` で行う（タグ `trail-v<version>`）。
+公開の判定は、拡張の `package.json` の `version` で行う（タグ `<ext>-v<version>`）。出さない拡張の版は変えない。
 
-| 同期セット（同じ版にする） | 上げないもの |
+| 拡張 | 同期セット（同じ版にする） |
 | --- | --- |
-| `package.json`（root）、`packages/vscode-trail-extension/package.json`、`packages/trail-activity/package.json` | ほかの全パッケージ（独立した版。webpack が同梱する）。`vscode-database-extension` は本手順の対象外 |
+| trail | `package.json`（root）、`packages/vscode-trail-extension`、`packages/trail-activity` |
+| database | `packages/vscode-database-extension`、`packages/database-core`、`packages/database-viewer` |
 
+- ほかのパッケージは独立した版なので上げない。webpack が同梱する。
+- `database-core` は anytime-markdown にも複製がある。版を上げたら、未反映であることを完了報告に書く。
 - 版は `x.y.z` の形にする。prerelease（`-beta.1` など）は判定スクリプトが拒む。
-- 3 つの `package.json` を手で直したあと、`npm install --package-lock-only --ignore-scripts` で `package-lock.json` を合わせる。差分が版の行だけであることを `git diff package-lock.json` で確かめる。依存の版が動いたら止めて、人へ聞く（パッケージの更新は都度承認）。
+- 同期セットの `package.json` を手で直したあと、`npm install --package-lock-only --ignore-scripts` で `package-lock.json` を合わせる。差分が版の行だけであることを `git diff package-lock.json` で確かめる。依存の版が動いたら止めて、人へ聞く（パッケージの更新は都度承認）。
 - 同梱スキルを直していれば、`packages/vscode-trail-extension/skills/manifest.json` の版が上がっていることを確かめる。上がっていないスキルは、導入済みの環境で置き換わらない。
 
 ### 段 3: CHANGELOG 更新
 
-次の 3 つを同時に直す。
+出す拡張ごとに、次を同時に直す。
 
-- `packages/vscode-trail-extension/CHANGELOG.md`（英語）と `CHANGELOG.ja.md`（日本語）
-- `packages/trail-activity/CHANGELOG.md`（英語のみ）
+- 拡張の `CHANGELOG.md`（英語）と `CHANGELOG.ja.md`（日本語）
+- 同期セットのほかのパッケージの `CHANGELOG.md`（英語のみ）
 
 - `## [Unreleased]` の下の項目を `## [x.y.z] - YYYY-MM-DD` の節へ移し、`## [Unreleased]` は空で残す。
 - 節の見出しは、英語が Added / Changed / Fixed / Removed / Security、日本語が 追加 / 変更 / 修正 / 削除 / セキュリティ。
@@ -89,6 +100,8 @@ critical / high があれば、該当パッケージの更新を人に承認し�
   echo "logs: $logs"
   [ "$failed" = 0 ] || { grep -HE '^FAIL|^  ● |::error' "$logs"/*.log; exit 1; }
   npm run package || exit 1
+  node scripts/vscode-extension/_build-workspace-deps.mjs packages/vscode-database-extension || exit 1
+  npm run package -w anytime-database || exit 1
 )
 echo "exit=$?"   # 0 以外なら段 6 へ進まない
 ```
@@ -116,80 +129,82 @@ echo "exit=$?"   # 0 以外なら段 6 へ進まない
 
 ### 段 6・7: VSIX の作成と手元への導入
 
+出す拡張のスクリプトを実行する。
+
 ```bash
 bash scripts/vscode-extension/build-trail.sh
+bash scripts/vscode-extension/build-database.sh
 ```
 
-`scripts/vscode-extension/dist/anytime-trail.vsix` ができ、手元の VS Code へ入る。手元の環境向けの 1 本だけで、公開されるのは CI が作る 4 本（`linux-x64`・`linux-arm64`・`win32-x64`・`win32-arm64`）である。
+`scripts/vscode-extension/dist/` に VSIX ができ、手元の VS Code へ入る。手元の環境向けの 1 本だけで、公開されるのは CI が作る 4 本（`linux-x64`・`linux-arm64`・`win32-x64`・`win32-arm64`）である。
 
 - CLI は `@vscode/vsce` を exact 固定で呼ぶ。別名の `vsce` は凍結された非推奨パッケージで、公開がタイムアウトする。
-- 版の正は `ci.yml` の `env.VSCE_SPEC`。`build-trail.sh` の既定値と同じにする。上げるときは両方を同時に直す（食い違いは `npm run test:release` が見つける）。
+- 版の正は `ci.yml` の `env.VSCE_SPEC`。`build-trail.sh`・`build-database.sh` の既定値と同じにする。上げるときは全部を同時に直す（食い違いは `npm run test:release` が見つける）。
 
 ### 段 8: コミット・マージ・push
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-git branch --show-current     # feature/release-trail-v<version> であること
+git branch --show-current     # feature/release-<versions> であること
 git status --porcelain
-git add package.json package-lock.json packages/vscode-trail-extension/package.json \
-  packages/vscode-trail-extension/CHANGELOG.md packages/vscode-trail-extension/CHANGELOG.ja.md \
-  packages/trail-activity/package.json packages/trail-activity/CHANGELOG.md
-git diff --cached --stat      # 上の 7 ファイルだけであること
-git commit -m "release: trail v<version>"
+git add package-lock.json <同期セットの package.json と CHANGELOG をファイル名で>
+git diff --cached --stat      # 版と CHANGELOG のファイルだけであること
+git commit -m "release: trail v<version> / database v<version>"   # 出す拡張だけを書く
 # ここでマージ前レビュー（pr-review-toolkit:code-reviewer）を行い、error / warn を直す
 git switch develop
-git merge --no-ff feature/release-trail-v<version>
-git branch -d feature/release-trail-v<version>
-RELEASE_SHA="$(git rev-parse HEAD)"   # 以降の CI の確認とマージは、この SHA で絞る
+git merge --no-ff feature/release-<versions>
+git branch -d feature/release-<versions>
+git rev-parse HEAD            # この SHA を控える。以降の <release-sha> に書き込む
 git push origin develop
 ```
 
-- マージ前レビューは省かない。対象は 7 ファイルで、版の食い違いと CHANGELOG の英日の差を見てもらう。
+- `<release-sha>` は変数にせず、値をそのまま書く。コマンドの呼び出しをまたぐと変数は消え、空の値では `gh` の絞り込みと照合が黙って外れるためである。
+- マージ前レビューは省かない。版の食い違いと CHANGELOG の英日の差を見てもらう。
 - 身に覚えのない変更が `git status` に出たら、コミットせず止めて確認する。
-- push が拒まれたら `git pull --rebase origin develop` のあと、段 5 からやり直す。
+- push が拒まれたら `git pull --no-rebase origin develop` で取り込み、段 5 をやり直す。通ったら `git rev-parse HEAD` で `<release-sha>` を取り直し、push する。版上げのコミットは済んでいるので、作業ブランチは作り直さない。
 
 ### 段 8.5: CI 検証ゲート
 
 ```bash
-gh run list --commit "$RELEASE_SHA" --event push
+gh run list --commit <release-sha> --event push
 gh run watch <run-id> --exit-status
 ```
 
 - `--commit` で絞るのは、直近の 1 件が今回の push の実行とは限らないためである。0 件なら登録を待って取り直す。
 
-失敗したら原因を直し、**段 5 からやり直す**。
+失敗したら、`develop` から切った作業ブランチで直して `develop` へマージし、**段 5 からやり直す**。通ったら `<release-sha>` を取り直して push する。
 
 **ループバックルール**: 段 5 を通ったあと、段 9 のマージまでにコードを直したら、規模に関わらず段 5 へ戻る。
 
 ### 段 9: PR 作成・マージ
 
 ```bash
-gh pr create --base main --head develop --title "release: trail v<version>" --body "trail v<version> リリース"
+gh pr create --base main --head develop --title "release: trail v<version> / database v<version>" --body "リリース"
 gh pr checks <番号> --watch
-gh pr merge <番号> --merge --match-head-commit "$RELEASE_SHA"
+gh pr merge <番号> --merge --match-head-commit <release-sha>
 ```
 
 - `--match-head-commit` は、検証した後で `develop` に別の変更が入っていたらマージを拒む。拒まれたら段 5 からやり直す。
 - `main` 向け PR の CI は `npm audit` も回す。全部通ってからマージする。
 - squash と rebase は使わない。`develop` と `main` の履歴が分かれ、次の PR が競合する。
-- 競合したら、`git fetch origin main` のあと、`develop` から切った作業ブランチで `git merge origin/main` して解決する。`develop` へマージし、段 5 からやり直す。
+- 競合したら、`git fetch origin main` のあと、`develop` から切った作業ブランチで `git merge origin/main` して解決する。`develop` へマージし、段 5 からやり直す。`<release-sha>` も取り直す。
 
 マージ後、`main` への push で CI が次を行う。
 
-1. テスト（`check`・`test`）、4 ターゲットの VSIX の作成（`build`）、中身の検査（`verify-vsix`）
-2. 公開の判定（`release-check`。`scripts/release/check-publish.mjs`）
-3. Marketplace へ 4 本を順に公開（`publish-trail`）
-4. タグ `trail-v<version>` と GitHub Release の作成（`release-trail`。4 本を添付）
+1. テスト（`check`・`test`）、VSIX の作成（`build`）、中身の検査（`verify-vsix`）
+2. 公開する拡張の判定（`release-check`。`scripts/release/check-publish.mjs`）
+3. 拡張ごとに、Marketplace へ 4 本を順に公開（`publish`）
+4. 拡張ごとに、タグ `<ext>-v<version>` と GitHub Release の作成（`release`。4 本を添付）
 
 ### 段 10: 公開確認
 
 ```bash
-MERGE_SHA="$(gh pr view <番号> --json mergeCommit --jq .mergeCommit.oid)"
-gh run list --commit "$MERGE_SHA" --event push
-gh run view <run-id> --log | grep -E "publish=|reason=|release="
-git ls-remote --tags origin "trail-v<version>"
-gh release view "trail-v<version>"
-npx @vscode/vsce@4.1.1 show anytime-trial.anytime-trail --json \
+gh pr view <番号> --json mergeCommit --jq .mergeCommit.oid
+gh run list --commit <上の SHA> --event push
+gh run view <run-id> --log | grep "reason="
+git ls-remote --tags origin "<ext>-v<version>"
+gh release view "<ext>-v<version>"
+npx @vscode/vsce@4.1.1 show anytime-trial.anytime-<ext> --json \
   | node -e 'const v=JSON.parse(require("fs").readFileSync(0,"utf8")).versions;console.log(v.slice(0,4).map(x=>x.version+" "+x.targetPlatform).join("\n"))'
 ```
 
@@ -211,15 +226,15 @@ npx @vscode/vsce@4.1.1 show anytime-trial.anytime-trail --json \
 | 状況 | 対処 |
 | --- | --- |
 | 公開のステップが認証で失敗 | Trusted Publishing のポリシーが無いか、値が合っていない。下の「Trusted Publishing のポリシー」の 4 項目と突き合わせ、人が直してから、失敗したジョブを再実行する。`main` の VSIX は 30 日残る。過ぎていて、まだ 1 本も公開していなければ、全ジョブを再実行する |
-| 一部のターゲットだけ公開された、または公開のステップが途中で失敗 | 元の実行の、失敗したジョブを再実行する。公開済みのターゲットは飛ばし（`--skip-duplicate`）、残りを公開する。`main` へ push し直しても、別のコミットの VSIX が混ざらないよう公開しない判定になる |
-| 上の再実行ができない（VSIX の保存期限が切れた、CI の修正が要る） | 版を上げて、4 ターゲットをそろえて出し直す |
+| 一部のターゲットだけ公開された、または公開のステップが途中で失敗 | **その版を公開し始めた実行**の、失敗したジョブを再実行する。残りのターゲットだけを公開する。ほかの実行は、1 本目が「already exists」で失敗し、先へ進まない |
+| 1 本目が「already exists」で失敗し、公開を始めた実行も再実行できない（1 本目の直後に `Leave the mark` が失敗した、VSIX の保存期限が切れた） | 版を上げて、4 ターゲットをそろえて出し直す |
 | `build` が segfault（exit 139）で失敗 | Node 24 の webpack の不定期な不具合。3 回まで自動で試している。それでも落ちたら、失敗したジョブを再実行する |
-| `verify-vsix` が失敗 | 表示された項目を直す。検査の内容は `scripts/release/verifyVsix.mjs` にある |
+| `verify-vsix` が失敗 | 表示された項目を直す。検査の内容は `scripts/release/verifyVsix.mjs` と `extensions.mjs` にある |
 | `test` が時間切れで失敗 | 遅いランナーで落ちるテストがある。再実行して、続くようならテストを直す |
 | タグはできたが GitHub Release が無い | 失敗したジョブを再実行する。タグがそのコミットを指していれば、Release だけを作る（`release=true`） |
 | 判定のステップが失敗（Marketplace の照会） | 時間を置いて再実行する。照会できないまま公開しない作りである |
-| 公開済みでタグが無い（`release-trail` ジョブが失敗した） | 失敗したジョブを再実行する。タグと Release を作る。判定の結果は元の実行のものが使われる |
-| 公開済みでタグが無く、再実行もできない | 公開されたコミットを確かめたうえで、人の承認を得てタグと Release を手で作る: `git tag trail-v<version> <コミット>` → `git push origin refs/tags/trail-v<version>` → `gh release create trail-v<version> <4 本の vsix> --generate-notes --verify-tag` |
+| 公開済みでタグが無い（`release` ジョブが失敗した） | 失敗したジョブを再実行する。タグと Release を作る。判定の結果は元の実行のものが使われる |
+| 公開済みでタグが無く、再実行もできない | 公開されたコミットを確かめたうえで、人の承認を得てタグと Release を手で作る: `git tag <ext>-v<version> <コミット>` → `git push origin refs/tags/<ext>-v<version>` → `gh release create <ext>-v<version> <4 本の vsix> --generate-notes --verify-tag` |
 | 公開前に CI が失敗 | `develop` から切った作業ブランチで直して `develop` へマージし、段 5 からやり直す。版は上げ直さない |
 | 公開後に不具合が分かった | 作業ブランチで直して `develop` へマージし、パッチの版を上げて出し直す。急ぐときは、人が Marketplace の管理画面で該当の版を取り下げる |
 
@@ -229,7 +244,7 @@ npx @vscode/vsce@4.1.1 show anytime-trial.anytime-trail --json \
 
 ## Trusted Publishing のポリシー（人が行う）
 
-Marketplace への認証は、GitHub Actions の OIDC で行う（`vsce publish --oidc`）。PAT とシークレットは要らない。https://marketplace.visualstudio.com/manage で publisher `anytime-trial` を開き、「Trusted Publishing」に次のポリシーがあることを確かめる。
+Marketplace への認証は、GitHub Actions の OIDC で行う（`vsce publish --oidc`）。PAT とシークレットは要らない。https://marketplace.visualstudio.com/manage で publisher `anytime-trial` を開き、「Trusted Publishing」に次のポリシーがあることを確かめる。2 つの拡張で共用する。
 
 | 項目 | 値 |
 | --- | --- |
@@ -244,17 +259,17 @@ Marketplace への認証は、GitHub Actions の OIDC で行う（`vsce publish 
 ## 完了確認
 
 ```plaintext
-[ ] 切り出し元（anytime-markdown）の trail の版が、本リポジトリより新しくない
-[ ] root・拡張・trail-activity の package.json・package-lock.json の版がそろっている
-[ ] CHANGELOG（拡張の英日と trail-activity）を更新した
+[ ] 切り出し元（anytime-markdown）の両拡張の版が、本リポジトリより新しくない
+[ ] 同期セットの package.json と package-lock.json の版がそろっている
+[ ] CHANGELOG（拡張の英日と、同期セットの各パッケージ）を更新した
 [ ] npm audit で critical / high なし
 [ ] npm run test:release と全ワークスペースのテストが通過（HOME は一時フォルダ）
-[ ] npm run package が通過
+[ ] 両拡張のビルドが通過
 [ ] 新機能のテスト仕様書を人が確認し、docsRoot にコミットした（新機能が無ければ対象外）
 [ ] VSIX を作り、手元の VS Code へ入れた
 [ ] release コミットを作業ブランチで作って develop へマージ・push し、その SHA の CI が通過
 [ ] develop → main の PR を、検証した SHA のままマージした
 [ ] main の CI が成功し、reason=new-version で公開された（認証は Trusted Publishing）
-[ ] タグ trail-v<version> と GitHub Release（VSIX 4 本）があり、Marketplace に 4 ターゲットともある
+[ ] タグ <ext>-v<version> と GitHub Release（VSIX 4 本）があり、Marketplace に 4 ターゲットともある
 [ ] 完了を log.md に書き、共有 10 パッケージの未反映があれば報告した
 ```

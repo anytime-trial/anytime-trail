@@ -81,6 +81,7 @@
 | パッケージ | 内容 |
 | --- | --- |
 | `packages/vscode-trail-extension` | 拡張本体と、同梱するスキル（`skills/`） |
+| `packages/vscode-database-extension`・`database-viewer` | Database 拡張と、その画面 |
 | `packages/trail-web` | trail ビューアの Web アプリ（Next.js）。設計書は `<docsRoot>/spec/31.trail/25.trail-web/` |
 | `packages/trail-viewer` | 画面（React） |
 | `packages/trail-server` | データサーバー、デーモン、解析の実行 |
@@ -106,7 +107,7 @@
 | リリース用スクリプトのテスト | `npm run test:release` |
 | 拡張のビルド | `npm run package` |
 | Web アプリのビルド | `npm run build -w @anytime-markdown/trail-web` |
-| VSIX の作成と VS Code への導入 | `bash scripts/vscode-extension/build-trail.sh` |
+| VSIX の作成と VS Code への導入 | `bash scripts/vscode-extension/build-trail.sh`（Database は `build-database.sh`） |
 
 - jest は全件実行を避け、関連テスト・該当パッケージに絞る。
 - 拡張のテストは `~/.claude` と `~/.vscode-server` への書き込みを禁じている。`HOME` を一時フォルダへ向けて実行する。`HOME` は `TMPDIR` の外に置く（中に置くと trail-db のガードのテストが落ちる）。`scripts/release/run-tests.sh` はこの形で実行する。
@@ -117,8 +118,8 @@
 - 永続ブランチでは作業しない。着手前に `git branch --show-current` で確認し、必要なら `develop` から作業ブランチを作る。例外はドキュメント専用コミットと hotfix のみ（`~/.claude/rules/git-workflow.md`）。
 - コミット前の 3 点確認（ブランチ / `git status` / `git diff --cached`）を必ず行い、身に覚えのない差分があれば中断する。
 - 広域 add 禁止（`git add .` / `-A` / `--all` / `commit -a`）。ファイル名を明示する。
-- コミットメッセージは Conventional Commits（`build` / `chore` / `ci` / `docs` / `feat` / `fix` / `perf` / `refactor` / `revert` / `style` / `test` ＋固有型 `a11y` / `security`。一覧外の型は使わない）。リリースコミットだけは `release: trail vX.Y.Z` とする（`~/.claude/rules/git-workflow.md`）。
+- コミットメッセージは Conventional Commits（`build` / `chore` / `ci` / `docs` / `feat` / `fix` / `perf` / `refactor` / `revert` / `style` / `test` ＋固有型 `a11y` / `security`。一覧外の型は使わない）。リリースコミットだけは `release: trail vX.Y.Z / database vX.Y.Z` とし、出す拡張だけを書く（`~/.claude/rules/git-workflow.md`）。
 - リモート push・本番リリース・破壊的操作（`reset --hard` / `checkout`（作業ツリー上書き）/ `clean -f` / `branch -D` / `push --force` 系）はユーザーの明示指示があるまで行わない。「develop にマージ」の指示はローカルのマージまでとする。
 - 本番リリースは、ユーザーのリリース指示を受けて `production-release` スキル（`.claude/skills/production-release/SKILL.md`）で行う。スキルの起動だけでは承認にならない。
-- Marketplace への公開は、`main` への push で CI（`.github/workflows/ci.yml` の `publish-trail`）が行う。対象は Anytime Trail だけで、Anytime Database は含まない。認証は Trusted Publishing（GitHub Actions の OIDC）で、PAT とシークレットは使わない。手元からは公開しない。同じ版のタグ `trail-v<version>` があるか、Marketplace に同じ版があれば公開しない（判定は `scripts/release/decidePublish.mjs`）。
-- anytime-markdown の GitHub に trail 拡張と `publish-trail` ジョブが残っている間は、両方で別々に版を上げない。
+- Marketplace への公開は、`main` への push で CI（`.github/workflows/ci.yml` の `publish`）が行う。対象は Anytime Trail と Anytime Database で、版とタグは拡張ごとに分ける。認証は Trusted Publishing（GitHub Actions の OIDC）で、PAT とシークレットは使わない。手元からは公開しない。同じ版のタグ（`trail-v<version>`・`database-v<version>`）があるか、Marketplace に同じ版があれば公開しない（判定は `scripts/release/decidePublish.mjs`）。
+- anytime-markdown の `master` に両拡張と公開ジョブが残っている間は、両方で別々に版を上げない。

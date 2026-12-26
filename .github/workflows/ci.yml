@@ -1,4 +1,4 @@
-name: CI / Publish VS Code Extension
+name: CI / Publish VS Code Extensions
 
 on:
   push:
@@ -11,11 +11,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-# VSCE_SPEC は scripts/vscode-extension/build-trail.sh と同じ版にする（scripts/release/targets.test.mjs が照合する）。
+# VSCE_SPEC は scripts/vscode-extension/build-*.sh と同じ版にする（scripts/release/extensions.test.mjs が照合する）。
 env:
   VSCE_SPEC: "@vscode/vsce@4.1.1"
-  EXTENSION_ID: "anytime-trial.anytime-trail"
-  EXTENSION_DIR: packages/vscode-trail-extension
 
 permissions:
   contents: read
@@ -75,13 +73,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { target: linux-x64, os: ubuntu-24.04, platform: linux, arch: x64 }
-          - { target: linux-arm64, os: ubuntu-24.04, platform: linux, arch: arm64 }
-          - { target: win32-x64, os: windows-2022, platform: win32, arch: x64 }
-          - { target: win32-arm64, os: windows-2022, platform: win32, arch: arm64 }
-    runs-on: ${{ matrix.os }}
+        extension: [trail, database]
+        target:
+          - { name: linux-x64, os: ubuntu-24.04, platform: linux, arch: x64 }
+          - { name: linux-arm64, os: ubuntu-24.04, platform: linux, arch: arm64 }
+          - { name: win32-x64, os: windows-2022, platform: win32, arch: x64 }
+          - { name: win32-arm64, os: windows-2022, platform: win32, arch: arm64 }
+    runs-on: ${{ matrix.target.os }}
     timeout-minutes: 30
+    env:
+      EXTENSION_DIR: packages/vscode-${{ matrix.extension }}-extension
+      VSIX: anytime-${{ matrix.extension }}-${{ matrix.target.name }}.vsix
     defaults:
       run:
         shell: bash
@@ -103,7 +105,7 @@ jobs:
       # path.sep・realpath・child_process の実際の挙動は、Windows の上でしか確かめられない。
       # native module の要らないテストだけを選ぶ。
       - name: Run path / process tests on Windows
-        if: matrix.target == 'win32-x64'
+        if: matrix.extension == 'trail' && matrix.target.name == 'win32-x64'
         run: |
           (cd packages/trail-db && npx jest --maxWorkers=2 src/__tests__/sessionMeta.osPathForms.test.ts)
           (cd packages/trail-activity && npx jest --maxWorkers=2 src/domain/engine/__tests__/c4Mapper.test.ts)
@@ -117,12 +119,12 @@ jobs:
       - name: Build and package VSIX
         working-directory: ${{ env.EXTENSION_DIR }}
         env:
-          TARGET_PLATFORM: ${{ matrix.platform }}
-          TARGET_ARCH: ${{ matrix.arch }}
-          VSIX_TARGET: ${{ matrix.target }}
+          TARGET_PLATFORM: ${{ matrix.target.platform }}
+          TARGET_ARCH: ${{ matrix.target.arch }}
+          VSIX_TARGET: ${{ matrix.target.name }}
         run: |
           for attempt in 1 2 3; do
-            if npx "$VSCE_SPEC" package --no-dependencies --target "$VSIX_TARGET" --out "anytime-trail-$VSIX_TARGET.vsix"; then
+            if npx "$VSCE_SPEC" package --no-dependencies --target "$VSIX_TARGET" --out "$VSIX"; then
               exit 0
             fi
             echo "::warning::packaging failed (attempt $attempt/3)"
@@ -132,13 +134,13 @@ jobs:
       - name: Upload VSIX artifact
         uses: actions/upload-artifact@v4
         with:
-          name: vsix-trail-ci-${{ matrix.target }}
-          path: ${{ env.EXTENSION_DIR }}/anytime-trail-${{ matrix.target }}.vsix
+          name: vsix-${{ matrix.extension }}-${{ matrix.target.name }}
+          path: ${{ env.EXTENSION_DIR }}/${{ env.VSIX }}
           if-no-files-found: error
           # main は長く残す。公開の失敗の原因を直してから、失敗したジョブだけを再実行できるようにする。
           retention-days: ${{ github.ref == 'refs/heads/main' && 30 || 3 }}
 
-  # 4 本の中身を検査する。検査の内容は scripts/release/verifyVsix.mjs にある。
+  # 8 本の中身を検査する。検査の内容は scripts/release/verifyVsix.mjs にある。
   verify-vsix:
     needs: build
     runs-on: ubuntu-24.04
@@ -153,14 +155,14 @@ jobs:
       - name: Download all VSIX
         uses: actions/download-artifact@v4
         with:
-          pattern: vsix-trail-ci-*
-          path: ${{ env.EXTENSION_DIR }}
+          pattern: vsix-*
+          path: vsix
           merge-multiple: true
 
       - name: Verify VSIX contents
-        run: node scripts/release/verify-vsix.mjs "$EXTENSION_DIR"
+        run: node scripts/release/verify-vsix.mjs vsix
 
-  # 公開するかを決める。権限は読み取りだけにする。ここで動く Marketplace の照会（npx）に、
+  # 公開する拡張を決める。権限は読み取りだけにする。ここで動く Marketplace の照会（npx）に、
   # 公開用の OIDC トークンを要求させないためである。判定の規則は scripts/release/decidePublish.mjs にある。
   release-check:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -169,8 +171,6 @@ jobs:
     permissions:
       contents: read
     outputs:
-      version: ${{ steps.version.outputs.version }}
-      tag: ${{ steps.version.outputs.tag }}
       publish: ${{ steps.decide.outputs.publish }}
       release: ${{ steps.decide.outputs.release }}
     steps:
@@ -180,71 +180,33 @@ jobs:
         with:
           node-version-file: '.node-version'
 
-      - name: Resolve version and tag
-        id: version
-        run: node scripts/release/check-publish.mjs tag
-
-      # ls-remote は一致なしを 2 で返す。それ以外の失敗を「タグなし」と読まない。
-      - name: Check if tag already exists
-        id: tag_check
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          status=0
-          line="$(git ls-remote --exit-code --tags origin "refs/tags/$TAG")" || status=$?
-          case "$status" in
-            0)
-              echo "exists=true" >> "$GITHUB_OUTPUT"
-              echo "sha=${line%%[[:space:]]*}" >> "$GITHUB_OUTPUT"
-              ;;
-            2) echo "exists=false" >> "$GITHUB_OUTPUT" ;;
-            *) echo "::error::git ls-remote failed with status $status"; exit 1 ;;
-          esac
-
-      - name: Query Marketplace versions
-        if: steps.tag_check.outputs.exists == 'false'
-        run: npx "${{ env.VSCE_SPEC }}" show "$EXTENSION_ID" --json > "$RUNNER_TEMP/marketplace.json"
-
-      # タグの push の後で Release の作成だけが失敗した実行を、後の実行で復旧するために調べる。
-      # 照会の失敗を「無い」と読んでも、作成が重複で失敗するだけで、公開には影響しない。
-      - name: Check if GitHub Release exists
-        id: release_check
-        if: steps.tag_check.outputs.exists == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Decide whether to publish
+      - name: Decide what to publish
         id: decide
         env:
-          TAG_EXISTS: ${{ steps.tag_check.outputs.exists }}
-          TAG_SHA: ${{ steps.tag_check.outputs.sha }}
-          RELEASE_EXISTS: ${{ steps.release_check.outputs.exists || 'true' }}
-        run: |
-          node scripts/release/check-publish.mjs decide \
-            --tag-exists "$TAG_EXISTS" \
-            --tag-sha "$TAG_SHA" \
-            --head-sha "$GITHUB_SHA" \
-            --release-exists "$RELEASE_EXISTS" \
-            --marketplace-json "$RUNNER_TEMP/marketplace.json"
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release/check-publish.mjs
 
   # Marketplace へ公開する。id-token: write を持つのはこのジョブだけで、公開すると決まったときにしか動かない。
   # 認証は Trusted Publishing（GitHub Actions の OIDC）。PAT もシークレットも使わない。
   # Marketplace の publisher 側のポリシーは、このファイル名（ci.yml）に結び付いている。名前を変えるならポリシーも作り直す。
-  publish-trail:
-    if: needs.release-check.outputs.publish == 'true'
+  #
+  # 同じ版に別のコミットの VSIX を混ぜないため、最初の 1 本（linux-x64）で版を確保する。
+  # 同じ版が既にあれば失敗して止まる。確保した実行だけが publish-started の印を持ち、
+  # 再実行のときに残りのターゲットへ進める。
+  publish:
+    if: needs.release-check.outputs.publish != '[]'
     needs: [check, test, build, verify-vsix, release-check]
+    strategy:
+      fail-fast: false
+      matrix:
+        extension: ${{ fromJSON(needs.release-check.outputs.publish) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
+    env:
+      EXTENSION: ${{ matrix.extension }}
     steps:
       - uses: actions/checkout@v5
 
@@ -252,75 +214,121 @@ jobs:
         with:
           node-version-file: '.node-version'
 
-      - name: Download all VSIX
+      - name: Download VSIX
         uses: actions/download-artifact@v4
         with:
-          pattern: vsix-trail-ci-*
-          path: ${{ env.EXTENSION_DIR }}
+          pattern: vsix-${{ matrix.extension }}-*
+          path: vsix
           merge-multiple: true
 
-      # 4 本は順に公開され、途中で止まり得る。再実行で残りだけを公開できるよう、公開済みのものは飛ばす。
-      - name: Publish to Marketplace
-        working-directory: ${{ env.EXTENSION_DIR }}
+      # pattern で指定すると、該当が無くても失敗しない。
+      - name: Look for the mark left by an earlier attempt of this run
+        uses: actions/download-artifact@v4
+        with:
+          pattern: publish-started-${{ matrix.extension }}
+          path: started
+
+      - name: Claim the version with the first VSIX
+        id: claim
+        run: |
+          if [ -n "$(find started -name mark 2>/dev/null)" ]; then
+            echo "This run already claimed the version. Publishing the remaining targets."
+            exit 0
+          fi
+          npx "$VSCE_SPEC" publish --oidc --packagePath "vsix/anytime-$EXTENSION-linux-x64.vsix"
+          mkdir -p started
+          touch started/mark
+          echo "claimed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Leave the mark
+        if: steps.claim.outputs.claimed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: publish-started-${{ matrix.extension }}
+          path: started/mark
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish the remaining targets
         run: |
           npx "$VSCE_SPEC" publish --oidc --skip-duplicate --packagePath \
-            anytime-trail-linux-x64.vsix \
-            anytime-trail-linux-arm64.vsix \
-            anytime-trail-win32-x64.vsix \
-            anytime-trail-win32-arm64.vsix
+            "vsix/anytime-$EXTENSION-linux-arm64.vsix" \
+            "vsix/anytime-$EXTENSION-win32-x64.vsix" \
+            "vsix/anytime-$EXTENSION-win32-arm64.vsix"
+          touch started/done
+
+      - name: Record the completion
+        uses: actions/upload-artifact@v4
+        with:
+          name: published-${{ matrix.extension }}
+          path: started/done
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
 
   # タグと GitHub Release を作る。contents: write を持つのはこのジョブだけ。
-  # 公開した実行に加えて、タグはあるが Release が無い実行（release=true・publish=false）でも動く。
-  # このジョブだけが失敗したら、失敗したジョブを再実行する。判定の結果は元の実行のものが使われる。
-  release-trail:
+  # 公開した拡張に加えて、タグはあるが Release が無い拡張でも動く。
+  # 片方の拡張の公開が失敗しても、もう片方のタグと Release は作る。
+  release:
     if: >-
       ${{ !cancelled()
       && needs.check.result == 'success'
       && needs.test.result == 'success'
       && needs.verify-vsix.result == 'success'
       && needs.release-check.result == 'success'
-      && needs.release-check.outputs.release == 'true'
-      && (needs.publish-trail.result == 'success' || needs.publish-trail.result == 'skipped') }}
-    needs: [check, test, verify-vsix, release-check, publish-trail]
+      && needs.release-check.outputs.release != '[]' }}
+    needs: [check, test, verify-vsix, release-check, publish]
+    strategy:
+      fail-fast: false
+      matrix:
+        extension: ${{ fromJSON(needs.release-check.outputs.release) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
+    env:
+      EXTENSION: ${{ matrix.extension }}
     steps:
       - uses: actions/checkout@v5
 
-      - name: Download all VSIX
+      - name: Download VSIX
         uses: actions/download-artifact@v4
         with:
-          pattern: vsix-trail-ci-*
-          path: ${{ env.EXTENSION_DIR }}
+          pattern: vsix-${{ matrix.extension }}-*
+          path: vsix
           merge-multiple: true
 
-      # 再実行でタグが既にあれば作らない。別のコミットを指していたら止める。
-      # タグを新しく作るのは、この実行で公開したときだけ。Release だけを作る経路でタグが消えていたら、
-      # 人が意図して消した可能性があるので、作り直さずに止める。
+      - name: Look for the completion record
+        uses: actions/download-artifact@v4
+        with:
+          pattern: published-${{ matrix.extension }}
+          path: published
+
+      # タグを新しく作るのは、この実行で 4 本とも公開したときだけ。それ以外でタグが無ければ、公開の失敗か、
+      # 人が意図して消したかなので、作らずに止める。再実行でタグが既にあれば、このコミットを指すことだけを確かめる。
       - name: Create git tag
-        env:
-          TAG: ${{ needs.release-check.outputs.tag }}
-          PUBLISH_RESULT: ${{ needs.publish-trail.result }}
+        id: tag
         run: |
+          version="$(jq -er .version "packages/vscode-$EXTENSION-extension/package.json")"
+          tag="$EXTENSION-v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           status=0
-          line="$(git ls-remote --exit-code --tags origin "refs/tags/$TAG")" || status=$?
+          line="$(git ls-remote --exit-code --tags origin "refs/tags/$tag")" || status=$?
           case "$status" in
             0)
               if [ "${line%%[[:space:]]*}" != "$GITHUB_SHA" ]; then
-                echo "::error::$TAG already exists and points at another commit"
+                echo "::error::$tag already exists and points at another commit"
                 exit 1
               fi
-              echo "$TAG already exists at this commit"
+              echo "$tag already exists at this commit"
               ;;
             2)
-              if [ "$PUBLISH_RESULT" != "success" ]; then
-                echo "::error::$TAG is missing, but this run did not publish. Not recreating the tag."
+              if [ -z "$(find published -name done 2>/dev/null)" ]; then
+                echo "::error::$tag is missing, but this run has not published all targets. Not creating the tag."
                 exit 1
               fi
-              git tag "$TAG"
-              git push origin "refs/tags/$TAG"
+              git tag "$tag"
+              git push origin "refs/tags/$tag"
               ;;
             *) echo "::error::git ls-remote failed with status $status"; exit 1 ;;
           esac
@@ -328,9 +336,9 @@ jobs:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-check.outputs.tag }}
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          gh release create "$TAG" "$EXTENSION_DIR"/anytime-trail-*.vsix \
-            --title "Anytime Trail $TAG" \
+          gh release create "$TAG" vsix/*.vsix \
+            --title "Anytime ${EXTENSION^} $TAG" \
             --generate-notes \
             --verify-tag

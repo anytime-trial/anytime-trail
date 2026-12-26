@@ -4,25 +4,7 @@
 export const NATIVE_BINDING = 'extension/dist/node_modules/better-sqlite3/build/Release/better_sqlite3.node';
 export const EXTENSION_BUNDLE = 'extension/dist/extension.js';
 
-// 実行時に使うファイル。除外パターンの書き間違いで落ちたら止める。
-export const REQUIRED_FILES = Object.freeze([
-  EXTENSION_BUNDLE,
-  NATIVE_BINDING,
-  'extension/dist/trail-daemon.js',
-  'extension/dist/analyze-child.js',
-  'extension/dist/mcp-trail-server.js',
-  'extension/dist/trailstandalone.js',
-  'extension/dist/001_initial.sql',
-  'extension/dist/wasm/tree-sitter-python.wasm',
-  'extension/dist/wasm/web-tree-sitter.wasm',
-  'extension/dist/node_modules/better-sqlite3/package.json',
-  'extension/dist/node_modules/bindings/package.json',
-  'extension/dist/node_modules/file-uri-to-path/package.json',
-  'extension/skills/manifest.json',
-  'extension/THIRD-PARTY-NOTICES.md',
-]);
-
-const FORBIDDEN_PATTERNS = [/^extension\/src\//, /^extension\/coverage\//, /^extension\/prebuilt-vscode\//, /\.map$/];
+const FORBIDDEN_PATTERNS = [/^extension\/src\//, /^extension\/coverage\//, /^extension\/prebuilt-vscode\//, /^extension\/node_modules\//, /\.map$/];
 
 const ELF_MACHINES = new Map([
   [0x3e, 'x64'],
@@ -66,12 +48,14 @@ export function mismatchedFileUrls(bundle, target) {
 }
 
 /**
- * @param {{ target: string, manifestTarget: string | null, entries: string[], nativeBinding: Buffer, bundle: string }} vsix
+ * @param {{ requiredFiles: string[], target: string, manifestTarget: string | null, entries: string[], nativeBinding: Buffer, bundle: string }} vsix
  * @returns {string[]} 問題の一覧。空なら合格
  */
-export function findVsixProblems({ target, manifestTarget, entries, nativeBinding, bundle }) {
+export function findVsixProblems({ requiredFiles, target, manifestTarget, entries, nativeBinding, bundle }) {
   const present = new Set(entries);
-  const problems = REQUIRED_FILES.filter((f) => !present.has(f)).map((f) => `missing: ${f}`);
+  const problems = requiredFiles
+    .filter((f) => !present.has(`extension/${f}`))
+    .map((f) => `missing: ${f}`);
   for (const entry of entries) {
     if (FORBIDDEN_PATTERNS.some((p) => p.test(entry))) problems.push(`must not be included: ${entry}`);
   }

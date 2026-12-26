@@ -1,9 +1,8 @@
 // 公開するかどうかの判定（純粋関数）。
 // 設計書: <docsRoot>/spec/31.trail/01.vscode-trail-extension/release-pipeline.ja.md §5
 
-import { TARGETS } from './targets.mjs';
+import { TARGETS } from './extensions.mjs';
 
-const TAG_PREFIX = 'trail-v';
 // Why not prerelease（2.3.1-beta.1 など）: Marketplace は prerelease の識別子を受け付けない。
 const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 // Marketplace の一覧は、過去の版の形（接尾辞つきなど）まで拒まない。版の形でない文字列だけを拒む。
@@ -14,14 +13,15 @@ const MARKETPLACE_VERSION_PATTERN = /^\d+\.\d+\.\d+/;
  */
 
 /**
+ * @param {string} prefix `trail-v` など
  * @param {unknown} version
- * @returns {string} `trail-v<version>`
+ * @returns {string} `<prefix><version>`
  */
-export function tagNameFor(version) {
+export function tagNameFor(prefix, version) {
   if (typeof version !== 'string' || !VERSION_PATTERN.test(version)) {
     throw new Error(`version must be x.y.z: ${JSON.stringify(version)}`);
   }
-  return `${TAG_PREFIX}${version}`;
+  return `${prefix}${version}`;
 }
 
 /**
@@ -59,7 +59,6 @@ export function parseMarketplaceVersions(json) {
  * }}
  */
 export function decidePublish({ version, tagExists, published }) {
-  tagNameFor(version);
   if (tagExists) {
     return { publish: false, reason: 'tag-exists', missingTargets: [] };
   }
@@ -71,7 +70,7 @@ export function decidePublish({ version, tagExists, published }) {
     return { publish: true, reason: 'new-version', missingTargets: [] };
   }
   // 一部だけある場合も公開しない。別のコミットの VSIX が同じ版に混ざるためである。
-  // 残りのターゲットは、元の実行の失敗したジョブを再実行して公開する。
+  // 残りのターゲットは、公開を始めた実行の、失敗したジョブを再実行して公開する。
   const universal = same.some((p) => p.target === null);
   const missingTargets = universal ? [] : TARGETS.filter((t) => !same.some((p) => p.target === t));
   return {

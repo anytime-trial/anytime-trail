@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // 全ターゲットの VSIX を検査する。unzip を使うので Linux で動かす。
 //
-// 使い方: node scripts/release/verify-vsix.mjs <VSIX のあるフォルダ> [target...]
+// 使い方: node scripts/release/verify-vsix.mjs <VSIX のあるフォルダ> [<trail | database>:<target>...]
 
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
-import { TARGETS } from './targets.mjs';
+import { EXTENSIONS, TARGETS } from './extensions.mjs';
 import { EXTENSION_BUNDLE, NATIVE_BINDING, findVsixProblems } from './verifyVsix.mjs';
 
 const MAX_BUFFER = 256 * 1024 * 1024;
@@ -30,17 +30,20 @@ function readVsix(file, target) {
 }
 
 function main([dir, ...only]) {
-  if (!dir) throw new Error('usage: verify-vsix.mjs <dir> [target...]');
-  const unknown = only.filter((t) => !TARGETS.includes(t));
+  if (!dir) throw new Error('usage: verify-vsix.mjs <dir> [<extension>:<target>...]');
+  const all = Object.keys(EXTENSIONS).flatMap((name) => TARGETS.map((target) => `${name}:${target}`));
+  const unknown = only.filter((key) => !all.includes(key));
   if (unknown.length > 0) throw new Error(`unknown target: ${unknown.join(', ')}`);
 
   let failed = false;
-  for (const target of only.length > 0 ? only : TARGETS) {
-    const file = path.join(dir, `anytime-trail-${target}.vsix`);
-    const problems = findVsixProblems(readVsix(file, target));
-    for (const problem of problems) console.error(`::error title=verify-vsix::${target}: ${problem}`);
+  for (const key of only.length > 0 ? only : all) {
+    const [name, target] = key.split(':');
+    const file = path.join(dir, `anytime-${name}-${target}.vsix`);
+    const requiredFiles = EXTENSIONS[name].requiredFiles();
+    const problems = findVsixProblems({ requiredFiles, ...readVsix(file, target) });
+    for (const problem of problems) console.error(`::error title=verify-vsix::${key}: ${problem}`);
     if (problems.length > 0) failed = true;
-    else console.log(`${target}: OK`);
+    else console.log(`${key}: OK`);
   }
   if (failed) process.exit(1);
 }

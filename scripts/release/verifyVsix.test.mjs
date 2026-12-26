@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { REQUIRED_FILES, binaryTarget, findVsixProblems, mismatchedFileUrls } from './verifyVsix.mjs';
+import { EXTENSIONS } from './extensions.mjs';
+import { binaryTarget, findVsixProblems, mismatchedFileUrls } from './verifyVsix.mjs';
+
+const REQUIRED_FILES = EXTENSIONS.trail.requiredFiles();
+const ENTRIES = REQUIRED_FILES.map((f) => `extension/${f}`);
 
 function elf(machine) {
   const b = Buffer.alloc(64);
@@ -23,9 +27,10 @@ const LINUX_URL = 'require("file:///home/runner/work/x/web-tree-sitter.js")';
 const WINDOWS_URL = 'require("file:///D:/a/x/web-tree-sitter.js")';
 
 const good = (overrides = {}) => ({
+  requiredFiles: REQUIRED_FILES,
   target: 'linux-x64',
   manifestTarget: 'linux-x64',
-  entries: [...REQUIRED_FILES],
+  entries: ENTRIES,
   nativeBinding: elf(0x3e),
   bundle: LINUX_URL,
   ...overrides,
@@ -64,14 +69,14 @@ test('findVsixProblems: 問題が無ければ空を返す', () => {
 
 test('findVsixProblems: 必要なファイルの欠落を報告する', () => {
   for (const file of REQUIRED_FILES) {
-    const problems = findVsixProblems(good({ entries: REQUIRED_FILES.filter((f) => f !== file) }));
+    const problems = findVsixProblems(good({ entries: ENTRIES.filter((f) => f !== `extension/${file}`) }));
     assert.deepEqual(problems, [`missing: ${file}`]);
   }
 });
 
 test('findVsixProblems: 含めないファイルを報告する', () => {
   for (const file of ['extension/src/extension.ts', 'extension/coverage/index.html', 'extension/dist/extension.js.map']) {
-    assert.deepEqual(findVsixProblems(good({ entries: [...REQUIRED_FILES, file] })), [`must not be included: ${file}`]);
+    assert.deepEqual(findVsixProblems(good({ entries: [...ENTRIES, file] })), [`must not be included: ${file}`]);
   }
 });
 
