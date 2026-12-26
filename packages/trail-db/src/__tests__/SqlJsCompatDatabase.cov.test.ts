@@ -4,7 +4,6 @@
  * Target uncovered lines:
  *   lines 73–74 — run() multi-statement path (normalized.length === 0 && isMultiStatement)
  *   line 106    — export() file-backed path (filePath != null → fs.readFileSync)
- *   line 120    — raw getter returns the underlying BetterSqlite3 database
  */
 
 import BetterSqlite3 from 'better-sqlite3';
@@ -117,38 +116,6 @@ describe('SqlJsCompatDatabase.export — file-backed path (line 106)', () => {
     const bytes = db.export();
     expect(bytes).toBeInstanceOf(Uint8Array);
     expect(bytes.length).toBeGreaterThan(0);
-    db.close();
-  });
-});
-
-// ──────────────────────────────────────────────────────────────
-// raw getter (line 120)
-// ──────────────────────────────────────────────────────────────
-describe('SqlJsCompatDatabase.raw getter (line 120)', () => {
-  it('returns the underlying BetterSqlite3 Database instance', () => {
-    const inner = new BetterSqlite3(':memory:');
-    const db = new SqlJsCompatDatabase(inner);
-
-    // Exercises line 120: get raw() { return this.inner; }
-    const raw = db.raw;
-    expect(raw).toBe(inner);
-
-    // Verify it is a functional better-sqlite3 instance
-    raw.prepare('CREATE TABLE t (id INTEGER PRIMARY KEY) STRICT').run();
-    const result = raw.prepare('SELECT count(*) AS n FROM t').get() as { n: number };
-    expect(result.n).toBe(0);
-
-    db.close();
-  });
-
-  it('raw getter allows direct high-speed access bypassing shim', () => {
-    const db = makeInMemoryDb();
-    db.run('CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT) STRICT');
-    db.run("INSERT INTO t VALUES (1, 'direct')");
-
-    // Use raw to perform a query directly via better-sqlite3 API
-    const row = db.raw.prepare('SELECT v FROM t WHERE id = 1').get() as { v: string };
-    expect(row.v).toBe('direct');
     db.close();
   });
 });

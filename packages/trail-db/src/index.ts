@@ -67,6 +67,5 @@ export { type ClaudeSessionFiles, listClaudeSessionFiles } from './sessionDirs';
 export { MetricsThresholdsLoader } from './MetricsThresholdsLoader';
 export type { DbLogger } from './DbLogger';
 export { noopDbLogger } from './DbLogger';
-export { unquoteGitPath } from './gitPath';
 export { resolveDbWithLegacyRename } from './legacyDbRename';
 export type { ResolveDbWithLegacyRenameOptions, ResolvedDbFile } from './legacyDbRename';

@@ -111,14 +111,6 @@ export class SqlJsCompatDatabase {
   close(): void {
     this.inner.close();
   }
-
-  /**
-   * 下位の better-sqlite3 Database を直接参照したい場合に使う。
-   * 互換 shim を介さない高速パスが必要な call site のためのエスケープハッチ。
-   */
-  get raw(): BetterSqlite3Database {
-    return this.inner;
-  }
 }
 
 function normalizeParams(params: readonly unknown[]): unknown[] {
