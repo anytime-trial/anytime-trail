@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
 ### Fixed
 
 - Opening a table tab no longer issues `countRows` and `selectRows` endlessly.

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
 ### Fixed
 
 - Merely opening a database no longer blocks writes from other processes. The write lock is taken on the first mutating statement and released on save or revert. Opened databases are no longer converted to WAL.

@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-26
+
 ### 削除
 
 - 実行時トレースの機能を削除しました。コマンド「Run with Trace」、テストと `package.json` のスクリプトに出ていた CodeLens、Trail Viewer の「トレース」タブ、トレースファイル保存時の通知がなくなります。保存済みのトレースファイル（`<TRAIL_HOME>/trace/*.json`）は消しません。

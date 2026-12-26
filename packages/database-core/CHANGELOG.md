@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
 ### Fixed
 
 - `BetterSqlite3Adapter` no longer converts the database to WAL or begins a transaction on open. The transaction begins on the first mutating statement and ends on `save` / `revert`.
