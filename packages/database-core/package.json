@@ -20,7 +20,7 @@
     "test": "jest --maxWorkers=1"
   },
   "dependencies": {
-    "@anytime-markdown/spreadsheet-core": "*"
+    "@anytime-trial/spreadsheet-core": "0.8.5"
   },
   "peerDependencies": {
     "better-sqlite3": "^12.9.0",

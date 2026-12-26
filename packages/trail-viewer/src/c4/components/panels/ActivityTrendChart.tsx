@@ -1,5 +1,5 @@
 import type { TrendPeriod } from '@anytime-markdown/trail-activity/c4';
-import type { ChartSpec, Series } from '@anytime-markdown/chart-core';
+import type { ChartSpec, Series } from '@anytime-trial/chart-core';
 import { useMemo, useState } from 'react';
 
 import { useTrailI18n } from '../../../i18n/context';

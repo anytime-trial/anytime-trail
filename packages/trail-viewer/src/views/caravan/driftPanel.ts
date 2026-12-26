@@ -13,8 +13,8 @@ import {
   createSwitch,
   createTooltip,
   HelpOutline,
-} from '@anytime-markdown/ui-core';
-import type { SelectOption } from '@anytime-markdown/ui-core';
+} from '@anytime-trial/ui-core';
+import type { SelectOption } from '@anytime-trial/ui-core';
 import type { CaravanDriftEventRow } from '../../data/types';
 import type { DriftHistoryPoint } from '@anytime-markdown/trail-activity';
 import { mountDriftHistoryChart } from './driftHistoryChart';

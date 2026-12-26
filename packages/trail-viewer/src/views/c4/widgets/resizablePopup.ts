@@ -2,7 +2,7 @@
  * ResizablePopup — vanilla DOM view.
  * Thin port of c4/components/widgets/ResizablePopup.tsx.
  */
-import { createIconButton } from '@anytime-markdown/ui-core';
+import { createIconButton } from '@anytime-trial/ui-core';
 import type { VanillaViewHandle } from '../../../shared/vanillaIsland';
 import type { C4ThemeColors } from '../../../theme/c4Tokens';
 

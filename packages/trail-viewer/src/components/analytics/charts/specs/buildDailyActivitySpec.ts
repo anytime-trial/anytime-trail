@@ -1,4 +1,4 @@
-import type { ChartSpec, Series } from '@anytime-markdown/chart-core';
+import type { ChartSpec, Series } from '@anytime-trial/chart-core';
 import type { DailyViewMode } from '../../types';
 
 /** buildDailyActivitySpec が必要とする 1 日（または週）ぶんの値。 */

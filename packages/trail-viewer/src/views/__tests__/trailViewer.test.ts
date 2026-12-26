@@ -36,7 +36,7 @@ jest.mock('../reactIsland', () => ({
 // Also mock PromptManagerIsland so tsx imports don't blow up in ts-jest.
 jest.mock('../PromptManagerIsland', () => ({ PromptManagerIsland: 'PromptManagerIsland' }));
 // 知識グラフタブの描画（canvas 前提）は jsdom で動かないためモックする
-jest.mock('@anytime-markdown/cooccurrence-viewer', () => ({
+jest.mock('@anytime-trial/cooccurrence-viewer', () => ({
   mountCooccurrenceViewer: jest.fn(() => ({
     update: jest.fn(),
     destroy: jest.fn(),

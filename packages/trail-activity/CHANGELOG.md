@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-26
+
+### Changed
+
+- Switched `graph-core` and `process-core` to the published npm packages (`@anytime-trial/*`). No functional changes in this package.
+
 ## [2.4.0] - 2026-12-26
 
 ### Removed

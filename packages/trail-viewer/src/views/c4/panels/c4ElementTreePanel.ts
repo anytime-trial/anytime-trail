@@ -4,9 +4,9 @@
  */
 import type { C4TreeNode, C4ReleaseEntry } from '@anytime-markdown/trail-activity/c4';
 import { filterTreeBySearch } from '@anytime-markdown/trail-activity/c4';
-import type { Action } from '@anytime-markdown/graph-core/state';
+import type { Action } from '@anytime-trial/graph-core/state';
 import type { Dispatch } from 'react';
-import { createSelect, createTabs, createCheckbox, createSpinner } from '@anytime-markdown/ui-core';
+import { createSelect, createTabs, createCheckbox, createSpinner } from '@anytime-trial/ui-core';
 import { communityColor } from '../../../components/communityColors';
 import type { VanillaViewHandle } from '../../../shared/vanillaIsland';
 

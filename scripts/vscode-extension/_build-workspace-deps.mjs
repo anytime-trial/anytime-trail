@@ -4,7 +4,7 @@
 // 持つ」ものを推移的閉包・topological 順で `npm run build` する。
 //
 // 背景: 各 build-*.sh は `npm install --ignore-scripts` 後に拡張を webpack する。
-// vscode-common のように exports が `./out/index.js` を指すパッケージは tsc ビルドの
+// exports がビルド出力（`./out/index.js` など）を指すパッケージは tsc ビルドの
 // 出力が無いと webpack が `Module not found` で失敗する (build スクリプトが prepare/
 // postinstall でないため install では生成されない)。本ヘルパーで packaging 前に
 // 必要な依存だけを確実にビルドする。

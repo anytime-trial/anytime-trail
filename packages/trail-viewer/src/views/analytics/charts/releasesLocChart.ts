@@ -2,7 +2,7 @@
  * vanilla 版 ReleasesLocChart
  * (`components/analytics/charts/ReleasesLocChart.tsx` の素 DOM 等価)。
  */
-import type { ChartSpec } from '@anytime-markdown/chart-core';
+import type { ChartSpec } from '@anytime-trial/chart-core';
 import type { TrailRelease } from '@anytime-markdown/trail-activity/domain';
 import type { ThemeColors } from '../../../theme/designTokens';
 import { mountAnytimeChartView } from '../anytimeChartView';

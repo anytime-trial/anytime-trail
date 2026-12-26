@@ -41,7 +41,7 @@ import {
   type CombinedChartsContentThemeProps,
 } from '../charts/combined/combinedChartsContent';
 import { mountDailySessionList } from './dailySessionList';
-import { createTooltip, createSpinner, createSelect } from '@anytime-markdown/ui-core';
+import { createTooltip, createSpinner, createSelect } from '@anytime-trial/ui-core';
 import { normalizeWorkspaceName } from '@anytime-markdown/trail-activity/domain';
 
 // メトリクストグルの説明ツールチップ i18n キー（value → key。旧 CombinedChartsSection の

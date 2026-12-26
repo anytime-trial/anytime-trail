@@ -2,7 +2,7 @@ import type {
   CellAlign,
   SheetAdapter,
   SheetSnapshot,
-} from '@anytime-markdown/spreadsheet-core';
+} from '@anytime-trial/spreadsheet-core';
 import type { DatabaseAdapter } from './DatabaseAdapter';
 import type { QueryResult } from './types';
 

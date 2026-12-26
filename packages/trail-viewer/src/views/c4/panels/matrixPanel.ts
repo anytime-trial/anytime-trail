@@ -7,8 +7,8 @@ import {
   mountSpreadsheetGrid,
   type SpreadsheetGridHandle,
   type SpreadsheetGridOptions,
-} from '@anytime-markdown/spreadsheet-viewer';
-import { createButton } from '@anytime-markdown/ui-core';
+} from '@anytime-trial/spreadsheet-viewer';
+import { createButton } from '@anytime-trial/ui-core';
 import type { VanillaViewHandle } from '../../../shared/vanillaIsland';
 
 export interface MatrixPanelColors {

@@ -22,12 +22,6 @@ const config = {
   // ワイルドカードで規約外 subpath（trail-activity の ./c4/services 等）を取りこぼさない。
   moduleNameMapper: {
     ...buildModuleNameMapperFromExports({
-      packageName: "@anytime-markdown/ui-core",
-      exports: require("../ui-core/package.json").exports,
-      rootToken: "<rootDir>/../ui-core",
-      conditions: JSDOM_CONDITIONS,
-    }),
-    ...buildModuleNameMapperFromExports({
       packageName: "@anytime-markdown/trail-activity",
       exports: require("../trail-activity/package.json").exports,
       rootToken: "<rootDir>/../trail-activity",

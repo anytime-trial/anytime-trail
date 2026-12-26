@@ -14,7 +14,7 @@
  * フィルタリングはローカル状態で保持する。
  * selectedBugEntityId は presentational な選択状態としてここで保持する。
  */
-import { createChip, createSelect, createTooltip } from '@anytime-markdown/ui-core';
+import { createChip, createSelect, createTooltip } from '@anytime-trial/ui-core';
 import type { CaravanBugHistoryRow, CaravanRecurringBugRow } from '../../data/types';
 import type { CaravanReader } from '../../data/readers/CaravanReader';
 import type { VanillaViewHandle } from '../../shared/vanillaIsland';

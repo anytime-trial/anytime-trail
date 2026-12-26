@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import type { PipelineStatusFile, PipelineStatusEntry, PipelineState } from '@anytime-markdown/trail-caravan-book';
 import type { ImportAllPhase } from '@anytime-markdown/trail-db';
 import { readImportAllPhaseStatus } from '@anytime-markdown/trail-server/jobs';
-import { formatLocalDateTime } from '@anytime-markdown/vscode-common';
+import { formatLocalDateTime } from '@anytime-trial/vscode-common';
 
 const POLL_STATUS_FILE_MS = 2_000;
 

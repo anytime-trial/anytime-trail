@@ -10,8 +10,8 @@ import {
   ZoomOutIcon,
 } from "./ui";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { GraphEdge, GraphNode } from "@anytime-markdown/graph-core";
-import { engine } from "@anytime-markdown/graph-core";
+import type { GraphEdge, GraphNode } from "@anytime-trial/graph-core";
+import { engine } from "@anytime-trial/graph-core";
 import type { ColumnInfo, SchemaInfo, TableInfo } from "@anytime-markdown/database-core";
 
 export interface ErdViewProps {

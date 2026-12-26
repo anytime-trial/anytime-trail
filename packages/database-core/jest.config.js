@@ -8,6 +8,5 @@ module.exports = {
   testMatch: ['**/__tests__/**/*.test.ts'],
   maxWorkers: 1,
   moduleNameMapper: {
-    '^@anytime-markdown/spreadsheet-core$': '<rootDir>/../spreadsheet-core/src/index.ts',
   },
 };

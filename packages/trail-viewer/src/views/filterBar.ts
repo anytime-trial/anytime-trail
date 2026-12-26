@@ -11,7 +11,7 @@ import {
   createToolbar,
   Clear,
   Search,
-} from '@anytime-markdown/ui-core';
+} from '@anytime-trial/ui-core';
 import type { VanillaViewHandle } from '../shared/vanillaIsland';
 import type { TrailFilter, TrailSession } from '../domain/parser/types';
 

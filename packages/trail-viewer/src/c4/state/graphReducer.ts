@@ -1,3 +1,3 @@
-import { state as graphState } from '@anytime-markdown/graph-core';
+import { state as graphState } from '@anytime-trial/graph-core';
 
 export const { graphReducer, createInitialState } = graphState;

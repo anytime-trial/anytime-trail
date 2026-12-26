@@ -2,7 +2,7 @@
  * vanilla 版 SessionCacheTimeline
  * (`components/analytics/charts/SessionCacheTimeline.tsx` の素 DOM 等価)。
  */
-import type { ChartSpec, Series } from '@anytime-markdown/chart-core';
+import type { ChartSpec, Series } from '@anytime-trial/chart-core';
 import type { TrailMessage, TrailSession } from '../../../domain/parser/types';
 import {
   countCompactDrops,

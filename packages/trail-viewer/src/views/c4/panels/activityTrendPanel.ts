@@ -3,8 +3,8 @@
  * React hooks (useActivityTrend) は呼び出し側 (.tsx wrapper) で解決し、
  * 解決済みデータを props 経由で受け取る。
  */
-import type { ChartSpec } from '@anytime-markdown/chart-core';
-import { createSelect } from '@anytime-markdown/ui-core';
+import type { ChartSpec } from '@anytime-trial/chart-core';
+import { createSelect } from '@anytime-trial/ui-core';
 import type { VanillaViewHandle } from '../../../shared/vanillaIsland';
 
 interface AnytimeChartElement extends HTMLElement {
@@ -96,7 +96,7 @@ export function mountActivityTrendPanel(
 
   // Load chart-core element asynchronously
   void (async () => {
-    await import('@anytime-markdown/chart-core/element');
+    await import('@anytime-trial/chart-core/element');
     if (destroyed) return;
     const el = document.createElement('anytime-chart') as AnytimeChartElement;
     el.setAttribute('theme', props.isDark ? 'dark' : 'light');

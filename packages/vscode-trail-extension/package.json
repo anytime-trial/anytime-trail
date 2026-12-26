@@ -2,7 +2,7 @@
   "name": "anytime-trail",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "license": "MIT",
   "publisher": "anytime-trial",
   "repository": {
@@ -162,8 +162,7 @@
         }
       ],
       "view/item/context": [],
-      "commandPalette": [
-      ]
+      "commandPalette": []
     },
     "configuration": {
       "title": "Anytime Trail",
@@ -212,14 +211,14 @@
     "test": "jest --maxWorkers=1"
   },
   "dependencies": {
-    "@anytime-markdown/graph-core": "*",
+    "@anytime-trial/graph-core": "1.3.7",
     "@anytime-markdown/mcp-trail": "*",
-    "@anytime-markdown/process-core": "*",
+    "@anytime-trial/process-core": "0.1.0",
     "@anytime-markdown/trail-activity": "*",
     "@anytime-markdown/trail-caravan-book": "*",
     "@anytime-markdown/trail-db": "*",
     "@anytime-markdown/trail-server": "*",
-    "@anytime-markdown/vscode-common": "*",
+    "@anytime-trial/vscode-common": "0.1.2",
     "@modelcontextprotocol/sdk": "1.32.1",
     "graphology": "0.26.0",
     "graphology-communities-louvain": "2.0.2",

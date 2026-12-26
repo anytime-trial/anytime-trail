@@ -2,12 +2,12 @@
 
 import { Box } from "./ui";
 import React, { useEffect, useRef, useSyncExternalStore } from "react";
-import type { SheetAdapter } from "@anytime-markdown/spreadsheet-core";
+import type { SheetAdapter } from "@anytime-trial/spreadsheet-core";
 import {
   mountSpreadsheetEditor,
   type PaginationProps,
   type SpreadsheetEditorHandle,
-} from "@anytime-markdown/spreadsheet-viewer";
+} from "@anytime-trial/spreadsheet-viewer";
 
 import { useDatabaseLocale } from "./i18n/context";
 

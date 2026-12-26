@@ -1,7 +1,7 @@
 // GitStateService.ts — track git HEAD per session to detect new commits after Bash tool use
 
 import { execFileSync } from 'node:child_process';
-import { resolveGitExecutable } from '@anytime-markdown/process-core';
+import { resolveGitExecutable } from '@anytime-trial/process-core';
 import fs from 'node:fs';
 import path from 'node:path';
 

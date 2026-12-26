@@ -29,7 +29,7 @@ import {
 import {
 	installStaticSkillDir,
 	readBundledSkillManifest,
-} from '@anytime-markdown/vscode-common';
+} from '@anytime-trial/vscode-common';
 import * as vscode from 'vscode';
 
 import { registerMcpRegistrationCommand, reconcileMcpServerRegistration } from './commands/mcpRegistrationCommand';

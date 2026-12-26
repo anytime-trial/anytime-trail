@@ -10,8 +10,6 @@
     "jsx": "react-jsx",
     "resolveJsonModule": true,
     "paths": {
-      "@anytime-markdown/spreadsheet-core": ["../spreadsheet-core/src/index.ts"],
-      "@anytime-markdown/spreadsheet-viewer": ["../spreadsheet-viewer/src/index.ts"],
       "@anytime-markdown/database-core": ["../database-core/src/index.ts"]
     }
   },

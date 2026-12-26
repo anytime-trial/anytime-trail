@@ -1,4 +1,4 @@
-import type { GraphDocument, GraphNode, GraphEdge } from '@anytime-markdown/graph-core';
+import type { GraphDocument, GraphNode, GraphEdge } from '@anytime-trial/graph-core';
 import type { C4ElementType } from '../types';
 
 /** レベルごとに非フレームノードとして表示する c4Type */

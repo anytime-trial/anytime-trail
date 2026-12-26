@@ -7,7 +7,7 @@ import type {
 } from '../../../domain/parser/types';
 import { fmtNum, fmtTokens, fmtUsd } from '../../../domain/analytics/formatters';
 import { sessionCost } from '../../../domain/analytics/calculators';
-import { createTooltip, createSpinner, setBusyState } from '@anytime-markdown/ui-core';
+import { createTooltip, createSpinner, setBusyState } from '@anytime-trial/ui-core';
 import { agentBrandColors } from '../../../theme/designTokens';
 import { applyThinScrollbar } from '../../../theme/thinScrollbar';
 import { buildDaySession } from '../../../components/analytics/helpers';

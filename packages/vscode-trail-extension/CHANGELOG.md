@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-26
+
+### Changed
+
+- Fixed scoring in the `evaluate_reverse_spec` MCP tool. A `#` inside a code fence or frontmatter is no longer counted as a heading. `documentGlob` and `excludeGlobs` now apply to golden files as well, and `meta.golden_count` is the count after filtering. Candidates that could not be read are returned in `unreadable`. Links that point outside `candidateDir` are not read. Negated patterns, absolute paths, and patterns containing `..` are not supported.
+
 ## [2.4.0] - 2026-12-26
 
 ### Removed

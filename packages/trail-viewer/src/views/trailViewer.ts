@@ -12,7 +12,7 @@
  *    `mountReactIsland` (vanilla→React bridge in reactIsland.tsx).
  */
 
-import { createTabs } from '@anytime-markdown/ui-core';
+import { createTabs } from '@anytime-trial/ui-core';
 import { mountReactIsland } from './reactIsland';
 import { PromptManagerIsland } from './PromptManagerIsland';
 import type { PromptManagerIslandProps } from './PromptManagerIsland';

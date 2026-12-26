@@ -1,4 +1,4 @@
-import type { ChartSpec } from '@anytime-markdown/chart-core';
+import type { ChartSpec } from '@anytime-trial/chart-core';
 
 /** 円/ドーナツの 1 スライス（色は chart-core 自動パレットに委譲するため持たない）。 */
 export interface PieDatum {

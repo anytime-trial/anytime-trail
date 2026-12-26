@@ -12,7 +12,7 @@ import {
   createPaper,
   createToggleButton,
   createToggleButtonGroup,
-} from '@anytime-markdown/ui-core';
+} from '@anytime-trial/ui-core';
 import type { VanillaViewHandle } from '../shared/vanillaIsland';
 import type { CostOptimizationData } from '../domain/parser/types';
 import { costChartColors } from '../theme/designTokens';
