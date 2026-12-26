@@ -21,11 +21,12 @@ import type {
 } from "@anytime-markdown/database-core";
 import {
   PaginatedSqlSheetAdapter,
-  hasTopLevelLimit,
+  quoteIdentifier,
 } from "@anytime-markdown/database-core";
 import { ErdView } from "./ErdView";
 import { ResultGrid } from "./ResultGrid";
 import { SqlEditorPanel, type SqlEditorPanelHandle, type SqlRunResult } from "./SqlEditorPanel";
+import { applyRowLimit } from "./sqlRowLimit";
 import { TableTree } from "./TableTree";
 
 export interface DatabaseEditorProps {
@@ -64,6 +65,26 @@ interface TableTabState {
 
 type InnerProps = Omit<DatabaseEditorProps, "locale">;
 
+function createTableTab(
+  tableName: string,
+  view: TableTabState["view"],
+  sheetAdapter: PaginatedSqlSheetAdapter,
+): TableTabState {
+  return {
+    id: tableName,
+    tableName,
+    label: tableName,
+    kind: "table",
+    view,
+    page: 1,
+    pageSize: DEFAULT_PAGE_SIZE,
+    totalRows: 0,
+    mode: "table",
+    sql: `SELECT * FROM ${quoteIdentifier(tableName)} LIMIT ${DEFAULT_PAGE_SIZE};`,
+    sheetAdapter,
+  };
+}
+
 const DatabaseEditorInner: React.FC<Readonly<InnerProps>> = ({
   adapter,
   initialSchema,
@@ -85,9 +106,20 @@ const DatabaseEditorInner: React.FC<Readonly<InnerProps>> = ({
 
   const updateTab = useCallback(
     (id: string, updater: (tab: TableTabState) => TableTabState) => {
-      setTabs((prev) => prev.map((x) => (x.id === id ? updater(x) : x)));
+      setTabs((prev) => {
+        const next = prev.map((x) => (x.id === id ? updater(x) : x));
+        // 何も変わらなければ同じ配列を返し、再描画を起こさない。
+        return next.every((x, i) => x === prev[i]) ? prev : next;
+      });
     },
     [],
+  );
+
+  const setTotalRows = useCallback(
+    (id: string, totalRows: number) => {
+      updateTab(id, (x) => (x.totalRows === totalRows ? x : { ...x, totalRows }));
+    },
+    [updateTab],
   );
 
   useEffect(() => {
@@ -123,19 +155,7 @@ const DatabaseEditorInner: React.FC<Readonly<InnerProps>> = ({
           });
           adaptersRef.current.set(tableName, sheetAdapter);
         }
-        const next: TableTabState = {
-          id: tableName,
-          tableName,
-          label: tableName,
-          kind: "table",
-          view: "data",
-          page: 1,
-          pageSize: DEFAULT_PAGE_SIZE,
-          totalRows: 0,
-          mode: "table",
-          sql: `SELECT * FROM "${tableName}" LIMIT ${DEFAULT_PAGE_SIZE};`,
-          sheetAdapter,
-        };
+        const next = createTableTab(tableName, "data", sheetAdapter);
         setActiveTabId(tableName);
         return [...prev, next];
       });
@@ -187,19 +207,7 @@ const DatabaseEditorInner: React.FC<Readonly<InnerProps>> = ({
           });
           adaptersRef.current.set(tableName, sa);
         }
-        const next: TableTabState = {
-          id: tableName,
-          tableName,
-          label: tableName,
-          kind: "table",
-          view: "schema",
-          page: 1,
-          pageSize: DEFAULT_PAGE_SIZE,
-          totalRows: 0,
-          mode: "table",
-          sql: `SELECT * FROM "${tableName}" LIMIT ${DEFAULT_PAGE_SIZE};`,
-          sheetAdapter: sa,
-        };
+        const next = createTableTab(tableName, "schema", sa);
         return [...prev, next];
       });
       setActiveTabId(tableName);
@@ -249,47 +257,71 @@ const DatabaseEditorInner: React.FC<Readonly<InnerProps>> = ({
     [activeTabId],
   );
 
-  // タブが追加された/ページが変わった時に SELECT を発行 (data view のみ)
+  // データ取得の effect は、タブオブジェクトでなくその中の値に依存させる。
+  // 取得結果でタブを更新するたびにタブオブジェクトは作り直されるため、
+  // オブジェクトに依存すると「取得 → 更新 → 再取得」が止まらなくなる。
+  const tableTab =
+    activeTab?.kind === "table" && activeTab.mode === "table" ? activeTab : null;
+  const loadTabId = tableTab?.id;
+  const loadTableName = tableTab?.tableName;
+  const loadView = tableTab?.view;
+  const loadPage = tableTab?.page;
+  const loadPageSize = tableTab?.pageSize;
+  const loadSheetAdapter = tableTab?.sheetAdapter;
+
+  // schema view: カラム情報をグリッドへ注入する
   useEffect(() => {
-    if (activeTab?.kind !== "table" || !activeTab.tableName) return;
-    if (activeTab.mode !== "table") return;
-    const tableName = activeTab.tableName;
-    const tabId = activeTab.id;
-    if (activeTab.view === "schema") {
-      // schema view 切替時はカラム情報を applyQueryResult で注入
-      const allTables = [...(schema?.tables ?? []), ...(schema?.views ?? [])];
-      const target = allTables.find((x) => x.name === tableName);
-      if (!target) return;
-      activeTab.sheetAdapter.applyQueryResult({
-        columns: [
-          t("schemaColName"),
-          t("schemaColType"),
-          t("schemaColNotNull"),
-          t("schemaColPk"),
-        ],
-        rows: target.columns.map((c) => [
-          c.name,
-          c.type,
-          c.notNull ? "✓" : "",
-          c.primaryKey ? "✓" : "",
-        ]),
-        executionTimeMs: 0,
-        isMutation: false,
-      });
-      updateTab(tabId, (x) => ({ ...x, totalRows: target.columns.length }));
-      return;
-    }
-    // data view: SELECT 発行
+    if (!loadTabId || !loadTableName || !loadSheetAdapter || loadView !== "schema") return;
+    const allTables = [...(schema?.tables ?? []), ...(schema?.views ?? [])];
+    const target = allTables.find((x) => x.name === loadTableName);
+    if (!target) return;
+    loadSheetAdapter.applyQueryResult({
+      columns: [
+        t("schemaColName"),
+        t("schemaColType"),
+        t("schemaColNotNull"),
+        t("schemaColPk"),
+      ],
+      rows: target.columns.map((c) => [
+        c.name,
+        c.type,
+        c.notNull ? "✓" : "",
+        c.primaryKey ? "✓" : "",
+      ]),
+      executionTimeMs: 0,
+      isMutation: false,
+    });
+    setTotalRows(loadTabId, target.columns.length);
+  }, [loadTabId, loadTableName, loadView, loadSheetAdapter, schema, t, setTotalRows]);
+
+  // data view: タブが開かれた / ページが変わった時に件数と 1 ページぶんを取得する
+  useEffect(() => {
+    if (!loadTabId || !loadTableName || !loadSheetAdapter || loadView !== "data") return;
+    if (loadPage === undefined || loadPageSize === undefined) return;
+    // 切り替え後に届いた古い応答で、別の状態を上書きしない。
+    let stale = false;
     void adapter
-      .countRows(tableName)
+      .countRows(loadTableName)
       .then((n) => {
-        updateTab(tabId, (x) => ({ ...x, totalRows: n }));
+        if (!stale) setTotalRows(loadTabId, n);
       })
       .catch(() => {
-        updateTab(tabId, (x) => ({ ...x, totalRows: 0 }));
+        if (!stale) setTotalRows(loadTabId, 0);
       });
-    void activeTab.sheetAdapter.loadPage(activeTab.page, activeTab.pageSize);
-  }, [activeTab, schema, adapter, t, updateTab]);
+    void loadSheetAdapter.loadPage(loadPage, loadPageSize);
+    return () => {
+      stale = true;
+    };
+  }, [
+    loadTabId,
+    loadTableName,
+    loadView,
+    loadPage,
+    loadPageSize,
+    loadSheetAdapter,
+    adapter,
+    setTotalRows,
+  ]);
 
   const closeTab = useCallback(
     (id: string) => {
@@ -319,9 +351,7 @@ const DatabaseEditorInner: React.FC<Readonly<InnerProps>> = ({
           error: t("selectTablePrompt"),
         };
       }
-      const limited = hasTopLevelLimit(sql)
-        ? sql
-        : `${sql.trim().replace(/;\s*$/, "")} LIMIT ${queryMaxRows + 1}`;
+      const limited = applyRowLimit(sql, queryMaxRows + 1);
       try {
         const result = await adapter.executeSql(limited);
         const truncated = result.rows.length > queryMaxRows;

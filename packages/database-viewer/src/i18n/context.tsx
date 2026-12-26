@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useCallback, useContext, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import enMessages from './en.json';
 import jaMessages from './ja.json';
@@ -44,11 +44,15 @@ export function useDatabaseLocale(): SupportedLocale {
 
 export function useDatabaseT(namespace: Namespace) {
   const locale = useContext(DatabaseLocaleContext) ?? detectLocale();
-  const ns = messagesByLocale[locale][namespace] as unknown as NsMessages;
-  const fallbackNs = messagesByLocale['ja'][namespace] as unknown as NsMessages;
-  return function t(key: string, vars?: Record<string, string | number>): string {
-    const template = ns?.[key] ?? fallbackNs?.[key] ?? key;
-    if (!vars) return template;
-    return Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, String(v)), template);
-  };
+  // 参照を安定させる。描画のたびに新しい関数を返すと、t を依存に持つ effect が毎回走る。
+  return useCallback(
+    (key: string, vars?: Record<string, string | number>): string => {
+      const ns = messagesByLocale[locale][namespace] as unknown as NsMessages;
+      const fallbackNs = messagesByLocale['ja'][namespace] as unknown as NsMessages;
+      const template = ns?.[key] ?? fallbackNs?.[key] ?? key;
+      if (!vars) return template;
+      return Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, String(v)), template);
+    },
+    [locale, namespace],
+  );
 }
