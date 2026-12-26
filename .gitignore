@@ -4,7 +4,9 @@ node_modules
 prebuilt-vscode
 .next
 next-env.d.ts
-coverage/
+# jest の出力だけを除外する。`coverage/` と書くと、ソースの `src/**/coverage/` まで除外される。
+/coverage/
+/packages/*/coverage/
 .vscode-test/
 *.vsix
 *.tsbuildinfo
