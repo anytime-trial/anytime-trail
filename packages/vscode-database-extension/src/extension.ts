@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import {
@@ -19,6 +20,10 @@ import {
 } from "./utils/S3BackupUploader";
 import { AnytimeDatabaseLogger } from "./logger";
 import { DbLogger } from "./utils/DbLogger";
+import {
+  createLazyTrailDatabase,
+  TrailDatabaseUnavailableError,
+} from "./utils/lazyTrailDatabase";
 
 // VSIX 配布時、better-sqlite3 とその依存 (bindings / file-uri-to-path) は
 // webpack の CopyPlugin により dist/node_modules/ 以下に配置されるため、
@@ -62,10 +67,15 @@ export function activate(context: vscode.ExtensionContext): void {
   const backupGenerations = backupConfig.get<number>("generations", 1);
   const backupIntervalDays = backupConfig.get<number>("intervalDays", 1);
 
-  const trailDb = new TrailDatabase(extensionDistPath, dbStorageDir, 0, DbLogger);
+  // TrailDatabase は生成・初期化のたびに activity.db の作成・マイグレーション・旧名からの
+  // リネームを行う。使うのは Supabase 同期だけなので、同期の実行時まで生成しない。
+  const lazyTrailDb = createLazyTrailDatabase({
+    storageDir: dbStorageDir,
+    create: (storageDir) => new TrailDatabase(extensionDistPath, storageDir, 0, DbLogger),
+  });
 
-  // 復元は SQLite 経由で書き戻す。trail 拡張の daemon（別プロセス）や本拡張の trailDb が DB を
-  // 開いたままでも壊さないため。trailDb と同じローダー・native binary で開く。
+  // 復元は SQLite 経由で書き戻す。trail 拡張の daemon（別プロセス）や本拡張の Trail DB が DB を
+  // 開いたままでも壊さないため。Trail DB と同じローダー・native binary で開く。
   const restoreOptions = {
     onlineCopy: (from: string, to: string) => copySqliteDbOnlineWithDist(from, to, extensionDistPath || null),
   };
@@ -149,24 +159,26 @@ export function activate(context: vscode.ExtensionContext): void {
 
   void refreshDbFiles();
 
-  void trailDb.init().then(() => {
-    databaseProvider.updateSqliteStatus("Ready", trailDb.getLastImportedAt());
-  }).catch((err: unknown) => {
-    DbLogger.error("Failed to initialize trail database", err);
-    databaseProvider.updateSqliteStatus("Error");
-  });
+  // 起動時は DB を開かず、ファイルの有無だけで状態を出す。最終取り込み時刻は、
+  // 同期で DB を開いた時点で反映する。
+  if (trailDbPath && fs.existsSync(trailDbPath)) {
+    databaseProvider.updateSqliteStatus("Ready");
+  }
 
   // Supabase 同期
   context.subscriptions.push(
     vscode.commands.registerCommand("anytime-database.syncToSupabase", async () => {
-      if (!supabaseStore || !trailDb) {
+      if (!supabaseStore) {
         vscode.window.showErrorMessage("Supabase が設定されていません");
         return;
       }
+      const store = supabaseStore;
       databaseProvider.setSyncing(true);
       databaseProvider.updateRemoteStatus("Syncing...");
       try {
-        const syncService = new SyncService(trailDb, supabaseStore, DbLogger);
+        const trailDb = await lazyTrailDb.get();
+        databaseProvider.updateSqliteStatus("Ready", trailDb.getLastImportedAt());
+        const syncService = new SyncService(trailDb, store, DbLogger);
         await vscode.window.withProgress(
           {
             location: vscode.ProgressLocation.Notification,
@@ -187,6 +199,10 @@ export function activate(context: vscode.ExtensionContext): void {
       } catch (err) {
         DbLogger.error("Trail Supabase sync failed", err);
         databaseProvider.updateRemoteStatus("Error");
+        if (err instanceof TrailDatabaseUnavailableError) {
+          vscode.window.showErrorMessage(vscode.l10n.t("Trail DB is not initialized."));
+          return;
+        }
         vscode.window.showErrorMessage("Trail Supabase sync failed");
       } finally {
         databaseProvider.setSyncing(false);

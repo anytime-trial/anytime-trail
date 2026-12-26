@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+### 修正
+
+- テーブルタブを開くと `countRows` と `selectRows` が止まらずに繰り返される問題を直した。
+- SQL の実行時、`LIMIT` を `SELECT`（と本体が `SELECT` の `WITH`）にだけ付けるようにした。DDL・`PRAGMA`・`INSERT ... RETURNING` が構文エラーになっていた。
+- 入力欄の初期 SQL で、テーブル名の引用符を二重化する。
+
 ## [0.3.14] - 2026-11-30
 
 ### 変更

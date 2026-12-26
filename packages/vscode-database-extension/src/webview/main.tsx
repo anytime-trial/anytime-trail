@@ -48,12 +48,18 @@ const App: React.FC = () => {
   const [adapter, setAdapter] = useState<RemoteDatabaseAdapter | null>(null);
   const [schema, setSchema] = useState<SchemaInfo | null>(null);
   const [config, setConfig] = useState<{ queryMaxRows: number; fileName: string } | null>(null);
+  const [initError, setInitError] = useState<string | null>(null);
 
   useEffect(() => {
     const transport = makeTransport();
     const off = transport.onMessage((m) => {
+      if (m.type === "initError") {
+        setInitError(m.message);
+        return;
+      }
       if (m.type !== "init") return;
       const init = m as InitMessage;
+      setInitError(null);
       const a = new RemoteDatabaseAdapter({
         transport,
         capabilities: init.capabilities,
@@ -66,6 +72,7 @@ const App: React.FC = () => {
     return () => off();
   }, []);
 
+  if (initError !== null) return <div role="alert">Failed to open database: {initError}</div>;
   if (!adapter || !config) return <div>Loading database...</div>;
 
   return (

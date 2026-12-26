@@ -17,20 +17,10 @@ node "$REPO_ROOT/scripts/vscode-extension/_build-workspace-deps.mjs" "$EXT_DIR"
 echo "Generating third-party notices..."
 node "$REPO_ROOT/scripts/generate-third-party-notices.mjs" "$EXT_DIR" "$EXT_DIR/THIRD-PARTY-NOTICES.md"
 
-# VS Code Extension Host は Node 22 系で動作するため、ホスト Node のバージョン
-# (24 等) 向け prebuild が node_modules に置かれている場合は VSIX で
-# NODE_MODULE_VERSION 不一致エラーになる。VSCODE_NODE_TARGET (例: 22.20.0) を
-# 指定して better-sqlite3 の prebuild を VS Code 用に置換する。
-VSCODE_NODE_TARGET="${VSCODE_NODE_TARGET:-22.20.0}"
-echo "Resolving better-sqlite3 prebuild for Node ${VSCODE_NODE_TARGET}..."
-(
-  cd "$REPO_ROOT/node_modules/better-sqlite3"
-  npx prebuild-install --target="$VSCODE_NODE_TARGET" --runtime=node \
-    --download-host=https://github.com/WiseLibs/better-sqlite3/releases/download \
-    >/dev/null 2>&1 || {
-      echo "WARNING: prebuild-install failed, current binary will be used as-is" >&2
-    }
-)
+# better-sqlite3 の native binary はここで差し替えない。VS Code 向けの binary は
+# `npm run package` の prepare-native（scripts/prepare-native-binding.cjs）が
+# prebuilt-vscode/ へ用意し、webpack がそれを同梱する。ルートの node_modules を
+# 別の Node 向けに置き換えると、以後ホストの Node で走るテストが ABI 不一致で失敗する。
 
 echo "Building..."
 cd "$EXT_DIR"

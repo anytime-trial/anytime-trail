@@ -18,7 +18,7 @@ Anytime Database は `.db` / `.sqlite` / `.sqlite3` / `.db3` ファイルを Cus
 
 - `.db` / `.sqlite` / `.sqlite3` / `.db3` ファイルをエクスプローラから直接開く
 - `anytimeDatabase.openMode` で readwrite / readonly を切替
-- readwrite モードでは編集が `BEGIN IMMEDIATE` トランザクション内で進行し、`Ctrl+S` でのみ commit。VS Code 標準の revert で破棄も可能
+- readwrite モードでは、最初の変更文でトランザクションを開始し、`Ctrl+S` でのみ commit。VS Code 標準の revert で破棄も可能。開いているだけでは他のプロセスの書き込みを止めない
 - per-platform ネイティブバイナリ（`better-sqlite3`）が VSIX に同梱されており（linux/darwin/win32 × x64/arm64）、別途セットアップ不要
 
 **使い方:** エクスプローラで `.db` / `.sqlite` ファイルを右クリック → **Open With…** → **Anytime Database** を選択。デフォルトエディタにしている場合はダブルクリックでも開きます。

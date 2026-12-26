@@ -6,6 +6,27 @@
 
 ## [Unreleased]
 
+### 修正
+
+- DB を開いているだけでは、他のプロセスの書き込みを止めなくなった。書き込みロックは最初の変更文で取り、保存か取り消しで手放す。開いた DB を WAL へ変換することもやめた。
+- 拡張の起動時に `activity.db` を作成・マイグレーションしなくなった。Trail DB は Supabase 同期の実行時に初めて開く。フォルダを開いていないときは作らない。
+- `INSERT ... RETURNING` や `PRAGMA user_version = n` を実行したとき、未保存として扱うようにした。
+- `Ctrl+Z` で未保存の表示だけが消え、閉じるときに確認なしで変更が破棄される問題を直した。
+- ハイフンや日本語を含む名前のテーブルが 1 つあると、DB 全体が開けない問題を直した。
+- webview が再読込されると「Loading database...」のまま戻らない問題を直した。
+- SQL 入力欄から DDL・`PRAGMA`・`INSERT ... RETURNING` を実行すると構文エラーになる問題を直した。
+- テーブルを開くと行の取得が止まらずに繰り返される問題を直した。
+
+### 変更
+
+- `BEGIN` / `COMMIT` / `ROLLBACK` / `SAVEPOINT` / `RELEASE` を SQL 入力欄から実行できなくした。確定と破棄は保存と取り消しで行う。
+- 活動バーの Trail DB の最終取り込み時刻は、Supabase 同期を実行するまで表示しない。
+
+### セキュリティ
+
+- S3 と Supabase の送信先・認証情報の設定（`anytimeDatabase.s3.*`・`anytimeTrail.remote.*`）を、ワークスペースの設定から読まないようにした。開いたリポジトリの `.vscode/settings.json` で、バックアップの送信先を差し替えられた。
+- 信頼されていないワークスペースでは、`anytimeDatabase.storagePath` と `anytimeDatabase.openMode` のワークスペース設定を無視する。
+
 ## [0.3.14] - 2026-11-30
 
 ### 修正

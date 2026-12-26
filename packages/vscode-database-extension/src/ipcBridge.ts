@@ -1,7 +1,6 @@
 import * as vscode from "vscode";
 import type { BetterSqlite3Adapter } from "@anytime-markdown/database-core/BetterSqlite3Adapter";
 import type { RpcMethod, RpcResultMessage } from "@anytime-markdown/database-core";
-import { isMutationSql } from "@anytime-markdown/database-core";
 
 export function setupIpcBridge(
   panel: vscode.WebviewPanel,
@@ -35,7 +34,9 @@ export function setupIpcBridge(
           case "executeSql": {
             const sql = (msg.params as { sql: string }).sql;
             const r = await adapter.executeSql(sql);
-            if (isMutationSql(sql) && r.isMutation) onMutation();
+            // 書き込みかどうかはアダプタの報告（SQLite の判定）だけで決める。先頭語の判定を
+            // 重ねると、INSERT ... RETURNING や PRAGMA の代入が未保存として扱われない。
+            if (r.isMutation) onMutation();
             result.result = r;
             break;
           }

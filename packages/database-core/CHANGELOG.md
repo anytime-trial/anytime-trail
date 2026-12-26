@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `BetterSqlite3Adapter` no longer converts the database to WAL or begins a transaction on open. The transaction begins on the first mutating statement and ends on `save` / `revert`.
+- `BetterSqlite3Adapter.executeSql` detects writes from SQLite itself, so `INSERT ... RETURNING` and `PRAGMA` assignments report `isMutation: true`.
+- `BetterSqlite3Adapter` handles table names containing characters other than alphanumerics and `_`.
+- `isMutationSql` treats `INSERT` / `UPDATE` / `DELETE` / `REPLACE` following a `WITH` clause as mutations.
+
+### Changed
+
+- `BetterSqlite3Adapter.executeSql` rejects transaction control statements.
+
+### Added
+
+- `quoteIdentifier` and the `InitErrorMessage` message type.
+
 ## [0.3.14] - 2026-11-30
 
 ### Added

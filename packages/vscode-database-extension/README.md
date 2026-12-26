@@ -17,7 +17,7 @@ Anytime Database opens `.db` / `.sqlite` / `.sqlite3` / `.db3` files in a Custom
 
 - Open any `.db` / `.sqlite` / `.sqlite3` / `.db3` file directly from the Explorer
 - Switch between read-write and read-only modes via `anytimeDatabase.openMode`
-- In read-write mode, edits run inside a `BEGIN IMMEDIATE` transaction and are committed only on `Ctrl+S`. Discard changes via the standard VS Code revert flow
+- In read-write mode, a transaction begins on the first mutating statement and is committed only on `Ctrl+S`. Discard changes via the standard VS Code revert flow. Merely opening a database does not block writes from other processes
 - Per-platform native binary (`better-sqlite3`) is bundled inside each VSIX (linux/darwin/win32 × x64/arm64) — no external setup required
 
 **How to use:** Right-click a `.db` / `.sqlite` file in the Explorer → **Open With…** → select **Anytime Database**, or simply double-click the file when this is the default editor.

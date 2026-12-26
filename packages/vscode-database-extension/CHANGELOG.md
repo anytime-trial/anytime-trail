@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Merely opening a database no longer blocks writes from other processes. The write lock is taken on the first mutating statement and released on save or revert. Opened databases are no longer converted to WAL.
+- The extension no longer creates or migrates `activity.db` on activation. The Trail DB is opened only when a Supabase sync runs, and never when no folder is open.
+- `INSERT ... RETURNING` and `PRAGMA user_version = n` now mark the document as unsaved.
+- `Ctrl+Z` no longer clears the unsaved marker while leaving the changes to be discarded without a prompt on close.
+- A database containing a table whose name has a hyphen or non-ASCII characters can now be opened.
+- The editor no longer stays on "Loading database..." after the webview is reloaded.
+- DDL, `PRAGMA` and `INSERT ... RETURNING` no longer fail with a syntax error when run from the SQL input.
+- Opening a table no longer re-fetches its rows endlessly.
+
+### Changed
+
+- `BEGIN` / `COMMIT` / `ROLLBACK` / `SAVEPOINT` / `RELEASE` can no longer be run from the SQL input. Use save and revert instead.
+- The last-imported time of the Trail DB in the activity bar is shown only after a Supabase sync has run.
+
+### Security
+
+- Destination and credential settings for S3 and Supabase (`anytimeDatabase.s3.*`, `anytimeTrail.remote.*`) are no longer read from workspace settings. A repository's `.vscode/settings.json` could redirect backup uploads.
+- In untrusted workspaces, workspace values of `anytimeDatabase.storagePath` and `anytimeDatabase.openMode` are ignored.
+
 ## [0.3.14] - 2026-11-30
 
 ### Fixed

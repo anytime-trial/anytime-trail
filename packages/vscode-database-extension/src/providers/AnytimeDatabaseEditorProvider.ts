@@ -2,9 +2,14 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { BetterSqlite3Adapter } from "@anytime-markdown/database-core/BetterSqlite3Adapter";
+import type {
+  InitErrorMessage,
+  InitMessage,
+} from "@anytime-markdown/database-core/messaging";
 import { setupIpcBridge } from "../ipcBridge";
 import { AnytimeDatabaseLogger } from "../logger";
 import { DatabaseDocument } from "./DatabaseDocument";
+import { createInitHandshake } from "./initHandshake";
 
 // VSIX 配布時、native binary は dist/node_modules/better-sqlite3/build/Release/ に配置される。
 // webpack でバンドル後の __dirname は dist/ (extension.js の配置先)。
@@ -17,11 +22,16 @@ const NATIVE_BINDING_PATH = path.resolve(
   "better_sqlite3.node",
 );
 
+const INIT_FALLBACK_MS = 1500;
+
 export class AnytimeDatabaseEditorProvider
   implements vscode.CustomEditorProvider<DatabaseDocument>
 {
+  // undo / redo を持たない content-change イベントで未保存を知らせる。変更は SQLite の
+  // トランザクションに溜まり、1 件ずつは戻せない。undo を空実装した edit イベントにすると、
+  // Ctrl+Z で未保存表示だけが消え、閉じるときに確認なしで ROLLBACK される。
   private readonly _onDidChangeCustomDocument = new vscode.EventEmitter<
-    vscode.CustomDocumentEditEvent<DatabaseDocument>
+    vscode.CustomDocumentContentChangeEvent<DatabaseDocument>
   >();
   readonly onDidChangeCustomDocument = this._onDidChangeCustomDocument.event;
 
@@ -58,61 +68,49 @@ export class AnytimeDatabaseEditorProvider
     const subs: vscode.Disposable[] = [];
     subs.push(
       setupIpcBridge(panel, document.adapter, () => {
-        document.markDirty();
-        this._onDidChangeCustomDocument.fire({
-          document,
-          label: "edit",
-          undo: async () => {
-            /* revert via custom command */
-          },
-          redo: async () => {
-            /* no-op */
-          },
-        });
+        this._onDidChangeCustomDocument.fire({ document });
       }),
     );
 
-    const config = vscode.workspace.getConfiguration("anytimeDatabase");
-    const queryMaxRows = config.get<number>("query.maxRows", 1000);
-    const openMode = config.get<"readwrite" | "readonly">("openMode", "readwrite");
-
-    const schema = await document.adapter.listSchema();
-    const initMessage = {
-      type: "init" as const,
-      capabilities: document.adapter.capabilities,
-      schema,
-      config: { queryMaxRows, openMode, fileName: document.uri.fsPath },
-    };
-
-    // WebView の useEffect 完了 (ready 送信) を待ってから init を送る handshake。
-    // ready 受信前に html 設定直後の postMessage を打つと、listener 未登録のため取りこぼす。
-    let initSent = false;
-    let fallbackTimer: NodeJS.Timeout | undefined;
-    const sendInit = (): void => {
-      if (initSent) return;
-      initSent = true;
-      if (fallbackTimer) {
-        clearTimeout(fallbackTimer);
-        fallbackTimer = undefined;
+    // init は送るたびに組み立て直す。再読込された webview へ、その時点のスキーマと設定を渡す。
+    const sendInit = async (): Promise<void> => {
+      try {
+        const config = vscode.workspace.getConfiguration("anytimeDatabase");
+        const schema = await document.adapter.listSchema();
+        this.logger.info("sending init to webview");
+        await panel.webview.postMessage({
+          type: "init",
+          capabilities: document.adapter.capabilities,
+          schema,
+          config: {
+            queryMaxRows: config.get<number>("query.maxRows", 1000),
+            openMode: config.get<"readwrite" | "readonly">("openMode", "readwrite"),
+            fileName: document.uri.fsPath,
+          },
+        } satisfies InitMessage);
+      } catch (e) {
+        const err = e instanceof Error ? e : new Error(String(e));
+        this.logger.error(`failed to initialize the editor for ${document.uri.fsPath}`, err);
+        await panel.webview.postMessage({
+          type: "initError",
+          message: err.message,
+        } satisfies InitErrorMessage);
       }
-      this.logger.info("sending init to webview");
-      void panel.webview.postMessage(initMessage);
     };
+
+    // webview の useEffect 完了 (ready 送信) を待ってから init を送る。ready 受信前に
+    // postMessage を打つと listener 未登録で取りこぼす。ready が届かない場合に備えて
+    // フォールバックでも 1 回送る（UI の永続的な hang を回避）。
+    const handshake = createInitHandshake({
+      send: () => void sendInit(),
+      fallbackMs: INIT_FALLBACK_MS,
+    });
     subs.push(
       panel.webview.onDidReceiveMessage((m: { type?: string }) => {
-        if (m?.type === "ready") sendInit();
+        if (m?.type === "ready") handshake.onReady();
       }),
+      handshake,
     );
-    // フォールバック: ready が一定時間届かなかった場合も送る（UI の永続的な hang を回避）
-    fallbackTimer = setTimeout(sendInit, 1500);
-    subs.push({
-      dispose: () => {
-        if (fallbackTimer) {
-          clearTimeout(fallbackTimer);
-          fallbackTimer = undefined;
-        }
-      },
-    });
 
     subs.push(
       vscode.workspace.onDidChangeConfiguration((e) => {
@@ -133,7 +131,6 @@ export class AnytimeDatabaseEditorProvider
 
   async saveCustomDocument(document: DatabaseDocument): Promise<void> {
     await document.adapter.save();
-    document.markClean();
     this.logger.info(`saved ${document.uri.fsPath}`);
   }
 
@@ -146,7 +143,6 @@ export class AnytimeDatabaseEditorProvider
 
   async revertCustomDocument(document: DatabaseDocument): Promise<void> {
     await document.adapter.revert();
-    document.markClean();
   }
 
   async backupCustomDocument(): Promise<vscode.CustomDocumentBackup> {

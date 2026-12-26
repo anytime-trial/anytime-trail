@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Opening a table tab no longer issues `countRows` and `selectRows` endlessly.
+- `LIMIT` is appended only to `SELECT` (and `WITH` whose body is `SELECT`). DDL, `PRAGMA` and `INSERT ... RETURNING` used to fail with a syntax error.
+- Double quotes in a table name are escaped in the initial SQL of the input.
+
 ## [0.3.14] - 2026-11-30
 
 ### Changed
