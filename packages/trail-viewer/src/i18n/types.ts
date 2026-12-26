@@ -10,7 +10,6 @@ export interface TrailI18n {
   'viewer.tab.matrix': string;
   'viewer.tab.graph': string;
   'viewer.tab.scatter': string;
-  'viewer.tab.functionTree': string;
   'viewer.loading': string;
   'viewer.selectSession': string;
   'viewer.loaded': string;
@@ -600,20 +599,6 @@ export interface TrailI18n {
   'metrics.meanTimeToRecovery.description': string;
   'metrics.empty': string;
   // c4 call hierarchy
-  'c4.callHierarchy.empty': string;
-  'c4.callHierarchy.tab.callers': string;
-  'c4.callHierarchy.tab.callees': string;
-  'c4.callHierarchy.loading': string;
-  'c4.callHierarchy.error': string;
-  'c4.callHierarchy.cycle': string;
-  'c4.callHierarchy.showFunctionTree': string;
-  'c4.callHierarchy.noChildren': string;
-  'c4.callHierarchy.scope': string;
-  'c4.callHierarchy.scope.project': string;
-  'c4.callHierarchy.scope.package': string;
-  'c4.callHierarchy.scope.file': string;
-  'c4.callHierarchy.excludeTests': string;
-  'c4.callHierarchy.revisited': string;
   // logs (extension/daemon log streaming)
   // flightReview (Phase 6 S3: Flight Review UI)
   'viewer.tab.flightRecord': string;

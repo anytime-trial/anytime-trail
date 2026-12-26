@@ -128,8 +128,6 @@ import type { DeadCodeDetailPanelProps } from './panels/deadCodeDetailPanel';
 import { buildDsmDegreeMap, buildSelectedElementInfo } from './panels/selectedElementInfo';
 import type { SelectedElementInfo } from './panels/selectedElementInfo';
 import { appendSelectedElementDetailSections } from './panels/selectedElementDetailsPanel';
-import { mountCallHierarchyPanel } from './panels/callHierarchyPanel';
-import type { CallHierarchyPanelVanillaProps } from './panels/callHierarchyPanel';
 import { mountResizablePopup } from './widgets/resizablePopup';
 import type { ResizablePopupVanillaProps } from './widgets/resizablePopup';
 import { mountTourMode } from './tourMode';
@@ -585,9 +583,6 @@ export function mountC4Viewer(
   let scatterViewMode: 'scatter' | 'galaxy' | 'city' = 'scatter';
   let tourActive = false;
 
-  // ── Call hierarchy state ──
-  let callHierarchyRoot: { filePath: string; fnName: string; startLine?: number } | null = null;
-
   // ── Activity trend state ──
   let trendPeriod = '30d';
   interface TrendDataState {
@@ -847,7 +842,6 @@ export function mountC4Viewer(
   let graphInnerHandle: { update(props: CodeGraphPanelIslandProps): void; destroy(): void } | null = null;
   let trendPanelHandle: ReturnType<typeof mountActivityTrendPanel> | null = null;
   let deadCodeHandle: ReturnType<typeof mountDeadCodeDetailPanel> | null = null;
-  let callHierarchyHandle: ReturnType<typeof mountCallHierarchyPanel> | null = null;
 
   // Minimap host
   const minimapHost = el('div', 'width:220px;');
@@ -2294,29 +2288,6 @@ export function mountC4Viewer(
       if (deadCodeHandle) { deadCodeHandle.destroy(); deadCodeHandle = null; }
     }
 
-    // ── Call Hierarchy Panel (shown when callHierarchyRoot is set) ──
-    if (callHierarchyRoot && props.serverUrl) {
-      const chProps: CallHierarchyPanelVanillaProps = {
-        rootFunction: callHierarchyRoot,
-        apiBaseUrl: props.serverUrl,
-        t: props.t,
-        isDark,
-        colors: {
-          border: colors.border,
-          textPrimary: colors.text,
-          textSecondary: colors.textSecondary,
-          error: colors.cycleBorder,
-        },
-      };
-      if (!callHierarchyHandle) {
-        callHierarchyHandle = mountCallHierarchyPanel(elemInfoPanel, chProps);
-      } else {
-        callHierarchyHandle.update(chProps);
-      }
-    } else {
-      if (callHierarchyHandle) { callHierarchyHandle.destroy(); callHierarchyHandle = null; }
-    }
-
     // ── Matrix popup ──
     const matrixGridOptions = computeMatrixGridOptions(
       dsmLevel,
@@ -2811,12 +2782,6 @@ export function mountC4Viewer(
           const lineSpan = el('span', `font-size:0.62rem;color:${colors.textMuted};flex-shrink:0;`);
           lineSpan.textContent = `:${sym.line + 1}`;
           row.append(kindSpan, nameSpan, lineSpan);
-          if ((sym.kind === 'function' || sym.kind === 'method') && props.onOpenFunctionTree) {
-            const treeBtn = el('button', `padding:2px;margin-left:2px;background:transparent;border:none;cursor:pointer;color:${colors.textSecondary};`, { type: 'button', title: t('c4.callHierarchy.showFunctionTree'), 'aria-label': t('c4.callHierarchy.showFunctionTree') });
-            treeBtn.appendChild(svgIcon(ICONS.accountTree, 14));
-            treeBtn.addEventListener('click', (e) => { e.stopPropagation(); props.onOpenFunctionTree?.(sym.filePath, sym.name, sym.line + 1); });
-            row.appendChild(treeBtn);
-          }
           list.appendChild(row);
         }
         fnSep.appendChild(list);
@@ -2970,7 +2935,6 @@ export function mountC4Viewer(
     graphPopupHandle?.destroy();
     trendPanelHandle?.destroy();
     deadCodeHandle?.destroy();
-    callHierarchyHandle?.destroy();
 
     // Abort trend fetches
     for (const c of trendDataState.controllers) c.abort();

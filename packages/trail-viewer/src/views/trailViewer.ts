@@ -46,8 +46,6 @@ import { mountReleasesPanel } from './releasesPanel';
 import type { ReleasesPanelProps } from './releasesPanel';
 import { mountResizablePopup } from './c4/widgets/resizablePopup';
 import type { ResizablePopupSize } from './c4/widgets/resizablePopup';
-import { mountCallHierarchyPanel } from './c4/panels/callHierarchyPanel';
-import type { CallHierarchyPanelVanillaProps } from './c4/panels/callHierarchyPanel';
 import { getC4Colors } from '../theme/c4Tokens';
 
 // ---------------------------------------------------------------------------
@@ -169,7 +167,6 @@ export function mountTrailViewer(
   let messagesPopupMaximized = false;
 
   // ── Call hierarchy state ──
-  let selectedFunctionForTree: { filePath: string; fnName: string; startLine?: number } | null = null;
 
   // ── Root layout ──
   const root = document.createElement('div');
@@ -211,7 +208,6 @@ export function mountTrailViewer(
   let instructionStore: InstructionStore | null = null;
   let flightFindingStore: FlightFindingStore | null = null;
   let flightRecordStoreUrl: string | null = null;
-  let callHierarchyHandle: ReturnType<typeof mountCallHierarchyPanel> | null = null;
 
   // ── React island handles ──
   let promptsIsland: ReturnType<typeof mountReactIsland<PromptManagerIslandProps>> | null = null;
@@ -351,33 +347,8 @@ export function mountTrailViewer(
       ...props.c4,
       isDark: props.isDark,
       containerHeight: '100%',
-      onOpenFunctionTree: (filePath: string, fnName: string, startLine?: number) => {
-        selectedFunctionForTree = { filePath, fnName, startLine };
-        visitTab(7);
-        if (callHierarchyHandle) {
-          callHierarchyHandle.update(buildCallHierarchyProps());
-        }
-      },
       t: props.t,
       locale: props.locale,
-    };
-  }
-
-  // ── Derive CallHierarchy props ──
-  function buildCallHierarchyProps(): CallHierarchyPanelVanillaProps {
-    const c4Colors = getC4Colors(props.isDark ?? true);
-    const tokenColors = props.tokens.colors;
-    return {
-      rootFunction: selectedFunctionForTree,
-      apiBaseUrl: props.c4?.serverUrl ?? props.serverUrl ?? '',
-      t: props.t,
-      isDark: props.isDark ?? true,
-      colors: {
-        border: c4Colors.border,
-        textPrimary: tokenColors.textPrimary,
-        textSecondary: c4Colors.textSecondary,
-        error: tokenColors.error,
-      },
     };
   }
 
@@ -777,12 +748,6 @@ export function mountTrailViewer(
         }
         break;
       }
-      case 7: {
-        if (!callHierarchyHandle) {
-          callHierarchyHandle = mountCallHierarchyPanel(panelEl, buildCallHierarchyProps());
-        }
-        break;
-      }
       case 9: {
         if (!flightRecordHandle && props.serverUrl) {
           flightRecordHandle = mountFlightRecordPanel(panelEl, buildFlightRecordProps());
@@ -854,9 +819,6 @@ export function mountTrailViewer(
     if (knowledgeGraphHandle) {
       knowledgeGraphHandle.update(buildKnowledgeGraphProps());
     }
-    if (callHierarchyHandle) {
-      callHierarchyHandle.update(buildCallHierarchyProps());
-    }
     if (promptsIsland) {
       const pmProps: PromptManagerIslandProps = {
         prompts: props.prompts ?? [],
@@ -892,7 +854,6 @@ export function mountTrailViewer(
     flightFindingStore = null;
     knowledgeGraphHandle?.destroy();
     knowledgeGraphHandle = null;
-    callHierarchyHandle?.destroy();
     promptsIsland?.destroy();
     promptsIsland = null;
 

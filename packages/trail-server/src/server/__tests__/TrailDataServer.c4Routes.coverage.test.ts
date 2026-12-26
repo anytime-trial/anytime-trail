@@ -324,47 +324,6 @@ describe('GET /api/c4/sequence', () => {
 });
 
 // ---------------------------------------------------------------------------
-// GET /api/c4/call-hierarchy
-// ---------------------------------------------------------------------------
-
-describe('GET /api/c4/call-hierarchy', () => {
-  let server: TrailDataServer;
-  let db: TrailDatabase;
-  let port: number;
-
-  beforeEach(async () => { ({ server, db, port } = await makeServer()); });
-  afterEach(async () => { await server.stop(); db.close(); });
-
-  it('returns 400 when file and fn are missing', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/c4/call-hierarchy`);
-    expect(res.status).toBe(400);
-    const body = await res.json() as { error: string };
-    expect(body.error).toMatch(/file and fn/i);
-  });
-
-  it('returns 400 for invalid direction', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/c4/call-hierarchy?file=foo.ts&fn=bar&direction=invalid`);
-    expect(res.status).toBe(400);
-    const body = await res.json() as { error: string };
-    expect(body.error).toMatch(/direction/i);
-  });
-
-  it('returns 400 for invalid scope', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/c4/call-hierarchy?file=foo.ts&fn=bar&direction=callees&scope=invalid`);
-    expect(res.status).toBe(400);
-    const body = await res.json() as { error: string };
-    expect(body.error).toMatch(/scope/i);
-  });
-
-  it('returns 503 when graph not available', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/c4/call-hierarchy?file=foo.ts&fn=bar&direction=callees`);
-    expect(res.status).toBe(503);
-    const body = await res.json() as { error: string };
-    expect(body.error).toMatch(/graph not available/i);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // GET /api/c4/file-analysis
 // ---------------------------------------------------------------------------
 

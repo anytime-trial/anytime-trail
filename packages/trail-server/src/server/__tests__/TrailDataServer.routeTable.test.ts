@@ -84,7 +84,6 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "GET", kind: "exact", path: "/api/c4/flowchart" },
   { method: "GET", kind: "exact", path: "/api/c4/sequence" },
   { method: "GET", kind: "exact", path: "/api/c4/function-graph" },
-  { method: "GET", kind: "exact", path: "/api/c4/call-hierarchy" },
   { method: "POST", kind: "exact", path: "/api/c4/communities/upsert-summaries" },
   { method: "POST", kind: "exact", path: "/api/c4/communities/upsert-mappings" },
   { method: "GET", kind: "exact", path: "/api/code-graph" },

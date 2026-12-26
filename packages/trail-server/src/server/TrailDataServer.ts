@@ -20,16 +20,6 @@ import {
   filterTreeByLevel,
   mapFileToC4Elements,
 } from '@anytime-markdown/trail-activity/c4';
-import type {
-  CallHierarchyDirection,
-  CallHierarchyIndex,
-  CallHierarchyScope,
-} from '@anytime-markdown/trail-activity/c4/callHierarchy';
-import {
-  buildCallHierarchyNodeFilter,
-  buildIndex as buildCallHierarchyIndex,
-  traverse as traverseCallHierarchy,
-} from '@anytime-markdown/trail-activity/c4/callHierarchy';
 import { computeAuthorHeatmap, selectTopSessions } from '@anytime-markdown/trail-activity/authorHeatmap';
 import type { ClassifiedFunction } from '@anytime-markdown/trail-activity/centrality';
 import { toCodeGraphNodeId } from '@anytime-markdown/trail-activity/codeGraphNodeId';
@@ -300,9 +290,6 @@ export class TrailDataServer {
   private getC4Provider: (() => C4DataProvider | undefined) | undefined;
   private lastClaudeActivity: { activeElementIds: readonly string[]; touchedElementIds: readonly string[]; plannedElementIds: readonly string[] } | undefined;
   private lastMultiAgentActivity: { agents: readonly import('./types').AgentActivityEntry[]; conflicts: readonly import('./types').FileConflict[] } | undefined;
-  /** /api/c4/call-hierarchy 用の隣接リストキャッシュ。activity_current_graphs ロード後に lazy 構築し、graph 更新時に invalidate */
-  private callHierarchyIndex: CallHierarchyIndex | null = null;
-  private callHierarchyIndexRepo: string | undefined;
   onOpenDocLink: ((docPath: string) => void) | undefined;
   onOpenFile: ((filePath: string, line?: number) => void) | undefined;
 
@@ -939,17 +926,6 @@ export class TrailDataServer {
     t.exact('GET', '/api/c4/sequence', (ctx) => this.handleC4SequenceEndpoint(ctx.res, ctx.query('elementId', '')));
     t.exact('GET', '/api/c4/function-graph', (ctx) =>
       this.handleC4FunctionGraphEndpoint(ctx.res, ctx.query('elementId', '')));
-    t.exact('GET', '/api/c4/call-hierarchy', (ctx) => {
-      this.handleCallHierarchyEndpoint(ctx.res, {
-        file: ctx.query('file', ''),
-        fn: ctx.query('fn', ''),
-        direction: ctx.query('direction', 'callees'),
-        depthParam: ctx.url.searchParams.get('depth'),
-        lineParam: ctx.url.searchParams.get('line'),
-        scope: ctx.query('scope', 'project'),
-        excludeTests: ctx.query('excludeTests', '') === 'true',
-      });
-    });
   }
 
   /** コミュニティ要約・マッピングの書き込み。Content-Type を検証する。 */
@@ -1608,8 +1584,6 @@ export class TrailDataServer {
   }
 
   notifyCodeGraphUpdated(): void {
-    this.callHierarchyIndex = null;
-    this.callHierarchyIndexRepo = undefined;
     this.codeGraphApi.invalidate();
     if (this.clients.size === 0) return;
     const payload = JSON.stringify({ type: 'code-graph-updated' } satisfies ServerMessage);
@@ -3550,105 +3524,6 @@ export class TrailDataServer {
     }
   }
 
-  private getOrBuildCallHierarchyIndex(repoName: string | undefined): CallHierarchyIndex | null {
-    if (this.callHierarchyIndex && this.callHierarchyIndexRepo === repoName) {
-      return this.callHierarchyIndex;
-    }
-    const provider = this.getC4Provider?.();
-    const graph = provider?.trailGraph ?? this.trailDb.getCurrentGraph(repoName) ?? undefined;
-    if (!graph) return null;
-    this.callHierarchyIndex = buildCallHierarchyIndex({
-      nodes: graph.nodes,
-      edges: graph.edges,
-    });
-    this.callHierarchyIndexRepo = repoName;
-    return this.callHierarchyIndex;
-  }
-
-  private handleCallHierarchyEndpoint(
-    res: http.ServerResponse,
-    params: Readonly<{
-      file: string;
-      fn: string;
-      direction: string;
-      depthParam: string | null;
-      lineParam: string | null;
-      scope: string;
-      excludeTests: boolean;
-    }>,
-  ): void {
-    const { file, fn, depthParam, lineParam, excludeTests } = params;
-    try {
-      const validated = TrailDataServer.validateCallHierarchyParams(params);
-      if (validated.kind === 'invalid') {
-        res.writeHead(400, JSON_HEADERS);
-        res.end(JSON.stringify({ error: validated.error }));
-        return;
-      }
-      const depth = clampInt(depthParam, 1, 0, 10);
-      const requestedLine = lineParam !== null && lineParam !== '' ? Number.parseInt(lineParam, 10) : undefined;
-
-      const repoName = this.defaultRepo();
-      const index = this.getOrBuildCallHierarchyIndex(repoName);
-      if (!index) {
-        res.writeHead(503, JSON_HEADERS);
-        res.end(JSON.stringify({ error: 'graph not available' }));
-        return;
-      }
-
-      const target = findCallHierarchyTarget(index, { file, fn, requestedLine });
-      if (!target) {
-        res.writeHead(404, JSON_HEADERS);
-        res.end(JSON.stringify({ error: 'function not found', file, fn }));
-        return;
-      }
-
-      const nodeFilter = buildCallHierarchyNodeFilter({
-        scope: validated.scope,
-        excludeTests,
-        rootFilePath: target.filePath,
-      });
-
-      const tree = traverseCallHierarchy(
-        index,
-        target.id,
-        validated.direction,
-        depth,
-        nodeFilter ? { nodeFilter } : undefined,
-      );
-      if (!tree) {
-        res.writeHead(404, JSON_HEADERS);
-        res.end(JSON.stringify({ error: 'function not in index' }));
-        return;
-      }
-
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify(tree));
-    } catch (e) {
-      this.logger.error('[/api/c4/call-hierarchy] failed', e);
-      sendServerError(res, 'call-hierarchy failed');
-    }
-  }
-
-  /** call-hierarchy のクエリパラメータを検証する。不正なら 400 に載せるメッセージを返す。 */
-  private static validateCallHierarchyParams(
-    params: Readonly<{ file: string; fn: string; direction: string; scope: string }>,
-  ):
-    | { readonly kind: 'ok'; readonly direction: CallHierarchyDirection; readonly scope: CallHierarchyScope }
-    | { readonly kind: 'invalid'; readonly error: string } {
-    const { file, fn, direction, scope } = params;
-    if (!file || !fn) {
-      return { kind: 'invalid', error: 'file and fn query params are required' };
-    }
-    if (direction !== 'callers' && direction !== 'callees') {
-      return { kind: 'invalid', error: 'direction must be callers or callees' };
-    }
-    if (scope !== 'project' && scope !== 'package' && scope !== 'file') {
-      return { kind: 'invalid', error: 'scope must be project, package, or file' };
-    }
-    return { kind: 'ok', direction, scope };
-  }
-
   /**
    * codeGraphService の in-memory cache を最新の DB 状態で再構築する。
    * MCP/HTTP 経由でコミュニティ name/summary/mappings_json が更新されたとき、
@@ -4001,43 +3876,6 @@ export function isClientMessage(data: unknown): data is ClientMessage {
     'perf-report',
   ];
   return typeof msg.type === 'string' && validTypes.includes(msg.type);
-}
-
-// ---------------------------------------------------------------------------
-//  call-hierarchy のノード探索
-// ---------------------------------------------------------------------------
-
-/** file / fn が一致する function ノードか（元の 3 段の continue と同じ判定順）。 */
-function matchesCallHierarchyFunction(
-  node: Readonly<{ type: string; filePath: string; label: string }>,
-  file: string,
-  fn: string,
-): boolean {
-  if (node.type !== 'function') return false;
-  if (node.filePath !== file) return false;
-  return node.label === fn;
-}
-
-/**
- * index から file / fn に一致する function ノードを探す。
- * requestedLine が有効な数値なら行一致を優先し、行が合わない場合は最初の一致を fallback にする。
- * requestedLine が無効・未指定なら最初の一致をそのまま返す。
- */
-function findCallHierarchyTarget(
-  index: ReturnType<typeof buildCallHierarchyIndex>,
-  criteria: Readonly<{ file: string; fn: string; requestedLine: number | undefined }>,
-): { id: string; filePath: string } | undefined {
-  const { file, fn, requestedLine } = criteria;
-  // 行指定の有無はループ不変なので事前に判定する。
-  const wantsLine = typeof requestedLine === 'number' && Number.isFinite(requestedLine);
-  let fallback: { id: string; filePath: string } | undefined;
-  for (const node of index.nodes.values()) {
-    if (!matchesCallHierarchyFunction(node, file, fn)) continue;
-    if (!wantsLine) return node;
-    if (node.line === requestedLine) return node;
-    fallback ??= node;
-  }
-  return fallback;
 }
 
 // ---------------------------------------------------------------------------
