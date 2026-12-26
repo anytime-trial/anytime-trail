@@ -18,7 +18,7 @@ const mockMounts: RecordedMount[] = [];
 const mockUpdates: Array<{ isDark?: boolean }> = [];
 let mockDestroyCount = 0;
 
-jest.mock('@anytime-markdown/spreadsheet-viewer', () => ({
+jest.mock('@anytime-trial/spreadsheet-viewer', () => ({
   mountSpreadsheetGrid: jest.fn((_container: HTMLElement, opts: { gridRows?: number; rowHeaders?: string[]; isDark: boolean }) => {
     mockMounts.push({ gridRows: opts.gridRows, rowHeaders: opts.rowHeaders, isDark: opts.isDark });
     return {

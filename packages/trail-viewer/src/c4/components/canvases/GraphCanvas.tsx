@@ -7,8 +7,8 @@
  * This file keeps the `GraphCanvas` component name and all previously-exported
  * types so that C4ViewerCore + external consumers are unchanged.
  */
-import type { GraphDocument, SelectionState, Viewport } from '@anytime-markdown/graph-core';
-import type { Action } from '@anytime-markdown/graph-core/state';
+import type { GraphDocument, SelectionState, Viewport } from '@anytime-trial/graph-core';
+import type { Action } from '@anytime-trial/graph-core/state';
 import type React from 'react';
 import { useRef } from 'react';
 

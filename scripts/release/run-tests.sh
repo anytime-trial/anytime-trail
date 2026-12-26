@@ -3,8 +3,6 @@
 #
 # 使い方: bash scripts/release/run-tests.sh <trail-server | trail-db | trail-caravan-book | rest | all>
 #   rest は、個別に指定できる 3 つを除いた残り全部。
-#
-# 事前に `npm run build -w @anytime-markdown/vscode-common` が要る。
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."

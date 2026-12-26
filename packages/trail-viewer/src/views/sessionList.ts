@@ -10,7 +10,7 @@ import {
   createIconButton,
   createTooltip,
   ContentCopy,
-} from '@anytime-markdown/ui-core';
+} from '@anytime-trial/ui-core';
 import type { VanillaViewHandle } from '../shared/vanillaIsland';
 import { formatLocalDateTime } from '@anytime-markdown/trail-activity/formatDate';
 import type { TrailSession } from '../domain/parser/types';

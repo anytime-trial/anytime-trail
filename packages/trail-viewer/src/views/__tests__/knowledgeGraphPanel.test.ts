@@ -11,7 +11,7 @@ const viewerHandleMock = {
   selectNode: jest.fn(),
   getSelectedNodeIndex: jest.fn(() => null),
 };
-jest.mock('@anytime-markdown/cooccurrence-viewer', () => ({
+jest.mock('@anytime-trial/cooccurrence-viewer', () => ({
   mountCooccurrenceViewer: (...args: unknown[]) => {
     mountViewerMock(...args);
     return viewerHandleMock;

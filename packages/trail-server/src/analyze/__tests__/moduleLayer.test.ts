@@ -122,7 +122,7 @@ describe('resolveLayers', () => {
   });
 
   it('classifies a generic shared *-core package as the foundation layer', () => {
-    writePkg(repoRoot, 'ui-core', { name: '@anytime-markdown/ui-core' });
+    writePkg(repoRoot, 'ui-core', { name: '@anytime-trial/ui-core' });
     const layers = resolveLayers(repoRoot, ['ui-core']);
     expect(layers.get('ui-core')).toBe('foundation');
   });

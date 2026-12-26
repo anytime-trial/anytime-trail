@@ -14,8 +14,8 @@
  *  - MUI/React: NONE. All UI is raw DOM + inline styles.
  */
 
-import type { GraphDocument, Viewport } from '@anytime-markdown/graph-core';
-import { DEFAULT_VIEWPORT, engine, layoutWithSubgroups, state as graphState } from '@anytime-markdown/graph-core';
+import type { GraphDocument, Viewport } from '@anytime-trial/graph-core';
+import { DEFAULT_VIEWPORT, engine, layoutWithSubgroups, state as graphState } from '@anytime-trial/graph-core';
 import type {
   BoundaryInfo,
   C4Element,
@@ -136,12 +136,12 @@ import { buildActivityTrendSeries } from '../../c4/components/panels/ActivityTre
 import { fetchActivityTrendApi } from '../../c4/hooks/fetchActivityTrendApi';
 import type { ActivityTrendResponse } from '../../c4/hooks/fetchActivityTrendApi';
 import { ACTIVITY_TREND_COLORS, getCoverageColor } from '../../c4/c4MetricColors';
-import type { ChartSpec, Series } from '@anytime-markdown/chart-core';
+import type { ChartSpec, Series } from '@anytime-trial/chart-core';
 import {
   createInMemorySheetAdapter,
   type SpreadsheetGridOptions,
-} from '@anytime-markdown/spreadsheet-viewer';
-import type { CellAlign, HeaderSpan } from '@anytime-markdown/spreadsheet-core';
+} from '@anytime-trial/spreadsheet-viewer';
+import type { CellAlign, HeaderSpan } from '@anytime-trial/spreadsheet-core';
 
 import type { VanillaViewHandle } from '../../shared/vanillaIsland';
 import type { C4ViewerCoreProps } from '../../c4/components/types';
@@ -159,7 +159,7 @@ import { fetchFunctionGraph } from '../../c4/hooks/fetchFunctionGraphApi';
 import type { FunctionGraphResponse } from '../../c4/hooks/fetchFunctionGraphApi';
 import type { ElementFunctionsResponse } from '../../c4/hooks/fetchElementFunctionsApi';
 import type { HotspotResponse } from '../../c4/hooks/fetchHotspotApi';
-import { setBusyState } from '@anytime-markdown/ui-core';
+import { setBusyState } from '@anytime-trial/ui-core';
 
 // ---------------------------------------------------------------------------
 // Public types

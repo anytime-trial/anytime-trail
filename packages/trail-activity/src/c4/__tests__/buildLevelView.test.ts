@@ -1,5 +1,5 @@
 import { buildLevelView, getFrameDepth } from '../view/buildLevelView';
-import type { GraphDocument, GraphNode } from '@anytime-markdown/graph-core';
+import type { GraphDocument, GraphNode } from '@anytime-trial/graph-core';
 
 const BASE_STYLE = { fill: '#fff', stroke: '#000', strokeWidth: 1, fontSize: 12, fontFamily: 'sans-serif' };
 const EDGE_STYLE = { stroke: '#000', strokeWidth: 1 };

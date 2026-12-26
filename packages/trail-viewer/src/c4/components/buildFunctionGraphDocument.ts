@@ -1,8 +1,8 @@
 import type { FunctionGraphResponse } from '@anytime-markdown/trail-activity/c4';
-import { createDocument, createEdge, createNode } from '@anytime-markdown/graph-core';
-import type { GraphDocument, GraphEdge } from '@anytime-markdown/graph-core';
-import { computeHierarchicalLayout } from '@anytime-markdown/graph-core/engine';
-import type { PhysicsBody } from '@anytime-markdown/graph-core/engine';
+import { createDocument, createEdge, createNode } from '@anytime-trial/graph-core';
+import type { GraphDocument, GraphEdge } from '@anytime-trial/graph-core';
+import { computeHierarchicalLayout } from '@anytime-trial/graph-core/engine';
+import type { PhysicsBody } from '@anytime-trial/graph-core/engine';
 
 const FN_FILL_LIGHT = '#1976d2';
 const FN_FILL_DARK = '#64b5f6';

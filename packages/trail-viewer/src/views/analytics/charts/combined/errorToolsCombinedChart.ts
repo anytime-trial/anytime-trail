@@ -2,7 +2,7 @@
  * vanilla 版 ErrorToolsCombinedChart
  * (`components/analytics/charts/combined/ErrorToolsCombinedChart.tsx` の素 DOM 等価)。
  */
-import type { ChartSpec, Series } from '@anytime-markdown/chart-core';
+import type { ChartSpec, Series } from '@anytime-trial/chart-core';
 import type { CombinedAxisInfo } from '../../../../components/analytics/charts/combined/axisInfo';
 import { makeCategoryClick } from '../../../../components/analytics/charts/combined/axisInfo';
 import { mountAnytimeChartView } from '../../anytimeChartView';

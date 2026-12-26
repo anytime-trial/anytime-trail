@@ -13,7 +13,7 @@ import {
   createDialogContent,
   createDialogTitle,
   createSpinner,
-} from '@anytime-markdown/ui-core';
+} from '@anytime-trial/ui-core';
 import type { CaravanDriftEventDetail } from '../../data/types';
 import type { VanillaViewHandle } from '../../shared/vanillaIsland';
 

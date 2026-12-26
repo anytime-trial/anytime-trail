@@ -14,7 +14,7 @@ import {
   Person as PersonIcon,
   Settings as SettingsIcon,
   SmartToy as SmartToyIcon,
-} from '@anytime-markdown/ui-core';
+} from '@anytime-trial/ui-core';
 import type { TrailMessage, TrailToolCall } from '../../domain/parser/types';
 import type { VanillaViewHandle } from '../../shared/vanillaIsland';
 import { mountToolCallDetail } from './toolCallDetail';

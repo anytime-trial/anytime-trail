@@ -10,7 +10,7 @@ import {
   createFormControlLabel,
   createRadioGroup,
   createInputLabel,
-} from '@anytime-markdown/ui-core';
+} from '@anytime-trial/ui-core';
 import type { VanillaViewHandle } from '../../../shared/vanillaIsland';
 import type {
   TemporalCouplingControlsValue,

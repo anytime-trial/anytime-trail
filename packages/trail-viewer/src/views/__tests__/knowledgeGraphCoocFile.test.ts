@@ -1,4 +1,4 @@
-import { computeSpecHash } from '@anytime-markdown/graph-core';
+import { computeSpecHash } from '@anytime-trial/graph-core';
 import { buildKnowledgeGraphCoocFile, type KnowledgeGraphResponse } from '../knowledgeGraphCoocFile';
 
 const GENERATED_AT = '2026-08-08T05:00:00.000Z';

@@ -18,7 +18,7 @@
  *   - セッション単位の振り返り・訂正（retrospectiveView）は詳細ペインの中に残す。
  *     成否の訂正はセッション単位の記録であり、指示単位へ畳むと出所の優先順位が壊れる。
  */
-import { createSelect } from '@anytime-markdown/ui-core';
+import { createSelect } from '@anytime-trial/ui-core';
 import { escapeHtml } from '../shared/escapeHtml';
 import type { VanillaViewHandle } from '../shared/vanillaIsland';
 import type { FlightReviewOutcome, FlightReviewStore } from '../data/flightReviewStore';

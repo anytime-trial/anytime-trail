@@ -5,7 +5,8 @@
 // 仕組み: 指定パッケージの production dependencies を起点に推移的閉包を辿り、各依存の
 // node_modules を walk-up で解決して license / copyright / LICENSE 本文を収集する。
 // workspace パッケージ（@anytime-markdown/*）自体は first-party（MIT）のため列挙せず
-// 依存だけ辿る。ただし markdown-core は Tiptap / tiptap-markdown を vendoring している
+// 依存だけ辿る。npm の公開版（@anytime-trial/*）は、同梱する npm 依存として列挙する。
+// ただし markdown-core は Tiptap / tiptap-markdown を vendoring している
 // （npm 依存ではない）ため、閉包に含まれる場合のみ vendored 表記を追記する。
 // 同様に、対象パッケージの codegen が第三者のソースを生成ファイルへ取り込んでいる場合
 // （

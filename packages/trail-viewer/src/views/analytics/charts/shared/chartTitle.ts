@@ -2,7 +2,7 @@
  * vanilla 版 ChartTitle（`components/analytics/charts/shared/ChartTitle.tsx` の素 DOM 等価）。
  * title テキスト + 任意の description ツールチップ付きヘルプアイコンを横並びで表示する。
  */
-import { createText, createTooltip, HelpOutline } from '@anytime-markdown/ui-core';
+import { createText, createTooltip, HelpOutline } from '@anytime-trial/ui-core';
 import type { VanillaViewHandle } from '../../../../shared/vanillaIsland';
 
 export interface ChartTitleProps {

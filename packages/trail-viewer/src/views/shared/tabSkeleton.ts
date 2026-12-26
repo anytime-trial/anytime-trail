@@ -4,7 +4,7 @@
  * タイトル行 + 3 段のコンテンツプレースホルダーを素 DOM で描画する。
  * height props をサポートする。
  */
-import { createSkeleton } from '@anytime-markdown/ui-core';
+import { createSkeleton } from '@anytime-trial/ui-core';
 
 export interface TabSkeletonProps {
   height?: string | number;

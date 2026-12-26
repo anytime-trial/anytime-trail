@@ -1,4 +1,4 @@
-import type { ChartSpec, Series } from '@anytime-markdown/chart-core';
+import type { ChartSpec, Series } from '@anytime-trial/chart-core';
 
 export interface StackedBarSeries {
   readonly name: string;

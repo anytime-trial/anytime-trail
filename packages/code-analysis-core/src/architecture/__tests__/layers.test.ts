@@ -76,8 +76,8 @@ describe('classifyLayer', () => {
   });
 
   it('classifies *-core render primitives as foundation', () => {
-    expect(classifyLayer({ name: '@anytime-markdown/ui-core' }).layer).toBe('foundation');
-    expect(classifyLayer({ name: '@anytime-markdown/graph-core' }).layer).toBe('foundation');
+    expect(classifyLayer({ name: '@anytime-trial/ui-core' }).layer).toBe('foundation');
+    expect(classifyLayer({ name: '@anytime-trial/graph-core' }).layer).toBe('foundation');
   });
 
   it('classifies a render-only library without -core suffix as foundation', () => {
@@ -100,7 +100,7 @@ describe('classifyLayer', () => {
   });
 
   it('falls back to utility with low confidence when no signal matches', () => {
-    const r = classifyLayer({ name: '@anytime-markdown/vscode-common' });
+    const r = classifyLayer({ name: '@anytime-trial/vscode-common' });
     expect(r.layer).toBe('utility');
     expect(r.confidence).toBe(0.3);
   });

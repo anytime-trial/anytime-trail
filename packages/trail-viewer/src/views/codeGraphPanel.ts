@@ -7,7 +7,7 @@
  * Data fetching (useCodeGraph, useTemporalCoupling) stays in the thin React
  * wrapper (.tsx); this view receives resolved data and callbacks as props.
  */
-import { createButton, createSelect, createTextField, setBusyState } from '@anytime-markdown/ui-core';
+import { createButton, createSelect, createTextField, setBusyState } from '@anytime-trial/ui-core';
 import type { CodeGraph, CodeGraphNode } from '@anytime-markdown/trail-activity/codeGraph';
 import type { VanillaViewHandle } from '../shared/vanillaIsland';
 import {

@@ -48,7 +48,7 @@ const extensionConfig = {
     rules: [
       {
         test: /\.ts$/,
-        exclude: /node_modules[\\/](?!@anytime-markdown[\\/](database-core|spreadsheet-core|spreadsheet-viewer|trail-db|trail-activity|graph-core))/,
+        exclude: /node_modules[\\/](?!@anytime-markdown[\\/](database-core|trail-db|trail-activity))/,
         use: [
           {
             loader: 'ts-loader',
@@ -144,7 +144,7 @@ const webviewConfig = {
     rules: [
       {
         test: /\.tsx?$/,
-        exclude: /node_modules[\\/](?!@anytime-markdown[\\/](database-core|database-viewer|spreadsheet-core|spreadsheet-viewer|vscode-common))/,
+        exclude: /node_modules[\\/](?!@anytime-markdown[\\/](database-core|database-viewer))/,
         use: [
           {
             loader: 'ts-loader',

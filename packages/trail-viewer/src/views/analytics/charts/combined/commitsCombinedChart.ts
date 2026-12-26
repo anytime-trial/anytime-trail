@@ -2,7 +2,7 @@
  * vanilla 版 CommitsCombinedChart
  * (`components/analytics/charts/combined/CommitsCombinedChart.tsx` の素 DOM 等価)。
  */
-import type { ChartSpec, Series } from '@anytime-markdown/chart-core';
+import type { ChartSpec, Series } from '@anytime-trial/chart-core';
 import { LEAD_TIME_LOC_COLOR } from '../../../../theme/designTokens';
 import type { CommitMetric } from '../../../../components/analytics/types';
 import type { CombinedAxisInfo } from '../../../../components/analytics/charts/combined/axisInfo';
