@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-26
+
 ### 変更
 
 - MCP ツール `evaluate_reverse_spec` の採点を直しました。コードフェンスと frontmatter の中の `#` を見出しに数えません。`documentGlob` と `excludeGlobs` は golden にも当て、`meta.golden_count` は絞った後の件数になります。読めなかった candidate は `unreadable` に返します。`candidateDir` の外を指すリンクは読みません。否定・絶対パス・`..` を含むパターンは使えません。
