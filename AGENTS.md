@@ -6,7 +6,7 @@
 
 ## リポジトリ構成
 
-- プライマリリポジトリ: 本リポジトリ（`/Shared/anytime-trail/`）。VS Code 拡張 Anytime Trail と、その画面・サーバー・MCP サーバーを持つ。
+- プライマリリポジトリ: 本リポジトリ（devcontainer では `/anytime-trail/`）。VS Code 拡張 Anytime Trail と、その画面・サーバー・MCP サーバーを持つ。
 - docs リポジトリ（`<docsRoot>`）: ドキュメント出力先。anytime-markdown と共用する。実パスは `CLAUDE.md` の `- docsRoot: <path>` 行が単一の正で、本ファイル・各スキル内の `<docsRoot>` はその値に読み替える。独立 Git リポジトリのため完了時に `git status` で確認する。Git ルールは両リポジトリに適用。
 - 本拡張の設計書は `<docsRoot>/spec/31.trail/`、同梱スキルの設計書は `<docsRoot>/spec/90.skill/` にある。
 - 知識の正本は `<docsRoot>/` 配下の Markdown。知識をチャットや DB に閉じ込めず、可搬な Markdown へ外部化する。

@@ -26,7 +26,30 @@ npm workspace で 22 パッケージを持つ。
 
 ## 開発
 
-Node.js は `.node-version` の版を使う。
+### devcontainer
+
+VS Code でこのフォルダを開き、「Dev Containers: Reopen in Container」を実行する。初回はイメージを作り、`npm ci` まで自動で行う。コンテナの中では、リポジトリは `/anytime-trail` にある。
+
+イメージには Node.js 24、git、gh、Claude Code、Codex、Gemini CLI、Kiro CLI、uv（Serena 用）が入る。
+
+ホストの次のフォルダをコンテナへ渡す。無いフォルダは Docker が root 所有で作るので、起動前に `mkdir -p` で作っておく。
+
+| ホスト | コンテナ | 用途 |
+| --- | --- | --- |
+| `~/.ssh` | `/home/user/.ssh` | git の push と pull |
+| `~/.claude` | `/home/user/.claude` | Claude Code の設定と認証 |
+| `~/.codex` | `/home/user/.codex` | Codex の設定と認証 |
+| `~/.gemini` | `/home/user/.gemini` | Gemini CLI の設定 |
+| `~/.kiro` | `/home/user/.kiro` | Kiro CLI の設定とサインイン |
+| `~/Shared` | `/Shared` | 他のリポジトリ（anytime-markdown-docs など） |
+
+`gh` はホストの環境変数 `GH_TOKEN` を使う。値はコンテナの作成時に決まるので、差し替えたら「Dev Containers: Rebuild Container」で作り直す。
+
+Web アプリの開発サーバー（3000 番）は、VS Code がホストへ転送する。
+
+### コマンド
+
+devcontainer を使わない場合、Node.js は `.node-version` の版を使う。
 
 ```bash
 npm ci

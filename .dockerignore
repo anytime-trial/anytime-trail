@@ -1,0 +1,2 @@
+# イメージはソースを COPY しない（devcontainer がバインドマウントする）。context を小さく保つ。
+*
