@@ -138,8 +138,7 @@ export interface LepCodexSourceConfig {
 /**
  * 設計書リポジトリの所在。`root` はドキュメントリポジトリのルート
  * （例 `/Shared/anytime-markdown-docs`）。空文字は未設定（既定オフ）。
- * check_alignment の設計書解決（AlignmentApiHandler）と、コミット取込だけを行う
- * 追加リポジトリの指定（AnalyzeAllRunner）に使う。
+ * レビュー指摘の対処判定などが使うコミットの取込対象（AnalyzeAllRunner）を指定する。
  */
 export interface LepDocsSourceConfig {
   root: string;
@@ -1050,7 +1049,7 @@ export function serializeLepConfigWithComments(config: LepConfig): string {
       },
       docs: {
         _comment:
-          '設計書リポジトリのルート。例 /Shared/anytime-markdown-docs。空文字=未設定(既定オフ)。check_alignment の設計書更新判定に必要で、git リポジトリならコミット取込の監視対象にもなる(gitRoots へ二重に書かない)。',
+          '設計書リポジトリのルート。例 /Shared/anytime-markdown-docs。空文字=未設定(既定オフ)。git リポジトリなら、レビュー指摘の対処判定などが使うコミットの取込対象になる(gitRoots へ二重に書かない)。',
         ...config.sources.docs,
       },
       gitRoots: [...config.sources.gitRoots],

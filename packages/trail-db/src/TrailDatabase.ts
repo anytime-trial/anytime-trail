@@ -2,8 +2,6 @@ import { execFileSync } from 'node:child_process';
 import { resolveGitExecutable } from '@anytime-markdown/process-core';
 import { createHash } from 'node:crypto';
 
-import type { Database as BetterSqlite3Database } from 'better-sqlite3';
-
 import { openBetterSqlite3 } from './internal/loadBetterSqlite3';
 import { SqlJsCompatDatabase } from './internal/SqlJsCompatDatabase';
 import { SqlJsCompatStatement } from './internal/SqlJsCompatStatement';
@@ -5419,17 +5417,6 @@ export class TrailDatabase {
   close(): void {
     this.db?.close();
     this.db = null;
-  }
-
-  /**
-   * better-sqlite3 の生ハンドルを返す（未オープンなら null）。
-   *
-   * `SpecDocIndex` / `FileChangeResolver` のように better-sqlite3 の API を直接使う
-   * 読み取り専用コンポーネントへ渡すための出口。書き込みには使わないこと
-   * （書き込みは TrailDatabase のメソッド経由で行い、integrity monitor と save を通す）。
-   */
-  getRawSqliteHandle(): BetterSqlite3Database | null {
-    return this.db?.raw ?? null;
   }
 
   // -------------------------------------------------------------------------

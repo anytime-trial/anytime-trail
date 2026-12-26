@@ -199,9 +199,8 @@ program
       gitRoot: caravanBookPrimaryGitRoot,
       trailDb,
       gitRoots: effectiveGitRoots,
-      // 設計書リポジトリはコード解析の対象ではないが、check_alignment が
-      // 「設計書が更新されたか」を判定するために commit 取込は必要。gitRoots へ
-      // 二重に書かせず sources.docs.root から導出する。
+      // レビュー指摘の対処判定などが使う設計書リポジトリのコミットを取り込む。
+      // 監視対象は sources.docs.root から導出する。
       commitWatchRoots: resolveDocsCommitWatchRoots(lepConfig.sources.docs.root, logger),
       claudeProjectsDir: lepConfig.sources.claude.projectsDir || undefined,
       codexSessionsDir: lepConfig.sources.codex.sessionsDir || undefined,

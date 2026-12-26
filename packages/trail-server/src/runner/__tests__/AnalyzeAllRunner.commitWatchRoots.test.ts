@@ -3,9 +3,8 @@
  * リポジトリ）が CommitResolver / CommitFilesBackfiller にだけ届き、コード解析側
  * （CodeGraphBuilder / ReleaseResolver / CoverageImporter）へは漏れないこと。
  *
- * 背景: 設計書リポジトリが監視対象から外れていた期間、commit 取込が止まり
- * check_alignment が全件 stale を返し続けた。取込対象の配線は「静かに落ちる」ため
- * 構築時の引数を直接検査する。
+ * レビュー指摘の対処判定などが設計書リポジトリのコミットを使うため、
+ * 取込対象が渡ることを構築時の引数で確認する。
  */
 import type { TrailDatabase } from '@anytime-markdown/trail-db';
 
