@@ -30,3 +30,10 @@
 - 開発指示（実装・修正・リファクタ・一気通貫、Codex への委譲、サブエージェント回転）は `anytime-dev-cycle` スキル（`.claude/skills/anytime-dev-cycle/`）を基本として実行する。入口 3 モード・工程ルート・ゲートは同スキルを参照する。
 - 本編の前に、毎回プリフライト（`node .claude/skills/anytime-dev-cycle/preflight.cjs --if-needed`）を実行する。環境の検査は初回とスキル更新後だけ行い、並行セッションは毎回調べる。
 - `.claude/skills/` に `anytime-dev-cycle` が無ければ、VS Code で本リポジトリを開いて anytime-agent 拡張に配置させる。
+
+<!-- anytime-agent:dev-cycle-guidance v3 -->
+## 開発基本スキル（anytime-agent 拡張が管理・手動編集しない）
+
+- 開発指示（実装・修正・リファクタ・一気通貫、Codex への委譲、サブエージェント回転）は `anytime-dev-cycle` スキル（`.claude/skills/anytime-dev-cycle/`）を基本として実行する。入口 3 モード・工程ルート・ゲートは同スキルを参照する。
+- 本編の前に、毎回プリフライト（`node .claude/skills/anytime-dev-cycle/preflight.cjs --if-needed`）を実行する。環境の検査は初回とスキル更新後だけ行い、並行セッションは毎回調べる。
+<!-- /anytime-agent:dev-cycle-guidance -->
