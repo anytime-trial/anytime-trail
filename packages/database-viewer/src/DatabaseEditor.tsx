@@ -218,8 +218,7 @@ const DatabaseEditorInner: React.FC<Readonly<InnerProps>> = ({
   // データベーススキーマ右クリック → ER 図タブを生成 (or 既存タブにフォーカス)
   const handleShowErd = useCallback(() => {
     setTabs((prev) => {
-      const existing = prev.find((x) => x.id === ERD_TAB_ID);
-      if (existing) {
+      if (prev.some((x) => x.id === ERD_TAB_ID)) {
         setActiveTabId(ERD_TAB_ID);
         return prev;
       }
@@ -406,11 +405,13 @@ const DatabaseEditorInner: React.FC<Readonly<InnerProps>> = ({
     };
   }, [activeTab, updateTab]);
 
-  const activeTabContent = activeTab ? (
-    activeTab.kind === "erd" ? (
-      <ErdView schema={schema} themeMode={themeMode} />
-    ) : (
-      <>
+  let activeTabContent: React.ReactNode;
+  if (activeTab) {
+    if (activeTab.kind === "erd") {
+      activeTabContent = <ErdView schema={schema} themeMode={themeMode} />;
+    } else {
+      activeTabContent = (
+        <>
         <SqlEditorPanel
           ref={sqlPanelRef}
           key={activeTab.id}
@@ -453,10 +454,12 @@ const DatabaseEditorInner: React.FC<Readonly<InnerProps>> = ({
           onColumnHeaderDoubleClick={handleColumnHeaderDoubleClick}
           visibleRowCount={activeTab.pageSize}
         />
-      </>
-    )
-  ) : (
-    <Stack
+        </>
+      );
+    }
+  } else {
+    activeTabContent = (
+      <Stack
       spacing={2}
       style={{ flexGrow: 1, minHeight: 0, overflow: "auto", padding: 16 }}
     >
@@ -468,8 +471,9 @@ const DatabaseEditorInner: React.FC<Readonly<InnerProps>> = ({
       <Text color="text.secondary" style={{ textAlign: "center", display: "block" }}>
         {t("selectTablePrompt")}
       </Text>
-    </Stack>
-  );
+      </Stack>
+    );
+  }
 
   return (
     <Stack direction="row" style={{ height: "100%", overflow: "hidden" }}>

@@ -99,50 +99,42 @@ export interface SqlStatementInfo {
 }
 
 export function analyzeSqlStatement(sql: string): SqlStatementInfo {
-  let keyword = '';
-  let explain = false;
-  let hasAssignmentOrCall = false;
-  let contentEnd = 0;
-  let depth = 0;
-  let inWith = false;
-  let started = false;
-  // EXPLAIN の直後に来うる QUERY PLAN を読み飛ばすための状態
-  let afterExplain = false;
+  // `;` は文の種別に関わらない。先頭の空文（`;COMMIT`）も末尾の `;` もここで飛ばす。
+  const tokens = [...tokenize(sql)].filter((t) => t.kind !== 'punct' || t.text !== ';');
+  const explain = isWord(tokens[0], 'EXPLAIN');
+  let first = 0;
+  if (explain) {
+    while (['EXPLAIN', 'QUERY', 'PLAN'].some((word) => isWord(tokens[first], word))) first++;
+  }
+  return {
+    keyword: findKeyword(tokens, first),
+    explain,
+    hasAssignmentOrCall: tokens.some((t) => t.kind === 'punct' && (t.text === '(' || t.text === '=')),
+    contentEnd: tokens.at(-1)?.end ?? 0,
+  };
+}
 
-  for (const t of tokenize(sql)) {
-    // `;` は文の種別に関わらない。先頭の空文（`;COMMIT`）も末尾の `;` もここで飛ばす。
-    if (t.kind === 'punct' && t.text === ';') continue;
-    contentEnd = t.end;
-    if (t.kind === 'punct') {
-      if (t.text === '(') depth++;
-      else if (t.text === ')') depth--;
-      if (t.text === '(' || t.text === '=') hasAssignmentOrCall = true;
-      started = true;
-      continue;
-    }
-    if (!started) {
-      started = true;
-      if (t.text === 'EXPLAIN') {
-        explain = true;
-        afterExplain = true;
-        started = false;
-        continue;
-      }
-      if (afterExplain && (t.text === 'QUERY' || t.text === 'PLAN')) {
-        started = false;
-        continue;
-      }
-      if (t.text === 'WITH') {
-        inWith = true;
-        continue;
-      }
-      keyword = t.text;
-      continue;
-    }
-    if (inWith && keyword === '' && depth === 0 && WITH_BODY_KEYWORDS.has(t.text)) {
-      keyword = t.text;
-      inWith = false;
+function isWord(token: Token | undefined, word: string): boolean {
+  return token?.kind === 'word' && token.text === word;
+}
+
+function findKeyword(tokens: readonly Token[], first: number): string {
+  const head = tokens[first];
+  if (head?.kind !== 'word') return '';
+  return head.text === 'WITH' ? findWithBodyKeyword(tokens, first + 1) : head.text;
+}
+
+/** WITH 句の括弧の外にある、本体の語を返す。無ければ空文字。 */
+function findWithBodyKeyword(tokens: readonly Token[], from: number): string {
+  let depth = 0;
+  for (const t of tokens.slice(from)) {
+    if (t.kind === 'word') {
+      if (depth === 0 && WITH_BODY_KEYWORDS.has(t.text)) return t.text;
+    } else if (t.text === '(') {
+      depth++;
+    } else if (t.text === ')') {
+      depth--;
     }
   }
-  return { keyword, explain, hasAssignmentOrCall, contentEnd };
+  return '';
 }

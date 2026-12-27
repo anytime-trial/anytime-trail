@@ -1,7 +1,7 @@
 //@ts-check
 'use strict';
 
-const path = require('path');
+const path = require('node:path');
 const webpack = require('webpack');
 const CopyPlugin = require('copy-webpack-plugin');
 
@@ -85,7 +85,7 @@ const extensionConfig = {
           // filter() で確実に除外する (vscode-trail-extension と同方式)。
           globOptions: { ignore: ['**/src/**', '**/deps/**', '**/binding.gyp'] },
           filter: (resourcePath) => {
-            const p = resourcePath.replace(/\\/g, '/');
+            const p = resourcePath.replaceAll('\\', '/');
             if (p.endsWith('.node')) return false;
             if (p.includes('/deps/')) return false;
             if (p.includes('/src/')) return false;

@@ -57,10 +57,19 @@ function assertS3Config(config: S3Config): void {
   if (missing.length > 0) throw new S3ConfigError(missing);
 }
 
+/** 前後に連続するスラッシュを除く。 */
+function trimSlashes(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && text[start] === '/') start++;
+  while (end > start && text[end - 1] === '/') end--;
+  return text.slice(start, end);
+}
+
 function buildKey(prefix: string, dbDisplayName: string): string {
-  const isoSafe = new Date().toISOString().replace(/:/g, '-');
-  const trimmedPrefix = prefix.replace(/^\/+|\/+$/g, '');
-  const trimmedName = dbDisplayName.replace(/^\/+|\/+$/g, '');
+  const isoSafe = new Date().toISOString().replaceAll(':', '-');
+  const trimmedPrefix = trimSlashes(prefix);
+  const trimmedName = trimSlashes(dbDisplayName);
   return `${trimmedPrefix}/${trimmedName}/${isoSafe}.bak.gz`;
 }
 

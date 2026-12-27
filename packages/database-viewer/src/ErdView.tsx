@@ -483,6 +483,7 @@ function Minimap({ cards, viewport, viewSize, worldBounds, onChange, isDark }: R
       }}
     >
       <svg
+        aria-hidden="true"
         width={MINIMAP_W}
         height={MINIMAP_H}
         onPointerDown={handlePointerDown}
@@ -802,6 +803,7 @@ export const ErdView: React.FC<Readonly<ErdViewProps>> = ({ schema, themeMode = 
       }}
     >
       <svg
+        aria-label="ER diagram"
         width="100%"
         height="100%"
         onPointerDown={handlePointerDownBackground}
