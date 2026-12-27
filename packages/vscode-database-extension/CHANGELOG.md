@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-27
+
+### Fixed
+
+- The log showed `[object Object]` for errors that are not `Error` objects, such as those from Supabase. It now shows the contents as JSON. Values of credential fields such as passwords, tokens, and API keys are replaced with `[REDACTED]`.
+- The ER diagram now has a name that screen readers can announce.
+
+### Security
+
+- The nonce in the editor's Content Security Policy is now generated with a cryptographically secure random number generator.
+
 ## [0.4.0] - 2026-12-26
 
 ### Fixed
