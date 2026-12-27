@@ -5,7 +5,7 @@ description: Anytime Trail 拡張と Anytime Database 拡張の本番リリー�
 
 # Anytime Trail・Anytime Database 本番リリース
 
-更新日: 2026-12-26
+更新日: 2026-12-27
 
 Anytime Trail（`anytime-trial.anytime-trail`）と Anytime Database（`anytime-trial.anytime-database`）を Marketplace へ公開する手順。両方でも片方でもよい。公開は `main` への push で CI（`.github/workflows/ci.yml` の `publish`）が行う。設計書は `<docsRoot>/spec/31.trail/01.vscode-trail-extension/release-pipeline.ja.md`。
 
@@ -61,7 +61,6 @@ VSCE_SPEC=@vscode/vsce@4.1.1 GITHUB_SHA="$(git rev-parse HEAD)" node scripts/rel
 | database | `packages/vscode-database-extension`、`packages/database-core`、`packages/database-viewer` |
 
 - ほかのパッケージは独立した版なので上げない。webpack が同梱する。
-- `database-core` は anytime-markdown にも複製がある。版を上げたら、未反映であることを完了報告に書く。
 - 版は `x.y.z` の形にする。prerelease（`-beta.1` など）は判定スクリプトが拒む。
 - 同期セットの `package.json` を手で直したあと、`npm install --package-lock-only --ignore-scripts` で `package-lock.json` を合わせる。差分が版の行だけであることを `git diff package-lock.json` で確かめる。依存の版が動いたら止めて、人へ聞く（パッケージの更新は都度承認）。
 - 同梱スキルを直していれば、`packages/vscode-trail-extension/skills/manifest.json` の版が上がっていることを確かめる。上がっていないスキルは、導入済みの環境で置き換わらない。
@@ -275,5 +274,5 @@ Marketplace への認証は、GitHub Actions の OIDC で行う（`vsce publish 
 [ ] develop → main の PR を、検証した SHA のままマージした
 [ ] main の CI が成功し、reason=new-version で公開された（認証は Trusted Publishing）
 [ ] タグ <ext>-v<version> と GitHub Release（VSIX 4 本）があり、Marketplace に 4 ターゲットともある
-[ ] 完了を log.md に書き、`database-core` の未反映があれば報告した
+[ ] 完了を log.md に書いた
 ```
