@@ -1,5 +1,5 @@
 import type { CaravanDbConnection } from '../db/connection/types';
-import { isTrustExcluded, type Trust } from './trust';
+import type { Trust } from './trust';
 import { edgeTrustSql, toTrust, trustExclusionSql } from './trustSql';
 
 export interface SearchInput {
@@ -43,26 +43,16 @@ export interface SearchEdge {
   trust: Trust;
 }
 
-export interface SearchEpisode {
-  id: string;
-  session_id: string;
-  valid_from: string;
-  raw_excerpt: string;
-  /** 信頼区分（FR-22）: 会話はエージェントの応答を含むので agent */
-  trust: Trust;
-}
-
 export interface SearchResult {
   entities: SearchEntity[];
   edges: SearchEdge[];
-  episodes: SearchEpisode[];
 }
 
 /** hops=1 で返すエッジの上限。トップエンティティ同士の辺を優先して残す */
 const MAX_EDGES = 100;
 
 /**
- * トップエンティティ集合の周辺文脈（エッジ・エピソード）を取得する。
+ * トップエンティティ集合の周辺文脈（エッジ）を取得する。
  *
  * - エッジはトップエンティティが subject / object どちら側でも対象にする
  *   （旧実装は subject 側のみで、ハブへ張られた辺が欠落していた）
@@ -73,12 +63,11 @@ const MAX_EDGES = 100;
 export function fetchGraphContext(
   db: CaravanDbConnection,
   topIds: string[],
-  opts?: { maxEpisodesPerEntity?: number; excludeTrust?: readonly Trust[] },
-): { edges: SearchEdge[]; episodes: SearchEpisode[] } {
+  opts?: { excludeTrust?: readonly Trust[] },
+): { edges: SearchEdge[] } {
   if (topIds.length === 0) {
-    return { edges: [], episodes: [] };
+    return { edges: [] };
   }
-  const maxEpisodesPerEntity = opts?.maxEpisodesPerEntity ?? 3;
 
   const ph = topIds.map(() => '?').join(', ');
   // 除外は上限（MAX_EDGES）より前に掛ける。後から間引くと、返せる辺があっても件数が減る
@@ -114,54 +103,5 @@ export function fetchGraphContext(
     trust: toTrust(row[12]),
   }));
 
-  if (isTrustExcluded('agent', opts?.excludeTrust)) {
-    return { edges, episodes: [] };
-  }
-
-  // Episodes (cap per entity)。task-notification ダンプと短小エピソードは
-  // 文脈として情報を持たないため選択から除外する（spec §7.5。「ok」「マージして」等が
-  // 新着順で先頭を占めていた実測への対処）
-  const epRows = db.exec(
-    `SELECT ee.entity_id, me.id, me.session_id, me.valid_from, me.raw_excerpt
-     FROM caravan_episode_entities ee
-     JOIN caravan_episodes me ON me.id = ee.episode_id
-     WHERE ee.entity_id IN (${ph})
-       AND me.raw_excerpt NOT LIKE '<task-notification>%'
-       AND length(me.raw_excerpt) >= 20
-     ORDER BY me.valid_from DESC`,
-    topIds,
-  );
-
-  const entityEpCount = new Map<string, number>();
-  const seenEpisodeIds = new Set<string>();
-  const episodes: SearchEpisode[] = [];
-
-  for (const row of epRows[0]?.values ?? []) {
-    const entityId = row[0] as string;
-    const episodeId = row[1] as string;
-
-    const count = entityEpCount.get(entityId) ?? 0;
-    if (count >= maxEpisodesPerEntity) {
-      continue;
-    }
-
-    // deduplicate episodes across entities
-    if (seenEpisodeIds.has(episodeId)) {
-      entityEpCount.set(entityId, count + 1);
-      continue;
-    }
-
-    seenEpisodeIds.add(episodeId);
-    entityEpCount.set(entityId, count + 1);
-
-    episodes.push({
-      id: episodeId,
-      session_id: row[2] as string,
-      valid_from: row[3] as string,
-      raw_excerpt: row[4] as string,
-      trust: 'agent',
-    });
-  }
-
-  return { edges, episodes };
+  return { edges };
 }

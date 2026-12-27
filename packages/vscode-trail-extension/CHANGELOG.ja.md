@@ -15,6 +15,10 @@
 ### 削除
 
 - `activity.db` の、ほかのインデックスと重複する 4 つのインデックスを削除しました。
+- 解析処理 `DoraMetricsAggregator` と `CrossSourceCorrelator` を、書き込み先のテーブルごと削除しました。結果を表示する画面も返す API もありませんでした。`lep.json` に設定が残っていても、警告を出して無視します。
+- `search_caravan_book` の `episodes` と、`get_bug_causality` の `root_cause_episode` を削除しました。会話の取り込みを廃止してから、常に空でした。
+- API `/api/caravan/edges/invalidations` を削除しました。
+- `caravan-book.db` の、書き込まれなくなったテーブル（会話エピソード、レビューの実行、辺の無効化、設計書）を削除しました。**この版で最初にデータベースを開いたときに、残っている行ごと消えます。元に戻せません。** 過去の会話の抜粋が必要なら、先に `caravan-book.db` を退避してください。
 
 ## [2.4.2] - 2026-12-27
 

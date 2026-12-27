@@ -30,12 +30,6 @@ function buildKnowledgeGraphDb(dbPath: string): void {
     valid_to TEXT,
     recorded_at TEXT NOT NULL
   ) STRICT`);
-  db.exec(`CREATE TABLE caravan_edge_invalidations (
-    id TEXT PRIMARY KEY,
-    edge_id TEXT NOT NULL,
-    invalidated_at TEXT NOT NULL,
-    reason TEXT NOT NULL
-  ) STRICT`);
 
   const entity = db.prepare(
     `INSERT INTO caravan_entities (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
@@ -62,10 +56,8 @@ function buildKnowledgeGraphDb(dbPath: string): void {
   edge.run('g3', 'e1', 'e3', null, TS, null, TS);
   edge.run('g4', 'e1', 'e4', null, TS, null, TS);
   edge.run('g5', 'e2', 'e3', null, TS, null, TS);
-  // 除外対象: 失効・無効化・リテラル・自己ループ
+  // 除外対象: 失効・リテラル・自己ループ
   edge.run('x1', 'e3', 'e5', null, TS, TS, TS);
-  edge.run('x2', 'e4', 'e5', null, TS, null, TS);
-  db.prepare(`INSERT INTO caravan_edge_invalidations (id, edge_id, invalidated_at, reason) VALUES ('i1', 'x2', ?, 'manual')`).run(TS);
   edge.run('x3', 'e1', null, 'literal value', TS, null, TS);
   edge.run('x4', 'e2', 'e2', null, TS, null, TS);
   // soft delete 済みエンティティを端点に持つ辺（辺自体は失効していない）
@@ -100,12 +92,6 @@ function buildHubAndSpokeDb(dbPath: string): void {
     valid_from TEXT NOT NULL,
     valid_to TEXT,
     recorded_at TEXT NOT NULL
-  ) STRICT`);
-  db.exec(`CREATE TABLE caravan_edge_invalidations (
-    id TEXT PRIMARY KEY,
-    edge_id TEXT NOT NULL,
-    invalidated_at TEXT NOT NULL,
-    reason TEXT NOT NULL
   ) STRICT`);
 
   const entity = db.prepare(
@@ -294,8 +280,6 @@ describe('CaravanApiHandler.getKnowledgeGraph — hub and spoke', () => {
       id TEXT PRIMARY KEY, subject_entity_id TEXT NOT NULL, predicate TEXT NOT NULL,
       object_entity_id TEXT, object_literal TEXT, valid_from TEXT NOT NULL,
       valid_to TEXT, recorded_at TEXT NOT NULL) STRICT`);
-    chain.exec(`CREATE TABLE caravan_edge_invalidations (
-      id TEXT PRIMARY KEY, edge_id TEXT NOT NULL, invalidated_at TEXT NOT NULL, reason TEXT NOT NULL) STRICT`);
     const ent = chain.prepare(
       `INSERT INTO caravan_entities (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
        VALUES (?, 'File', ?, ?, ?, ?, ?)`,

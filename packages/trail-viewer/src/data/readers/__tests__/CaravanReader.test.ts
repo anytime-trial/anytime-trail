@@ -93,11 +93,3 @@ describe('CaravanReader.getReviewHistory', () => {
     expect((mock.mock.calls[0] as [string])[0]).toContain('targetFilePath=src%2Ffoo.ts');
   });
 });
-
-describe('CaravanReader.listInvalidations', () => {
-  it('returns invalidation array', async () => {
-    const data = [{ id: 'inv1', reason: 'rule_exclusive' }];
-    mockFetch(200, data);
-    expect(await new CaravanReader(BASE).listInvalidations({})).toEqual(data);
-  });
-});

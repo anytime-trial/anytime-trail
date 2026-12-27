@@ -24,7 +24,6 @@ describe('migration 013 (rag_fts)', () => {
     expect(names).toEqual([
       'caravan_drift_events_fts',
       'caravan_entities_fts',
-      'caravan_episodes_fts',
     ]);
 
     close();

@@ -3,10 +3,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { BetterSqlite3CaravanDb } from '../../connection/BetterSqlite3CaravanDb';
 import { applyDestructiveDropSpecSources } from '../041_drop_spec_sources';
-import { runMigrations } from '../runner';
-import { ids, seedSpecSources, tableExists } from './specSourcesFixture';
+import { ids, runReleasedMigrations, seedSpecSources, tableExists } from './specSourcesFixture';
 
-// 041: 設計書の取り込みが残したテーブルと派生行を削除する（runner へは拡張のリリース後に登録するため、関数を直接適用する）
+// 041: 設計書の取り込みが残したテーブルと派生行を削除する（41 を当てる前の DB へ関数を直接適用する）
 
 describe('migration 041: applyDestructiveDropSpecSources', () => {
   let tmpDir: string;
@@ -16,7 +15,7 @@ describe('migration 041: applyDestructiveDropSpecSources', () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mig041-test-'));
     db = new BetterSqlite3CaravanDb({ filePath: path.join(tmpDir, 'caravan-book.db') });
     db.run('PRAGMA foreign_keys = ON');
-    runMigrations(db);
+    runReleasedMigrations(db);
     seedSpecSources(db);
   });
 

@@ -21,7 +21,6 @@ jest.mock('../CaravanApiHandler', () => {
     getBugCausalInfo: jest.fn().mockResolvedValue({ bugEntityId: 'ent-1' }),
     listUnaddressedReviewFindings: jest.fn().mockResolvedValue([{ id: 'rf-1' }]),
     getReviewHistory: jest.fn().mockResolvedValue([{ id: 'rf-1' }]),
-    listInvalidations: jest.fn().mockResolvedValue([{ id: 'inv-1', reason: 'superseded' }]),
     dispose: jest.fn(),
   };
   return {
@@ -147,17 +146,8 @@ describe('Caravan API HTTP endpoints via TrailDataServer (routing tests)', () =>
     expect(res.status).toBe(404);
   });
 
-  it('GET /api/caravan/edges/invalidations returns 200 with invalidations', async () => {
+  it('GET /api/caravan/edges/invalidations は撤去済みで 404 を返す', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/api/caravan/edges/invalidations`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as Array<{ id: string; reason: string }>;
-    expect(Array.isArray(body)).toBe(true);
-    expect(body[0]?.id).toBe('inv-1');
-    expect(body[0]?.reason).toBe('superseded');
-  });
-
-  it('GET /api/caravan/edges/invalidations supports since and limit params', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/edges/invalidations?since=2026-01-01T00:00:00.000Z&limit=10`);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(404);
   });
 });

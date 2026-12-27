@@ -23,17 +23,6 @@ function insertEdge(
   );
 }
 
-function insertEpisode(db: BetterSqlite3CaravanDb, id: string, validFrom: string, entityIds: string[]): void {
-  db.run(
-    `INSERT INTO caravan_episodes (id, session_id, message_uuid_start, message_uuid_end, agent_runtime, model, valid_from, raw_excerpt, recorded_at)
-     VALUES (?, 'sess', ?, ?, 'claude_code', 'claude', ?, ?, ?)`,
-    [id, `s-${id}`, `e-${id}`, validFrom, `${id} の本文（20 文字以上になるように書いた抜粋）`, NOW],
-  );
-  for (const entityId of entityIds) {
-    db.run(`INSERT INTO caravan_episode_entities (episode_id, entity_id) VALUES (?, ?)`, [id, entityId]);
-  }
-}
-
 describe('fetchGraphContext', () => {
   let db: BetterSqlite3CaravanDb;
 
@@ -70,18 +59,10 @@ describe('fetchGraphContext', () => {
     expect(edges[0].id).toBe('a_b');
   });
 
-  test('除外した信頼区分の辺とエピソードを返さない', () => {
+  test('除外した信頼区分の辺を返さない', () => {
     insertEdge(db, { id: 'code', subject: 'a', object: 'b' });
     insertEdge(db, { id: 'conv', subject: 'a', object: 'c', sourceType: 'conversation' });
-    insertEpisode(db, 'ep', NOW, ['a']);
     const result = fetchGraphContext(db, ['a'], { excludeTrust: ['agent'] });
     expect(result.edges.map((e) => e.id)).toEqual(['code']);
-    expect(result.episodes).toEqual([]);
-  });
-
-  test('エピソードは新しい順に 1 実体 3 件まで、共有されていても 1 回だけ返す', () => {
-    insertEpisode(db, 'shared', '2026-01-09T00:00:00.000Z', ['a', 'b']);
-    for (let i = 1; i <= 4; i++) insertEpisode(db, `ep${i}`, `2026-01-0${i}T00:00:00.000Z`, ['a']);
-    expect(fetchGraphContext(db, ['a', 'b']).episodes.map((e) => e.id)).toEqual(['shared', 'ep4', 'ep3']);
   });
 });

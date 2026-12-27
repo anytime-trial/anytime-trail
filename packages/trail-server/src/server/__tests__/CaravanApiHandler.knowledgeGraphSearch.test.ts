@@ -41,12 +41,6 @@ function buildSearchDb(dbPath: string, opts?: { withFts?: boolean }): void {
     valid_to TEXT,
     recorded_at TEXT NOT NULL
   ) STRICT`);
-  db.exec(`CREATE TABLE caravan_edge_invalidations (
-    id TEXT PRIMARY KEY,
-    edge_id TEXT NOT NULL,
-    invalidated_at TEXT NOT NULL,
-    reason TEXT NOT NULL
-  ) STRICT`);
   if (withFts) {
     db.exec(`CREATE VIRTUAL TABLE caravan_entities_fts USING fts5(
       display_name, summary, aliases_text,

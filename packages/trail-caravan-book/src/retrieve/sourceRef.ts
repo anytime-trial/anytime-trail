@@ -12,8 +12,6 @@ export type SourceKind =
   | 'review'
   /** caravan_review_findings の 1 件 */
   | 'finding'
-  /** caravan_episodes の 1 件（会話の一区切り） */
-  | 'episode'
   /** caravan_entities の 1 件 */
   | 'entity'
   /** caravan_edges の 1 件 */

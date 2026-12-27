@@ -106,11 +106,6 @@ function buildMinimalDb(dbPath: string): void {
     recorded_at TEXT NOT NULL
   ) STRICT`);
 
-  run(`CREATE TABLE caravan_review_runs (
-    id TEXT PRIMARY KEY,
-    model TEXT NOT NULL DEFAULT ''
-  ) STRICT`);
-
   run(`CREATE TABLE caravan_pipeline_runs (
     id TEXT PRIMARY KEY,
     scope TEXT NOT NULL,
@@ -146,14 +141,6 @@ function buildMinimalDb(dbPath: string): void {
     confidence_label TEXT NOT NULL DEFAULT 'EXTRACTED',
     modality TEXT NOT NULL DEFAULT 'asserted',
     attributes_json TEXT NOT NULL DEFAULT '{}'
-  ) STRICT`);
-
-  run(`CREATE TABLE caravan_edge_invalidations (
-    id TEXT PRIMARY KEY,
-    edge_id TEXT NOT NULL,
-    invalidated_at TEXT NOT NULL,
-    reason TEXT NOT NULL,
-    superseding_edge_id TEXT
   ) STRICT`);
 
   // Seed data
@@ -276,19 +263,6 @@ describe('CaravanApiHandler — additional coverage', () => {
     it('returns empty when db not available', async () => {
       const h = new CaravanApiHandler(makeMockLogger(), path.join(tmpDir, 'no-such.db'));
       expect(await h.getReviewHistory({})).toEqual([]);
-    });
-  });
-
-  describe('listInvalidations', () => {
-    it('returns empty when db not available', async () => {
-      const h = new CaravanApiHandler(makeMockLogger(), path.join(tmpDir, 'no-such.db'));
-      expect(await h.listInvalidations({})).toEqual([]);
-    });
-
-    it('filters by since', async () => {
-      // future timestamp — no records
-      const rows = await handler.listInvalidations({ since: '2099-01-01T00:00:00.000Z' });
-      expect(rows).toEqual([]);
     });
   });
 });

@@ -229,14 +229,6 @@ export interface FlightReviewFindingSummary {
   weakLinked: number;
 }
 
-export interface InvalidationRow {
-  id: string;
-  edgeId: string;
-  invalidatedAt: string;
-  reason: string;
-  supersedingEdgeId: string | null;
-}
-
 // ---------------------------------------------------------------------------
 //  Helper
 // ---------------------------------------------------------------------------
@@ -374,7 +366,6 @@ function buildActiveEdgesCte(params: {
           WHERE e.object_entity_id IS NOT NULL
             AND e.subject_entity_id != e.object_entity_id
             AND e.valid_to IS NULL
-            AND NOT EXISTS (SELECT 1 FROM caravan_edge_invalidations i WHERE i.edge_id = e.id)
             -- soft delete されたエンティティを端点から外す。runCodeReconciliation は
             -- valid_until を立てるだけで辺を無効化しないため、ここで見ないと削除済み
             -- シンボルがゴーストとして図と件数に残り続ける（剥がす経路が無い）。
@@ -1074,22 +1065,18 @@ export class CaravanApiHandler {
       const where = conditions.length > 0 ? `AND ${conditions.join(' AND ')}` : '';
       bindValues.push(limit);
       const sessionModelExpr = this.trailDbAttached
-        ? `WHEN r.source_kind = 'session' THEN (
+        ? `CASE WHEN r.source_kind = 'session' THEN (
              SELECT msg.model FROM trail.activity_messages msg
              WHERE msg.session_id = substr(r.source_ref, 1, instr(r.source_ref, '#') - 1)
                AND msg.type = 'assistant' AND msg.model IS NOT NULL AND msg.model != ''
              GROUP BY msg.model
              ORDER BY COUNT(*) DESC
              LIMIT 1
-           )`
-        : '';
+           ) END`
+        : 'NULL';
       const result = db.exec(
         `SELECT rf.id, rf.review_id, rf.finding_entity_id, r.title, r.reviewer, r.source_kind,
-                CASE
-                  WHEN r.source_kind = 'agent' THEN rr.model
-                  ${sessionModelExpr}
-                  ELSE NULL
-                END AS model,
+                ${sessionModelExpr} AS model,
                 CASE
                   WHEN r.source_kind = 'session' AND instr(r.source_ref, '#') > 1
                     THEN substr(r.source_ref, 1, instr(r.source_ref, '#') - 1)
@@ -1104,7 +1091,6 @@ export class CaravanApiHandler {
                    AND e.subject_entity_id = rf.finding_entity_id) AS precedes_bugs
          FROM caravan_review_findings rf
          JOIN caravan_reviews r ON r.id = rf.review_id
-         LEFT JOIN caravan_review_runs rr ON r.source_kind = 'agent' AND rr.id = r.source_ref
          WHERE 1=1 ${where}
          ORDER BY r.reviewed_at DESC
          LIMIT ?`,
@@ -1475,57 +1461,6 @@ export class CaravanApiHandler {
     }
   }
 
-  // ---- edge invalidations ----
-  // 現在 UI の消費者は無い（2026-08-05 に Runs パネルから撤去）。将来のグラフ表示で
-  // 失効エッジの重畳・時点指定に使うため意図的に残す。消費者ゼロを根拠に撤去しないこと。
-  // 失効エッジは valid_to が入って現在断面のグラフから外れるため、この経路以外に
-  // 「何がいつ何に置き換わったか」の供給元が無い。
-  // 経緯: spec/31.trail/02.trail-viewer/trail-viewer-screen/trail-viewer-screen-memory.ja.md §7.1
-
-  async listInvalidations(params: {
-    since?: string;
-    limit?: number;
-  }): Promise<InvalidationRow[]> {
-    const db = this.openReadOnly();
-    if (!db) return [];
-    try {
-      const limit = clampLimit(params.limit, 50);
-      const conditions: string[] = [];
-      const bindValues: unknown[] = [];
-      if (params.since) {
-        conditions.push('invalidated_at >= ?');
-        bindValues.push(params.since);
-      }
-      const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-      bindValues.push(limit);
-      const result = db.exec(
-        `SELECT id, edge_id, invalidated_at, reason, superseding_edge_id
-         FROM caravan_edge_invalidations
-         ${where}
-         ORDER BY invalidated_at DESC
-         LIMIT ?`,
-        toBindParams(bindValues),
-      );
-      if (!result[0]) return [];
-      const { columns, values } = result[0];
-      return values.map((row) => {
-        const r = mapRow<Record<string, unknown>>(columns, row);
-        return {
-          id: toStr(r['id']),
-          edgeId: toStr(r['edge_id']),
-          invalidatedAt: toStr(r['invalidated_at']),
-          reason: toStr(r['reason']),
-          supersedingEdgeId: toNullStr(r['superseding_edge_id']),
-        };
-      });
-    } catch (err) {
-      this.logger.error(`[CaravanApiHandler.listInvalidations] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
-      return [];
-    } finally {
-      this.close(db);
-    }
-  }
-
   // ---- knowledge graph (共起ネットワーク表示用) ----
 
   private warnIfPairScanExhausted(selected: number, limit: number, scanned: number): void {
@@ -1770,7 +1705,6 @@ export class CaravanApiHandler {
         WHERE e.object_entity_id IN (SELECT value FROM json_each(?))
           AND e.subject_entity_id != e.object_entity_id
           AND e.valid_to IS NULL
-          AND NOT EXISTS (SELECT 1 FROM caravan_edge_invalidations i WHERE i.edge_id = e.id)
         GROUP BY 1, 2`,
       toBindParams([candidateIdsJson, candidateIdsJson]),
     )[0]?.values ?? [];

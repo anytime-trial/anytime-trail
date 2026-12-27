@@ -99,8 +99,6 @@ function resetReviewAddresses(db: CaravanDbConnection, sourcePath: string): void
     const [findingId, sha, findingEntityId] = [String(r[0]), r[1], String(r[2])];
     if (typeof sha === 'string') {
       const edgeId = addressesEdgeId(sha, findingEntityId);
-      db.run(`DELETE FROM caravan_edge_invalidations WHERE edge_id = ?`, [edgeId]);
-      db.run(`UPDATE caravan_edge_invalidations SET superseding_edge_id = NULL WHERE superseding_edge_id = ?`, [edgeId]);
       db.run(
         `DELETE FROM caravan_edges WHERE id = ? AND source_ref = ? AND confidence_label = 'EXTRACTED'`,
         [edgeId, `review_finding#${findingId}`],

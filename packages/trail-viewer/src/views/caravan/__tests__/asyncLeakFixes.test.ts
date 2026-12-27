@@ -13,7 +13,6 @@ import type {
   CaravanRecurringBugRow,
   CaravanReviewHistoryRow,
   CaravanUnaddressedReviewFindingRow,
-  CaravanInvalidationRow,
 } from '../../../data/types';
 
 // ---------------------------------------------------------------------------
@@ -84,7 +83,6 @@ function makeReader(overrides: Partial<CaravanReader> = {}): CaravanReader {
     listUnaddressedReviewFindings: () =>
       Promise.resolve([] as readonly CaravanUnaddressedReviewFindingRow[]),
     getReviewHistory: () => Promise.resolve([] as readonly CaravanReviewHistoryRow[]),
-    listInvalidations: () => Promise.resolve([] as readonly CaravanInvalidationRow[]),
     ...overrides,
   } as unknown as CaravanReader;
 }

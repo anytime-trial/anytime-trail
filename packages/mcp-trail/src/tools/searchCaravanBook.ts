@@ -22,7 +22,7 @@ export const SearchCaravanBookInputSchema = z.object({
     .enum(['compact', 'normal', 'full'])
     .optional()
     .describe(
-      'Response tiering (default compact): compact = one-line entities + aggregated edges + trimmed episodes; normal = untrimmed; full = normal + aliases and more episodes. Drill down by id afterwards',
+      'Response tiering (default compact): compact = one-line entities + aggregated edges; normal = untrimmed; full = normal + aliases. Drill down by id afterwards',
     ),
 });
 
@@ -42,7 +42,6 @@ export async function handleSearchCaravanBook(input: SearchCaravanBookInput): Pr
         ...input,
         final_limit: limit,
         bm25_limit: Math.max(30, limit),
-        episodes_per_entity: detail === 'full' ? 5 : 3,
       },
     });
     const aliases =

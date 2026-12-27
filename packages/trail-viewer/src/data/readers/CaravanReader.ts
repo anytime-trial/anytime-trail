@@ -7,7 +7,6 @@ import type {
   CaravanFlightReviewFindingCountRow,
   CaravanFlightReviewFindingRow,
   CaravanFlightReviewFindingSummary,
-  CaravanInvalidationRow,
   CaravanRecurringBugRow,
   CaravanReviewHistoryRow,
   CaravanUnaddressedReviewFindingRow,
@@ -191,20 +190,6 @@ export class CaravanReader {
     }
     if (params.limit !== undefined) q.set('limit', String(params.limit));
     return this.fetchJson<CaravanFlightReviewFindingRow[]>(`/api/caravan/reviews/flight-findings?${q}`);
-  }
-
-  /**
-   * エッジ無効化履歴。現在は描画するパネルが無いが、グラフ表示（失効エッジの重畳・
-   * 時点指定）で必要になるためデータ経路として残す。
-   */
-  async listInvalidations(params: {
-    since?: string;
-    limit?: number;
-  } = {}): Promise<readonly CaravanInvalidationRow[]> {
-    const q = new URLSearchParams();
-    if (params.since) q.set('since', params.since);
-    if (params.limit !== undefined) q.set('limit', String(params.limit));
-    return this.fetchJson<CaravanInvalidationRow[]>(`/api/caravan/edges/invalidations?${q}`);
   }
 
   private async fetchJson<T>(path: string): Promise<T> {

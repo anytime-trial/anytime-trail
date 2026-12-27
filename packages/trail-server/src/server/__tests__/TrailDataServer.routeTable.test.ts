@@ -113,8 +113,6 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "GET", kind: "exact", path: "/api/caravan/reviews/flight-counts" },
   { method: "GET", kind: "exact", path: "/api/caravan/reviews/flight-summary" },
   { method: "GET", kind: "exact", path: "/api/caravan/reviews/flight-findings" },
-  // UI の消費者が無くても撤去しない経路。理由は CaravanApiHandler.listInvalidations のコメント参照
-  { method: "GET", kind: "exact", path: "/api/caravan/edges/invalidations" },
 ];
 
 describe('TrailDataServer route table', () => {

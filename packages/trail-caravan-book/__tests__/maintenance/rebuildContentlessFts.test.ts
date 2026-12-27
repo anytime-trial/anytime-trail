@@ -29,16 +29,6 @@ function insertEntity(db: BetterSqlite3CaravanDb, id: string, name: string): voi
   );
 }
 
-function insertEpisode(db: BetterSqlite3CaravanDb, id: string, excerpt: string): void {
-  db.run(
-    `INSERT INTO caravan_episodes
-       (id, session_id, message_uuid_start, message_uuid_end, agent_runtime, model,
-        valid_from, recorded_at, raw_excerpt)
-     VALUES (?, 'sess', ?, ?, 'claude_code', 'test', ?, ?, ?)`,
-    [id, `${id}-s`, `${id}-e`, TS, TS, excerpt],
-  );
-}
-
 function count(db: BetterSqlite3CaravanDb, table: string): number {
   return db.exec(`SELECT COUNT(*) FROM ${table}`)[0].values[0][0] as number;
 }
@@ -48,29 +38,23 @@ describe('rebuildContentlessFtsIndexes', () => {
     const db = await makeCaravanDb();
     insertEntity(db, 'ent-keep', 'keep-concept');
     insertEntity(db, 'ent-drop', 'drop-concept');
-    insertEpisode(db, 'ep-keep', 'keep excerpt');
-    insertEpisode(db, 'ep-drop', 'drop excerpt');
     rebuildContentlessFtsIndexes(db);
     expect(count(db, 'caravan_entities_fts')).toBe(2);
-    expect(count(db, 'caravan_episodes_fts')).toBe(2);
 
     // 本体だけ削除する（contentless FTS はトリガを持たないので索引は古いまま）。
     db.run(`DELETE FROM caravan_entities WHERE id = 'ent-drop'`);
-    db.run(`DELETE FROM caravan_episodes WHERE id = 'ep-drop'`);
     expect(count(db, 'caravan_entities_fts')).toBe(2);
-    expect(count(db, 'caravan_episodes_fts')).toBe(2);
 
     const result = rebuildContentlessFtsIndexes(db);
 
-    expect(result).toEqual({ entities: 1, episodes: 1 });
+    expect(result).toEqual({ entities: 1 });
     expect(count(db, 'caravan_entities_fts')).toBe(1);
-    expect(count(db, 'caravan_episodes_fts')).toBe(1);
     expect(
       db.exec(`SELECT COUNT(*) FROM caravan_entities_fts WHERE caravan_entities_fts MATCH 'drop'`)[0]
         .values[0][0],
     ).toBe(0);
     expect(
-      db.exec(`SELECT COUNT(*) FROM caravan_episodes_fts WHERE caravan_episodes_fts MATCH 'keep'`)[0]
+      db.exec(`SELECT COUNT(*) FROM caravan_entities_fts WHERE caravan_entities_fts MATCH 'keep'`)[0]
         .values[0][0],
     ).toBe(1);
     expect(db.pragma('integrity_check')).toBeDefined();

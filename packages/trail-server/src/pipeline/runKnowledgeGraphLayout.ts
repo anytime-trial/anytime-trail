@@ -47,8 +47,7 @@ function readActiveEdges(db: CaravanDbConnection): EdgeRow[] {
         AND e.subject_entity_id != e.object_entity_id
         AND e.valid_to IS NULL
         AND es.valid_until IS NULL
-        AND eo.valid_until IS NULL
-        AND NOT EXISTS (SELECT 1 FROM caravan_edge_invalidations i WHERE i.edge_id = e.id)`,
+        AND eo.valid_until IS NULL`,
   );
   try {
     const rows: EdgeRow[] = [];

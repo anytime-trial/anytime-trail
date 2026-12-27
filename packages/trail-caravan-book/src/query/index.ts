@@ -18,7 +18,7 @@ export type { CaravanLogger } from '../logger';
 
 // 検索
 export { fetchGraphContext } from '../retrieve/searchCaravanBook';
-export type { SearchInput, SearchResult, SearchEntity, SearchEdge, SearchEpisode } from '../retrieve/searchCaravanBook';
+export type { SearchInput, SearchResult, SearchEntity, SearchEdge } from '../retrieve/searchCaravanBook';
 export { hybridSearchCaravanBook } from '../rag/hybridSearchCaravanBook';
 export type { HybridSearchInput, HybridSearchResult } from '../rag/hybridSearchCaravanBook';
 export { isLowInformationEntity } from '../canonical/entityQuality';

@@ -10,25 +10,20 @@
  *   参照元だけが残る
  * - pragma を張らない外部接続（`sqlite3` CLI の既定は OFF。pragma はファイルに永続しない）
  *
- * 実測（2026-08-17）で 163 件あり、内訳は次の 2 種類だった。
+ * 実測（2026-08-17）で 163 件あり、内訳は次のとおりだった。
  *
  * - `caravan_reviews.review_entity_id` → `caravan_entities` 不在: 162 件
  *   （2026-06-20〜2026-08-05 に記録された行。本文 1.5〜2.6KB を持つ実体のあるレビューで、
  *    グラフ側のノードだけが失われていた。`caravan_entities` を失う障害の巻き添えと見られる）
- * - `caravan_bug_fixes.root_cause_episode_id` → `caravan_episodes` 不在: 1 件
+ * - `caravan_bug_fixes.root_cause_episode_id` → `caravan_episodes` 不在: 1 件（列も参照先の表も
+ *   migration 048 で削除したので、本処理の対象から外した）
  *
- * 修復方針は種類ごとに違う。
- *
- * - Review エンティティは **決定的に再生成できる**。id は `entityId('Review', source_ref)` で
+ * Review エンティティは **決定的に再生成できる**。id は `entityId('Review', source_ref)` で
  *   決まり、実測で 162 件すべてが保存済みの `review_entity_id` と一致した。同じ
  *   `canonical_name` を別 id で占有しているエンティティも 0 件だったので、取込経路
  *   （`upsertReviewSession` / `upsertReviewDoc`）が入れるはずだった行をそのまま復元できる。
  *   情報を捏造しないため、`display_name` は取込経路が同じ値を書いている `caravan_reviews.title`
  *   を使う。
- * - バグ修正の根本原因リンクは **復元できない**（指す先のエピソードが消えている）ので
- *   NULL にする。行そのものは自ワークスペースの記録なので消さない。恒久的な損失にはならず、
- *   対象エピソードが将来取り込まれれば `linkRootCauseEpisode` の `relinkNullRootCauseEpisodes`
- *   が増分取込のたびに NULL 行を拾い直す。
  *
  * 数える関数と直す関数を分けるのは purge 系と同じ理由（書き込み前に人へ件数を出すため）。
  */
@@ -46,14 +41,11 @@ export interface DanglingReferenceCounts {
    * 再生成だけでは違反が残る。
    */
   unreconstructableReviewEntities: number;
-  /** 参照先の `caravan_episodes` が無い `caravan_bug_fixes.root_cause_episode_id`。NULL 化で直す。 */
-  danglingBugFixEpisodeLinks: number;
   /**
    * `PRAGMA foreign_key_check` の総件数。
    *
-   * 本モジュールが直せるのは上の 2 種類だけで、`ON DELETE` 指定を持たない FK は他にもある
-   * （`caravan_bug_fixes.bug_entity_id` /
-   * `caravan_drift_events.subject_entity_id` / `caravan_review_runs.review_id`）。
+   * 本モジュールが直せるのは上の種類だけで、`ON DELETE` 指定を持たない FK は他にもある
+   * （`caravan_bug_fixes.bug_entity_id` / `caravan_drift_events.subject_entity_id`）。
    * 総件数を併記しないと、**数えていない種別が「0 件」として表示される**（最も危険な形）。
    */
   totalForeignKeyViolations: number;
@@ -75,11 +67,6 @@ const MISSING_REVIEW_ENTITY_ROWS_SQL = `
   SELECT rv.id AS review_id, rv.source_ref, rv.review_entity_id, rv.title, rv.recorded_at
     FROM caravan_reviews rv
    WHERE NOT EXISTS (SELECT 1 FROM caravan_entities e WHERE e.id = rv.review_entity_id)`;
-
-const DANGLING_BUGFIX_LINKS_SQL = `
-  SELECT COUNT(*) FROM caravan_bug_fixes b
-   WHERE b.root_cause_episode_id IS NOT NULL
-     AND NOT EXISTS (SELECT 1 FROM caravan_episodes e WHERE e.id = b.root_cause_episode_id)`;
 
 interface MissingReviewEntityRow {
   reviewId: string;
@@ -119,11 +106,6 @@ export function splitReconstructableReviewRows(
   return { reconstructable, unreconstructable };
 }
 
-function scalar(db: CaravanDbConnection, sql: string): number {
-  const rows = db.exec(sql);
-  return (rows[0]?.values?.[0]?.[0] as number | undefined) ?? 0;
-}
-
 /**
  * 本モジュールが**修復できる**種別を数え、併せて `foreign_key_check` の総件数を返す。
  * 書き込みはしない。
@@ -136,7 +118,6 @@ export function countRepairableDanglingReferences(
   return {
     missingReviewEntities: missing.length,
     unreconstructableReviewEntities: unreconstructable.length,
-    danglingBugFixEpisodeLinks: scalar(db, DANGLING_BUGFIX_LINKS_SQL),
     totalForeignKeyViolations: countForeignKeyViolations(db),
   };
 }
@@ -154,9 +135,8 @@ export function countForeignKeyViolations(db: CaravanDbConnection): number {
 /**
  * 外部キー違反を修復する。
  *
- * - 失われた Review エンティティを、レビュー行が持つ id・`source_ref`・`title` から再生成する
- *   （導出 id と一致する行のみ）
- * - 復元不能なバグ修正の根本原因リンクを NULL にする
+ * 失われた Review エンティティを、レビュー行が持つ id・`source_ref`・`title` から再生成する
+ * （導出 id と一致する行のみ）。
  *
  * 全体を 1 トランザクションで囲む。途中で落ちると「一部だけ直った」状態が残り、
  * 次回の件数提示が実態とずれるため。
@@ -166,7 +146,7 @@ export function countForeignKeyViolations(db: CaravanDbConnection): number {
  */
 export function unsafeRepairDanglingReferences(
   input: RepairDanglingReferencesInput,
-): DanglingReferenceCounts & { repairedReviewEntities: number; nulledBugFixLinks: number } {
+): DanglingReferenceCounts & { repairedReviewEntities: number } {
   const { db } = input;
   const logger = input.logger ?? noopLogger;
 
@@ -174,7 +154,6 @@ export function unsafeRepairDanglingReferences(
   const { reconstructable, unreconstructable } = splitReconstructableReviewRows(missing);
 
   let repairedReviewEntities = 0;
-  let nulledBugFixLinks = 0;
 
   db.run('BEGIN IMMEDIATE');
   try {
@@ -202,12 +181,6 @@ export function unsafeRepairDanglingReferences(
       );
     }
 
-    db.run(
-      `UPDATE caravan_bug_fixes SET root_cause_episode_id = NULL
-        WHERE root_cause_episode_id IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM caravan_episodes e WHERE e.id = root_cause_episode_id)`,
-    );
-    nulledBugFixLinks = db.getRowsModified();
     db.run('COMMIT');
   } catch (err) {
     db.run('ROLLBACK');
@@ -216,7 +189,6 @@ export function unsafeRepairDanglingReferences(
 
   logger.info(
     `[anytime-memory] repairDanglingReferences: review_entities=${repairedReviewEntities} ` +
-      `bug_fix_links_nulled=${nulledBugFixLinks} ` +
       `(復元できず残した Review エンティティ=${unreconstructable.length}。` +
       `caravan_entities を増やしたので FTS 索引の作り直しが必要)`,
   );
@@ -224,9 +196,7 @@ export function unsafeRepairDanglingReferences(
   return {
     missingReviewEntities: missing.length,
     unreconstructableReviewEntities: unreconstructable.length,
-    danglingBugFixEpisodeLinks: nulledBugFixLinks,
     totalForeignKeyViolations: countForeignKeyViolations(db),
     repairedReviewEntities,
-    nulledBugFixLinks,
   };
 }

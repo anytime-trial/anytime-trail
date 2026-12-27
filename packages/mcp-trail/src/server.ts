@@ -608,7 +608,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'search_caravan_book',
-    { description: 'Keyword (BM25) search over the memory graph: entities, relationships, and episodes whose text matches the query. Include the identifiers or terms you expect to appear; paraphrases do not match. When `meta.incomplete` is present the result is degraded (e.g. an ingest pipeline in error), so an empty or sparse result does not mean "nothing recorded"' + META_NOTE, inputSchema: {
+    { description: 'Keyword (BM25) search over the memory graph: entities whose text matches the query, and the relationships around them. Include the identifiers or terms you expect to appear; paraphrases do not match. When `meta.incomplete` is present the result is degraded (e.g. an ingest pipeline in error), so an empty or sparse result does not mean "nothing recorded"' + META_NOTE, inputSchema: {
       query: SearchCaravanBookInputSchema.shape.query,
       entity_types: SearchCaravanBookInputSchema.shape.entity_types,
       since: SearchCaravanBookInputSchema.shape.since,

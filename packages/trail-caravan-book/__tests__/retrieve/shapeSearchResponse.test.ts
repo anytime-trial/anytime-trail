@@ -3,7 +3,6 @@ import {
   shapeSearchResponse,
   COMPACT_EDGES_MAX,
   COMPACT_SUMMARY_MAX_CHARS,
-  COMPACT_EPISODE_EXCERPT_MAX_CHARS,
 } from '../../src/retrieve/shapeSearchResponse';
 import type { SearchEdge } from '../../src/retrieve/searchCaravanBook';
 import type { HybridSearchResult } from '../../src/rag/hybridSearchCaravanBook';
@@ -30,7 +29,6 @@ function makeResult(overrides: Partial<HybridSearchResult>): HybridSearchResult 
   return {
     entities: [],
     edges: [],
-    episodes: [],
     matched: true,
     ...overrides,
   };
@@ -83,12 +81,6 @@ describe('shapeSearchResponse', () => {
         },
       ],
       edges: manyEdges,
-      episodes: [
-        { id: 'ep1', session_id: 's', valid_from: 't', raw_excerpt: 'い'.repeat(500), trust: 'agent' },
-        { id: 'ep2', session_id: 's', valid_from: 't', raw_excerpt: 'short excerpt text', trust: 'agent' },
-        { id: 'ep3', session_id: 's', valid_from: 't', raw_excerpt: 'u', trust: 'agent' },
-        { id: 'ep4', session_id: 's', valid_from: 't', raw_excerpt: 'dropped by cap', trust: 'agent' },
-      ],
     });
 
     const shaped = shapeSearchResponse(result, 'compact');
@@ -96,8 +88,6 @@ describe('shapeSearchResponse', () => {
     expect(shaped.entities[0].summary).toHaveLength(COMPACT_SUMMARY_MAX_CHARS + 1); // 80 + '…'
     expect(shaped.entities[0].raw_scores).toEqual({ bm25_rank: 0 });
     expect(shaped.edges.length).toBeLessThanOrEqual(COMPACT_EDGES_MAX);
-    expect(shaped.episodes).toHaveLength(3);
-    expect(shaped.episodes[0].raw_excerpt).toHaveLength(COMPACT_EPISODE_EXCERPT_MAX_CHARS + 1);
   });
 
   test('normal passes entities and edges through unaggregated', () => {

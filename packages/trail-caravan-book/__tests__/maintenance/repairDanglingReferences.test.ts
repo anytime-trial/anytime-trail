@@ -46,22 +46,6 @@ function insertReviewWithoutEntity(
   );
 }
 
-function insertBugFix(db: BetterSqlite3CaravanDb, id: string, episodeId: string | null): void {
-  db.run(
-    `INSERT INTO caravan_entities
-       (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
-     VALUES (?, 'Bug', ?, ?, ?, ?, ?)`,
-    [`${id}-bug`, `bug-${id}`, `bug-${id}`, TS, TS, TS],
-  );
-  db.run(
-    `INSERT INTO caravan_bug_fixes
-       (id, commit_sha, bug_entity_id, package, category, subject_summary,
-        root_cause_episode_id, committed_at, recorded_at, workspace)
-     VALUES (?, ?, ?, 'pkg', 'logic', 'subject', ?, ?, ?, 'anytime-markdown')`,
-    [id, `sha-${id}`, `${id}-bug`, episodeId, TS, TS],
-  );
-}
-
 function fkViolations(db: BetterSqlite3CaravanDb): number {
   return (db as unknown as { pragma(n: string): unknown[] }).pragma('foreign_key_check').length;
 }
@@ -73,13 +57,11 @@ describe('countRepairableDanglingReferences', () => {
     insertReviewWithoutEntity(db, 'rev-ok', refOk, entityId('Review', refOk));
     // 保存済み id が導出値と一致しない行（復元すると二重ノードになるので対象外）
     insertReviewWithoutEntity(db, 'rev-odd', 'sess-2#uuid-2', 'deadbeefdeadbeef');
-    insertBugFix(db, 'bugfix-dangling', 'no-such-episode');
 
     expect(countRepairableDanglingReferences(db)).toEqual({
       missingReviewEntities: 2,
       unreconstructableReviewEntities: 1,
-      danglingBugFixEpisodeLinks: 1,
-      totalForeignKeyViolations: 3,
+      totalForeignKeyViolations: 2,
     });
     db.close();
   });
@@ -96,7 +78,6 @@ describe('countRepairableDanglingReferences', () => {
 
     const counts = countRepairableDanglingReferences(db);
     expect(counts.missingReviewEntities).toBe(0);
-    expect(counts.danglingBugFixEpisodeLinks).toBe(0);
     expect(counts.totalForeignKeyViolations).toBeGreaterThan(0);
     db.close();
   });
@@ -142,21 +123,6 @@ describe('unsafeRepairDanglingReferences', () => {
     db.close();
   });
 
-  it('復元できないバグ修正リンクは NULL にし、行は残す', async () => {
-    const db = await makeDb();
-    insertBugFix(db, 'bugfix-dangling', 'no-such-episode');
-
-    const result = unsafeRepairDanglingReferences({ db });
-
-    expect(result.nulledBugFixLinks).toBe(1);
-    expect(
-      db.exec(`SELECT id, root_cause_episode_id FROM caravan_bug_fixes`)[0].values[0],
-    ).toEqual(['bugfix-dangling', null]);
-    expect(fkViolations(db)).toBe(0);
-    db.close();
-  });
-
-
   it('取込経路が書く行と 1 列も違わない行を再生成する（session 経路）', async () => {
     const db = await makeDb();
     const session = {
@@ -200,13 +166,14 @@ describe('unsafeRepairDanglingReferences', () => {
        VALUES ('otherid00000000', 'Review', ?, 'other', ?, ?, ?)`,
       [ref, TS, TS, TS],
     );
-    insertBugFix(db, 'bugfix-dangling', 'no-such-episode');
+
+    // 先に復元できる行を 1 件入れ、巻き戻しで消えることを見る
+    const refOk = 'sess-0#uuid-0';
+    insertReviewWithoutEntity(db, 'rev-first', refOk, entityId('Review', refOk));
 
     expect(() => unsafeRepairDanglingReferences({ db })).toThrow(/握り潰した/);
-    // ROLLBACK されるので bug_fix リンクも消えていない
-    expect(db.exec(`SELECT root_cause_episode_id FROM caravan_bug_fixes`)[0].values[0][0]).toBe(
-      'no-such-episode',
-    );
+    // ROLLBACK されるので、復元できた行も残らない
+    expect(db.exec(`SELECT id FROM caravan_entities`)[0].values).toEqual([['otherid00000000']]);
     db.close();
   });
 
@@ -214,13 +181,11 @@ describe('unsafeRepairDanglingReferences', () => {
     const db = await makeDb();
     const ref = 'sess-1#uuid-1';
     insertReviewWithoutEntity(db, 'rev-ok', ref, entityId('Review', ref));
-    insertBugFix(db, 'bugfix-dangling', 'no-such-episode');
 
     unsafeRepairDanglingReferences({ db });
     const second = unsafeRepairDanglingReferences({ db });
 
     expect(second.repairedReviewEntities).toBe(0);
-    expect(second.nulledBugFixLinks).toBe(0);
     expect(second.missingReviewEntities).toBe(0);
     db.close();
   });

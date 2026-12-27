@@ -38,7 +38,6 @@ describe('handleSearchCaravanBook', () => {
     mockSearchCaravanBookFn.mockReturnValue({
       entities: [{ id: 'e1', type: 'Tool', display_name: 'Jest', summary: 'A test runner', score: 1, raw_scores: { bm25_rank: 0 }, trust: 'primary' }],
       edges: [],
-      episodes: [],
       matched: true,
     });
   });
@@ -62,7 +61,6 @@ describe('handleSearchCaravanBook', () => {
     expect(result.entities).toHaveLength(1);
     expect(result.entities[0].id).toBe('e1');
     expect(result.edges).toHaveLength(0);
-    expect(result.episodes).toHaveLength(0);
   });
 
   test('passes all optional input fields through', async () => {
@@ -93,12 +91,9 @@ describe('handleSearchCaravanBook', () => {
     expect(mockClose).toHaveBeenCalledTimes(1);
   });
 
-  test('detail 既定は compact で応答へ明示され、full は episodes_per_entity=5 を渡す', async () => {
+  test('detail 既定は compact で応答へ明示され、full は aliases を足す', async () => {
     const compactResult = await handleSearchCaravanBook({ query: 'test' });
     expect(compactResult.detail).toBe('compact');
-    expect(mockSearchCaravanBookFn).toHaveBeenCalledWith(
-      expect.objectContaining({ input: expect.objectContaining({ episodes_per_entity: 3 }) })
-    );
 
     // full は aliases 取得のため db.exec を使う
     mockOpenCaravanBookDb.mockResolvedValue({
@@ -108,9 +103,6 @@ describe('handleSearchCaravanBook', () => {
     });
     const fullResult = await handleSearchCaravanBook({ query: 'test', detail: 'full' });
     expect(fullResult.detail).toBe('full');
-    expect(mockSearchCaravanBookFn).toHaveBeenLastCalledWith(
-      expect.objectContaining({ input: expect.objectContaining({ episodes_per_entity: 5 }) })
-    );
     expect(fullResult.entities[0].aliases).toEqual(['Jest Runner']);
   });
 

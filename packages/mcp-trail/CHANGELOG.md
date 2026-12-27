@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Removed
 
 - Removed the `check_alignment` tool (spec alignment check).
+- Removed `episodes` from the `search_caravan_book` response and `root_cause_episode` from `get_bug_causality`. Both were always empty after conversation ingestion was removed.
 - Dropped vector search and the `OLLAMA_BASE_URL` variable from `search_caravan_book`, which is now keyword search only.
 
 ### Fixed
