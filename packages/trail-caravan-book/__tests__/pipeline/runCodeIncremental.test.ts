@@ -238,6 +238,21 @@ describe('runCodeIncremental', () => {
     });
   });
 
+  describe('コードグラフの取り込みに失敗したとき', () => {
+    it('partial を返し、ウォーターマークを進めない', async () => {
+      const memDb = makeCaravanDb();
+      const trailDb = makeTrailDb();
+      insertCodeGraph(trailDb, REPO, GRAPH_UPDATED_AT);
+      trailDb.run(`UPDATE activity_current_code_graphs SET graph_json = '{}'`); // nodes が無く、読むと例外になる
+      attachTrailDbFromHandle(memDb, trailDb);
+
+      const result = await runCodeIncremental({ db: memDb, repoName: REPO, logger: silentLogger });
+
+      expect(result.status).toBe('partial');
+      expect(getPipelineState(memDb)?.last_processed_at).not.toBe(GRAPH_UPDATED_AT);
+    });
+  });
+
   describe('status=skipped on 2nd run when graph unchanged', () => {
     it('skips if updated_at has not changed since last run', async () => {
       const memDb = makeCaravanDb();

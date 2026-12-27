@@ -112,6 +112,19 @@ describe('migration 049・050: コード解析（AST）の取り込みが残し�
     expect(ids(db, `SELECT predicate FROM caravan_relation_types WHERE predicate IN ('calls', 'extends', 'defines')`)).toEqual(['extends']);
   });
 
+  it('消えたファイルを次の取り込みが作り直せるよう、コードの取り込みだけウォーターマークを巻き戻す', () => {
+    db.run(
+      `INSERT INTO caravan_pipeline_state (scope, status, last_processed_at)
+       VALUES ('code_incremental', 'idle', ?), ('review_incremental', 'idle', ?)`,
+      [AT, AT],
+    );
+    runMigrations(db);
+    expect(ids(db, `SELECT scope || ' ' || last_processed_at FROM caravan_pipeline_state ORDER BY scope`)).toEqual([
+      'code_incremental 1970-01-01T00:00:00.000Z',
+      `review_incremental ${AT}`,
+    ]);
+  });
+
   it('再適用しても失敗しない', () => {
     runMigrations(db);
     expect(() => applyDestructiveDropCodeAstIngest(db)).not.toThrow();

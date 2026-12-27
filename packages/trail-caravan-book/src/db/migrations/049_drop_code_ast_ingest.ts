@@ -8,6 +8,8 @@ import type { CaravanDbConnection } from '../connection/types';
  *   `code_fact:comment:` は判断コメント（ingestDecisionComments）の辺なので残す
  * - 取り込みだけが作るノード: Function と、消した辺の端点だった Library・File。File は属性が空のものに限る
  *   （属性があるのは fromTrailGraph が作った、パッケージに属するファイル）。
+ *   fromTrailGraph は既存の行の属性を埋めないので、AST が先に作った File は、コードグラフにあっても属性が空のまま
+ *   消えることがある。ウォーターマークを巻き戻し（025・029 と同じ）、次の取り込みで作り直させる。
  *   **辺・バグ修正・レビュー・ドリフト・superseded_by のどこかから参照されているノードは残す**
  * - 述語 `calls`・`extends`・`defines`（使う辺が残っていなければ）
  *
@@ -58,6 +60,9 @@ export function applyDestructiveDropCodeAstIngest(conn: CaravanDbConnection): vo
       DELETE FROM caravan_relation_types
        WHERE predicate IN ('calls', 'extends', 'defines')
          AND predicate NOT IN (SELECT predicate FROM caravan_edges);
+
+      UPDATE caravan_pipeline_state SET last_processed_at = '1970-01-01T00:00:00.000Z'
+       WHERE scope = 'code_incremental';
 
       DROP TABLE IF EXISTS caravan_code_facts;
       DROP TABLE temp.mig049_edges;
