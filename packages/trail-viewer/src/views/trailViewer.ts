@@ -19,7 +19,7 @@ import type { PromptManagerIslandProps } from './PromptManagerIsland';
 import type { VanillaViewHandle } from '../shared/vanillaIsland';
 import type { TrailViewerCoreProps } from '../components/TrailViewerCore';
 import type { TrailThemeTokens } from '../theme/designTokens';
-import { getTrailViewerTabDefs, normalizeTrailInitialTab, isC4RelatedTab } from '../components/trailTabs';
+import { getTrailViewerTabDefs, normalizeTrailInitialTab } from '../components/trailTabs';
 import { buildMessageTree } from '../domain/parser/buildMessageTree';
 import { mountAnalyticsPanel } from './analytics/analyticsPanel';
 import type { AnalyticsPanelViewProps } from './analytics/analyticsPanel';
@@ -39,7 +39,6 @@ import type { StatsBarProps } from './statsBar';
 import { mountMessageTimeline } from './messages/messageTimeline';
 import type { MessageTimelineViewProps } from './messages/messageTimeline';
 import { mountTraceTree } from './messages/traceTree';
-import type { TraceTreeProps } from './messages/traceTree';
 import { mountReleasesPanel } from './releasesPanel';
 import type { ReleasesPanelProps } from './releasesPanel';
 import { mountResizablePopup } from './c4/widgets/resizablePopup';
@@ -361,16 +360,10 @@ export function mountTrailViewer(
       flightFindingStore?.dispose();
       flightFindingStore = null;
     }
-    if (instructionStore === null) {
-      instructionStore = createInstructionStore(serverUrl, { enabled: true });
-    }
-    if (flightReviewStore === null) {
-      // セッション詳細は行選択のたびに取り直すため、こちらはポーリングしない
-      flightReviewStore = createFlightReviewStore(serverUrl);
-    }
-    if (flightFindingStore === null) {
-      flightFindingStore = createFlightFindingStore(serverUrl);
-    }
+    instructionStore ??= createInstructionStore(serverUrl, { enabled: true });
+    // セッション詳細は行選択のたびに取り直すため、こちらはポーリングしない
+    flightReviewStore ??= createFlightReviewStore(serverUrl);
+    flightFindingStore ??= createFlightFindingStore(serverUrl);
     flightRecordStoreUrl = serverUrl;
     return {
       isDark: props.isDark ?? true,
@@ -713,9 +706,7 @@ export function mountTrailViewer(
 
     switch (tab) {
       case 0: {
-        if (!analyticsHandle) {
-          analyticsHandle = mountAnalyticsPanel(panelEl, buildAnalyticsProps());
-        }
+        analyticsHandle ??= mountAnalyticsPanel(panelEl, buildAnalyticsProps());
         break;
       }
       case 4: {

@@ -141,8 +141,9 @@ describe('client.ts', () => {
     });
 
     test('analyzeAll POST', async () => {
-      mockFetch([{ ok: true, status: 200, body: { status: 'started' } }]);
+      const fetchMock = mockFetch([{ ok: true, status: 200, body: { status: 'started' } }]);
       await analyzeAll(URL);
+      expect(fetchMock.mock.calls[0][1].method).toBe('POST');
     });
 
     test('getAnalyzeStatus GET', async () => {

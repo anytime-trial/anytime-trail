@@ -302,7 +302,7 @@ describe('GET /api/docs-index — キャッシュ', () => {
       await GET(makeRequest());
       const callsAfterFirst = fetchMock.mock.calls.length;
       await GET(makeRequest());
-      expect(fetchMock.mock.calls.length).toBe(callsAfterFirst);
+      expect(fetchMock.mock.calls).toHaveLength(callsAfterFirst);
     });
   });
 });

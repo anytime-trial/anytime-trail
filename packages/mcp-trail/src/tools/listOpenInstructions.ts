@@ -73,7 +73,10 @@ export async function handleListOpenInstructions(
 
   const seen = new Set(caravanRows.map((r) => r.id));
   const merged = [...caravanRows, ...trailRows.filter((r) => !seen.has(r.id))]
-    .sort((a, b) => (a.startedAt > b.startedAt ? -1 : a.startedAt < b.startedAt ? 1 : 0))
+    .sort((a, b) => {
+      if (a.startedAt > b.startedAt) return -1;
+      return a.startedAt < b.startedAt ? 1 : 0;
+    })
     .slice(0, limit);
   return { instructions: merged };
 }

@@ -46,7 +46,7 @@ function backfillStatements(): string[] {
     .filter((s) => s.startsWith('UPDATE memory_drift_events'))
     .map((s) => s.replace(/\bmemory_/g, 'caravan_'));
   // 取り出せなかったら「0 件で成功」に化けるので、ここで落とす
-  expect(statements.length).toBe(2);
+  expect(statements).toHaveLength(2);
   return statements;
 }
 

@@ -137,7 +137,7 @@ export class SessionImporter implements Analyzer {
 
     const sessionFileTotal = 1 + e.subagentFiles.length;
     const existing = this.importedFiles.get(e.mainFile);
-    if (existing && existing.hasMessages && existing.hasUsableCostData) {
+    if (existing?.hasMessages && existing.hasUsableCostData) {
       const skipReason = this.checkSkipReason(existing, e.mainFile, sessionFileTotal, ctx.logger);
       if (skipReason !== null) {
         await ctx.bus.publish({ kind: 'session_skipped', sessionId: e.sessionId, reason: 'file_unchanged' });

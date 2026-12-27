@@ -41,7 +41,7 @@ describe('TrailDatabase: activity_current_function_analysis CRUD', () => {
       sample('a.ts', 'bar', 50, 0),
     ]);
     const rows = db.getCurrentFunctionAnalysis('repo');
-    expect(rows.length).toBe(2);
+    expect(rows).toHaveLength(2);
     const foo = rows.find((r) => r.functionName === 'foo')!;
     expect(foo.fanIn).toBe(3);
     expect(foo.signalFanInZero).toBe(false);
@@ -55,7 +55,7 @@ describe('TrailDatabase: activity_current_function_analysis CRUD', () => {
       sample('a.ts', 'overload', 30, 2),
     ]);
     const rows = db.getCurrentFunctionAnalysis('repo');
-    expect(rows.length).toBe(2);
+    expect(rows).toHaveLength(2);
     expect(rows.map((r) => r.startLine).sort()).toEqual([10, 30]);
   });
 
@@ -63,14 +63,14 @@ describe('TrailDatabase: activity_current_function_analysis CRUD', () => {
     db.upsertCurrentFunctionAnalysis([sample('a.ts', 'foo', 1, 3)]);
     db.upsertCurrentFunctionAnalysis([sample('a.ts', 'foo', 1, 99)]);
     const rows = db.getCurrentFunctionAnalysis('repo');
-    expect(rows.length).toBe(1);
+    expect(rows).toHaveLength(1);
     expect(rows[0].fanIn).toBe(99);
   });
 
   it('clearCurrent で全削除', () => {
     db.upsertCurrentFunctionAnalysis([sample('a.ts', 'foo', 1, 3)]);
     db.clearCurrentFunctionAnalysis('repo');
-    expect(db.getCurrentFunctionAnalysis('repo').length).toBe(0);
+    expect(db.getCurrentFunctionAnalysis('repo')).toHaveLength(0);
   });
 });
 

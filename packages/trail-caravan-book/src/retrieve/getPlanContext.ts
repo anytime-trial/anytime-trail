@@ -166,7 +166,7 @@ export function packPlanContext(
 
 /** 対象パス（ファイルまたはディレクトリ）と JSON 配列要素の照合条件（完全一致 or ディレクトリ prefix） */
 function jsonPathMatch(jsonColumn: string, count: number): string {
-  const one = `EXISTS (SELECT 1 FROM json_each(${jsonColumn}) je WHERE je.value = ? OR je.value LIKE ? ESCAPE '\\')`;
+  const one = String.raw`EXISTS (SELECT 1 FROM json_each(${jsonColumn}) je WHERE je.value = ? OR je.value LIKE ? ESCAPE '\')`;
   return Array.from({ length: count }, () => one).join(' OR ');
 }
 
@@ -176,13 +176,13 @@ function jsonPathParams(targetPaths: string[]): string[] {
 
 /** スカラー path 列との照合条件（完全一致 or ディレクトリ prefix） */
 function scalarPathMatch(column: string, count: number): string {
-  const one = `(${column} = ? OR ${column} LIKE ? ESCAPE '\\')`;
+  const one = String.raw`(${column} = ? OR ${column} LIKE ? ESCAPE '\')`;
   return Array.from({ length: count }, () => one).join(' OR ');
 }
 
 /** 部分一致（エンティティ名・指摘 target のような表記ゆれのある列に使う。エスケープ済み） */
 function containsMatch(column: string, count: number): string {
-  return Array.from({ length: count }, () => `${column} LIKE ? ESCAPE '\\'`).join(' OR ');
+  return Array.from({ length: count }, () => String.raw`${column} LIKE ? ESCAPE '\'`).join(' OR ');
 }
 
 function containsParams(targetPaths: string[]): string[] {

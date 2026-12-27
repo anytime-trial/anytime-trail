@@ -177,14 +177,17 @@ export class TrailDaemonHost {
       } catch (err) {
         // 再送中にまた落ちた場合は onChildGone が次の再起動を予約済み (待ちはそのまま持ち越す)。
         if (this.child !== child) return;
-        const error = err instanceof Error ? err : new Error(String(err));
-        const waiters = this.takeParked(method);
-        for (const waiter of waiters) waiter.reject(error);
-        // 待っている呼び出し元がいれば、そちらが失敗を扱う。
-        if (waiters.length === 0) this.emitLifecycle({ kind: 'replayFailed', method, error: error.message });
+        this.failReplay(method, err instanceof Error ? err : new Error(String(err)));
       }
     }
     if (this.child === child) this.emitLifecycle({ kind: 'restarted' });
+  }
+
+  private failReplay(method: ReplayedMethod, error: Error): void {
+    const waiters = this.takeParked(method);
+    for (const waiter of waiters) waiter.reject(error);
+    // 待っている呼び出し元がいれば、そちらが失敗を扱う。
+    if (waiters.length === 0) this.emitLifecycle({ kind: 'replayFailed', method, error: error.message });
   }
 
   private park(method: ReplayedMethod, waiter: PendingResolver): void {

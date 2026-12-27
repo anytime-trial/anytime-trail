@@ -19,9 +19,9 @@ export function CyclingCard({
   cardStyle: Record<string, unknown>;
 }>): React.ReactElement {
   const cardSx = {
-    bgcolor: String(cardStyle.bgcolor ?? cardStyle.backgroundColor ?? '#1e1e1e'),
-    border: String(cardStyle.border ?? '1px solid #333'),
-    borderRadius: String(cardStyle.borderRadius ?? '8px'),
+    bgcolor: String((cardStyle.bgcolor ?? cardStyle.backgroundColor ?? '#1e1e1e') as string),
+    border: String((cardStyle.border ?? '1px solid #333') as string),
+    borderRadius: String((cardStyle.borderRadius ?? '8px') as string | number),
   };
   const vanillaItems = items.map((it) => ({
     label: it.label,

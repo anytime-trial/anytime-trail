@@ -1,3 +1,4 @@
+import { describeUnknown } from '@anytime-markdown/trail-activity/describeUnknown';
 import { join } from 'node:path';
 
 import { getTrailHome } from '../db/paths';
@@ -70,7 +71,7 @@ export class CaravanBookService extends BaseRunner {
     return {
       info: (msg: string) => this.log(`[INFO] ${msg}`),
       error: (msg: string, err?: unknown) => {
-        const nonErrorSuffix = err === undefined ? '' : '\n' + String(err);
+        const nonErrorSuffix = err === undefined ? '' : '\n' + describeUnknown(err);
         const errSuffix = err instanceof Error
           ? '\n' + (err.stack ?? err.message)
           : nonErrorSuffix;

@@ -1,6 +1,7 @@
 import type {
   BoundaryInfo,
   C4Model,
+  C4ReleaseEntry,
   ComplexityMatrix,
   CoverageDiffMatrix,
   CoverageMatrix,
@@ -220,4 +221,71 @@ export async function readJson(res: Response | null): Promise<unknown> {
   } catch {
     return null;
   }
+}
+
+/** `/api/c4/coverage` の応答。形が違えば両方 null。 */
+export function parseCoveragePayload(json: unknown): {
+  coverageMatrix: CoverageMatrix | null;
+  coverageDiff: CoverageDiffMatrix | null;
+} {
+  const cov = (json && typeof json === 'object' ? json : {}) as {
+    coverageMatrix?: CoverageMatrix | null;
+    coverageDiff?: CoverageDiffMatrix | null;
+  };
+  return { coverageMatrix: cov.coverageMatrix ?? null, coverageDiff: cov.coverageDiff ?? null };
+}
+
+/** `/api/docs-index` の応答。形が違えば null（呼び出し側は、いまの一覧を残す）。 */
+export function parseDocsPayload(json: unknown): readonly DocLink[] | null {
+  if (!json || typeof json !== 'object' || !('docs' in json) || !Array.isArray(json.docs)) return null;
+  return json.docs as DocLink[];
+}
+
+function parseReleaseEntry(item: unknown): C4ReleaseEntry | null {
+  if (typeof item === 'string') return { tag: item, repoName: null };
+  if (!item || typeof item !== 'object' || !('tag' in item)) return null;
+  const { tag, repoName } = item as { tag: unknown; repoName?: unknown };
+  return { tag: String(tag), repoName: typeof repoName === 'string' ? repoName : null };
+}
+
+/** `/api/c4/releases` の応答。旧形式（タグの文字列だけの配列）も読む。配列でなければ null。 */
+export function parseReleasesPayload(json: unknown): C4ReleaseEntry[] | null {
+  if (!Array.isArray(json)) return null;
+  return json.map(parseReleaseEntry).filter((e): e is C4ReleaseEntry => e !== null);
+}
+
+export interface C4InitialPayloads {
+  readonly modelJson: unknown;
+  readonly dsmJson: unknown;
+  readonly covJson: unknown;
+  readonly complexityJson: unknown;
+  readonly docsJson: unknown;
+  readonly releasesRes: Response | null;
+}
+
+/** C4 画面の初期表示に要る 6 本を並列で取る。取れなかったものは null にする。 */
+export async function fetchC4InitialPayloads(
+  serverUrl: string,
+  selectedRelease: string,
+  selectedRepo: string,
+  signal: AbortSignal,
+): Promise<C4InitialPayloads> {
+  const repo = encodeURIComponent(selectedRepo);
+  const repoSuffix = selectedRepo ? `&repo=${repo}` : '';
+  const releaseQuery = `?release=${encodeURIComponent(selectedRelease)}${repoSuffix}`;
+  const repoQuery = selectedRepo ? `?repo=${repo}` : '';
+  const get = (path: string): Promise<Response | null> => fetch(`${serverUrl}${path}`, { signal }).catch(() => null);
+  const [modelRes, dsmRes, covRes, complexityRes, releasesRes, docsRes] = await Promise.all([
+    get(`/api/c4/model${releaseQuery}`),
+    get(`/api/c4/dsm${releaseQuery}`),
+    get(`/api/c4/coverage${releaseQuery}`),
+    // Complexity は累積指標のため release パラメータは送らない
+    get(`/api/c4/complexity${repoQuery}`),
+    get('/api/c4/releases'),
+    get(`/api/docs-index${repoQuery}`),
+  ]);
+  const [modelJson, dsmJson, covJson, complexityJson, docsJson] = await Promise.all(
+    [modelRes, dsmRes, covRes, complexityRes, docsRes].map(readJson),
+  );
+  return { modelJson, dsmJson, covJson, complexityJson, docsJson, releasesRes };
 }

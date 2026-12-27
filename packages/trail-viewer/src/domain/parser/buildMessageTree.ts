@@ -35,7 +35,8 @@ export function buildMessageTree(
   }
 
   function sortByTimestamp(a: TrailMessage, b: TrailMessage): number {
-    return a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0;
+    if (a.timestamp < b.timestamp) return -1;
+    return a.timestamp > b.timestamp ? 1 : 0;
   }
 
   function buildNode(message: TrailMessage, depth: number): TrailTreeNode {

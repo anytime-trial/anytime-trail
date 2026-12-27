@@ -64,8 +64,7 @@ export function PromptManager({
         <VanillaIsland mount={mountPromptManagerSidebar} props={sidebarProps} />
       </div>
       <div ref={previewContainerRef} style={{ flex: 1, overflow: 'hidden', minWidth: 0 }}>
-        {selected ? (
-          previewHeight > 0 ? (
+        {selected && previewHeight > 0 && (
             <LazyPromptMarkdownPreview
               content={selected.content}
               isDark={isDark}
@@ -73,8 +72,8 @@ export function PromptManager({
               height={previewHeight}
               contentKey={selected.id}
             />
-          ) : null
-        ) : (
+        )}
+        {!selected && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
             <span style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
               {t('prompt.selectPrompt')}

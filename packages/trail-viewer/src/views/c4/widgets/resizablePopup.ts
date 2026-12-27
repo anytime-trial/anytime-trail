@@ -142,9 +142,10 @@ export function mountResizablePopup(
     // a `pointer-events:none` host (so the host overlay never blocks the graph
     // canvas behind it). `pointer-events` is inherited, so the backdrop must
     // re-enable it to capture clicks while the modal is shown.
+    const backdropColor = isDark ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.15)';
     backdrop.style.cssText = withBackdrop
       ? `position:absolute;inset:0;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);` +
-        `background:${isDark ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.15)'};z-index:10;pointer-events:auto;`
+        `background:${backdropColor};z-index:10;pointer-events:auto;`
       : 'display:none;';
 
     // Base.

@@ -273,7 +273,7 @@ function findAcceptedCommit(args: {
        JOIN trail.activity_commit_files cf ON cf.commit_hash = sc.commit_hash
                                   AND cf.repo_id = sc.repo_id
        JOIN trail.activity_repos r ON r.repo_id = sc.repo_id
-       WHERE ${isPrefix ? `cf.file_path LIKE ? || '/%' ESCAPE '\\'` : `cf.file_path = ?`}
+       WHERE ${isPrefix ? String.raw`cf.file_path LIKE ? || '/%' ESCAPE '\'` : `cf.file_path = ?`}
          AND r.repo_name = ?
          AND sc.committed_at >= ?
          AND sc.committed_at <= datetime(?, '+' || ? || ' days')
@@ -310,8 +310,14 @@ function linkOneFinding(
   // 'unknown'（既知拡張子でも明らかなディレクトリでもない形）は両方式を試す。
   const normalized = normalizeTargetPath(finding.target_file_path);
   if (normalized === null) return null;
-  const predicates: ReadonlyArray<'exact' | 'prefix'> =
-    normalized.kind === 'file' ? ['exact'] : normalized.kind === 'directory' ? ['prefix'] : ['exact', 'prefix'];
+  let predicates: ReadonlyArray<'exact' | 'prefix'>;
+  if (normalized.kind === 'file') {
+    predicates = ['exact'];
+  } else if (normalized.kind === 'directory') {
+    predicates = ['prefix'];
+  } else {
+    predicates = ['exact', 'prefix'];
+  }
 
   const acceptedCommit = findAcceptedCommit({ db, finding, predicates, effectiveWindowDays });
   if (!acceptedCommit) return null;

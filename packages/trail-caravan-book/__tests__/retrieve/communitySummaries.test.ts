@@ -72,7 +72,7 @@ describe('listCaravanCommunities', () => {
       seedCommunity(db, 1, 'v1', NAMES_A); // size 10
       seedCommunity(db, 2, 'v1', ['solo1', 'solo2']); // size 2
       const communities = listCaravanCommunities(db, { minSize: 10 });
-      expect(communities.length).toBe(1);
+      expect(communities).toHaveLength(1);
       expect(communities[0].community_id).toBe(1);
       expect(communities[0].member_count).toBe(10);
       expect(communities[0].graph_version).toBe('v1');
@@ -105,7 +105,7 @@ describe('listCaravanCommunities', () => {
       // 低情報名に最高次数を与えても標本から除外される
       db.run(`UPDATE caravan_entity_layout SET degree = 99 WHERE entity_id = ?`, [ids[9]]);
       const [community] = listCaravanCommunities(db, { minSize: 10, sampleSize: 3 });
-      expect(community.sample_members.length).toBe(3);
+      expect(community.sample_members).toHaveLength(3);
       expect(community.sample_members[0].display_name).toBe('alpha'); // degree 10
       expect(community.sample_members.map((m) => m.display_name)).not.toContain('不明のバグ');
     } finally {
@@ -121,7 +121,7 @@ describe('listCaravanCommunities', () => {
       const [c1] = listCaravanCommunities(db, { minSize: 10 });
       upsertCaravanCommunitySummaries(db, [{ stable_key: c1.stable_key, name: 'A 群', summary: 'テスト' }]);
       const remaining = listCaravanCommunities(db, { minSize: 10, unsummarizedOnly: true });
-      expect(remaining.length).toBe(1);
+      expect(remaining).toHaveLength(1);
       expect(remaining[0].community_id).toBe(2);
     } finally {
       db.close();
@@ -144,7 +144,7 @@ describe('listCaravanCommunities', () => {
 
       // list は純読み取りのまま stable_key 直結合で名前を引き継ぐ
       const after = listCaravanCommunities(db, { minSize: 10 });
-      expect(after.length).toBe(1);
+      expect(after).toHaveLength(1);
       expect(after[0].name).toBe('A 群');
       // 版キャッシュはこの時点では古いまま（list は書き込まない）
       const stale = db.exec(`SELECT graph_version FROM caravan_community_summaries`)[0];
@@ -182,7 +182,7 @@ describe('listCaravanCommunities', () => {
     const ro = new BetterSqlite3CaravanDb({ filePath: dbPath, readOnly: true });
     try {
       const communities = listCaravanCommunities(ro, { minSize: 10 });
-      expect(communities.length).toBe(1);
+      expect(communities).toHaveLength(1);
       expect(communities[0].member_count).toBe(10);
     } finally {
       ro.close();

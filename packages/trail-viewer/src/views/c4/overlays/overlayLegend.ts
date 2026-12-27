@@ -192,7 +192,7 @@ function buildMetricItems(
       return makeGradientBar(
         DSM_NEIGHBORS_GRADIENT,
         '0',
-        `max${dsmMax !== undefined ? ` (${dsmMax})` : ''}`,
+        dsmMax === undefined ? 'max' : `max (${dsmMax})`,
         textColor,
       );
     case 'dsm-cyclic':

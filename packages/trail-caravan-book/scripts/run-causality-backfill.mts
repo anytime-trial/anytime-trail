@@ -12,6 +12,7 @@
  *   npx tsx scripts/run-causality-backfill.mts \
  *     /anytime-markdown/.anytime/trail anytime-markdown /anytime-markdown
  */
+import { describeUnknown } from '@anytime-markdown/trail-activity/describeUnknown';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { openCaravanBookDb } from '../src/db/connection';
@@ -22,8 +23,13 @@ import type { CaravanLogger } from '../src/logger';
 const consoleLogger: CaravanLogger = {
   info: (message) => console.log(`[${new Date().toISOString()}] [INFO] ${message}`),
   error: (message, error) => {
-    const stack = error instanceof Error ? (error.stack ?? String(error)) : error === undefined ? '' : String(error);
-    console.error(`[${new Date().toISOString()}] [ERROR] ${message}${stack ? `\n${stack}` : ''}`);
+    let stack = '';
+    if (error instanceof Error) {
+      stack = `\n${error.stack ?? String(error)}`;
+    } else if (error !== undefined) {
+      stack = `\n${describeUnknown(error)}`;
+    }
+    console.error(`[${new Date().toISOString()}] [ERROR] ${message}${stack}`);
   },
   warn: (message) => console.warn(`[${new Date().toISOString()}] [WARN] ${message}`),
 };

@@ -19,6 +19,36 @@ import type {
 // これより古いセッションは一覧・クライアント側フィルタの対象外になる。
 const SESSION_FETCH_LIMIT = 200;
 
+interface MarkerRow {
+  session_id: string;
+  source_tool_assistant_uuid: string | null;
+  timestamp: string | null;
+}
+
+interface CodexSessionSpan {
+  readonly id: string;
+  readonly startMs: number;
+  readonly endMs: number;
+}
+
+const CODEX_SPAN_MARGIN_MS = 5 * 60_000;
+const CODEX_FALLBACK_DISTANCE_MS = 60 * 60_000;
+
+/**
+ * 呼び出し時刻 t に対応する Codex セッションを選ぶ。t を（前後 5 分の余裕込みで）含むものを優先し、
+ * 無ければ開始が 1 時間以内のものから、開始時刻が最も近いものを返す。
+ */
+function findNearestCodexSession(candidates: readonly CodexSessionSpan[], t: number): string | null {
+  const distance = (c: CodexSessionSpan): number => Math.abs(c.startMs - t);
+  const inside = candidates.filter((c) => t >= c.startMs - CODEX_SPAN_MARGIN_MS && t <= c.endMs + CODEX_SPAN_MARGIN_MS);
+  const pool = inside.length > 0 ? inside : candidates.filter((c) => distance(c) <= CODEX_FALLBACK_DISTANCE_MS);
+  let best: CodexSessionSpan | null = null;
+  for (const c of pool) {
+    if (best === null || distance(c) < distance(best)) best = c;
+  }
+  return best?.id ?? null;
+}
+
 export class SessionReader {
   constructor(private readonly client: SupabaseClient) {}
 
@@ -44,7 +74,6 @@ export class SessionReader {
     const sessions = ((data ?? []) as Array<SessionDbRow & { repo?: { repo_name: string } | null }>)
       .map((r) => ({ ...r, repo_name: r.repo?.repo_name ?? r.repo_name ?? '' })) as readonly SessionDbRow[];
     const sessionById = new Map(sessions.map((s) => [s.id, s] as const));
-    const sessionIds = sessions.map((s) => s.id);
     const linkedCodexByParent = await this.fetchLinkedCodexSessionIdsByParent(sessions);
     const consumedCodexIds = new Set<string>();
     for (const ids of linkedCodexByParent.values()) {
@@ -138,27 +167,7 @@ export class SessionReader {
     if (parentSessions.length === 0) return out;
 
     const parentIds = parentSessions.map((s) => s.id);
-    const allMarkerRows: Array<{ session_id: string; source_tool_assistant_uuid: string | null; timestamp: string | null }> = [];
-    const BATCH = 200;
-    for (let i = 0; i < parentIds.length; i += BATCH) {
-      const batchIds = parentIds.slice(i, i + BATCH);
-      const { data: batchRows, error: markerErr } = await this.client
-        .from('trail_messages')
-        .select('session_id, source_tool_assistant_uuid, timestamp')
-        .in('session_id', batchIds as string[])
-        .not('source_tool_assistant_uuid', 'is', null);
-      if (markerErr) {
-        // 1 バッチの失敗で収集済みを全廃棄すると Codex セッションのリンクが
-        // 消えて二重表示になるため、当該バッチのみスキップして継続する。
-        console.error(
-          `[SessionReader] trail_messages marker fetch failed for batch ${i / BATCH} (${batchIds.length} ids):`,
-          markerErr,
-        );
-        continue;
-      }
-      if (batchRows) allMarkerRows.push(...(batchRows as typeof allMarkerRows));
-    }
-    const markerRows = allMarkerRows;
+    const markerRows = await this.fetchMarkerRows(parentIds);
 
     const codexSessions = sessions
       .filter((s) => s.source === 'codex')
@@ -171,41 +180,41 @@ export class SessionReader {
       .filter((s) => Number.isFinite(s.startMs) && Number.isFinite(s.endMs));
 
     const parentRepoById = new Map(parentSessions.map((s) => [s.id, s.repo_name ?? ''] as const));
-    for (const row of (markerRows ?? []) as Array<{ session_id: string; source_tool_assistant_uuid: string | null; timestamp: string | null }>) {
-      if (!row.timestamp) continue;
-      const sid = row.session_id;
-      const t = Date.parse(row.timestamp);
+    for (const row of markerRows) {
+      const t = row.timestamp ? Date.parse(row.timestamp) : Number.NaN;
       if (!Number.isFinite(t)) continue;
-      const parentRepo = parentRepoById.get(sid) ?? '';
+      const parentRepo = parentRepoById.get(row.session_id) ?? '';
       const candidates = codexSessions.filter((s) => parentRepo === '' || s.repoName === parentRepo);
-      let bestId: string | null = null;
-      let bestScore = Number.POSITIVE_INFINITY;
-      for (const c of candidates) {
-        const inside = t >= (c.startMs - 5 * 60_000) && t <= (c.endMs + 5 * 60_000);
-        const score = Math.abs(c.startMs - t);
-        if (inside && score < bestScore) {
-          bestScore = score;
-          bestId = c.id;
-        }
-      }
-      if (!bestId) {
-        for (const c of candidates) {
-          const score = Math.abs(c.startMs - t);
-          if (score <= 60 * 60_000 && score < bestScore) {
-            bestScore = score;
-            bestId = c.id;
-          }
-        }
-      }
-      if (bestId) {
-        let set = out.get(sid);
-        if (!set) {
-          set = new Set<string>();
-          out.set(sid, set);
-        }
-        set.add(bestId);
-      }
+      const bestId = findNearestCodexSession(candidates, t);
+      if (bestId === null) continue;
+      const linked = out.get(row.session_id) ?? new Set<string>();
+      linked.add(bestId);
+      out.set(row.session_id, linked);
     }
     return out;
+  }
+
+  private async fetchMarkerRows(parentIds: readonly string[]): Promise<readonly MarkerRow[]> {
+    const rows: MarkerRow[] = [];
+    const BATCH = 200;
+    for (let i = 0; i < parentIds.length; i += BATCH) {
+      const batchIds = parentIds.slice(i, i + BATCH);
+      const { data: batchRows, error: markerErr } = await this.client
+        .from('trail_messages')
+        .select('session_id, source_tool_assistant_uuid, timestamp')
+        .in('session_id', batchIds)
+        .not('source_tool_assistant_uuid', 'is', null);
+      if (markerErr) {
+        // 1 バッチの失敗で収集済みを全廃棄すると Codex セッションのリンクが
+        // 消えて二重表示になるため、当該バッチのみスキップして継続する。
+        console.error(
+          `[SessionReader] trail_messages marker fetch failed for batch ${i / BATCH} (${batchIds.length} ids):`,
+          markerErr,
+        );
+        continue;
+      }
+      if (batchRows) rows.push(...(batchRows as MarkerRow[]));
+    }
+    return rows;
   }
 }

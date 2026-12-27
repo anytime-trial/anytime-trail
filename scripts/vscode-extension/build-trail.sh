@@ -10,7 +10,7 @@ mkdir -p "$DIST_DIR"
 echo "=== Anytime Trail: Build & Install ==="
 
 cd "$REPO_ROOT"
-npm install --ignore-scripts 2>/dev/null || npm install
+npm install --ignore-scripts
 
 echo "Building workspace dependencies..."
 node "$REPO_ROOT/scripts/vscode-extension/_build-workspace-deps.mjs" "$EXT_DIR"
@@ -27,7 +27,7 @@ PACKAGE_MAX_ATTEMPTS="${PACKAGE_MAX_ATTEMPTS:-3}"
 attempt=1
 until npm run package; do
   status=$?
-  if [ "$attempt" -ge "$PACKAGE_MAX_ATTEMPTS" ]; then
+  if [[ "$attempt" -ge "$PACKAGE_MAX_ATTEMPTS" ]]; then
     echo "ERROR: 'npm run package' が ${PACKAGE_MAX_ATTEMPTS} 回失敗しました (最後の exit code: ${status})。" >&2
     exit "$status"
   fi

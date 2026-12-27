@@ -26,7 +26,6 @@ export function mountSessionCommitList(
   ].join(';');
   container.appendChild(root);
 
-  let currentProps = props;
   let cancelled = false;
 
   function renderLoading(p: SessionCommitListProps): void {
@@ -222,12 +221,10 @@ export function mountSessionCommitList(
   return {
     update(newProps: SessionCommitListProps) {
       cancelled = true;
-      currentProps = newProps;
       fetch(newProps);
     },
     destroy() {
       cancelled = true;
-      void currentProps;
       root.remove();
     },
   };

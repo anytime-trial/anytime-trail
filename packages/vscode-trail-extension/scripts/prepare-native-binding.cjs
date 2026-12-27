@@ -38,7 +38,7 @@ const targetMarker = path.join(prebuiltDir, '.node-target');
 
 function nodeModuleVersion(binaryPath) {
   if (!fs.existsSync(binaryPath)) return null;
-  const Module = require('module');
+  const Module = require('node:module');
   const m = new Module('probe');
   m.filename = binaryPath;
   try {

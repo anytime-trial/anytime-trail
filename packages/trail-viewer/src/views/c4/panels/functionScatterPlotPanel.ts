@@ -5,8 +5,7 @@
  */
 import { createButton } from '@anytime-trial/ui-core';
 import type { VanillaViewHandle } from '../../../shared/vanillaIsland';
-import type { COMPLEXITY_TIERS, ComplexityTier } from '../../../c4/components/panels/FunctionScatterPlot';
-import type { FunctionRole } from '@anytime-markdown/trail-activity/c4';
+import type { ComplexityTier } from '../../../c4/components/panels/FunctionScatterPlot';
 
 type ViewMode = 'scatter' | 'galaxy' | 'city';
 

@@ -415,16 +415,19 @@ export function mountGalaxyCanvas(
     // Orbit lines (subtle, brighter for the hovered community)
     const ORBIT_SAMPLES = 64;
     ctx.lineWidth = 1;
-    for (let i = 0; i < edgeCenters.length; i++) {
-      const c = edgeCenters[i]!;
+    for (const c of edgeCenters) {
       const isHoveredCommunity = c.id === hoveredCommunityId;
-      ctx.strokeStyle = isHoveredCommunity
-        ? dark
-          ? 'rgba(255,200,120,0.35)'
-          : 'rgba(120,80,0,0.30)'
-        : dark
-          ? 'rgba(255,255,255,0.06)'
-          : 'rgba(0,0,0,0.05)';
+      if (isHoveredCommunity) {
+        if (dark) {
+          ctx.strokeStyle = 'rgba(255,200,120,0.35)';
+        } else {
+          ctx.strokeStyle = 'rgba(120,80,0,0.30)';
+        }
+      } else if (dark) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      } else {
+        ctx.strokeStyle = 'rgba(0,0,0,0.05)';
+      }
       for (const orbitR of [
         ORBIT_RADIUS.orchestrator,
         ORBIT_RADIUS.leaf,
@@ -547,11 +550,15 @@ export function mountGalaxyCanvas(
         );
         if (overlaps) continue;
         labelBoxes.push(box);
-        ctx.fillStyle = pt.isHub
-          ? dark
-            ? 'rgba(255,230,180,1)'
-            : 'rgba(80,40,0,1)'
-          : 'rgba(255,255,255,0.92)';
+        if (pt.isHub) {
+          if (dark) {
+            ctx.fillStyle = 'rgba(255,230,180,1)';
+          } else {
+            ctx.fillStyle = 'rgba(80,40,0,1)';
+          }
+        } else {
+          ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        }
         ctx.fillText(name, sx, sy + 1);
       }
     }

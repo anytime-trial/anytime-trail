@@ -64,7 +64,7 @@ function layoutNodes(graph: FlowGraph): Map<string, Pos> {
     }
   }
 
-  const maxD = Math.max(0, ...[...depth.values()]);
+  const maxD = Math.max(0, ...depth.values());
   for (const n of graph.nodes) {
     if (!depth.has(n.id)) depth.set(n.id, maxD + 1);
   }
@@ -77,7 +77,7 @@ function layoutNodes(graph: FlowGraph): Map<string, Pos> {
   }
 
   const xPos = new Map<string, number>();
-  const maxDepthVal = Math.max(0, ...[...depth.values()]);
+  const maxDepthVal = Math.max(0, ...depth.values());
 
   for (let d = 0; d <= maxDepthVal; d++) {
     const ids = byDepth.get(d) ?? [];

@@ -7,14 +7,14 @@ export function fmtUsd(n: number): string {
 }
 
 export function fmtUsdShort(n: number): string {
-  if (n >= 1_000) return `$${parseFloat((n / 1_000).toFixed(1))}K`;
+  if (n >= 1_000) return `$${Number.parseFloat((n / 1_000).toFixed(1))}K`;
   return `$${n.toFixed(2)}`;
 }
 
 export function fmtTokens(n: number): string {
-  if (n >= 1_000_000_000) return `${parseFloat((n / 1_000_000_000).toFixed(1))}B`;
-  if (n >= 1_000_000) return `${parseFloat((n / 1_000_000).toFixed(1))}M`;
-  if (n >= 1_000) return `${parseFloat((n / 1_000).toFixed(1))}K`;
+  if (n >= 1_000_000_000) return `${Number.parseFloat((n / 1_000_000_000).toFixed(1))}B`;
+  if (n >= 1_000_000) return `${Number.parseFloat((n / 1_000_000).toFixed(1))}M`;
+  if (n >= 1_000) return `${Number.parseFloat((n / 1_000).toFixed(1))}K`;
   return String(n);
 }
 

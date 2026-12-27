@@ -1,3 +1,4 @@
+import { describeUnknown } from '@anytime-markdown/trail-activity/describeUnknown';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
@@ -638,7 +639,7 @@ function validateLogsSection(
     return { minLevel: level as LepLogLevel };
   }
   if (level !== undefined) {
-    warnings.push(`${sourceLabel}: logs.minLevel="${String(level)}" は不正です (無視)`);
+    warnings.push(`${sourceLabel}: logs.minLevel="${describeUnknown(level)}" は不正です (無視)`);
   }
   return undefined;
 }
@@ -665,7 +666,7 @@ function validateVersionAndStage(
   if (raw['version'] !== undefined) {
     if (raw['version'] !== LEP_CONFIG_VERSION) {
       throw new LepConfigError(
-        `${sourceLabel}: version=${String(raw['version'])} は非対応です (期待値 ${LEP_CONFIG_VERSION})`,
+        `${sourceLabel}: version=${describeUnknown(raw['version'])} は非対応です (期待値 ${LEP_CONFIG_VERSION})`,
       );
     }
     result.version = LEP_CONFIG_VERSION;
@@ -673,7 +674,7 @@ function validateVersionAndStage(
   if (raw['stage'] !== undefined) {
     if (!LEP_STAGES.includes(raw['stage'] as LepStage)) {
       throw new LepConfigError(
-        `${sourceLabel}: stage="${String(raw['stage'])}" は不正です (許容: ${LEP_STAGES.join(' / ')})`,
+        `${sourceLabel}: stage="${describeUnknown(raw['stage'])}" は不正です (許容: ${LEP_STAGES.join(' / ')})`,
       );
     }
     result.stage = raw['stage'] as LepStage;

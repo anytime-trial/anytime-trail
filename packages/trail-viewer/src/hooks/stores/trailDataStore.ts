@@ -83,6 +83,15 @@ function isWsMessage(v: unknown): v is { type: string } {
 // Factory
 // ---------------------------------------------------------------------------
 
+/** セッション一覧の応答は、配列か `{ sessions }` のどちらかで届く。 */
+function parseSessions(data: unknown): readonly TrailSession[] {
+  if (Array.isArray(data)) return data as readonly TrailSession[];
+  if (data && typeof data === 'object' && 'sessions' in data) {
+    return (data as { sessions: readonly TrailSession[] }).sessions;
+  }
+  return [];
+}
+
 export function createTrailDataStore(
   serverUrl: string,
   options?: TrailDataStoreOptions,
@@ -142,14 +151,7 @@ export function createTrailDataStore(
       }
       const data: unknown = await res.json();
       if (ctrl.signal.aborted || disposed) return;
-      let parsed: readonly TrailSession[];
-      if (Array.isArray(data)) {
-        parsed = data as readonly TrailSession[];
-      } else if (data && typeof data === 'object' && 'sessions' in data) {
-        parsed = (data as { sessions: readonly TrailSession[] }).sessions;
-      } else {
-        parsed = [];
-      }
+      const parsed = parseSessions(data);
       sessions = parsed;
       if (isInitial) allSessions = parsed;
     } catch (err) {

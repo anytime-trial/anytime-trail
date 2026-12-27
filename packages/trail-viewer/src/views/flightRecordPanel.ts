@@ -418,6 +418,11 @@ function totalTokens(usage: InstructionTokenUsageDto): number {
   return usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheCreationTokens;
 }
 
+/** 選択肢の差し替えは中身が変わったときだけ（開いている listbox を閉じさせない）。 */
+function optionsKey(options: ReadonlyArray<{ value: string; label: string }>): string {
+  return options.map((o) => `${o.value}${o.label}`).join('');
+}
+
 export function mountFlightRecordPanel(
   container: HTMLElement,
   initialProps: FlightRecordPanelProps,
@@ -748,7 +753,7 @@ export function mountFlightRecordPanel(
     minWidth: 132,
     onChange: (value) => setFindingFilter({ severity: value }),
   });
-  severitySelect.el.setAttribute('data-testid', 'flight-review-filter-severity');
+  severitySelect.el.dataset.testid = 'flight-review-filter-severity';
   reviewToolbar.querySelector<HTMLElement>('[data-am-review-filter-severity]')?.appendChild(severitySelect.el);
 
   const categorySelect = createSelect<string>({
@@ -759,7 +764,7 @@ export function mountFlightRecordPanel(
     minWidth: 160,
     onChange: (value) => setFindingFilter({ category: value }),
   });
-  categorySelect.el.setAttribute('data-testid', 'flight-review-filter-category');
+  categorySelect.el.dataset.testid = 'flight-review-filter-category';
   reviewToolbar.querySelector<HTMLElement>('[data-am-review-filter-category]')?.appendChild(categorySelect.el);
 
   const statusSelect = createSelect<FindingStatusFilter>({
@@ -770,13 +775,9 @@ export function mountFlightRecordPanel(
     minWidth: 132,
     onChange: (value) => setFindingFilter({ status: value }),
   });
-  statusSelect.el.setAttribute('data-testid', 'flight-review-filter-status');
+  statusSelect.el.dataset.testid = 'flight-review-filter-status';
   reviewToolbar.querySelector<HTMLElement>('[data-am-review-filter-status]')?.appendChild(statusSelect.el);
 
-  /** 選択肢の差し替えは中身が変わったときだけ（開いている listbox を閉じさせない）。 */
-  function optionsKey(options: ReadonlyArray<{ value: string; label: string }>): string {
-    return options.map((o) => `${o.value}${o.label}`).join('');
-  }
   let severityOptionsKey = optionsKey(severityFilterOptions());
   let categoryOptionsKey = optionsKey(categoryFilterOptions());
   let statusOptionsKey = optionsKey(statusFilterOptions());
@@ -860,8 +861,10 @@ export function mountFlightRecordPanel(
       return `<span data-am-instruction-summary data-am-instruction-undeclared>${escapeHtml(t('flightRecord.undeclared'))}</span>
               <span data-am-instruction-origin>${escapeHtml(record.instructionId.slice(0, 8))}</span>`;
     }
+    const origin =
+      record.originPrompt === '' ? '' : `<span data-am-instruction-origin>${escapeHtml(record.originPrompt)}</span>`;
     return `<span data-am-instruction-summary>${escapeHtml(record.summary)}</span>
-            ${record.originPrompt === '' ? '' : `<span data-am-instruction-origin>${escapeHtml(record.originPrompt)}</span>`}`;
+            ${origin}`;
   }
 
   function renderList(): void {
@@ -1336,11 +1339,14 @@ export function mountFlightRecordPanel(
     const state = workspaceStore.getState();
     const note = scopeBar.querySelector<HTMLElement>('[data-am-flight-scope-note]');
     if (note) {
-      const message = state.loadFailed
-        ? t('flightRecord.filter.workspaceLoadFailed')
-        : state.partial
-          ? t('flightRecord.filter.workspacePartial')
-          : '';
+      let message: string;
+      if (state.loadFailed) {
+        message = t('flightRecord.filter.workspaceLoadFailed');
+      } else if (state.partial) {
+        message = t('flightRecord.filter.workspacePartial');
+      } else {
+        message = '';
+      }
       note.textContent = message;
       note.hidden = message === '';
     }

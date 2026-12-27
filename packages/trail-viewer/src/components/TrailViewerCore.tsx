@@ -13,18 +13,15 @@ import type {
   TrailMessage,
   TrailPromptEntry,
   TrailSession,
+  CostOptimizationData,
+  AnalyticsData,
 } from '../domain/parser/types';
-import type { CostOptimizationData } from '../domain/parser/types';
 import type { AnalyticsPanelProps } from './AnalyticsPanel';
-import type { AnalyticsData } from '../domain/parser/types';
 
 import { TrailThemeProvider } from './TrailThemeContext';
-import { CommitCategoryProvider } from './CommitCategoryContext';
-import { ToolCategoryProvider } from './ToolCategoryContext';
-import { SkillCategoryProvider } from './SkillCategoryContext';
-import { useToolCategory } from './ToolCategoryContext';
-import { useSkillCategory } from './SkillCategoryContext';
-import { useCommitCategory } from './CommitCategoryContext';
+import { CommitCategoryProvider, useCommitCategory } from './CommitCategoryContext';
+import { ToolCategoryProvider, useToolCategory } from './ToolCategoryContext';
+import { SkillCategoryProvider, useSkillCategory } from './SkillCategoryContext';
 import { getTokens } from '../theme/designTokens';
 import { TrailLocaleProvider, useTrailI18n } from '../i18n';
 import type { TrailLocale, TrailI18n } from '../i18n';
@@ -52,16 +49,16 @@ export interface TrailViewerCoreProps {
   readonly containerHeight?: string;
   readonly prompts?: readonly TrailPromptEntry[];
   readonly analytics?: AnalyticsData | null;
-  readonly fetchSessionMessages?: AnalyticsPanelProps['fetchSessionMessages'];
-  readonly fetchSessionCommits?: AnalyticsPanelProps['fetchSessionCommits'];
-  readonly fetchSessionToolMetrics?: AnalyticsPanelProps['fetchSessionToolMetrics'];
-  readonly fetchDayToolMetrics?: AnalyticsPanelProps['fetchDayToolMetrics'];
+  readonly fetchSessionMessages?: NonNullable<AnalyticsPanelProps['fetchSessionMessages']>;
+  readonly fetchSessionCommits?: NonNullable<AnalyticsPanelProps['fetchSessionCommits']>;
+  readonly fetchSessionToolMetrics?: NonNullable<AnalyticsPanelProps['fetchSessionToolMetrics']>;
+  readonly fetchDayToolMetrics?: NonNullable<AnalyticsPanelProps['fetchDayToolMetrics']>;
   readonly costOptimization?: CostOptimizationData | null;
   readonly releases?: readonly TrailRelease[];
-  readonly fetchCombinedData?: AnalyticsPanelProps['fetchCombinedData'];
-  readonly fetchQualityMetrics?: AnalyticsPanelProps['fetchQualityMetrics'];
-  readonly fetchDeploymentFrequency?: AnalyticsPanelProps['fetchDeploymentFrequency'];
-  readonly fetchReleaseQuality?: AnalyticsPanelProps['fetchReleaseQuality'];
+  readonly fetchCombinedData?: NonNullable<AnalyticsPanelProps['fetchCombinedData']>;
+  readonly fetchQualityMetrics?: NonNullable<AnalyticsPanelProps['fetchQualityMetrics']>;
+  readonly fetchDeploymentFrequency?: NonNullable<AnalyticsPanelProps['fetchDeploymentFrequency']>;
+  readonly fetchReleaseQuality?: NonNullable<AnalyticsPanelProps['fetchReleaseQuality']>;
   readonly sessionsLoading?: boolean;
   /** C4 viewer props. When provided, the C4 tab is shown. */
   readonly c4?: C4Props;

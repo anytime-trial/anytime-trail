@@ -142,56 +142,61 @@ export function formatDuration(seconds: number): string {
   return mm === 0 ? `${h}h` : `${h}h${mm}m`;
 }
 
-function elapsedSeconds(p: PipelineStatusEntry, now: number): number | null {
-  if (!p.started_at) return null;
-  const startedMs = new Date(p.started_at).getTime();
-  if (!Number.isFinite(startedMs)) return null;
-  return Math.max(0, (now - startedMs) / 1000);
+function toMs(iso: string | undefined): number {
+  return iso ? new Date(iso).getTime() : Number.NaN;
 }
 
-function totalDurationSeconds(p: PipelineStatusEntry): number | null {
-  if (!p.started_at || !p.finished_at) return null;
-  const startedMs = new Date(p.started_at).getTime();
-  const finishedMs = new Date(p.finished_at).getTime();
+/** 開始から終了までの秒数。どちらかの時刻が無い・読めない場合は null。 */
+function secondsBetween(startedAt: string | undefined, finishedMs: number): number | null {
+  const startedMs = toMs(startedAt);
   if (!Number.isFinite(startedMs) || !Number.isFinite(finishedMs)) return null;
   return Math.max(0, (finishedMs - startedMs) / 1000);
+}
+
+function formatRunning(p: PipelineStatusEntry, now: number): string {
+  const elapsed = secondsBetween(p.started_at, now);
+  const elapsedStr = elapsed !== null ? formatDuration(elapsed) : '';
+  const processed = p.items_processed;
+  if (p.items_total && processed !== undefined) {
+    if (processed <= 0 || !elapsed) return `${processed}/${p.items_total} (${elapsedStr})`;
+    const remaining = ((p.items_total - processed) / processed) * elapsed;
+    const eta = remaining > 0 ? `, ~${formatDuration(remaining)} left` : '';
+    return `${processed}/${p.items_total} (${elapsedStr}${eta})${formatFailed(p)}`;
+  }
+  if (processed !== undefined && processed > 0) return `${processed} processed (${elapsedStr})`;
+  return elapsedStr ? `running (${elapsedStr})` : 'running';
+}
+
+function formatDone(p: PipelineStatusEntry): string {
+  const dur = secondsBetween(p.started_at, toMs(p.finished_at));
+  const durStr = dur !== null ? ` in ${formatDuration(dur)}` : '';
+  if (p.items_processed !== undefined && p.items_processed > 0) {
+    return `${p.items_processed} done${durStr}${formatFailed(p)}`;
+  }
+  return `done${durStr}`;
+}
+
+function formatFailed(p: PipelineStatusEntry): string {
+  return p.items_failed ? ` (failed=${p.items_failed})` : '';
 }
 
 export function formatPipelineDescription(
   p: PipelineStatusEntry,
   now: number = Date.now(),
 ): string {
-  if (p.state === 'running') {
-    const elapsed = elapsedSeconds(p, now);
-    const elapsedStr = elapsed !== null ? formatDuration(elapsed) : '';
-    if (p.items_total && p.items_processed !== undefined && p.items_processed > 0 && elapsed) {
-      const remaining = ((p.items_total - p.items_processed) / p.items_processed) * elapsed;
-      const eta = remaining > 0 ? `, ~${formatDuration(remaining)} left` : '';
-      const failed = p.items_failed ? ` (failed=${p.items_failed})` : '';
-      return `${p.items_processed}/${p.items_total} (${elapsedStr}${eta})${failed}`;
-    }
-    if (p.items_total && p.items_processed !== undefined) {
-      return `${p.items_processed}/${p.items_total} (${elapsedStr})`;
-    }
-    if (p.items_processed !== undefined && p.items_processed > 0) {
-      return `${p.items_processed} processed (${elapsedStr})`;
-    }
-    return elapsedStr ? `running (${elapsedStr})` : 'running';
+  switch (p.state) {
+    case 'running':
+      return formatRunning(p, now);
+    case 'success':
+    case 'partial':
+      return formatDone(p);
+    case 'error':
+      return p.message ? `error: ${p.message.slice(0, 60)}` : 'error';
+    case 'skipped':
+      return 'skipped';
+    default:
+      return '';
   }
-  if (p.state === 'success' || p.state === 'partial') {
-    const dur = totalDurationSeconds(p);
-    const durStr = dur !== null ? ` in ${formatDuration(dur)}` : '';
-    if (p.items_processed !== undefined && p.items_processed > 0) {
-      const failed = p.items_failed ? ` (failed=${p.items_failed})` : '';
-      return `${p.items_processed} done${durStr}${failed}`;
-    }
-    return `done${durStr}`;
-  }
-  if (p.state === 'error') {
-    return p.message ? `error: ${p.message.slice(0, 60)}` : 'error';
-  }
-  if (p.state === 'skipped') return 'skipped';
-  return '';
 }
 
 /**
@@ -220,6 +225,26 @@ export function buildBackupDisplay(dbFilePath: string): BackupDisplay {
   }
 }
 
+function describePhase(state: ImportAllPhaseState, now: number): string {
+  switch (state.state) {
+    case 'running': {
+      const elapsed = secondsBetween(state.startedAt, now);
+      return elapsed !== null ? `running (${formatDuration(elapsed)})` : 'running';
+    }
+    case 'success':
+    case 'partial': {
+      const dur = secondsBetween(state.startedAt, toMs(state.finishedAt));
+      const durStr = dur !== null ? ` in ${formatDuration(dur)}` : '';
+      return state.count !== undefined ? `${state.count} done${durStr}` : `done${durStr}`;
+    }
+    case 'skipped':
+    case 'error':
+      return state.message ? `${state.state}: ${state.message.slice(0, 60)}` : state.state;
+    default:
+      return '';
+  }
+}
+
 /**
  * importAll の単一 phase から表示用エントリを組み立てる。
  */
@@ -231,45 +256,7 @@ export function buildImportAllPhaseDisplay(
   if (!state) {
     return { scope: phase, state: 'pending', description: '未実行' };
   }
-  if (state.state === 'running') {
-    const startedMs = state.startedAt ? new Date(state.startedAt).getTime() : NaN;
-    const elapsed = Number.isFinite(startedMs)
-      ? Math.max(0, (now - startedMs) / 1000)
-      : null;
-    return {
-      scope: phase,
-      state: 'running',
-      description: elapsed !== null ? `running (${formatDuration(elapsed)})` : 'running',
-    };
-  }
-  if (state.state === 'success' || state.state === 'partial') {
-    const startedMs = state.startedAt ? new Date(state.startedAt).getTime() : NaN;
-    const finishedMs = state.finishedAt ? new Date(state.finishedAt).getTime() : NaN;
-    const dur =
-      Number.isFinite(startedMs) && Number.isFinite(finishedMs)
-        ? Math.max(0, (finishedMs - startedMs) / 1000)
-        : null;
-    const durStr = dur !== null ? ` in ${formatDuration(dur)}` : '';
-    if (state.count !== undefined) {
-      return { scope: phase, state: state.state, description: `${state.count} done${durStr}` };
-    }
-    return { scope: phase, state: state.state, description: `done${durStr}` };
-  }
-  if (state.state === 'skipped') {
-    return {
-      scope: phase,
-      state: 'skipped',
-      description: state.message ? `skipped: ${state.message.slice(0, 60)}` : 'skipped',
-    };
-  }
-  if (state.state === 'error') {
-    return {
-      scope: phase,
-      state: 'error',
-      description: state.message ? `error: ${state.message.slice(0, 60)}` : 'error',
-    };
-  }
-  return { scope: phase, state: state.state, description: '' };
+  return { scope: phase, state: state.state, description: describePhase(state, now) };
 }
 
 function readPipelineStatus(filePath: string | undefined): PipelineStatusFile | null {

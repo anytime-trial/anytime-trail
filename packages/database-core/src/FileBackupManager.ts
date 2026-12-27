@@ -364,7 +364,11 @@ export class FileBackupManager {
   private async takeSafetyCopy(onlineCopy: (from: string, to: string) => Promise<void>): Promise<string> {
     const base = `${this.dbPath}.restore-safety-${Date.now()}`;
     let safetyPath = base;
-    for (let n = 1; fs.existsSync(safetyPath); n++) safetyPath = `${base}-${n}`;
+    let n = 0;
+    while (fs.existsSync(safetyPath)) {
+      n += 1;
+      safetyPath = `${base}-${n}`;
+    }
     try {
       await onlineCopy(this.dbPath, safetyPath);
     } catch (err) {

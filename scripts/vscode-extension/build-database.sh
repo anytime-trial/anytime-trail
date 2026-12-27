@@ -10,7 +10,7 @@ mkdir -p "$DIST_DIR"
 echo "=== Anytime Database: Build & Install ==="
 
 cd "$REPO_ROOT"
-npm install --ignore-scripts 2>/dev/null || npm install
+npm install --ignore-scripts
 
 echo "Building workspace dependencies..."
 node "$REPO_ROOT/scripts/vscode-extension/_build-workspace-deps.mjs" "$EXT_DIR"
@@ -31,11 +31,11 @@ set +e
 npm run package
 build_exit=$?
 set -e
-if [ ! -f "$EXT_DIR/dist/extension.js" ] || [ ! -f "$EXT_DIR/dist/webview.js" ]; then
+if [[ ! -f "$EXT_DIR/dist/extension.js" ]] || [[ ! -f "$EXT_DIR/dist/webview.js" ]]; then
   echo "Build failed (exit=$build_exit, artifacts missing)" >&2
   exit "$build_exit"
 fi
-if [ "$build_exit" -ne 0 ]; then
+if [[ "$build_exit" -ne 0 ]]; then
   echo "Build exited $build_exit but artifacts present, continuing..." >&2
 fi
 
@@ -46,11 +46,11 @@ set +e
 npx "${VSCE_SPEC:-@vscode/vsce@4.1.1}" package --no-dependencies -o "$DIST_DIR/anytime-database.vsix"
 vsce_exit=$?
 set -e
-if [ ! -f "$DIST_DIR/anytime-database.vsix" ]; then
+if [[ ! -f "$DIST_DIR/anytime-database.vsix" ]]; then
   echo "vsce failed (exit=$vsce_exit, vsix missing)" >&2
   exit "$vsce_exit"
 fi
-if [ "$vsce_exit" -ne 0 ]; then
+if [[ "$vsce_exit" -ne 0 ]]; then
   echo "vsce exited $vsce_exit but vsix present, continuing..." >&2
 fi
 

@@ -123,6 +123,14 @@ function createMiniButton(ariaLabel: string, iconPath: string): HTMLButtonElemen
 // Factory
 // ---------------------------------------------------------------------------
 
+function toMinimap(wx: number, wy: number, mmScale: number, mmOffX: number, mmOffY: number): { x: number; y: number } {
+  return { x: wx * mmScale + mmOffX, y: wy * mmScale + mmOffY };
+}
+
+function toWorld(mx: number, my: number, mmScale: number, mmOffX: number, mmOffY: number): { x: number; y: number } {
+  return { x: (mx - mmOffX) / mmScale, y: (my - mmOffY) / mmScale };
+}
+
 export function mountMinimapCanvas(
   container: HTMLElement,
   initialProps: MinimapCanvasViewProps,
@@ -201,14 +209,6 @@ export function mountMinimapCanvas(
     const mmOffX = (w - bw * mmScale) / 2 - (bounds?.minX ?? 0) * mmScale;
     const mmOffY = (h - bh * mmScale) / 2 - (bounds?.minY ?? 0) * mmScale;
     return { bounds, mmScale, mmOffX, mmOffY };
-  }
-
-  function toMinimap(wx: number, wy: number, mmScale: number, mmOffX: number, mmOffY: number): { x: number; y: number } {
-    return { x: wx * mmScale + mmOffX, y: wy * mmScale + mmOffY };
-  }
-
-  function toWorld(mx: number, my: number, mmScale: number, mmOffX: number, mmOffY: number): { x: number; y: number } {
-    return { x: (mx - mmOffX) / mmScale, y: (my - mmOffY) / mmScale };
   }
 
   // ── Viewport rect hit test ──

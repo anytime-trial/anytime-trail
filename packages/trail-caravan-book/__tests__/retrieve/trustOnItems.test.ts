@@ -213,7 +213,7 @@ describe('除外した区分の項目が 0 件になる（AC-10 後半）', () =
 
   it('agent と external を除外しても、修正コミットの事実（primary）は返る', async () => {
     const r = await callAll(['agent', 'external']);
-    expect((r['get_bug_history'] as unknown[]).length).toBe(2);
+    expect(r['get_bug_history'] as unknown[]).toHaveLength(2);
     const cards = (r['get_bug_causality'] as { cards: Array<{ root_cause_episode: unknown; precursor_findings: unknown[] }> })
       .cards;
     expect(cards.length).toBeGreaterThan(0);

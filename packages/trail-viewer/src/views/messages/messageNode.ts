@@ -135,7 +135,7 @@ function createToolCallEntry(
 
 function buildSystemMessage(message: TrailMessage): HTMLDivElement {
   const root = document.createElement('div');
-  root.setAttribute('data-message-uuid', message.uuid);
+  root.dataset.messageUuid = message.uuid;
   root.style.cssText = 'display:flex;justify-content:center;padding:4px 0;';
 
   const badge = document.createElement('span');
@@ -320,7 +320,7 @@ function buildMessage(props: MessageNodeProps): MessageNodeHandle {
 
   // Root row
   const root = document.createElement('div');
-  root.setAttribute('data-message-uuid', message.uuid);
+  root.dataset.messageUuid = message.uuid;
   root.style.cssText =
     'display:flex;' +
     `flex-direction:${isUser ? 'row-reverse' : 'row'};` +

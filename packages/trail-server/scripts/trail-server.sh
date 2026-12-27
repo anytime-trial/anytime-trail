@@ -37,13 +37,13 @@ PORT="${TRAIL_PORT:-0}"
 
 # Node コマンド (nvm 経由でも対応)
 NODE_BIN="$(command -v node || true)"
-if [ -z "${NODE_BIN}" ]; then
+if [[ -z "${NODE_BIN}" ]]; then
   echo "ERROR: node が PATH にない。nvm 利用時は 'nvm use' してから実行する" >&2
   exit 2
 fi
 
 ensure_cli() {
-  if [ ! -f "${CLI_PATH}" ]; then
+  if [[ ! -f "${CLI_PATH}" ]]; then
     echo "ERROR: cli.js が見つからない: ${CLI_PATH}" >&2
     echo "       cd ${PKG_DIR%/packages/*} && npm run build --workspace=@anytime-markdown/trail-server" >&2
     exit 2
@@ -51,20 +51,20 @@ ensure_cli() {
 }
 
 read_pid() {
-  if [ ! -f "${DAEMON_JSON}" ]; then
+  if [[ ! -f "${DAEMON_JSON}" ]]; then
     return 1
   fi
   # python3 を使うと jq 非依存
   PID=$("${NODE_BIN}" -e "try{const o=require('${DAEMON_JSON}');process.stdout.write(String(o.pid||''));}catch{}")
-  [ -n "${PID}" ]
+  [[ -n "${PID}" ]]
 }
 
 read_url() {
-  if [ ! -f "${DAEMON_JSON}" ]; then
+  if [[ ! -f "${DAEMON_JSON}" ]]; then
     return 1
   fi
   URL=$("${NODE_BIN}" -e "try{const o=require('${DAEMON_JSON}');process.stdout.write(o.url||'');}catch{}")
-  [ -n "${URL}" ]
+  [[ -n "${URL}" ]]
 }
 
 is_alive() {
@@ -84,7 +84,7 @@ cmd_start() {
     return 0
   fi
   local extra=()
-  if [ "${TRAIL_NO_SCHEDULER:-}" = "1" ]; then
+  if [[ "${TRAIL_NO_SCHEDULER:-}" = "1" ]]; then
     extra+=(--no-scheduler)
   fi
   echo "Starting (foreground) on TRAIL_HOME=${TRAIL_HOME}, port=${PORT}"
@@ -100,7 +100,7 @@ cmd_up() {
   fi
   mkdir -p "${LOG_DIR}"
   local extra=()
-  if [ "${TRAIL_NO_SCHEDULER:-}" = "1" ]; then
+  if [[ "${TRAIL_NO_SCHEDULER:-}" = "1" ]]; then
     extra+=(--no-scheduler)
   fi
   echo "Starting (background) on TRAIL_HOME=${TRAIL_HOME}, port=${PORT}"
@@ -126,7 +126,7 @@ cmd_status() {
     echo "Running: ${URL} (pid=${PID})"
     return 0
   fi
-  if [ -f "${DAEMON_JSON}" ]; then
+  if [[ -f "${DAEMON_JSON}" ]]; then
     echo "Stale daemon.json (pid not alive)"
     return 1
   fi
@@ -178,7 +178,7 @@ cmd_logs() {
   local today
   today=$(date +%Y-%m-%d)
   local log_file="${LOG_DIR}/daemon-${today}.log"
-  if [ ! -f "${log_file}" ]; then
+  if [[ ! -f "${log_file}" ]]; then
     echo "Log file not found yet: ${log_file}" >&2
     echo "起動後に再度試してください" >&2
     return 1
@@ -188,7 +188,7 @@ cmd_logs() {
 
 cmd_init() {
   local config="${TRAIL_HOME}/config.json"
-  if [ -f "${config}" ]; then
+  if [[ -f "${config}" ]]; then
     echo "Already exists: ${config}" >&2
     return 1
   fi

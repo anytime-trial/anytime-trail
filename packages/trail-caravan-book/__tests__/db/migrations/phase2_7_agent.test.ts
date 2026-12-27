@@ -237,7 +237,7 @@ describe('Phase 2.7 migration (007_phase2_7_agent)', () => {
     const { db, close } = await openFresh();
     const violations = db.exec('PRAGMA foreign_key_check');
     const rows = violations[0]?.values ?? [];
-    expect(rows.length).toBe(0);
+    expect(rows).toHaveLength(0);
     close();
   }, 30000);
 });

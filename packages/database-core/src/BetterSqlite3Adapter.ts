@@ -155,7 +155,8 @@ export class BetterSqlite3Adapter implements DatabaseAdapter {
     return row.n;
   }
 
-  async executeSql(sql: string): Promise<QueryResult> {
+  /** 実行してはいけない文（トランザクション制御文、読み取り専用での書き込み）なら投げる。 */
+  private assertExecutable(sql: string): void {
     if (isTransactionControlSql(sql)) {
       // 利用者が COMMIT / ROLLBACK を直接打つと、未保存の変更を溜めるトランザクションが
       // 保存・取り消しの操作を経ずに閉じ、エディタの未保存表示と実態がずれる。
@@ -166,6 +167,10 @@ export class BetterSqlite3Adapter implements DatabaseAdapter {
     if (this.capabilities.readOnly && isMutationSql(sql)) {
       throw new Error('database is opened in read-only mode');
     }
+  }
+
+  async executeSql(sql: string): Promise<QueryResult> {
+    this.assertExecutable(sql);
 
     const start = performance.now();
     const stmt = this.db.prepare(sql);
@@ -260,5 +265,5 @@ function runStatement(stmt: Database.Statement, start: number, isWrite: boolean)
 function formatCell(v: unknown): string {
   if (v === null || v === undefined) return '';
   if (typeof v === 'object') return v instanceof Uint8Array ? `<BLOB:${v.byteLength}b>` : JSON.stringify(v);
-  return String(v);
+  return String(v as string | number | bigint | boolean);
 }

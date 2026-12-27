@@ -14,26 +14,19 @@
  *  - MUI/React: NONE. All UI is raw DOM + inline styles.
  */
 
-import type { GraphDocument, Viewport } from '@anytime-trial/graph-core';
-import { DEFAULT_VIEWPORT, engine, layoutWithSubgroups, state as graphState } from '@anytime-trial/graph-core';
-import type {
-  BoundaryInfo,
-  C4Element,
-  C4ElementType,
-  C4GhostEdge,
-  C4Model,
-  C4ReleaseEntry,
-  CommunityOverlayEntry,
-  ComplexityMatrix,
-  CoverageMatrix,
-  DocLink,
-  DsmMatrix,
-  FeatureMatrix,
-  HotspotMap,
-  ImportanceMatrix,
-  MetricOverlay,
-} from '@anytime-markdown/trail-activity/c4';
+import { ROW_HEADER_WIDTH, type MatrixLevel } from '../../c4/matrixLevel';
+import type { Viewport } from '@anytime-trial/graph-core';
+import { DEFAULT_VIEWPORT, layoutWithSubgroups, state as graphState } from '@anytime-trial/graph-core';
 import {
+  type C4Element,
+  type C4ElementType,
+  type C4GhostEdge,
+  type C4Model,
+  type CommunityOverlayEntry,
+  type ComplexityMatrix,
+  type CoverageMatrix,
+  type HotspotMap,
+  type MetricOverlay,
   aggregateDsmToC4ComponentLevel,
   aggregateDsmToC4ContainerLevel,
   aggregateDsmToC4SystemLevel,
@@ -55,13 +48,15 @@ import {
   filterModelForDrill,
   filterTreeByLevel,
   mapFileToC4Elements,
-  resolveSelectedElementCommunity,
   sortDsmMatrixByName,
+  type ArchitectureFileEntry,
+  type ArchitectureMatrix,
+  type LayerMatrix,
+  type RoleMatrix,
+  type SizeMatrix,
 } from '@anytime-markdown/trail-activity/c4';
-import type { ArchitectureFileEntry, ArchitectureMatrix, LayerMatrix, RoleMatrix, SizeMatrix } from '@anytime-markdown/trail-activity/c4';
-import type { BusFactorEntry } from '@anytime-markdown/trail-activity';
+import type { BusFactorEntry, ConfidenceCouplingEdge, DefectRiskEntry, TemporalCouplingEdge } from '@anytime-markdown/trail-activity';
 import type { ArchitectureLayer, CodeGraph } from '@anytime-markdown/trail-activity/codeGraph';
-import type { ConfidenceCouplingEdge, DefectRiskEntry, TemporalCouplingEdge } from '@anytime-markdown/trail-activity';
 
 import {
   computeClaudeActivityColorMap,
@@ -69,18 +64,11 @@ import {
   computeMultiAgentColorMap,
 } from '../../c4/claudeActivityColorMap';
 import { communityColor } from '../../components/communityColors';
-import { COMMUNITY_ROLE_LABELS, getCommunityRoleBgColors } from '../../c4/communityRoleColors';
+import { COMMUNITY_ROLE_LABELS } from '../../c4/communityRoleColors';
 import { buildFunctionGraphDocument } from '../../c4/components/buildFunctionGraphDocument';
 import { computeContextMenuCapabilities } from '../../c4/utils/contextMenuCapabilities';
-import {
-  computeBounds,
-  fitToContent,
-  formatPct,
-  getActivityTrendChartWidth,
-  matchesDocScope,
-} from '../../c4/utils/c4ViewerHelpers';
+import { computeBounds, fitToContent, matchesDocScope } from '../../c4/utils/c4ViewerHelpers';
 import { kindBadge } from '../../c4/components/kindBadge';
-import { fileAnalysisEntriesForElement } from '../../c4/components/fileAnalysisEntriesForElement';
 import { functionAnalysisEntriesForElement } from '../../c4/components/functionAnalysisEntriesForElement';
 import {
   CURRENT_RELEASE_TAG,
@@ -129,9 +117,6 @@ import { buildDsmDegreeMap, buildSelectedElementInfo } from './panels/selectedEl
 import type { SelectedElementInfo } from './panels/selectedElementInfo';
 import { appendSelectedElementDetailSections } from './panels/selectedElementDetailsPanel';
 import { mountResizablePopup } from './widgets/resizablePopup';
-import type { ResizablePopupVanillaProps } from './widgets/resizablePopup';
-import { mountTourMode } from './tourMode';
-import type { TourModeVanillaProps } from './tourMode';
 import { buildActivityTrendSeries } from '../../c4/components/panels/ActivityTrendChart';
 import { fetchActivityTrendApi } from '../../c4/hooks/fetchActivityTrendApi';
 import type { ActivityTrendResponse } from '../../c4/hooks/fetchActivityTrendApi';
@@ -145,9 +130,6 @@ import type { CellAlign, HeaderSpan } from '@anytime-trial/spreadsheet-core';
 
 import type { VanillaViewHandle } from '../../shared/vanillaIsland';
 import type { C4ViewerCoreProps } from '../../c4/components/types';
-import type { FileAnalysisApiEntry } from '../../c4/hooks/fetchFileAnalysisApi';
-import type { FunctionAnalysisApiEntry } from '../../c4/hooks/fetchFunctionAnalysisApi';
-import type { ClaudeActivityState, MultiAgentActivityState } from '../../c4/hooks/c4WsMessages';
 
 // fetch APIs (used by inline hook ports)
 import { fetchHotspotApi } from '../../c4/hooks/fetchHotspotApi';
@@ -260,7 +242,7 @@ function matrixBuildSpansFromKey(keys: readonly string[]): HeaderSpan[] {
 
 function matrixBuildCoverageBreadcrumb(
   elementId: string,
-  level: 'package' | 'component' | 'code',
+  level: MatrixLevel,
   elementById: ReadonlyMap<string, C4Element>,
 ): string {
   const elem = elementById.get(elementId);
@@ -326,7 +308,7 @@ function matrixMakeSheetResult(sheet: MatrixSheetData): {
 }
 
 export function computeMatrixGridOptions(
-  level: 'package' | 'component' | 'code',
+  level: MatrixLevel,
   c4Model: C4Model | null,
   coverageMatrix: CoverageMatrix | null,
   complexityMatrix: ComplexityMatrix | null,
@@ -359,10 +341,14 @@ export function computeMatrixGridOptions(
   })();
 
   // Filter coverage matrix by level and scope
-  const typeFilter: Set<C4ElementType> =
-    level === 'package' ? new Set(['container', 'containerDb'] as C4ElementType[]) :
-    level === 'code'    ? new Set(['code'] as C4ElementType[]) :
-                             new Set(['component'] as C4ElementType[]);
+  let typeFilter: Set<C4ElementType>;
+  if (level === 'package') {
+    typeFilter = new Set(['container', 'containerDb'] as C4ElementType[]);
+  } else if (level === 'code') {
+    typeFilter = new Set(['code'] as C4ElementType[]);
+  } else {
+    typeFilter = new Set(['component'] as C4ElementType[]);
+  }
   let validIds = new Set(c4Model.elements.filter(e => typeFilter.has(e.type)).map(e => e.id));
   if (filterScopeIds) {
     validIds = new Set([...validIds].filter(id => filterScopeIds.has(id)));
@@ -437,10 +423,7 @@ export function computeMatrixGridOptions(
     showToolbar: false,
     columnHeaders: colHeaders,
     rowHeaders,
-    rowHeaderWidth:
-      level === 'code'      ? 280 :
-      level === 'component' ? 200 :
-      120,
+    rowHeaderWidth: ROW_HEADER_WIDTH[level],
     rowHeaderGroups: coverageRowHeaderGroups,
     gridRows,
     gridCols,
@@ -538,11 +521,10 @@ export function mountC4Viewer(
   let pendingCenterC4Id: string | null = null;
 
   // ── UI state ──
-  let fullDoc: GraphDocument | null = null;
   let currentLevel = props.initialLevel ?? 1;
   let showCoverage = false;
   let showAncestorEdges = false;
-  let matrixPopup: { initialLevel: 'package' | 'component' | 'code'; filterElementId: string | null } | null = null;
+  let matrixPopup: { initialLevel: MatrixLevel; filterElementId: string | null } | null = null;
   let scatterPopup: { filterElementId: string | null } | null = null;
   let showGraphPopup = false;
   let metricOverlay: MetricOverlay = 'none';
@@ -564,7 +546,7 @@ export function mountC4Viewer(
   let showCommunity = false;
   let codeGraphEnabled = false;
   let showActivityTrend = false;
-  let dsmLevel: 'package' | 'component' | 'code' = 'component';
+  let dsmLevel: MatrixLevel = 'component';
   let selectedRepoInternal = '';
 
   // ── Data states ──
@@ -693,7 +675,14 @@ export function mountC4Viewer(
   const communityBtn = iconBtn('Community', ICONS.groupWork, 'Community', () => { setShowCommunity(!showCommunity); });
   const ghostEdgeBtn = iconBtn('Ghost Edges', ICONS.timeline, 'Ghost Edges', () => {
     tcValue = (() => {
-      const nextMode = tcValue.enabled ? 'none' : tcValue.granularity === 'session' ? 'session' : 'commit';
+      let nextMode: 'none' | 'session' | 'commit';
+      if (tcValue.enabled) {
+        nextMode = 'none';
+      } else if (tcValue.granularity === 'session') {
+        nextMode = 'session';
+      } else {
+        nextMode = 'commit';
+      }
       return applyGhostEdgeMode(tcValue, nextMode as 'none' | 'commit' | 'session');
     })();
     scheduleRender();
@@ -845,7 +834,7 @@ export function mountC4Viewer(
 
   // Minimap host
   const minimapHost = el('div', 'width:220px;');
-  leftPanel.insertBefore(minimapHost, controlsBox);
+  controlsBox.before(minimapHost);
 
   // ── Computed / derived values (recalculated each render) ──
 
@@ -867,8 +856,18 @@ export function mountC4Viewer(
     return getC4Colors(props.isDark ?? false);
   }
 
+  /** L5 で描く図が無いときの案内を出し、残っている図を片付ける。 */
+  function showL5Placeholder(text: string, color: string): void {
+    l5Placeholder.textContent = text;
+    l5Placeholder.style.color = color;
+    graphCanvasHandle?.destroy();
+    graphCanvasHandle = null;
+  }
+
   function getLevelTargetType(): string {
-    return currentLevel === 1 ? 'system' : currentLevel === 2 ? 'container' : currentLevel === 3 ? 'component' : 'code';
+    if (currentLevel === 1) return 'system';
+    if (currentLevel === 2) return 'container';
+    return currentLevel === 3 ? 'component' : 'code';
   }
 
   function getElementTypeById(): Map<string, string> {
@@ -912,7 +911,6 @@ export function mountC4Viewer(
 
     const doc = c4ToGraphDocument(filteredModel, boundaryInfos);
     layoutWithSubgroups(doc, 'TB', 180, 60);
-    fullDoc = doc;
 
     let viewDoc = currentLevel < 4 || !showAncestorEdges
       ? (() => {
@@ -1106,7 +1104,7 @@ export function mountC4Viewer(
     const elemId = (() => {
       if (!selectedElementId || !props.c4Model) return null;
       const elem = props.c4Model.elements.find(e => e.id === selectedElementId);
-      if (!elem || elem.type !== 'code') return null;
+      if (elem?.type !== 'code') return null;
       return selectedElementId;
     })();
     if (!elemId || !serverUrl) {
@@ -1199,7 +1197,7 @@ export function mountC4Viewer(
     if (selectedRelease && selectedRelease !== CURRENT_RELEASE_TAG) params.set('release', selectedRelease);
     if (selectedRepo) params.set('repo', selectedRepo);
     const qs = params.toString();
-    const url = `${serverUrl}/api/code-graph${qs ? `?${qs}` : ''}`;
+    const url = `${serverUrl}/api/code-graph` + (qs ? `?${qs}` : '');
     fetch(url, { signal: ctrl.signal })
       .then(async (res) => {
         if (ctrl.signal.aborted || destroyed) return;
@@ -1358,7 +1356,14 @@ export function mountC4Viewer(
     const element = c4Model.elements.find(e => e.id === c4Id);
     if (element) {
       const prevLevel = currentLevel;
-      const minLevel = element.type === 'system' ? 2 : element.type === 'container' ? 3 : 4;
+      let minLevel: number;
+      if (element.type === 'system') {
+        minLevel = 2;
+      } else if (element.type === 'container') {
+        minLevel = 3;
+      } else {
+        minLevel = 4;
+      }
       drillStack = [...drillStack, { element, prevLevel, prevCheckedIds: checkedPackageIds }];
       if (currentLevel < minLevel) currentLevel = minLevel;
       checkedPackageIds = null;
@@ -1512,7 +1517,14 @@ export function mountC4Viewer(
 
     const filteredCoverage = (() => {
       if (!coverageMatrix) return null;
-      const targetType = currentLevel === 2 ? 'container' : currentLevel === 3 ? 'component' : 'code';
+      let targetType: 'container' | 'component' | 'code';
+      if (currentLevel === 2) {
+        targetType = 'container';
+      } else if (currentLevel === 3) {
+        targetType = 'component';
+      } else {
+        targetType = 'code';
+      }
       const typeById = new Map(c4Model.elements.map(e => [e.id, e.type]));
       return { ...coverageMatrix, entries: coverageMatrix.entries.filter(e => typeById.get(e.elementId) === targetType) };
     })();
@@ -1690,7 +1702,7 @@ export function mountC4Viewer(
   function render(): void {
     if (destroyed) return;
     const colors = getColors();
-    const { c4Model, boundaries: boundaryInfos, t } = props;
+    const { c4Model, t } = props;
     const isDark = props.isDark ?? false;
     const selectedRepo = getSelectedRepo();
 
@@ -1732,9 +1744,10 @@ export function mountC4Viewer(
     // Level buttons
     for (let i = 0; i < levelBtns.length; i++) {
       const active = currentLevel === (i + 1);
+      const activeLevelColor = isDark ? colors.bg : '#fff';
       levelBtns[i].setAttribute('aria-pressed', String(active));
       levelBtns[i].style.cssText = active
-        ? `flex:1;padding:2px 0;font-size:0.75rem;font-weight:600;border-radius:4px;cursor:pointer;border:1px solid ${colors.accent};background:${colors.accent};color:${isDark ? colors.bg : '#fff'};`
+        ? `flex:1;padding:2px 0;font-size:0.75rem;font-weight:600;border-radius:4px;cursor:pointer;border:1px solid ${colors.accent};background:${colors.accent};color:${activeLevelColor};`
         : `flex:1;padding:2px 0;font-size:0.75rem;font-weight:600;border-radius:4px;cursor:pointer;border:1px solid ${colors.border};background:transparent;color:${colors.textSecondary};`;
     }
 
@@ -1747,11 +1760,13 @@ export function mountC4Viewer(
     const communityDisabled = currentLevel < 3 || (showCommunity && !codeGraphState.graph);
     communityBtn.style.cssText = btnStyle(showCommunity && currentLevel >= 3, communityDisabled);
     communityBtn.disabled = communityDisabled;
-    communityBtn.title = currentLevel < 3
-      ? t('c4.community.disabledLevel')
-      : (showCommunity && !codeGraphState.graph)
-        ? t('c4.community.disabledNoData')
-        : t('c4.community.toggle');
+    if (currentLevel < 3) {
+      communityBtn.title = t('c4.community.disabledLevel');
+    } else if (showCommunity && !codeGraphState.graph) {
+      communityBtn.title = t('c4.community.disabledNoData');
+    } else {
+      communityBtn.title = t('c4.community.toggle');
+    }
     communityBtn.setAttribute('aria-label', t('c4.community.toggle'));
     communityBtn.setAttribute('aria-pressed', String(showCommunity && currentLevel >= 3));
     ghostEdgeBtn.style.cssText = btnStyle(tcValue.enabled);
@@ -1829,7 +1844,14 @@ export function mountC4Viewer(
       })();
       const communityTree_ = (() => {
         if (!communityOverlayL3 || !codeGraphState.graph || !c4Model) return undefined;
-        const maxDepth = currentLevel === 2 ? 'container' : currentLevel === 3 ? 'component' : 'code';
+        let maxDepth: 'container' | 'component' | 'code';
+        if (currentLevel === 2) {
+          maxDepth = 'container';
+        } else if (currentLevel === 3) {
+          maxDepth = 'component';
+        } else {
+          maxDepth = 'code';
+        }
         return buildCommunityTree({ c4Model, communityOverlay: communityOverlayL3, communities: codeGraphState.graph.communities, communitySummaries: codeGraphState.graph.communitySummaries, maxDepth });
       })();
       const node = communityTree_?.find(n => n.communityId === cid) ?? null;
@@ -1888,22 +1910,13 @@ export function mountC4Viewer(
         return (elem.type === 'code' || elem.type === 'component') ? elem.id : '';
       })();
       if (!selectedCodeElementId) {
-        l5Placeholder.textContent = t('c4.level.L5.emptySelection');
-        l5Placeholder.style.color = colors.textSecondary;
-        // destroy main graph canvas if visible
-        if (graphCanvasHandle) { graphCanvasHandle.destroy(); graphCanvasHandle = null; }
+        showL5Placeholder(t('c4.level.L5.emptySelection'), colors.textSecondary);
       } else if (fnGraphState.loading) {
-        l5Placeholder.textContent = t('viewer.loading');
-        l5Placeholder.style.color = colors.textSecondary;
-        if (graphCanvasHandle) { graphCanvasHandle.destroy(); graphCanvasHandle = null; }
+        showL5Placeholder(t('viewer.loading'), colors.textSecondary);
       } else if (fnGraphState.error) {
-        l5Placeholder.textContent = t('c4.level.L5.error');
-        l5Placeholder.style.color = '#F44336';
-        if (graphCanvasHandle) { graphCanvasHandle.destroy(); graphCanvasHandle = null; }
-      } else if (fnGraphState.data && fnGraphState.data.nodes.length === 0) {
-        l5Placeholder.textContent = t('c4.level.L5.emptyNoFunctions');
-        l5Placeholder.style.color = colors.textSecondary;
-        if (graphCanvasHandle) { graphCanvasHandle.destroy(); graphCanvasHandle = null; }
+        showL5Placeholder(t('c4.level.L5.error'), '#F44336');
+      } else if (fnGraphState.data?.nodes.length === 0) {
+        showL5Placeholder(t('c4.level.L5.emptyNoFunctions'), colors.textSecondary);
       } else if (fnGraphState.data) {
         l5Placeholder.style.display = 'none';
         const l5Doc = buildFunctionGraphDocument(fnGraphState.data, isDark);
@@ -1918,9 +1931,7 @@ export function mountC4Viewer(
           graphCanvasHandle.update({ document: l5Doc, viewport: l5Viewport, dispatch: (action) => { if (action.type === 'SET_VIEWPORT') { l5Viewport = action.viewport; scheduleRender(); } }, isDark });
         }
       } else {
-        l5Placeholder.textContent = t('c4.level.L5.emptySelection');
-        l5Placeholder.style.color = colors.textSecondary;
-        if (graphCanvasHandle) { graphCanvasHandle.destroy(); graphCanvasHandle = null; }
+        showL5Placeholder(t('c4.level.L5.emptySelection'), colors.textSecondary);
       }
     } else {
       l5Placeholder.style.display = 'none';
@@ -2034,7 +2045,14 @@ export function mountC4Viewer(
         return computeCommunityOverlay(props.c4Model, codeGraphState.graph, 3, getSelectedRepo() || null);
       })();
       if (!communityOverlayL3) return undefined;
-      const maxDepth = currentLevel === 2 ? 'container' as const : currentLevel === 3 ? 'component' as const : 'code' as const;
+      let maxDepth: 'container' | 'component' | 'code';
+      if (currentLevel === 2) {
+        maxDepth = 'container';
+      } else if (currentLevel === 3) {
+        maxDepth = 'component';
+      } else {
+        maxDepth = 'code';
+      }
       return buildCommunityTree({ c4Model: props.c4Model, communityOverlay: communityOverlayL3, communities: codeGraphState.graph.communities, communitySummaries: codeGraphState.graph.communitySummaries, maxDepth });
     })();
     const repoOptions_ = getRepoOptions();
@@ -2257,8 +2275,9 @@ export function mountC4Viewer(
       } else {
         trendPanelHandle.update(trendProps);
       }
-    } else {
-      if (trendPanelHandle) { trendPanelHandle.destroy(); trendPanelHandle = null; }
+    } else if (trendPanelHandle) {
+      trendPanelHandle.destroy();
+      trendPanelHandle = null;
     }
 
     // ── Dead Code Detail (appended into elemInfoPanel for code elements) ──
@@ -2281,11 +2300,13 @@ export function mountC4Viewer(
         } else {
           deadCodeHandle.update(deadCodeProps);
         }
-      } else {
-        if (deadCodeHandle) { deadCodeHandle.destroy(); deadCodeHandle = null; }
+      } else if (deadCodeHandle) {
+        deadCodeHandle.destroy();
+        deadCodeHandle = null;
       }
-    } else {
-      if (deadCodeHandle) { deadCodeHandle.destroy(); deadCodeHandle = null; }
+    } else if (deadCodeHandle) {
+      deadCodeHandle.destroy();
+      deadCodeHandle = null;
     }
 
     // ── Matrix popup ──
@@ -2343,7 +2364,7 @@ export function mountC4Viewer(
               dataSig: matrixDataSig,
               isDark,
               level: dsmLevel,
-              onLevelChange: (lv: 'package' | 'component' | 'code') => { dsmLevel = lv; scheduleRender(); },
+              onLevelChange: (lv: MatrixLevel) => { dsmLevel = lv; scheduleRender(); },
               colors: matrixPanelColors,
               t: props.t,
             };
@@ -2375,7 +2396,7 @@ export function mountC4Viewer(
               dataSig: matrixDataSig,
               isDark,
               level: dsmLevel,
-              onLevelChange: (lv: 'package' | 'component' | 'code') => { dsmLevel = lv; scheduleRender(); },
+              onLevelChange: (lv: MatrixLevel) => { dsmLevel = lv; scheduleRender(); },
               colors: matrixPanelColors,
               t: props.t,
             };
@@ -2390,7 +2411,7 @@ export function mountC4Viewer(
           dataSig: matrixDataSig,
           isDark,
           level: dsmLevel,
-          onLevelChange: (lv: 'package' | 'component' | 'code') => { dsmLevel = lv; scheduleRender(); },
+          onLevelChange: (lv: MatrixLevel) => { dsmLevel = lv; scheduleRender(); },
           colors: matrixPanelColors,
           t: props.t,
         });
@@ -2530,7 +2551,7 @@ export function mountC4Viewer(
   }
 
   function updateOverlaySelects(colors: C4ThemeColors): void {
-    const { c4Model, coverageMatrix, complexityMatrix, importanceMatrix, deadCodeMatrix, centralityMatrix, roleMatrix, dsmMatrix, fileAnalysisEntries } = props;
+    const { coverageMatrix, complexityMatrix, importanceMatrix, deadCodeMatrix, centralityMatrix, roleMatrix, dsmMatrix, fileAnalysisEntries } = props;
     const t = props.t;
 
     // Rebuild overlay category options

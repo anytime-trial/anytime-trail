@@ -7,6 +7,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+/** 文字列をコードユニット順に比べる(ロケールで順序が変わらない)。 */
+function compareCodeUnits(a, b) {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
+
 /** cwd を Claude Code のメモリ格納ディレクトリ名へ変換する(例: /anytime-markdown → -anytime-markdown)。 */
 function encodeProjectDir(cwd) {
   return String(cwd).replace(/[\\/.]/g, '-');
@@ -19,7 +25,7 @@ function parseMemory(text) {
   const fm = /^---\n([\s\S]*?)\n---/.exec(text);
   if (fm) {
     name = /^name:\s*(\S+)/m.exec(fm[1])?.[1] ?? null;
-    type = /^\s*type:\s*([a-z]+)/m.exec(fm[1])?.[1] ?? null;
+    type = /^[ \t]*type:[ \t]*([a-z]+)/m.exec(fm[1])?.[1] ?? null;
   }
   const links = [...text.matchAll(/\[\[([^\][]+)\]\]/g)].map((m) => m[1].trim());
   return { name, type, links };
@@ -47,7 +53,7 @@ function detectDanglingClusters(memories, minReferrers = 2) {
   }
   return [...referrers.entries()]
     .filter(([, refs]) => refs.length >= minReferrers)
-    .map(([target, refs]) => ({ target, referrers: [...refs].sort(), count: refs.length }))
+    .map(([target, refs]) => ({ target, referrers: [...refs].sort(compareCodeUnits), count: refs.length }))
     .sort((a, b) => b.count - a.count || (a.target < b.target ? -1 : 1));
 }
 
@@ -77,7 +83,7 @@ function scanMemoryDir(dir) {
   const memories = [];
   const errors = [];
   const entries = fs.readdirSync(dir, { withFileTypes: true });
-  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  entries.sort((a, b) => compareCodeUnits(a.name, b.name));
   for (const e of entries) {
     if (!e.isFile() || !e.name.endsWith('.md') || e.name === 'MEMORY.md') continue;
     let text;

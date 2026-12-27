@@ -80,8 +80,8 @@ describe('GraphQueryEngine', () => {
     const result = engine.explain('src/hooks/useData');
     expect(result).not.toBeNull();
     expect(result!.node.label).toBe('useData');
-    expect(result!.incoming.length).toBe(1);
-    expect(result!.outgoing.length).toBe(1);
+    expect(result!.incoming).toHaveLength(1);
+    expect(result!.outgoing).toHaveLength(1);
   });
 
   it('path: 2ノード間の最短パスを返す', () => {

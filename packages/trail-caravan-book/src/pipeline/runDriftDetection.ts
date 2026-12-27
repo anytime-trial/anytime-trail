@@ -1,7 +1,6 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
 import { PipelineRunLedger } from './PipelineRunLedger';
-import { randomUUID } from 'node:crypto';
 
 import { detectRegressionClusters, detectSpecViolationClusters } from '../drift/recurringBugs';
 import { detectReviewUnfixed, detectReviewVsCode, detectRecurringReviewFindings } from '../drift/reviewClusters';

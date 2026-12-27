@@ -59,7 +59,7 @@ export class PythonNameResolver {
    */
   resolveCallee(callNode: Node): string | undefined {
     const fn = callNode.childForFieldName('function');
-    if (!fn || fn.type !== 'identifier') return undefined; // attribute / 動的は未解決
+    if (fn?.type !== 'identifier') return undefined; // attribute / 動的は未解決
     const name = fn.text;
     const bound = this.bindings.get(name);
     if (bound) return `file::${bound.file}::${bound.name}`;

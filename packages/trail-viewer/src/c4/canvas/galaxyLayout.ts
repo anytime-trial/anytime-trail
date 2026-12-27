@@ -71,8 +71,7 @@ export function computeCommunityLayout(community: CommunityGroup): {
   }
 
   const sortedByFanIn = [...community.entries].sort((a, b) => b.fanIn - a.fanIn);
-  const hubsByRole = sortedByFanIn.filter((e) => e.functionRole === 'hub');
-  const hub = hubsByRole[0] ?? sortedByFanIn[0]!;
+  const hub = sortedByFanIn.find((e) => e.functionRole === 'hub') ?? sortedByFanIn[0]!;
 
   const byRole = new Map<FunctionRole, FunctionAnalysisApiEntry[]>();
   for (const e of community.entries) {

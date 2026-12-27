@@ -37,13 +37,16 @@ export function aggregateDeadCodeForElement(
 
   const score = Math.max(...entries.map((e) => e.deadCodeScore));
   const allIgnored = entries.every((e) => e.isIgnored);
-  const judgment: DeadCodeJudgment = allIgnored
-    ? 'ignored'
-    : score >= 70
-      ? 'strong'
-      : score >= 40
-        ? 'review'
-        : 'healthy';
+  let judgment: DeadCodeJudgment;
+  if (allIgnored) {
+    judgment = 'ignored';
+  } else if (score >= 70) {
+    judgment = 'strong';
+  } else if (score >= 40) {
+    judgment = 'review';
+  } else {
+    judgment = 'healthy';
+  }
 
   const signals: DeadCodeSignals = {
     orphan: entries.some((e) => e.signals.orphan),

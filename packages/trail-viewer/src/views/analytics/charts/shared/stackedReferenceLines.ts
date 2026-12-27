@@ -17,6 +17,10 @@ export interface StackedReferenceLinesProps {
   totalTurns: number;
 }
 
+function turnX(turn: number, plotW: number): number {
+  return LABEL_W + (turn - 0.5) * plotW;
+}
+
 export function mountStackedReferenceLines(
   container: HTMLElement,
   initial: StackedReferenceLinesProps,
@@ -29,10 +33,6 @@ export function mountStackedReferenceLines(
   container.appendChild(root);
 
   let svg: SVGSVGElement | null = null;
-
-  function turnX(turn: number, plotW: number): number {
-    return LABEL_W + (turn - 0.5) * plotW;
-  }
 
   function render(): void {
     if (width <= 0 || props.totalTurns <= 0) {

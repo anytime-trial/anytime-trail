@@ -52,5 +52,5 @@ export function shouldRefetchForViewport(last: ViewportBox | null, next: Viewpor
 
 /** クエリ文字列に載せる形（`minX,minY,maxX,maxY`）。サーバの parseBbox と対。 */
 export function formatBboxParam(box: ViewportBox): string {
-  return [box.minX, box.minY, box.maxX, box.maxY].map((n) => String(n)).join(',');
+  return [box.minX, box.minY, box.maxX, box.maxY].map(String).join(',');
 }

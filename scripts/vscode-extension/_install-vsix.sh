@@ -13,16 +13,16 @@ set -euo pipefail
 
 VSIX_PATH="${1:?usage: _install-vsix.sh <vsix-path>}"
 
-if [ ! -f "$VSIX_PATH" ]; then
+if [[ ! -f "$VSIX_PATH" ]]; then
   echo "[install-vsix] vsix not found: $VSIX_PATH" >&2
   exit 1
 fi
 
 # Pick the freshest available socket if the current hint is missing or stale.
-if [ -z "${VSCODE_IPC_HOOK_CLI:-}" ] || [ ! -S "${VSCODE_IPC_HOOK_CLI:-}" ]; then
+if [[ -z "${VSCODE_IPC_HOOK_CLI:-}" ]] || [[ ! -S "${VSCODE_IPC_HOOK_CLI:-}" ]]; then
   LATEST_SOCK="$(ls -t /tmp/vscode-ipc-*.sock 2>/dev/null | head -n 1 || true)"
-  if [ -n "$LATEST_SOCK" ] && [ -S "$LATEST_SOCK" ]; then
-    if [ -n "${VSCODE_IPC_HOOK_CLI:-}" ]; then
+  if [[ -n "$LATEST_SOCK" ]] && [[ -S "$LATEST_SOCK" ]]; then
+    if [[ -n "${VSCODE_IPC_HOOK_CLI:-}" ]]; then
       echo "[install-vsix] stale VSCODE_IPC_HOOK_CLI=$VSCODE_IPC_HOOK_CLI -> using $LATEST_SOCK" >&2
     else
       echo "[install-vsix] VSCODE_IPC_HOOK_CLI unset -> using $LATEST_SOCK" >&2

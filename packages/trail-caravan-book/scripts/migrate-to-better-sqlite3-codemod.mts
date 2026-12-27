@@ -18,8 +18,8 @@
  * テストファイルは対象外 (Phase 3.5 で個別対応)。
  */
 
-import * as fs from 'fs';
-import * as path from 'path';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
 const SRC_ROOT = path.join(PROJECT_ROOT, 'src');
@@ -43,7 +43,7 @@ function* walk(dir: string): IterableIterator<string> {
 
 function relativeImport(fromFile: string): string {
   const dir = path.dirname(fromFile);
-  const rel = path.relative(dir, TYPES_PATH).replace(/\\/g, '/').replace(/\.ts$/, '');
+  const rel = path.relative(dir, TYPES_PATH).replaceAll('\\', '/').replace(/\.ts$/, '');
   return rel.startsWith('.') ? rel : `./${rel}`;
 }
 

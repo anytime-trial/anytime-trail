@@ -378,7 +378,7 @@ describe('CodeGraphService.generate()', () => {
     const key = (e: { source: string; target: string }) => `${e.source} ${e.target}`;
     const keys = graph.edges.map(key);
     const uniqueKeys = new Set(keys);
-    expect(keys.length).toBe(uniqueKeys.size);
+    expect(keys).toHaveLength(uniqueKeys.size);
   });
 });
 

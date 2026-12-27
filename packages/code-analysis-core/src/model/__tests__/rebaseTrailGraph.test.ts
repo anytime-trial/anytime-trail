@@ -104,7 +104,7 @@ describe('mergeTrailGraphs', () => {
     const ids = merged.nodes.map((n) => n.id);
     expect(ids).toContain('file::frontend/src/app.ts');
     expect(ids).toContain('file::backend/app.py');
-    expect(merged.edges.length).toBe(ts.edges.length);
+    expect(merged.edges).toHaveLength(ts.edges.length);
     expect(merged.metadata.fileCount).toBe(merged.nodes.filter((n) => n.type === 'file').length);
   });
 });
