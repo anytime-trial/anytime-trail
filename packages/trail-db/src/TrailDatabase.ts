@@ -6198,12 +6198,13 @@ export class TrailDatabase {
     return typeof val === 'string' ? val : null;
   }
 
-  saveReleaseGraph(graph: TrailGraph, tsconfigPath: string, tag: string): void {
+  /** `knownReleaseId` を省くとタグから引く（同じタグが複数のリポジトリにあると、どれに保存するかは決まらない）。 */
+  saveReleaseGraph(graph: TrailGraph, tsconfigPath: string, tag: string, knownReleaseId?: number): void {
     const db = this.ensureDb();
     // release 側の上書き保存も保護対象（current 側との非対称防止）。デバウンスで過剰退避にはならない。
     this.maybeSnapshotKb('activity_release_graphs');
     // flip 後 activity_release_graphs は release_id PK。tag を解決してから保存する。
-    const releaseId = this.releaseIdForTag(db, tag);
+    const releaseId = knownReleaseId ?? this.releaseIdForTag(db, tag);
     if (releaseId == null) {
       this.logger.warn(`[saveReleaseGraph] no release for tag=${tag}, skip`);
       return;
@@ -10598,7 +10599,7 @@ export class TrailDatabase {
    * Throws on unrecoverable errors; caller is responsible for worktree cleanup in finally.
    */
   private async analyzeOneRelease(
-    tag: string,
+    { releaseId, tag }: { releaseId: number; tag: string },
     gitRoot: string,
     tmpDir: string,
     opts: { tsconfigPath: string; git: ExecFileGitService; analyzeFn: AnalyzeFunction; excludePatterns: readonly string[]; onProgress?: (message: string) => void },
@@ -10626,14 +10627,15 @@ export class TrailDatabase {
     if (excludePatterns.length > 0) exclude.add([...excludePatterns]);
     const graph = await analyzeFn({ tsconfigPath: worktreeTsconfig, exclude });
 
-    this.saveReleaseGraph(graph, tsconfigPath, tag);
+    this.saveReleaseGraph(graph, tsconfigPath, tag, releaseId);
     onProgress?.(`Release ${tag} analyzed: ${graph.nodes.length} nodes, ${graph.edges.length} edges`);
     return true;
   }
 
-  /** リポジトリごとの、リリース日の新しい順の順位（日付なしは最後）。解析の対象と削除の対象で同じ順を使う。 */
+  /** リポジトリごとの、リリース日の新しい順の順位（日付なしは最後）。解析の対象と削除の対象で同じ順を使う。
+   * 秒までの値とミリ秒までの値が混在し得るので、文字列でなく時刻として比べる。 */
   private static readonly RELEASE_RANK_SQL =
-    `ROW_NUMBER() OVER (PARTITION BY r.repo_id ORDER BY COALESCE(r.released_at, '') DESC, r.release_id DESC)`;
+    `ROW_NUMBER() OVER (PARTITION BY r.repo_id ORDER BY julianday(r.released_at) DESC, r.release_id DESC)`;
 
   /**
    * activity_release_graphs を、リポジトリごとに新しい {@link RELEASE_GRAPH_KEEP_COUNT} 件だけ残して消す。
@@ -10661,20 +10663,21 @@ export class TrailDatabase {
     return staleIds.length;
   }
 
-  /** グラフを持たせるリリース（リポジトリごとの直近 {@link RELEASE_GRAPH_KEEP_COUNT} 件）のタグを、新しい順に返す。 */
-  private getReleaseTagsToAnalyze(): string[] {
+  /** グラフを持たせるリリース（リポジトリごとの直近 {@link RELEASE_GRAPH_KEEP_COUNT} 件）を返す。 */
+  private getReleasesToAnalyze(): Array<{ releaseId: number; tag: string }> {
     const result = this.ensureDb().exec(
-      `SELECT tag FROM (
-         SELECT r.tag, r.released_at, ${TrailDatabase.RELEASE_RANK_SQL} AS rank FROM activity_releases r
-       ) WHERE rank <= ? ORDER BY released_at DESC`,
+      `SELECT release_id, tag FROM (
+         SELECT r.release_id, r.tag, ${TrailDatabase.RELEASE_RANK_SQL} AS rank FROM activity_releases r
+       ) WHERE rank <= ? ORDER BY rank`,
       [RELEASE_GRAPH_KEEP_COUNT],
     );
-    return result[0]?.values?.map((row) => String(row[0])) ?? [];
+    return result[0]?.values?.map((row) => ({ releaseId: Number(row[0]), tag: String(row[1]) })) ?? [];
   }
 
   /**
    * リポジトリごとの直近 {@link RELEASE_GRAPH_KEEP_COUNT} 件のリリースを git worktree でチェックアウトして解析し、
-   * activity_release_graphs に保存する。既にグラフがあるタグは飛ばす。最後に、あふれた古いグラフを消す。
+   * activity_release_graphs に保存する。既にグラフがあるリリースは飛ばす。
+   * タグは (repo_id, tag) で一意なので、有無の判定も保存も release_id で行う。最後に、あふれた古いグラフを消す。
    */
   async analyzeReleases(
     gitRoot: string,
@@ -10682,31 +10685,20 @@ export class TrailDatabase {
     onProgress?: (message: string) => void,
     excludePatterns: readonly string[] = ['.worktrees', '.vscode-test', '__tests__', 'fixtures'],
   ): Promise<number> {
-    const db = this.ensureDb();
-    const tags = this.getReleaseTagsToAnalyze();
-    if (tags.length === 0) return 0;
-
-    // flip 後 activity_release_graphs は release_id FK。dedup は tag ベースのため releases へ JOIN する。
-    const existingResult = db.exec(
-      `SELECT r.tag FROM activity_release_graphs rg JOIN activity_releases r ON r.release_id = rg.release_id`,
-    );
-    const existingIds = new Set<string>(
-      existingResult[0]?.values?.map((r) => r[0] as string) ?? [],
-    );
+    const releases = this.getReleasesToAnalyze();
+    if (releases.length === 0) return 0;
 
     const git = new ExecFileGitService(gitRoot);
     const tsconfigPath = path.join(gitRoot, 'tsconfig.json');
+    const existing = this.getReleaseGraphVersions();
     let count = 0;
 
-    for (const tag of tags) {
-      if (existingIds.has(tag)) continue;
+    for (const { releaseId, tag } of releases) {
+      if (existing.has(releaseId)) continue;
       const tmpDir = path.join(os.tmpdir(), `trail-release-${tag.replaceAll('/', '-')}`);
       try {
-        const saved = await this.analyzeOneRelease(tag, gitRoot, tmpDir, { tsconfigPath, git, analyzeFn, excludePatterns, onProgress });
-        if (saved) {
-          existingIds.add(tag);
-          count++;
-        }
+        const saved = await this.analyzeOneRelease({ releaseId, tag }, gitRoot, tmpDir, { tsconfigPath, git, analyzeFn, excludePatterns, onProgress });
+        if (saved) count++;
       } catch (e) {
         onProgress?.(`Skipping ${tag}: ${e instanceof Error ? e.message : String(e)}`);
       } finally {

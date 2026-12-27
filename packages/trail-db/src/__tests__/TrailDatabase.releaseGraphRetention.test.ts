@@ -4,19 +4,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { TrailDatabase } from '../TrailDatabase';
 import { createTestTrailDatabase } from './support/createTestDb';
+import { emptyGraph, rawDb } from './support/releaseGraphFixture';
 
-type RawDb = {
-  run(sql: string, params?: unknown[]): void;
-  exec(sql: string): Array<{ values: unknown[][] }>;
-};
-type Graph = Parameters<TrailDatabase['saveReleaseGraph']>[0];
-const rawDb = (db: TrailDatabase): RawDb => (db as unknown as { ensureDb(): RawDb }).ensureDb();
-
-const graph = {
-  metadata: { projectRoot: '/r', analyzedAt: '2026-01-01T00:00:00.000Z', version: '1', tsconfig: '', tsconfigPath: '' },
-  nodes: [],
-  edges: [],
-} as unknown as Graph;
+const graph = emptyGraph('2026-01-01T00:00:00.000Z');
 
 const day = (n: number): string => `2026-01-${String(n).padStart(2, '0')}T00:00:00.000Z`;
 
@@ -26,12 +16,8 @@ function addRelease(db: TrailDatabase, id: number, tag: string, releasedAt: stri
   ]);
 }
 
-function graphTags(db: TrailDatabase): string[] {
-  const rows = rawDb(db).exec(
-    'SELECT r.tag FROM activity_release_graphs g JOIN activity_releases r USING (release_id) ORDER BY r.tag',
-  );
-  return (rows[0]?.values ?? []).map((v) => String(v[0]));
-}
+/** グラフのあるリリースのタグ（current のグラフは、このテストでは作らない）。 */
+const graphTags = (db: TrailDatabase): string[] => db.getTrailGraphIds().sort((a, b) => a.localeCompare(b));
 
 describe('リリースグラフの保持件数', () => {
   let db: TrailDatabase;
@@ -67,6 +53,17 @@ describe('リリースグラフの保持件数', () => {
     expect(graphTags(db)).toEqual(['a2', 'a3', 'a4', 'a5', 'a6']);
   });
 
+  it('日時の精度が違っても、時刻の順で新しいものを残す', () => {
+    addRelease(db, 1, 'older', '2026-01-01T00:00:00Z', 101);
+    addRelease(db, 2, 'newer', '2026-01-01T00:00:00.500Z', 101);
+    for (let i = 3; i <= 6; i++) addRelease(db, i, `a${i}`, day(i), 101);
+    for (const tag of ['older', 'newer', 'a3', 'a4', 'a5', 'a6']) db.saveReleaseGraph(graph, '/tsconfig.json', tag);
+
+    db.pruneReleaseGraphs();
+
+    expect(graphTags(db)).toEqual(['a3', 'a4', 'a5', 'a6', 'newer']);
+  });
+
   describe('analyzeReleases', () => {
     let gitRoot: string;
     beforeEach(() => {
@@ -97,6 +94,17 @@ describe('リリースグラフの保持件数', () => {
 
       expect(await db.analyzeReleases(gitRoot, analyze)).toBe(0);
       expect(analyze).toHaveBeenCalledTimes(4);
+    });
+
+    it('同じタグが別のリポジトリの古いリリースにあっても、作っては消すを繰り返さない', async () => {
+      // リポジトリ 101 では t1 が古く、102 では唯一のリリース
+      addRelease(db, 20, 'relgraph-t1', day(20), 102);
+      const analyze = jest.fn(() => graph);
+
+      expect(await db.analyzeReleases(gitRoot, analyze)).toBe(6);
+      expect([...db.getReleaseGraphVersions().keys()].sort((a, b) => a - b)).toEqual([3, 4, 5, 6, 7, 20]);
+
+      expect(await db.analyzeReleases(gitRoot, analyze)).toBe(0);
     });
 
     it('直近のリリースを解析できないときは、残っている古いグラフを消さない', async () => {
