@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Logs from earlier daemon sessions were never deleted. The retention periods (3 days for debug, 30 days for info, 90 days for warnings and errors) now apply to them as well.
 - Pipeline run history was kept forever. Successful runs are now deleted after 30 days, and failed, partial, and skipped runs after 90 days. Runs that still have logs are kept.
 - Code facts of past commits accumulated in `caravan-book.db` each time code was analyzed. The next time a repository's code is analyzed, its older commits are removed, except for facts that relations still cite as their source.
+- The data behind the C4 model and DSM of every release was kept forever. Only the 5 most recent releases of each repository are kept now, and older ones are deleted the next time releases are analyzed. The release selector of the C4 model therefore lists only those 5. Release records and statistics are kept. Older data on the sync target (Supabase or PostgreSQL) is removed by the next sync.
 
 ### Removed
 
