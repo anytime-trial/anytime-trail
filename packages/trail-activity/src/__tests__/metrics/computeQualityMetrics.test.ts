@@ -19,7 +19,7 @@ describe('computeQualityMetrics', () => {
 
   it('returns 3 unmeasured metrics (MTTR is now measured)', () => {
     const result = computeQualityMetrics(emptyInputs(), range);
-    expect(result.unmeasured.length).toBe(3);
+    expect(result.unmeasured).toHaveLength(3);
     const ids = result.unmeasured.map((u) => u.id);
     expect(ids).toContain('aiQualityEfficiencyScore');
     expect(ids).toContain('recoveryRate');

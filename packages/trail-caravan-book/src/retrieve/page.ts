@@ -16,5 +16,5 @@ export interface Page<T> {
  */
 export function totalOf(rows: ReturnType<CaravanDbConnection['exec']>): number {
   const first = rows[0]?.values[0];
-  return first === undefined ? 0 : Number(first[first.length - 1]);
+  return first === undefined ? 0 : Number(first.at(-1));
 }

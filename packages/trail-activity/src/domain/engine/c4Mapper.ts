@@ -41,7 +41,7 @@ export function mapFileToC4Elements(
   // Strategy 2 の `^packages/` fallback の両方で必要。
   // POSIX のファイル名には \ を含められるため、ドライブ・UNC 形式だけを変換する。
   const isWindowsPath = /^[A-Za-z]:[\\/]/.test(filePath) || filePath.startsWith('\\\\');
-  const pathWithSeparators = isWindowsPath ? filePath.replace(/\\/g, '/') : filePath;
+  const pathWithSeparators = isWindowsPath ? filePath.replaceAll('\\', '/') : filePath;
   const pkgIdx = pathWithSeparators.indexOf('packages/');
   const normalizedPath = pkgIdx > 0 ? pathWithSeparators.slice(pkgIdx) : pathWithSeparators;
 

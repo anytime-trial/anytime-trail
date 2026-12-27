@@ -12,5 +12,5 @@ export function packagePathCondition(column: string, pkg: string): { sql: string
     // 空のまま返すと packages//% になり、黙って 0 件になる（「該当なし」と区別できない）
     throw new Error(`package must name a directory under packages/: ${JSON.stringify(pkg)}`);
   }
-  return { sql: `${column} LIKE ? ESCAPE '\\'`, params: [`packages/${segment}/%`] };
+  return { sql: String.raw`${column} LIKE ? ESCAPE '\'`, params: [`packages/${segment}/%`] };
 }

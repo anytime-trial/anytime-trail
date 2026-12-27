@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { getCaravanBookDbPath, type LepStage } from '@anytime-markdown/trail-caravan-book';
 import { seedAnalyzeExclude } from '@anytime-markdown/trail-activity/analyzeExclude';
 import { resolveBundledNativeBinding, TrailDatabase } from '@anytime-markdown/trail-db';
-import type { AnalyzeAllPipelineResult, LepConfig } from '@anytime-markdown/trail-server';
+import type { LepConfig } from '@anytime-markdown/trail-server';
 import { findTsconfigCandidates, hasPythonFiles } from '@anytime-markdown/trail-server/analyze-utils';
 import {
 	DEFAULT_LEP_CONFIG,
@@ -112,6 +112,22 @@ function isAnalyzeAllEnabled(): boolean {
 
 // setupServerCallbacks は削除 — openDocLink / openFile は TrailDaemonHttpClient
 // の IPC イベントリスナーとして activate 内で直接 wire する。
+
+/** 設計書を Anytime Markdown で開く。入っていなければ既定のエディタで開く。 */
+async function openDocLink(uri: vscode.Uri): Promise<void> {
+	try {
+		await vscode.commands.executeCommand('vscode.openWith', uri, 'anytimeMarkdown');
+		return;
+	} catch (err) {
+		TrailLogger.warn(`[open-doc-link] vscode.openWith(anytimeMarkdown) failed, falling back: ${String(err)}`);
+	}
+	try {
+		await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
+	} catch (err) {
+		TrailLogger.error(`[open-doc-link] openTextDocument fallback failed: ${String(err)}`);
+		void vscode.window.showWarningMessage(`Failed to open: ${uri.fsPath}`);
+	}
+}
 
 export async function activate(context: vscode.ExtensionContext) {
 	extensionDistPath = path.join(context.extensionUri.fsPath, 'dist');
@@ -373,7 +389,6 @@ export async function activate(context: vscode.ExtensionContext) {
 	}
 	// --- 外部デーモン検出ここまで ---
 
-	const gitRoot = wsRootForDb;
 	const caravanDbPathForServer = wsRootForDb ? getCaravanBookDbPath(wsRootForDb) : undefined;
 
 	// CaravanBookService — ingest pipeline を周期実行する長寿命サービス。
@@ -484,7 +499,8 @@ export async function activate(context: vscode.ExtensionContext) {
 						tsconfigPath,
 						analyzeChildPath: path.join(extensionDistPath, 'analyze-child.js'),
 					}) as { durationMs: number } | undefined;
-					TrailLogger.info(`C4 analysis [${repoName}]: completed${result ? ` in ${result.durationMs}ms` : ''}`);
+					const duration = result ? ` in ${result.durationMs}ms` : '';
+					TrailLogger.info(`C4 analysis [${repoName}]: completed${duration}`);
 				},
 			);
 			vscode.window.showInformationMessage('C4 analysis completed.');
@@ -611,19 +627,7 @@ export async function activate(context: vscode.ExtensionContext) {
 				}
 				const uri = vscode.Uri.file(fsPath);
 				TrailLogger.info(`[open-doc-link] opening ${fsPath}`);
-				vscode.commands.executeCommand('vscode.openWith', uri, 'anytimeMarkdown').then(
-					undefined,
-					(err) => {
-						TrailLogger.warn(`[open-doc-link] vscode.openWith(anytimeMarkdown) failed, falling back: ${String(err)}`);
-						vscode.workspace.openTextDocument(uri).then(
-							(doc) => vscode.window.showTextDocument(doc),
-							(err2) => {
-								TrailLogger.error(`[open-doc-link] openTextDocument fallback failed: ${String(err2)}`);
-								void vscode.window.showWarningMessage(`Failed to open: ${fsPath}`);
-							},
-						);
-					},
-				);
+				void openDocLink(uri);
 			});
 
 			// IPC イベント: openFile → VS Code でファイルを開く

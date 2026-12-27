@@ -118,7 +118,7 @@ describe('sessions.repo_name is derived from JSONL cwd', () => {
 
       expect(repoNameOf(db, 'sid-idem')).toBe('anytime-lab');
       const migrationRows = inner(db).exec("SELECT key FROM _migrations WHERE key = 'sessions_repo_name_from_cwd_v1'")[0]?.values ?? [];
-      expect(migrationRows.length).toBe(1);
+      expect(migrationRows).toHaveLength(1);
     });
   });
 
@@ -189,7 +189,7 @@ describe('sessions.repo_name is derived from JSONL cwd', () => {
       const rows = inner(db).exec(
         "SELECT key FROM _migrations WHERE key = 'sessions_repo_name_from_git_root_v2'",
       )[0]?.values ?? [];
-      expect(rows.length).toBe(1);
+      expect(rows).toHaveLength(1);
     });
   });
 });

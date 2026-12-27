@@ -104,7 +104,8 @@ export function hasFts5(conn: CaravanDbConnection): boolean {
       `CREATE VIRTUAL TABLE temp.__fts5_probe USING fts5(content); DROP TABLE temp.__fts5_probe`,
     );
     supported = true;
-  } catch (_error) {
+  } catch {
+    // 例外は「この SQLite に FTS5 が無い」という判定結果そのもの。FTS5 が要る migration だけが飛ばされる。
     supported = false;
   }
   cachedFts5.set(conn, supported);

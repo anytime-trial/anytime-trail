@@ -15,7 +15,6 @@ import { JUDGMENT_LOG_SCOPE, runJudgmentLogIncremental } from '../pipeline/runJu
 import { runDriftDetection } from '../pipeline/runDriftDetection';
 import { resolveJudgmentLogTasksDir } from '../ingest/judgment-log/resolveTasksDir';
 import { resolveMainWorktreeRoot } from '../ingest/judgment-log/mainWorktreeRoot';
-import { PipelineRunLedger } from '../pipeline/PipelineRunLedger';
 import type { PipelineStatusWriter } from '../status/PipelineStatusWriter';
 import type { PipelineLogger } from './types';
 

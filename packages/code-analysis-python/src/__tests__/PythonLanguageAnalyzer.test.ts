@@ -14,7 +14,7 @@ describe('PythonLanguageAnalyzer', () => {
     const graph = analyzer.analyze({ projectRoot: ROOT });
 
     // ファイル: app.py / pkg/__init__.py / pkg/models.py
-    expect(graph.nodes.filter((n) => n.type === 'file').length).toBe(3);
+    expect(graph.nodes.filter((n) => n.type === 'file')).toHaveLength(3);
     expect(graph.metadata.fileCount).toBe(3);
     // クラス: Animal / Dog / Puppy
     const classes = graph.nodes.filter((n) => n.type === 'class').map((n) => n.label).sort();

@@ -477,7 +477,7 @@ export function parseTargetMarker(body: string): string | null {
  * 行末や本文中の `:<line>` `:<line>-<line>` サフィックスは除去してパスのみ返す。
  * 一致なしは null。
  */
-const FILE_EXT_RE = String.raw`(?:${KNOWN_FILE_EXT_SOURCE})`;
+const FILE_EXT_RE = `(?:${KNOWN_FILE_EXT_SOURCE})`;
 const PATH_TOKEN_RE = new RegExp(
   String.raw`(?:packages\/[\w@.\-]+\/)?(?:src|tests?|spec|scripts|\.github\/workflows|docs|public|migrations)\/[\w./\-]+\.${FILE_EXT_RE}(?::\d+(?:-\d+)?)?`,
   'g',
@@ -512,7 +512,7 @@ function maskNonPathTokens(text: string): string {
     .replaceAll('**', ' ')
     // 先頭の \S* は [*?] と重なり super-linear になる（Sonar S8786）。
     // 最初の * / ? までを非グロブ文字に限ることで境界を一意にする（一致範囲は同じ）。
-    .replace(/[^\s*?]*[*?]\S*/g, ' ');
+    .replace(/\S+/g, (token) => (/[*?]/.test(token) ? ' ' : token));
 }
 
 export function extractTargetFromFinding(text: string): string | null {

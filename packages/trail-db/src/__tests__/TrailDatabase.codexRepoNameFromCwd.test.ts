@@ -170,6 +170,6 @@ describe('migration: backfillCodexRepoNameFromCwd_v3', () => {
 
     expect(repoNameOf(db, 'sid-idem')).toBe('first-repo');
     const keys = inner(db).exec('SELECT key FROM _migrations WHERE key = ?', [MIGRATION_KEY])[0]?.values ?? [];
-    expect(keys.length).toBe(1);
+    expect(keys).toHaveLength(1);
   });
 });

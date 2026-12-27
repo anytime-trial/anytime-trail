@@ -21,7 +21,7 @@ export interface RemoteErrorLike {
  * 再試行しても結果が変わらない SQLSTATE クラス。
  * 22 = data exception / 23 = integrity constraint violation / 42 = syntax or access rule violation。
  */
-const NON_RETRYABLE_SQLSTATE_CLASSES = ['22', '23', '42'];
+const NON_RETRYABLE_SQLSTATE_CLASSES: ReadonlySet<string> = new Set(['22', '23', '42']);
 
 /** ゲートウェイが返す HTML エラーページ（PostgREST の JSON ではない）を検出する。 */
 export function isHtmlErrorPage(message: string): boolean {
@@ -32,7 +32,7 @@ export function isRetryableRemoteError(error: RemoteErrorLike): boolean {
   const code = error.code ?? '';
   // PostgREST が返す SQLSTATE。制約違反・型不正・スキーマ不整合は再試行しても無駄。
   if (/^\d{5}$/.test(code)) {
-    return !NON_RETRYABLE_SQLSTATE_CLASSES.includes(code.slice(0, 2));
+    return !NON_RETRYABLE_SQLSTATE_CLASSES.has(code.slice(0, 2));
   }
   // PGRST0xx は PostgREST → DB の接続断・スキーマキャッシュ読込失敗 (503) で一過性。
   // PGRST1xx/2xx/3xx はリクエスト/スキーマ/認証の不正で、再試行しても変わらない。

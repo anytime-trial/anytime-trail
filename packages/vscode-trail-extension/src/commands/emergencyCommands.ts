@@ -212,6 +212,23 @@ async function recordSafePointCommand(deps: EmergencyCommandDeps): Promise<void>
   }
 }
 
+/** セーフポイントの一覧を取る。取れなければ画面に知らせて null を返す。 */
+async function fetchSafePoints(deps: EmergencyCommandDeps): Promise<SafePointDto[] | null> {
+  try {
+    const serverUrl = deps.getServerUrl();
+    if (serverUrl === undefined) throw new Error('trail daemon is not connected');
+    const res = await fetch(`${serverUrl}/api/trail/safe-points?limit=50`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return ((await res.json()) as { safePoints: SafePointDto[] }).safePoints;
+  } catch (err) {
+    TrailLogger.error('rollbackToSafePoint: list failed', err);
+    void vscode.window.showErrorMessage(
+      'Failed to list safe points (trail daemon not running?).',
+    );
+    return null;
+  }
+}
+
 async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<void> {
   const wsRoot = deps.getWorkspacePath();
   if (!wsRoot) {
@@ -219,20 +236,8 @@ async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<v
     return;
   }
 
-  let safePoints: SafePointDto[];
-  try {
-    const serverUrl = deps.getServerUrl();
-    if (serverUrl === undefined) throw new Error('trail daemon is not connected');
-    const res = await fetch(`${serverUrl}/api/trail/safe-points?limit=50`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    safePoints = ((await res.json()) as { safePoints: SafePointDto[] }).safePoints;
-  } catch (err) {
-    TrailLogger.error('rollbackToSafePoint: list failed', err);
-    void vscode.window.showErrorMessage(
-      'Failed to list safe points (trail daemon not running?).',
-    );
-    return;
-  }
+  const safePoints = await fetchSafePoints(deps);
+  if (safePoints === null) return;
   if (safePoints.length === 0) {
     void vscode.window.showInformationMessage('No safe points recorded yet.');
     return;

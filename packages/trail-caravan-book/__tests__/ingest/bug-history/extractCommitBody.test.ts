@@ -36,7 +36,7 @@ describe('extractCommitBody', () => {
     const longBody = 'あ'.repeat(BODY_EXCERPT_MAX_CHARS + 500);
     const msg = `fix: s\n\n${longBody}`;
     const result = extractCommitBody(msg);
-    expect(result.length).toBe(BODY_EXCERPT_MAX_CHARS + 1); // cap + '…'
+    expect(result).toHaveLength(BODY_EXCERPT_MAX_CHARS + 1); // cap + '…'
     expect(result.endsWith('…')).toBe(true);
   });
 

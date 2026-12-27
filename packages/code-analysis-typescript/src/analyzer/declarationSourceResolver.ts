@@ -70,7 +70,10 @@ export function resolveDeclarationToSource(
   // 変われば大小文字の相対順が入れ替わり、代表ソースの選択がマシン依存になる。
   const underPkg = [...byNormalized.keys()]
     .filter((p) => isUnder(p, pkg))
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    .sort((a, b) => {
+      if (a < b) return -1;
+      return a > b ? 1 : 0;
+    });
   if (underPkg.length === 0) return null;
 
   const chosen =

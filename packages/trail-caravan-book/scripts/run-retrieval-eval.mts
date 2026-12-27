@@ -76,7 +76,7 @@ try {
       if (task.kind === 'search') {
         const raw = hybridSearchCaravanBook({
           db,
-          input: { query: String(task.input['query'] ?? ''), ...task.input },
+          input: { query: String((task.input['query'] ?? '') as string), ...task.input },
         });
         const shaped = shapeSearchResponse(raw, 'compact');
         responseJson = JSON.stringify(shaped);

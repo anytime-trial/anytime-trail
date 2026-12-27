@@ -668,7 +668,7 @@ describe('Phase H-1/F: activity_dora_metrics and release tables — no-op on fre
 
   it('release_file_analysis is dropped (機能廃止 2026-08-08)', () => {
     const res = inner(db).exec("SELECT name FROM sqlite_master WHERE type='table' AND name='release_file_analysis'");
-    expect((res[0]?.values ?? []).length).toBe(0);
+    expect(res[0]?.values ?? []).toHaveLength(0);
   });
 });
 
@@ -685,7 +685,7 @@ describe('migrateReleaseChildrenReleaseId — fresh DB has release_id already', 
 
   it('release_file_analysis is dropped (機能廃止 2026-08-08)', () => {
     const res = inner(db).exec("SELECT name FROM sqlite_master WHERE type='table' AND name='release_file_analysis'");
-    expect((res[0]?.values ?? []).length).toBe(0);
+    expect(res[0]?.values ?? []).toHaveLength(0);
   });
 
   it('releases has no repo_name (backfillReleaseRepoIds returns early)', () => {
@@ -833,7 +833,7 @@ describe('listRepos — returns all repos', () => {
     repoId(db, 'repo-a');
     repoId(db, 'repo-b');
     const repos = db.listRepos();
-    expect(repos.length).toBe(2);
+    expect(repos).toHaveLength(2);
     expect(repos.map((r) => r.repoName)).toContain('repo-a');
     expect(repos.map((r) => r.repoName)).toContain('repo-b');
   });
@@ -847,7 +847,7 @@ describe('getAllRepos — returns all repos with created_at', () => {
   it('returns repos with created_at field', () => {
     repoId(db, 'repo-x');
     const repos = db.getAllRepos();
-    expect(repos.length).toBe(1);
+    expect(repos).toHaveLength(1);
     expect(repos[0].repo_name).toBe('repo-x');
     expect(repos[0].created_at).not.toBeNull();
   });

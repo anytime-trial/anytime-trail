@@ -60,7 +60,7 @@ describe('caravanCommunities tools', () => {
       { minSize: 12, unsummarizedOnly: true, sampleSize: 5 },
     );
     expect(result.total).toBe(2);
-    expect(result.communities.length).toBe(1);
+    expect(result.communities).toHaveLength(1);
     expect(result.graph_version).toBe('v1');
     expect(mockClose).toHaveBeenCalledTimes(1);
   });

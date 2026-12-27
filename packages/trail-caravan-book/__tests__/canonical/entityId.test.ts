@@ -25,6 +25,6 @@ describe('entityId', () => {
   });
 
   it('returns exactly 16 characters', () => {
-    expect(entityId('person', 'alice').length).toBe(16);
+    expect(entityId('person', 'alice')).toHaveLength(16);
   });
 });

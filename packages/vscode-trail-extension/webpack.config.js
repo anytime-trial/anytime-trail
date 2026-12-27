@@ -2,7 +2,7 @@
 
 'use strict';
 
-const path = require('path');
+const path = require('node:path');
 const webpack = require('webpack');
 const CopyPlugin = require('copy-webpack-plugin');
 
@@ -155,7 +155,7 @@ const extensionConfig = {
         {
           // win32 では path.resolve が backslash を返し CopyPlugin の glob が
           // 解釈できないため、forward slash に正規化する。
-          from: path.resolve(__dirname, '../trail-caravan-book/src/db/migrations/*.sql').replace(/\\/g, '/'),
+          from: path.resolve(__dirname, '../trail-caravan-book/src/db/migrations/*.sql').replaceAll('\\', '/'),
           to: '[name][ext]',
         },
         {
@@ -172,7 +172,7 @@ const extensionConfig = {
           // 除外する。globOptions は first-pass の意図表明として残す。
           globOptions: { ignore: ['**/src/**', '**/deps/**', '**/binding.gyp'] },
           filter: (resourcePath) => {
-            const p = resourcePath.replace(/\\/g, '/');
+            const p = resourcePath.replaceAll('\\', '/');
             if (p.endsWith('.node')) return false;
             if (p.includes('/deps/')) return false;
             if (p.includes('/src/')) return false;

@@ -116,8 +116,14 @@ export function runJudgmentLogIncremental(input: RunJudgmentLogIncrementalInput)
   }
 
   const degraded = totals.failed > 0 || dirMissing;
-  const status: PipelineStatus =
-    totals.failed > 0 && totals.processed === 0 ? 'error' : degraded ? 'partial' : 'success';
+  let status: PipelineStatus;
+  if (totals.failed > 0 && totals.processed === 0) {
+    status = 'error';
+  } else if (degraded) {
+    status = 'partial';
+  } else {
+    status = 'success';
+  }
   const detail = [
     dirMissing ? `tasks_dir_missing: ${tasksDir}` : '',
     totals.failed > 0 ? `${totals.failed} file(s) failed to ingest` : '',

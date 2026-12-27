@@ -804,7 +804,7 @@ async function disposeAll(): Promise<void> {
   httpPort = null;
 }
 
-export async function dispatch(method: MethodName | string, params: unknown): Promise<unknown> {
+export async function dispatch(method: string, params: unknown): Promise<unknown> {
   switch (method) {
     case 'configure':
       await configure(params as SerializableAnalyzeAllConfig);

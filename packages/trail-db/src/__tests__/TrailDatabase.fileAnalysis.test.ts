@@ -41,7 +41,7 @@ describe('TrailDatabase: activity_current_file_analysis CRUD', () => {
   it('upsertCurrent → getCurrent で取得できる', () => {
     db.upsertCurrentFileAnalysis([sample('a.ts', 70), sample('b.ts', 30)]);
     const rows = db.getCurrentFileAnalysis('repo');
-    expect(rows.length).toBe(2);
+    expect(rows).toHaveLength(2);
     const rowA = rows.find((r) => r.filePath === 'a.ts');
     if (!rowA) throw new Error('a.ts が取得できなかった');
     const rowB = rows.find((r) => r.filePath === 'b.ts');
@@ -55,20 +55,20 @@ describe('TrailDatabase: activity_current_file_analysis CRUD', () => {
     db.upsertCurrentFileAnalysis([sample('a.ts', 70)]);
     db.upsertCurrentFileAnalysis([sample('a.ts', 20)]);
     const rows = db.getCurrentFileAnalysis('repo');
-    expect(rows.length).toBe(1);
+    expect(rows).toHaveLength(1);
     expect(rows[0].deadCodeScore).toBe(20);
   });
 
   it('clearCurrent で全削除', () => {
     db.upsertCurrentFileAnalysis([sample('a.ts', 70)]);
     db.clearCurrentFileAnalysis('repo');
-    expect(db.getCurrentFileAnalysis('repo').length).toBe(0);
+    expect(db.getCurrentFileAnalysis('repo')).toHaveLength(0);
   });
 
   it('別 repo は独立して扱われる', () => {
     db.upsertCurrentFileAnalysis([sample('a.ts', 70)]);
     db.clearCurrentFileAnalysis('other-repo');  // no-op for repo
-    expect(db.getCurrentFileAnalysis('repo').length).toBe(1);
+    expect(db.getCurrentFileAnalysis('repo')).toHaveLength(1);
   });
 
   it('isIgnored / ignoreReason が round-trip で保持される', () => {

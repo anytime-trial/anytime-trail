@@ -355,8 +355,8 @@ function buildActiveEdgesCte(params: {
             AND EXISTS (
               SELECT 1 FROM caravan_entity_layout lo
                WHERE lo.entity_id = eo.id AND lo.x BETWEEN ? AND ? AND lo.y BETWEEN ? AND ?)`;
-    binds.push(bbox.minX, bbox.maxX, bbox.minY, bbox.maxY);
-    binds.push(bbox.minX, bbox.maxX, bbox.minY, bbox.maxY);
+    const box = [bbox.minX, bbox.maxX, bbox.minY, bbox.maxY];
+    binds.push(...box, ...box);
   }
   let typeFilter = '';
   if (types.length > 0) {
@@ -389,11 +389,11 @@ function toBindParams(arr: unknown[]): SqlValue[] {
 }
 
 function toStr(v: unknown): string {
-  return typeof v === 'string' ? v : String(v ?? '');
+  return String((v ?? '') as string | number);
 }
 
 function toNullStr(v: unknown): string | null {
-  return v == null ? null : String(v);
+  return v == null ? null : String(v as string | number);
 }
 
 function toKnowledgeGraphNodeRow(row: ReadonlyArray<unknown>): {
@@ -1554,7 +1554,7 @@ export class CaravanApiHandler {
         return this.getKnowledgeGraphEgo(db, { seed: params.seed, limit });
       }
       // 種別はバインドで渡すが、識別子形式に絞って未知の値（空文字・記号）を先に落とす
-      const types = (params.types ?? []).filter((t) => /^[A-Za-z][A-Za-z0-9_]*$/.test(t));
+      const types = (params.types ?? []).filter((t) => /^[A-Za-z]\w*$/.test(t));
       // 座標が 1 件も無い DB では視野で絞れない。無視した事実は応答の bboxApplied で返す
       // （黙って全体を返すと、クライアントは「この視野には何も無い」と読んでしまう）。
       const bbox = params.bbox !== undefined && this.hasStoredLayout(db) ? params.bbox : null;
@@ -1980,8 +1980,8 @@ export class CaravanApiHandler {
     if (!/^[A-Za-z0-9_./\\-]+$/.test(q)) return [];
     const escaped = q.replace(/[\\%_]/g, (m) => `\\${m}`);
     const rows = db.exec(
-      `SELECT id FROM caravan_entities
-        WHERE display_name LIKE ? ESCAPE '\\' AND valid_until IS NULL
+      String.raw`SELECT id FROM caravan_entities
+        WHERE display_name LIKE ? ESCAPE '\' AND valid_until IS NULL
         ORDER BY INSTR(LOWER(display_name), LOWER(?)) ASC, LENGTH(display_name) ASC, id
         LIMIT ?`,
       [`%${escaped}%`, q, limit],

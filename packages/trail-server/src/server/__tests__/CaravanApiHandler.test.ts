@@ -169,7 +169,7 @@ describe('CaravanApiHandler', () => {
 
     it('returns all events when unresolvedOnly=false', async () => {
       const rows = await handler.listDriftEvents({ unresolvedOnly: false });
-      expect(rows.length).toBe(4);
+      expect(rows).toHaveLength(4);
     });
 
     it('workspace で絞ると他ワークスペースの乖離が落ちる', async () => {
@@ -221,7 +221,7 @@ describe('CaravanApiHandler', () => {
   describe('getBugHistory', () => {
     it('returns bug fix records', async () => {
       const rows = await handler.getBugHistory({ package: 'trail-viewer' });
-      expect(rows.length).toBe(1);
+      expect(rows).toHaveLength(1);
       expect(rows[0]?.commitSha).toBe('abc123');
       expect(rows[0]?.package).toBe('trail-viewer');
     });
@@ -245,7 +245,7 @@ describe('CaravanApiHandler', () => {
 
     it('sessionIds 未指定なら絞り込まない', async () => {
       const rows = await handler.getBugHistory({});
-      expect(rows.length).toBe(2);
+      expect(rows).toHaveLength(2);
     });
 
     // activity.db が ATTACH できない構成でも一覧そのものは trail-caravan-book だけで引ける。
@@ -287,7 +287,7 @@ describe('CaravanApiHandler', () => {
   describe('listUnaddressedReviewFindings', () => {
     it('returns only unaddressed findings', async () => {
       const rows = await handler.listUnaddressedReviewFindings({});
-      expect(rows.length).toBe(1);
+      expect(rows).toHaveLength(1);
       expect(rows[0]?.id).toBe('rf-1');
     });
   });
@@ -295,13 +295,13 @@ describe('CaravanApiHandler', () => {
   describe('getReviewHistory', () => {
     it('returns all findings with review info', async () => {
       const rows = await handler.getReviewHistory({});
-      expect(rows.length).toBe(2);
+      expect(rows).toHaveLength(2);
       expect(rows[0]?.reviewId).toBe('rev-1');
     });
 
     it('filters by targetFilePath', async () => {
       const rows = await handler.getReviewHistory({ targetFilePath: 'src/bar.ts' });
-      expect(rows.length).toBe(1);
+      expect(rows).toHaveLength(1);
       expect(rows[0]?.id).toBe('rf-2');
     });
 
@@ -421,7 +421,7 @@ describe('CaravanApiHandler', () => {
   describe('listInvalidations', () => {
     it('returns edge invalidation records', async () => {
       const rows = await handler.listInvalidations({});
-      expect(rows.length).toBe(1);
+      expect(rows).toHaveLength(1);
       expect(rows[0]?.id).toBe('inv-1');
       expect(rows[0]?.reason).toBe('rule_exclusive');
       expect(rows[0]?.supersedingEdgeId).toBeNull();

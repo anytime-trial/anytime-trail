@@ -45,9 +45,18 @@ import {
   loadToolCategoryLabelsFromFile,
 } from '@anytime-markdown/trail-activity/toolCategories';
 // typescript を引く `analyze` は DI（analyzeReleaseFn）に置換済みのため import しない。
-import type { AnalyzeFunction } from '@anytime-markdown/trail-db';
-import type { AnalyticsData, CostOptimizationData,MessageRow, SessionCommitRow, SessionRow, TrailDatabase } from '@anytime-markdown/trail-db';
-import { FlightRecordDatabase, MetricsThresholdsLoader, resolveBundledNativeBinding } from '@anytime-markdown/trail-db';
+import {
+  type AnalyzeFunction,
+  type AnalyticsData,
+  type CostOptimizationData,
+  type MessageRow,
+  type SessionCommitRow,
+  type SessionRow,
+  type TrailDatabase,
+  FlightRecordDatabase,
+  MetricsThresholdsLoader,
+  resolveBundledNativeBinding,
+} from '@anytime-markdown/trail-db';
 import { type WebSocket,WebSocketServer } from 'ws';
 
 import type { C4SourceFileInput } from '../analyze/analyzeChildProtocol';
@@ -98,10 +107,10 @@ const JSON_HEADERS: Record<string, string> = {
  */
 export function parseBbox(value: string | null): { minX: number; minY: number; maxX: number; maxY: number } | undefined {
   if (value === null || value === '') return undefined;
-  const parts = value.split(',').map((s) => Number(s));
+  const parts = value.split(',').map(Number);
   if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return undefined;
   const [minX, minY, maxX, maxY] = parts as [number, number, number, number];
-  if (!(minX < maxX) || !(minY < maxY)) return undefined;
+  if (minX >= maxX || minY >= maxY) return undefined;
   return { minX, minY, maxX, maxY };
 }
 
@@ -2252,7 +2261,7 @@ export class TrailDataServer {
     const rangeDays = ([30, 90].includes(rangeDaysRaw) ? rangeDaysRaw : 30) as 30 | 90;
     // workspace: 正規化済みワークスペース名（未指定・空は全体集計）
     const workspaceRaw = params.get('workspace')?.trim();
-    const workspace = workspaceRaw ? workspaceRaw : undefined;
+    const workspace = workspaceRaw || undefined;
     try {
       const data = this.trailDb.getCombinedData(period, rangeDays, workspace);
       res.writeHead(200, JSON_HEADERS);

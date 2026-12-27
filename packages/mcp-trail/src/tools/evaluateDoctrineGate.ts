@@ -235,7 +235,7 @@ function buildHowToRecord(h: HowToRecordInput): string {
       ? `- 承認: ${input.subject}（代行: 承認）。<理由>`
       : `- 承認: ${input.subject}（人: <承認 | 修正して承認 | 差し戻し>）。<人の理由>`,
     `  - エージェント判断: ${JUDGMENT_WORDS[input.judgment]} / ${COVERAGE_WORDS[input.coverage]}`,
-    `  - ゲート: ${gate.verdict === 'delegable' ? 'delegable' : `escalate（${gate.reasons.join(', ')}）`}`,
+    '  - ゲート: ' + (gate.verdict === 'delegable' ? 'delegable' : `escalate（${gate.reasons.join(', ')}）`),
     ...(input.severity === undefined ? [] : [`  - 重大度: ${input.severity}`]),
     ...(input.operation_kind === undefined ? [] : [`  - 操作: ${input.operation_kind}`]),
     ...(input.target_paths === undefined || input.target_paths.length === 0 ? [] : [`  - 対象: ${input.target_paths.join(', ')}`]),

@@ -69,7 +69,7 @@ describe('temporalCoupling integration: commit-grain vs session-grain divergence
     const sessionEdges = computeSessionCoupling(sessionRows, looseOptions);
 
     // 同一の partition 集合 → 同じ pair 集合・同じ jaccard
-    expect(sessionEdges.length).toBe(commitEdges.length);
+    expect(sessionEdges).toHaveLength(commitEdges.length);
     const norm = (
       e: { source: string; target: string; coChangeCount: number; jaccard: number },
     ) => ({
