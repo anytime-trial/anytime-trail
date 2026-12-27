@@ -19,4 +19,9 @@ export const RETIRED_ACTIVITY_TABLES: readonly string[] = [
   // 検証台帳（2026-12-21 廃止）。
   'activity_verification_runs',
   'verification_runs',
+  // DORA 指標の月次集計とソース横断の相関（2026-12-27 廃止）。書き込むだけで、読む画面も API も無かった。
+  'activity_dora_metrics',
+  'activity_cross_source_correlations',
+  'dora_metrics',
+  'cross_source_correlations',
 ];

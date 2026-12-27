@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Removed
 
 - Four indexes in `activity.db` that duplicated other indexes.
+- The `DoraMetricsAggregator` and `CrossSourceCorrelator` analyzers and their tables. Nothing displayed or returned what they wrote. If they remain in `lep.json`, they are ignored with a warning.
+- The `episodes` field in `search_caravan_book` and `root_cause_episode` in `get_bug_causality`. They have been empty since conversation ingestion was removed.
+- The `/api/caravan/edges/invalidations` endpoint.
+- Tables in `caravan-book.db` that are no longer written: conversation episodes, review runs, edge invalidations, and design documents. **They are deleted, including any rows left in them, when the database is first opened with this version. This cannot be undone.** Back up `caravan-book.db` first if you need the old conversation excerpts. To also remove the entities extracted from conversations, run `purge-llm-generated --apply` before updating; afterwards their origin can no longer be determined.
 
 ## [2.4.2] - 2026-12-27
 

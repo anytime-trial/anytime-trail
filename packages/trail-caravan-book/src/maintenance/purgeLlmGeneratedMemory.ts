@@ -2,13 +2,12 @@
  * ローカル LLM が過去に生成した記憶を数える／削除する保守処理。
  *
  * 会話の事実抽出・仕様書の主張抽出・指摘カテゴリの推論・埋め込みは取り込みごと
- * 廃止したが、生成済みの行は DB に残る。DB を開いただけで消えるとバックアップと承認を
+ * 廃止したが、生成済みの行は DB に残る（会話エピソードの表だけは migration 048 が削除した）。DB を開いただけで消えるとバックアップと承認を
  * 挟めないため、マイグレーションではなく明示コマンドから呼ぶ。
  *
  * 仕様書の取り込みは機能ごと削除し、仕様書由来の辺と登録表はマイグレーション 041
- * （applyDestructiveDropSpecSources。拡張のリリース後に登録）が消す（人の承認済み）。仕様書に
- * ついて本処理に残るのは、主張抽出が作った実体（attributes の source='spec_claim'）だけ。041 の
- * 適用前は spec の辺がこれらを参照しているので、参照ありとして残る。
+ * （applyDestructiveDropSpecSources）が消す（人の承認済み）。仕様書について本処理に残るのは、
+ * 主張抽出が作った実体（attributes の source='spec_claim'）だけ。
  */
 
 import type { CaravanDbConnection } from '../db/connection/types';
@@ -16,8 +15,6 @@ import { noopLogger, type CaravanLogger } from '../logger';
 import { RETIRED_PIPELINE_SCOPES } from '../service/pipelineScopes';
 
 export interface LlmGeneratedMemoryCounts {
-  /** 会話エピソード（原文の抜粋を含む）。 */
-  episodes: number;
   /** 会話から抽出した辺。 */
   conversationEdges: number;
   /** 上の削除でどこからも参照されなくなる実体。 */
@@ -28,8 +25,6 @@ export interface LlmGeneratedMemoryCounts {
   findingCategories: number;
   /** 実体の埋め込み（行は残し、NULL へ戻す）。 */
   embeddings: number;
-  /** エピソードを指すバグ修正のリンク（行は残し、NULL へ戻す）。 */
-  detachedBugFixLinks: number;
   /** 廃止した取り込みの進捗行と失敗記録。 */
   pipelineRows: number;
 }
@@ -42,7 +37,7 @@ const EXTRACTED_FINDING_EDGE = `(subject_entity_id IN ${EXTRACTED_FINDING_ENTITI
   OR COALESCE(object_entity_id, '') IN ${EXTRACTED_FINDING_ENTITIES})`;
 const GENERATED_EDGE = `(${CONVERSATION_EDGE} OR ${EXTRACTED_FINDING_EDGE})`;
 /**
- * 会話の取り込みだけが作った種別。エピソードと辺が先に消えた実体は、これで拾う。
+ * 会話の取り込みだけが作った種別。辺が先に消えた実体は、これで拾う。
  * Bug・File・Commit・Package・Concept 等はほかの取り込みも作るため、孤立していても消さない。
  */
 const CONVERSATION_ONLY_TYPES = `('Person', 'Project', 'Task', 'Tool', 'Skill', 'Rule', 'Question')`;
@@ -70,8 +65,7 @@ function collectPurgeableEntities(db: CaravanDbConnection): void {
       UNION SELECT subject_entity_id FROM caravan_drift_events;
     CREATE TEMP TABLE llm_purge_entities (id TEXT PRIMARY KEY);
     INSERT OR IGNORE INTO llm_purge_entities
-      SELECT entity_id FROM caravan_episode_entities
-      UNION SELECT subject_entity_id FROM caravan_edges WHERE ${GENERATED_EDGE}
+      SELECT subject_entity_id FROM caravan_edges WHERE ${GENERATED_EDGE}
       UNION SELECT object_entity_id FROM caravan_edges
              WHERE ${GENERATED_EDGE} AND object_entity_id IS NOT NULL
       UNION SELECT id FROM caravan_entities
@@ -114,13 +108,11 @@ export function countUndeterminedEntities(db: CaravanDbConnection): number {
 export function countLlmGeneratedMemory(db: CaravanDbConnection): LlmGeneratedMemoryCounts {
   collectPurgeableEntities(db);
   const counts: LlmGeneratedMemoryCounts = {
-    episodes: count(db, 'caravan_episodes'),
     conversationEdges: count(db, `caravan_edges WHERE ${CONVERSATION_EDGE}`),
     entities: count(db, 'temp.llm_purge_entities'),
     extractedFindings: count(db, `caravan_review_findings WHERE ${EXTRACTED_FINDING}`),
     findingCategories: count(db, `caravan_review_findings WHERE category_inferred_by <> ''`),
     embeddings: count(db, 'caravan_entities WHERE embedding IS NOT NULL'),
-    detachedBugFixLinks: count(db, 'caravan_bug_fixes WHERE root_cause_episode_id IS NOT NULL'),
     pipelineRows:
       count(db, `caravan_pipeline_state WHERE scope IN (${RETIRED_SCOPE_LIST})`) +
       count(db, `caravan_failed_items WHERE ${RETIRED_FAILED_ITEM}`),
@@ -146,17 +138,13 @@ export function unsafePurgeLlmGeneratedMemory(
   try {
     counts = countLlmGeneratedMemory(db);
     collectPurgeableEntities(db);
-    // 参照を外してから消す。root_cause_episode_id は ON DELETE を持たず、辺を残したまま実体を
-    // 消すと object_entity_id の SET NULL が CHECK 制約を破る。
+    // 辺を先に消す。残したまま実体を消すと object_entity_id の SET NULL が CHECK 制約を破る。
     // superseded_by は外部キーだが索引が無く、実体を 1 行消すたびに全件を走査するため、
     // 削除の間だけ索引を張る。
     db.execMany(`
       CREATE INDEX idx_llm_purge_superseded_by ON caravan_entities(superseded_by);
-      UPDATE caravan_bug_fixes SET root_cause_episode_id = NULL WHERE root_cause_episode_id IS NOT NULL;
       DELETE FROM caravan_edges WHERE ${GENERATED_EDGE};
       DELETE FROM caravan_review_findings WHERE ${EXTRACTED_FINDING};
-      DELETE FROM caravan_episode_entities;
-      DELETE FROM caravan_episodes;
       DELETE FROM caravan_entities WHERE id IN (SELECT id FROM temp.llm_purge_entities);
       UPDATE caravan_entities SET embedding = NULL WHERE embedding IS NOT NULL;
       UPDATE caravan_review_findings SET category = 'other' WHERE category_inferred_by = 'llm';

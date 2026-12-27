@@ -76,18 +76,6 @@ describe('validateLepConfigInput', () => {
     expect(value.analyzers).toEqual({ CodeCaravanAnalyzer: { enabled: false } });
   });
 
-  it('recognizes Layer 4 aggregator toggles without warning', () => {
-    const { value, warnings } = validateLepConfigInput(
-      { analyzers: { DoraMetricsAggregator: { enabled: false }, CrossSourceCorrelator: { enabled: false } } },
-      'test',
-    );
-    expect(warnings).toEqual([]);
-    expect(value.analyzers).toEqual({
-      DoraMetricsAggregator: { enabled: false },
-      CrossSourceCorrelator: { enabled: false },
-    });
-  });
-
   it('ignores $schema without warning', () => {
     const { warnings } = validateLepConfigInput({ $schema: 'https://x', version: 1 }, 'test');
     expect(warnings).toEqual([]);
@@ -194,7 +182,7 @@ describe('validateLepConfigInput', () => {
     expect(value.memory).toEqual({ fts: { rebuildIntervalMinutes: 120 } });
   });
 
-  it('廃止した機能（ローカル LLM・設計書の取り込み）の設定は、起動を止めず「未知」と区別して警告し、値を無視する', () => {
+  it('廃止した機能（ローカル LLM・設計書の取り込み・横断集計）の設定は、起動を止めず「未知」と区別して警告し、値を無視する', () => {
     const { value, warnings } = validateLepConfigInput(
       {
         version: 1,
@@ -205,12 +193,14 @@ describe('validateLepConfigInput', () => {
           ConversationCaravanAnalyzer: { enabled: false },
           EmbeddingBackfillAnalyzer: { enabled: true },
           SpecCaravanAnalyzer: { enabled: true },
+          DoraMetricsAggregator: { enabled: true },
+          CrossSourceCorrelator: { enabled: false },
         },
       },
       'test',
     );
     expect(value).toEqual({ version: 1, memory: {}, analyzers: {} });
-    expect(warnings).toHaveLength(7);
+    expect(warnings).toHaveLength(9);
     expect(warnings.every((w) => w.includes('廃止された設定'))).toBe(true);
     expect(mergeLepConfig(DEFAULT_LEP_CONFIG, value)).toEqual(DEFAULT_LEP_CONFIG);
   });
@@ -512,8 +502,8 @@ describe('serializeLepConfigWithComments', () => {
     expect((parsed.schedule as Record<string, unknown>)._comment).toContain('intervalSec');
     expect((parsed.memory as Record<string, unknown>)._comment).toContain('全文索引再構築間隔');
     expect(
-      ((parsed.analyzers as Record<string, Record<string, unknown>>).DoraMetricsAggregator)._comment,
-    ).toContain('Layer4');
+      ((parsed.analyzers as Record<string, Record<string, unknown>>).CodeCaravanAnalyzer)._comment,
+    ).toContain('Layer3');
     expect((parsed.workspace as Record<string, unknown>)._comment).toContain('configPaths');
   });
 

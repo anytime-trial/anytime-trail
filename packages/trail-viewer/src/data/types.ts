@@ -225,10 +225,3 @@ export interface CaravanFlightReviewFindingSummary {
   readonly weakLinked: number;
 }
 
-export interface CaravanInvalidationRow {
-  readonly id: string;
-  readonly edgeId: string;
-  readonly invalidatedAt: string;
-  readonly reason: string;
-  readonly supersedingEdgeId: string | null;
-}

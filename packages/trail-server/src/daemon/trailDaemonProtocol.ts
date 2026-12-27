@@ -54,7 +54,6 @@ export interface SerializableAnalyzeAllConfig {
   readonly codexSessionsDir?: string;
   readonly stage: 'disabled' | 'sources' | 'primary' | 'memory' | 'primary+memory' | 'all';
   readonly disabledCaravanAnalyzers?: readonly string[];
-  readonly disabledAggregators?: readonly string[];
   readonly importAllStatusFilePath: string;
   readonly pipelineStatusFilePath: string;
   readonly githubPrReview?: SerializableGitHubPrReviewConfig;

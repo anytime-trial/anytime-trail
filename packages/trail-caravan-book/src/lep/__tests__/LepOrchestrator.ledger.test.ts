@@ -41,7 +41,7 @@ describe('LepOrchestrator 台帳連携', () => {
     const analyzers = [
       makeAnalyzer('GitIngester', 1, async () => {}),
       makeAnalyzer('SessionImporter', 2, async () => {}),
-      makeAnalyzer('DoraMetricsAggregator', 4, async () => {}),
+      makeAnalyzer('DerivedAnalyzer', 4, async () => {}),
     ];
     for (const a of analyzers) bus.subscribe(a);
 
@@ -50,7 +50,7 @@ describe('LepOrchestrator 台帳連携', () => {
 
     const runs = readRuns(db);
     expect(runs).toEqual([
-      { scope: 'DoraMetricsAggregator', wave: 'derived', tier: 4, status: 'success', error_detail: '' },
+      { scope: 'DerivedAnalyzer', wave: 'derived', tier: 4, status: 'success', error_detail: '' },
       { scope: 'GitIngester', wave: 'sources', tier: 1, status: 'success', error_detail: '' },
       { scope: 'SessionImporter', wave: 'primary', tier: 2, status: 'success', error_detail: '' },
     ]);

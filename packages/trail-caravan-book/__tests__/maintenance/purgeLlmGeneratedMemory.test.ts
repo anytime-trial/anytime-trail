@@ -9,13 +9,11 @@ import {
 const AT = '2026-01-01T00:00:00.000Z';
 
 const EXPECTED = {
-  episodes: 1,
   conversationEdges: 3,
   entities: 4,
   extractedFindings: 0,
   findingCategories: 2,
   embeddings: 1,
-  detachedBugFixLinks: 1,
   pipelineRows: 3,
 };
 
@@ -64,14 +62,6 @@ describe('purgeLlmGeneratedMemory', () => {
     entity('bug', 'Bug');
     entity('drifted', 'File');
 
-    db.run(
-      `INSERT INTO caravan_episodes (id, session_id, message_uuid_start, message_uuid_end, agent_runtime, model, valid_from, raw_excerpt, recorded_at)
-       VALUES ('ep', 's', 'm1', 'm2', 'claude_code', 'x', ?, '原文', ?)`,
-      [AT, AT],
-    );
-    for (const id of ['conv-person', 'conv-task', 'code-file', 'code-fn', 'bug', 'drifted']) {
-      db.run(`INSERT INTO caravan_episode_entities (episode_id, entity_id) VALUES ('ep', ?)`, [id]);
-    }
     edge('e-conv1', 'conv-person', 'conv-task', 'conversation', 'ep');
     edge('e-conv2', 'code-fn', 'conv-task', 'conversation', 'ep');
     edge('e-conv3', 'conv-person', 'code-file', 'conversation', 'ep');
@@ -79,8 +69,8 @@ describe('purgeLlmGeneratedMemory', () => {
 
     db.run(`UPDATE caravan_entities SET embedding = x'00' WHERE id = 'code-fn'`);
     db.run(
-      `INSERT INTO caravan_bug_fixes (id, commit_sha, bug_entity_id, package, category, subject_summary, affected_file_paths_json, committed_at, recorded_at, root_cause_episode_id)
-       VALUES ('bf', 'sha', 'bug', 'p', 'logic', 's', '[]', ?, ?, 'ep')`,
+      `INSERT INTO caravan_bug_fixes (id, commit_sha, bug_entity_id, package, category, subject_summary, affected_file_paths_json, committed_at, recorded_at)
+       VALUES ('bf', 'sha', 'bug', 'p', 'logic', 's', '[]', ?, ?)`,
       [AT, AT],
     );
     db.run(
@@ -115,7 +105,7 @@ describe('purgeLlmGeneratedMemory', () => {
   test('数えるだけでは何も変わらない', () => {
     expect(countLlmGeneratedMemory(db)).toEqual(EXPECTED);
     expect(countLlmGeneratedMemory(db)).toEqual(EXPECTED);
-    expect(ids('SELECT id FROM caravan_episodes')).toEqual(['ep']);
+    expect(ids(`SELECT id FROM caravan_edges WHERE source_type = 'conversation'`)).toHaveLength(3);
   });
 
   test('生成物だけを消し、ほかの取り込みが参照する実体と行を残す', () => {
@@ -125,7 +115,7 @@ describe('purgeLlmGeneratedMemory', () => {
     expect(ids(`SELECT id FROM caravan_entities WHERE type NOT IN ('Review', 'ReviewFinding') ORDER BY id`)).toEqual(
       ['bug', 'code-file', 'code-fn', 'drifted'],
     );
-    expect(ids('SELECT COALESCE(root_cause_episode_id, \'null\') FROM caravan_bug_fixes')).toEqual(['null']);
+    expect(ids('SELECT id FROM caravan_bug_fixes')).toEqual(['bf']);
     expect(ids('SELECT category FROM caravan_review_findings ORDER BY id')).toEqual(['security', 'other', 'other']);
     expect(ids('SELECT scope FROM caravan_pipeline_state')).toEqual(['code_incremental']);
     expect(ids('SELECT item_key FROM caravan_failed_items')).toEqual(['b']);
@@ -134,7 +124,7 @@ describe('purgeLlmGeneratedMemory', () => {
     expect(Object.values(countLlmGeneratedMemory(db)).every((n) => n === 0)).toBe(true);
   });
 
-  test('エピソードと辺が先に消えた会話由来の実体も消し、由来を確定できない実体は残して数える', () => {
+  test('辺が先に消えた会話由来の実体も消し、由来を確定できない実体は残して数える', () => {
     entity('orphan-task', 'Task');
     entity('orphan-question', 'Question');
     entity('orphan-file', 'File');
@@ -170,7 +160,6 @@ describe('purgeLlmGeneratedMemory', () => {
        BEGIN SELECT RAISE(ABORT, 'boom'); END`,
     );
     expect(() => unsafePurgeLlmGeneratedMemory(db)).toThrow(/boom/);
-    expect(ids('SELECT id FROM caravan_episodes')).toEqual(['ep']);
     expect(ids(`SELECT id FROM caravan_edges WHERE source_type = 'conversation' ORDER BY id`)).toHaveLength(3);
   });
 });

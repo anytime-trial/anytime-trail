@@ -77,7 +77,6 @@ describe('migration 023/024 (table prefix)', () => {
     expect(names).toContain('caravan_pipeline_runs');
     expect(names).toContain('caravan_pipeline_run_logs');
     expect(names).toContain('caravan_entities_fts');
-    expect(names).toContain('caravan_episodes_fts');
     expect(names).toContain('caravan_drift_events_fts');
 
     // データ温存

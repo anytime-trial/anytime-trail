@@ -69,27 +69,6 @@ export function deleteEntityFts(conn: CaravanDbConnection, entityId: string): vo
   conn.run(`DELETE FROM caravan_entities_fts WHERE rowid = ?`, [rowid]);
 }
 
-export function upsertEpisodeFts(conn: CaravanDbConnection, episodeId: string): void {
-  const r = conn.exec(
-    `SELECT rowid, raw_excerpt FROM caravan_episodes WHERE id = ?`,
-    [episodeId],
-  );
-  const row = r[0]?.values[0];
-  if (!row) return;
-  const [rowid, rawExcerpt] = row;
-  conn.run(`DELETE FROM caravan_episodes_fts WHERE rowid = ?`, [rowid]);
-  conn.run(
-    `INSERT INTO caravan_episodes_fts (rowid, raw_excerpt) VALUES (?, ?)`,
-    [rowid, rawExcerpt ?? ''],
-  );
-}
-
-export function deleteEpisodeFts(conn: CaravanDbConnection, episodeId: string): void {
-  const rowid = getRowid(conn, 'caravan_episodes', episodeId);
-  if (rowid === null) return;
-  conn.run(`DELETE FROM caravan_episodes_fts WHERE rowid = ?`, [rowid]);
-}
-
 export function upsertDriftFts(conn: CaravanDbConnection, driftId: string): void {
   const r = conn.exec(
     `SELECT rowid, predicate, conversation_value, spec_value, code_value, resolution_note

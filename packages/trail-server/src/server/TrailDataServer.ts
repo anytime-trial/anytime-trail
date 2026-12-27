@@ -1165,13 +1165,6 @@ export class TrailDataServer {
           limit: clampInt(ctx.url.searchParams.get('limit'), 200, 1, 1000),
         }));
     });
-
-    // 消費者は将来のグラフ表示。撤去可否は CaravanApiHandler.listInvalidations のコメント参照
-    t.exact('GET', '/api/caravan/edges/invalidations', (ctx) =>
-      this.respondCaravanJson(ctx.res, '/api/caravan/edges/invalidations', this.caravanApi.listInvalidations({
-        since: ctx.queryOpt('since'),
-        limit: clampInt(ctx.url.searchParams.get('limit'), 50, 1, 200),
-      })));
   }
 
   // -------------------------------------------------------------------------

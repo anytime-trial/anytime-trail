@@ -37,17 +37,6 @@ describe('Phase 2.7 migration (007_phase2_7_agent)', () => {
     return openCaravanBookDb(tmpDb);
   }
 
-  // ── Table creation ──────────────────────────────────────────────────────────
-
-  test('caravan_review_runs table is created', async () => {
-    const { db, close } = await openFresh();
-    const result = db.exec(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name='caravan_review_runs'",
-    );
-    expect(result[0]?.values?.length).toBe(1);
-    close();
-  }, 30000);
-
   // ── source_kind='agent' extension ──────────────────────────────────────────
 
   test("caravan_reviews.source_kind accepts 'agent'", async () => {
@@ -100,101 +89,6 @@ describe('Phase 2.7 migration (007_phase2_7_agent)', () => {
            (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
          VALUES (?, 'invalid_source', 'ref/x', ?, 'code', 'Bad', ?, ?)`,
         ['rv-inv-1', 'ent-inv-1', TS, TS],
-      );
-    }).toThrow();
-    close();
-  }, 30000);
-
-  // ── caravan_review_runs CHECK constraints ────────────────────────────────────
-
-  test('caravan_review_runs: valid insert succeeds', async () => {
-    const { db, close } = await openFresh();
-    expect(() => {
-      db.run(
-        `INSERT INTO caravan_review_runs
-           (id, trigger_kind, target_kind, model, prompt_kind, prompt_hash, started_at, status, recorded_at)
-         VALUES (?, 'manual', 'code', 'qwen3.5:9b', 'logic', 'abc123', ?, 'running', ?)`,
-        ['run-valid-1', TS, TS],
-      );
-    }).not.toThrow();
-    const count = db.exec("SELECT COUNT(*) FROM caravan_review_runs WHERE id = 'run-valid-1'");
-    expect(count[0]?.values?.[0]?.[0] as number).toBe(1);
-    close();
-  }, 30000);
-
-  test('caravan_review_runs: CHECK trigger_kind rejects invalid value', async () => {
-    const { db, close } = await openFresh();
-    expect(() => {
-      db.run(
-        `INSERT INTO caravan_review_runs
-           (id, trigger_kind, target_kind, model, prompt_kind, prompt_hash, started_at, status, recorded_at)
-         VALUES (?, 'invalid_trigger', 'code', 'test-model', 'logic', 'h1', ?, 'running', ?)`,
-        ['run-bad-trigger', TS, TS],
-      );
-    }).toThrow();
-    close();
-  }, 30000);
-
-  test('caravan_review_runs: CHECK status rejects invalid value', async () => {
-    const { db, close } = await openFresh();
-    expect(() => {
-      db.run(
-        `INSERT INTO caravan_review_runs
-           (id, trigger_kind, target_kind, model, prompt_kind, prompt_hash, started_at, status, recorded_at)
-         VALUES (?, 'manual', 'code', 'test-model', 'logic', 'h1', ?, 'invalid_status', ?)`,
-        ['run-bad-status', TS, TS],
-      );
-    }).toThrow();
-    close();
-  }, 30000);
-
-  test('caravan_review_runs: CHECK prompt_kind rejects invalid value', async () => {
-    const { db, close } = await openFresh();
-    expect(() => {
-      db.run(
-        `INSERT INTO caravan_review_runs
-           (id, trigger_kind, target_kind, model, prompt_kind, prompt_hash, started_at, status, recorded_at)
-         VALUES (?, 'manual', 'code', 'test-model', 'invalid_kind', 'h1', ?, 'running', ?)`,
-        ['run-bad-prompt', TS, TS],
-      );
-    }).toThrow();
-    close();
-  }, 30000);
-
-  test('caravan_review_runs: FK review_id is nullable (NULL succeeds)', async () => {
-    const { db, close } = await openFresh();
-    expect(() => {
-      db.run(
-        `INSERT INTO caravan_review_runs
-           (id, trigger_kind, target_kind, model, prompt_kind, prompt_hash, started_at, status, recorded_at)
-         VALUES (?, 'hook', 'spec', 'test-model', 'a11y', 'def456', ?, 'success', ?)`,
-        ['run-null-rev', TS, TS],
-      );
-    }).not.toThrow();
-    close();
-  }, 30000);
-
-  test('caravan_review_runs: FK review_id rejects non-existent review', async () => {
-    const { db, close } = await openFresh();
-    expect(() => {
-      db.run(
-        `INSERT INTO caravan_review_runs
-           (id, trigger_kind, target_kind, model, prompt_kind, prompt_hash, started_at, status, review_id, recorded_at)
-         VALUES (?, 'hook', 'spec', 'test-model', 'a11y', 'def456', ?, 'success', 'nonexistent-review', ?)`,
-        ['run-bad-fk', TS, TS],
-      );
-    }).toThrow();
-    close();
-  }, 30000);
-
-  test('caravan_review_runs: started_at GLOB CHECK rejects malformed timestamp', async () => {
-    const { db, close } = await openFresh();
-    expect(() => {
-      db.run(
-        `INSERT INTO caravan_review_runs
-           (id, trigger_kind, target_kind, model, prompt_kind, prompt_hash, started_at, status, recorded_at)
-         VALUES (?, 'manual', 'code', 'test-model', 'logic', 'h1', '2026-01-01', 'running', ?)`,
-        ['run-bad-ts', TS],
       );
     }).toThrow();
     close();

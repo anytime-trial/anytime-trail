@@ -207,7 +207,6 @@ program
       caravanBookService,
       stage: lepStage,
       disabledCaravanAnalyzers: lepDisabledAnalyzers,
-      disabledAggregators: lepDisabledAnalyzers,
       githubPrReview,
       // per-phase の進捗を外部から読めるように書き出す
       importAllStatusFilePath: join(dbStorageDir, 'importall-phase-status.json'),
@@ -331,10 +330,9 @@ function stampForFileName(): string {
 function reportUnhandledViolations(counts: {
   totalForeignKeyViolations: number;
   missingReviewEntities: number;
-  danglingBugFixEpisodeLinks: number;
   unreconstructableReviewEntities: number;
 }): void {
-  const handled = counts.missingReviewEntities + counts.danglingBugFixEpisodeLinks;
+  const handled = counts.missingReviewEntities;
   const unhandled = counts.totalForeignKeyViolations - handled;
   console.log(`foreign_key_check: total=${counts.totalForeignKeyViolations} handled=${handled} unhandled=${unhandled}`);
   if (unhandled > 0) {
@@ -356,25 +354,15 @@ const caravanCmd = program
 caravanCmd
   .command('purge-foreign-workspace')
   .description(
-    '他ワークスペース由来の記憶（会話・レビュー）を数える。' +
+    '他ワークスペース由来のレビュー会話を数える。' +
       '--apply を付けたときだけ削除する（既定は件数の表示のみ）',
   )
   .option('--apply', '実際に削除する（不可逆。事前にバックアップを取ること）', false)
   .option('--repo <name>', '残す側の repo 名（既定は cwd の basename）')
   .action(async (opts: { apply: boolean; repo?: string }) => {
     const repoName = opts.repo ?? basename(process.cwd());
-    const trailDbPath = join(TRAIL_HOME, 'db', 'activity.db');
-    const activityPath = existsSync(trailDbPath)
-      ? trailDbPath
-      : join(process.cwd(), '.anytime', 'trail', 'db', 'activity.db');
-    if (!existsSync(activityPath)) {
-      console.error(`activity.db が見つかりません: ${activityPath}`);
-      process.exit(1);
-    }
-
     const memDb = await openCaravanBookDb(MEMORY_DB_PATH);
     try {
-      await attachTrailDbReadOnly(memDb.db, activityPath);
       const scope = ownWorkspaceScope(repoName);
       const counts = countForeignWorkspaceMemory({ db: memDb.db, scope });
       console.log(`repo=${repoName} / caravan-book=${MEMORY_DB_PATH}`);
@@ -396,7 +384,7 @@ caravanCmd
         info: (m) => console.log(m),
         error: (m, e) => console.error(m, e),
       });
-      console.log(`fts rebuild: entities=${fts.entities} episodes=${fts.episodes}`);
+      console.log(`fts rebuild: entities=${fts.entities}`);
       memDb.save();
     } finally {
       memDb.close();
@@ -440,7 +428,7 @@ caravanCmd
         info: (m) => console.log(m),
         error: (m, e) => console.error(m, e),
       });
-      console.log(`fts rebuild: entities=${fts.entities} episodes=${fts.episodes}`);
+      console.log(`fts rebuild: entities=${fts.entities}`);
 
       // 受入証拠。「直った」を出力で語れるようにする。
       const after = countRepairableDanglingReferences(memDb.db);
@@ -458,7 +446,7 @@ caravanCmd
 caravanCmd
   .command('purge-llm-generated')
   .description(
-    '廃止したローカル LLM の取り込みが残した行（会話エピソード・仕様書の主張と要約・推論カテゴリ・埋め込み）を' +
+    '廃止したローカル LLM の取り込みが残した行（会話から抽出した辺・仕様書の主張と要約・推論カテゴリ・埋め込み）を' +
       '数える。--apply を付けたときだけ削除する（既定は件数の表示のみ。元に戻せない）',
   )
   .option('--apply', '実際に削除する（直前にバックアップを自動で取る）', false)

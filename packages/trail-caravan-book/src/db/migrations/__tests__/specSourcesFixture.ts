@@ -1,7 +1,13 @@
 import type { BetterSqlite3CaravanDb } from '../../connection/BetterSqlite3CaravanDb';
+import { runMigrations } from '../runner';
 import { rebuildContentlessFtsIndexes } from '../../../maintenance/rebuildContentlessFts';
 
-// 041 / 042 のテストが共有する、設計書の取り込みが残したデータ（runMigrations 適用済みの DB に入れる）
+// 041 / 042 / 048 のテストが共有する、設計書の取り込みが残したデータ（runReleasedMigrations 適用済みの DB に入れる）
+
+/** 配布済みの拡張 2.4.2 が作る DB を再現する（41・42・47・48 を登録する前の状態）。 */
+export function runReleasedMigrations(db: BetterSqlite3CaravanDb): void {
+  runMigrations(db, (version) => version <= 46 && version !== 41 && version !== 42);
+}
 
 const AT = '2026-12-01T00:00:00.000Z';
 

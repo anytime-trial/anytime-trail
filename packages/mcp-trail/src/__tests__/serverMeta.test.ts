@@ -120,7 +120,6 @@ describe('R2: 取込の時点を meta に載せ、incomplete を meta へ寄せ�
       detail: 'compact',
       entities: [],
       edges: [],
-      episodes: [],
       incomplete: [other],
     } as unknown as Awaited<ReturnType<typeof searchTool.handleSearchCaravanBook>>);
     const body = await call('search_caravan_book', { query: 'x', workspacePath: ws });

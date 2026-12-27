@@ -16,7 +16,7 @@ import { makeFakeScopeSession, makeCaravanBookWithSession } from './fakeCaravanS
 
 /**
  * Step 5 (caravan-book.db 付け替え) の PR review analyzer 群 (`PrReviewImporter` /
- * `PrReviewFindingAnalyzer` / `CrossSourceCorrelator`) が使う実 caravan-book.db を
+ * `PrReviewFindingAnalyzer`) が使う実 caravan-book.db を
  * `runMigrations` で組み立てる (`~/.claude/rules/bugfix-workflow.md` 系の方針: fake DB でなく
  * 実 SQLite の in-memory/一時ファイルを使う)。
  */
@@ -55,17 +55,9 @@ function makeFakeTrailDb(save: jest.Mock = jest.fn(), extra: Partial<Record<stri
     backfillCommitFilesPublic: () => undefined,
     backfillSubagentTypePublic: () => undefined,
     backfillMessageCommits: () => 0,
-    // Layer 4 (DORA) のデフォルト fake: 空データ
-    getDoraReleases: () => [],
-    getDoraCommits: () => [],
-    replaceDoraMetrics: () => undefined,
     // Step 5: PR review (pr_reviews / pr_review_findings) は caravan-book.db へ移設済み。
     // trailDb 側の pr 系メソッドは呼ばれなくなったが TrailDatabase から未削除 (別作業者管轄)
     // のため、fake にも残す必要はない。
-    // Step 4d cross-source 相関 (activity.db 側) のデフォルト fake: 空データ
-    getCorrelationSessionCommits: () => [],
-    getCorrelationCommitFiles: () => [],
-    replaceCrossSourceCorrelations: () => undefined,
     ...extra,
   } as unknown as TrailDatabase;
 }
@@ -349,139 +341,6 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     await runner.runOnce('manual');
     expect(fake.calls).toHaveLength(5); // memory は走る
     expect(save).not.toHaveBeenCalled(); // Wave 2 (PersistAnalyzer) は走らない
-  });
-
-  it('stage=all runs Wave 4: DoraMetricsAggregator computes activity_dora_metrics', async () => {
-    const written: unknown[][] = [];
-    const fake = makeFakeScopeSession();
-    const logSink = makeLogSink();
-    const runner = new AnalyzeAllRunner({
-      logSink,
-      statePath: join(dir, 'analyze-all-runner.json'),
-      trailDb: makeFakeTrailDb(jest.fn(), {
-        getDoraReleases: () => [
-          { tag: 'v1', releasedAt: '2026-01-10T00:00:00.000Z', repoName: 'repoA' },
-        ],
-        getDoraCommits: () => [
-          { commitHash: 'c1', committedAt: '2026-01-09T00:00:00.000Z', repoName: 'repoA' },
-        ],
-        replaceDoraMetrics: (rows: unknown[]) => { written.push([...rows]); },
-      }),
-      caravanBookService: makeCaravanBookWithSession(dir, fake.session),
-      stage: 'all',
-    });
-
-    await runner.runOnce('manual');
-
-    expect(logSink.lines.join('\n')).toContain('[DoraMetricsAggregator] done');
-    expect(written).toHaveLength(1);
-    expect(written[0]).toHaveLength(1); // repoA / 2026-01
-  });
-
-  it('stage=all runs Wave 4: CrossSourceCorrelator computes correlations (caravan-book.db 経由)', async () => {
-    const correlationWrites: unknown[][] = [];
-    const fake = makeFakeScopeSession();
-    const logSink = makeLogSink();
-    const caravanDb = buildTestCaravanDb(dir);
-    // caravan_reviews (source_kind='pr_comment') を実 ingestPrReview で 1 件シード。
-    ingestPrReview(caravanDb, {
-      repoName: 'widget',
-      prNumber: 7,
-      reviewId: 'r1',
-      author: 'a',
-      state: 'CHANGES_REQUESTED',
-      submittedAt: '2026-01-15T00:00:00.000Z',
-      bodyHash: 'h',
-      findings: [],
-    });
-    const runner = new AnalyzeAllRunner({
-      logSink,
-      statePath: join(dir, 'analyze-all-runner.json'),
-      trailDb: makeFakeTrailDb(jest.fn(), {
-        getCorrelationSessionCommits: () => [
-          { sessionId: 's1', commitHash: 'h1', committedAt: '2026-01-10T00:00:00.000Z', repoName: 'widget' },
-        ],
-        getDoraReleases: () => [],
-        getCorrelationCommitFiles: () => [],
-        replaceCrossSourceCorrelations: (rows: unknown[]) => { correlationWrites.push([...rows]); },
-      }),
-      caravanBookService: makeCaravanBookWithSession(dir, fake.session),
-      caravanDbPath: join(dir, 'caravan-book.db'),
-      caravanDb,
-      stage: 'all',
-    });
-
-    await runner.runOnce('manual');
-    caravanDb.close();
-
-    expect(logSink.lines.join('\n')).toContain('[CrossSourceCorrelator] done');
-    expect(correlationWrites).toHaveLength(1);
-    expect(correlationWrites[0]).toHaveLength(1); // r1 ↔ s1 (pr_review_session)
-  });
-
-  it('stage=all: CrossSourceCorrelator skips with info log when caravanDb is not configured', async () => {
-    const correlationWrites: unknown[][] = [];
-    const fake = makeFakeScopeSession();
-    const logSink = makeLogSink();
-    const runner = new AnalyzeAllRunner({
-      logSink,
-      statePath: join(dir, 'analyze-all-runner.json'),
-      trailDb: makeFakeTrailDb(jest.fn(), {
-        replaceCrossSourceCorrelations: (rows: unknown[]) => { correlationWrites.push([...rows]); },
-      }),
-      caravanBookService: makeCaravanBookWithSession(dir, fake.session),
-      stage: 'all',
-      // caravanDbPath / caravanDb 未指定
-    });
-
-    await runner.runOnce('manual');
-
-    expect(logSink.lines.join('\n')).toContain('[CrossSourceCorrelator] skipped (caravan-book.db not configured; existing correlations preserved)');
-    // 未接続では洗い替え（= 既存行の DELETE）を行わない（設定漏れの 1 run がデータ削除にならない）
-    expect(correlationWrites).toEqual([]);
-  });
-
-  it('stage=primary+memory does NOT run Wave 4 (DoraMetricsAggregator skipped)', async () => {
-    const written: unknown[][] = [];
-    const fake = makeFakeScopeSession();
-    const logSink = makeLogSink();
-    const runner = new AnalyzeAllRunner({
-      logSink,
-      statePath: join(dir, 'analyze-all-runner.json'),
-      trailDb: makeFakeTrailDb(jest.fn(), {
-        getDoraReleases: () => [{ tag: 'v1', releasedAt: '2026-01-10T00:00:00.000Z', repoName: 'repoA' }],
-        replaceDoraMetrics: (rows: unknown[]) => { written.push([...rows]); },
-      }),
-      caravanBookService: makeCaravanBookWithSession(dir, fake.session),
-      stage: 'primary+memory',
-    });
-
-    await runner.runOnce('manual');
-
-    expect(logSink.lines.join('\n')).not.toContain('[DoraMetricsAggregator]');
-    expect(written).toEqual([]);
-  });
-
-  it('stage=all with disabledAggregators skips DoraMetricsAggregator', async () => {
-    const written: unknown[][] = [];
-    const fake = makeFakeScopeSession();
-    const logSink = makeLogSink();
-    const runner = new AnalyzeAllRunner({
-      logSink,
-      statePath: join(dir, 'analyze-all-runner.json'),
-      trailDb: makeFakeTrailDb(jest.fn(), {
-        getDoraReleases: () => [{ tag: 'v1', releasedAt: '2026-01-10T00:00:00.000Z', repoName: 'repoA' }],
-        replaceDoraMetrics: (rows: unknown[]) => { written.push([...rows]); },
-      }),
-      caravanBookService: makeCaravanBookWithSession(dir, fake.session),
-      stage: 'all',
-      disabledAggregators: ['DoraMetricsAggregator'],
-    });
-
-    await runner.runOnce('manual');
-
-    expect(logSink.lines.join('\n')).not.toContain('[DoraMetricsAggregator]');
-    expect(written).toEqual([]);
   });
 
   it('Step 5: github_pr_review → PrReviewImporter → PrReviewFindingAnalyzer → caravan_reviews/caravan_review_findings', async () => {

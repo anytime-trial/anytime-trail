@@ -20,31 +20,6 @@ export type ExplainDriftResult = {
   incomplete?: IncompleteReason[];
 };
 
-function gatherConversationSource(
-  db: CaravanDbConnection,
-  subjectEntityId: string,
-  convValue: string | null,
-): DriftSourceEvidence | null {
-  const epRows = db.exec(
-    // caravan_episodes に content 列は無い（本文は raw_excerpt、要約は summary）。
-    `SELECT COALESCE(NULLIF(me.summary, ''), me.raw_excerpt) AS content, me.recorded_at
-     FROM caravan_episodes me
-     JOIN caravan_episode_entities mee ON mee.episode_id = me.id
-     WHERE mee.entity_id = ?
-     ORDER BY me.recorded_at DESC LIMIT 3`,
-    [subjectEntityId],
-  );
-  const items = (epRows[0]?.values ?? []).map((r) => ({
-    content: r[0] as string,
-    recorded_at: r[1] as string,
-    excerpt: convValue ?? undefined,
-  }));
-  if (items.length > 0 || convValue) {
-    return { source: 'conversation', items: convValue ? [{ value: convValue }, ...items] : items };
-  }
-  return null;
-}
-
 function gatherCodeSource(
   db: CaravanDbConnection,
   subjectEntityId: string,
@@ -124,9 +99,9 @@ function gatherReviewSource(
 }
 
 /**
- * 4 ソース（conversation / code / bug history / review）の根拠行を集め、
- * DB 行が無くても値が入っているソースは値だけの項目で補う。spec は設計書の取り込みを
- * 削除したため根拠行を持たず、過去のイベントが持つ spec_value を値だけの項目で返す。
+ * 3 ソース（code / bug history / review）の根拠行を集め、
+ * DB 行が無くても値が入っているソースは値だけの項目で補う。conversation と spec は
+ * 取り込みを削除したため根拠行を持たず、過去のイベントが持つ値を値だけの項目で返す。
  *
  * 取得元ごとの失敗はその取得元だけを欠かし、section_failed で申告する（FR-23）。
  * 黙って落とすと「この取得元に根拠なし」と読まれる。イベント本体の失敗は呼び出し側で投げる。
@@ -139,7 +114,6 @@ function collectDriftSources(args: {
 }): { sources: DriftSourceEvidence[]; failed: { source: DriftSource; error: string }[] } {
   const { db, subjectEntityId, values, logger } = args;
   const gatherers: readonly [DriftSource, () => DriftSourceEvidence | null][] = [
-    ['conversation', () => gatherConversationSource(db, subjectEntityId, values.conv)],
     ['code', () => gatherCodeSource(db, subjectEntityId, values.code)],
     ['bug_history', () => gatherBugHistorySource(db, subjectEntityId)],
     ['review', () => gatherReviewSource(db, subjectEntityId)],
@@ -158,10 +132,10 @@ function collectDriftSources(args: {
 
   // Always include non-empty values even if no DB rows
   const presentSources = new Set(sources.map((s) => s.source));
-  if (!presentSources.has('conversation') && values.conv) {
+  if (values.conv) {
     sources.push({ source: 'conversation', items: [{ value: values.conv }] });
   }
-  if (!presentSources.has('spec') && values.spec) {
+  if (values.spec) {
     sources.push({ source: 'spec', items: [{ value: values.spec }] });
   }
   if (!presentSources.has('code') && values.code) {

@@ -230,33 +230,3 @@ describe('GET /api/caravan/reviews/history', () => {
     expect(res.status).toBe(200);
   });
 });
-
-// ---------------------------------------------------------------------------
-// GET /api/caravan/edges/invalidations
-// ---------------------------------------------------------------------------
-
-describe('GET /api/caravan/edges/invalidations', () => {
-  let server: TrailDataServer;
-  let db: TrailDatabase;
-  let port: number;
-
-  beforeEach(async () => { ({ server, db, port } = await makeServer()); });
-  afterEach(async () => { await server.stop(); db.close(); });
-
-  it('returns 200 with invalidations', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/edges/invalidations`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as unknown;
-    expect(body).toBeDefined();
-  });
-
-  it('returns 200 with since filter', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/edges/invalidations?since=2026-01-01T00:00:00.000Z`);
-    expect(res.status).toBe(200);
-  });
-
-  it('returns 200 with limit filter', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/edges/invalidations?limit=10`);
-    expect(res.status).toBe(200);
-  });
-});

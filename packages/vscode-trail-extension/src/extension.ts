@@ -573,7 +573,6 @@ export async function activate(context: vscode.ExtensionContext) {
 					codexSessionsDir: lepConfig.sources.codex.sessionsDir || undefined,
 					stage: lepStage,
 					disabledCaravanAnalyzers: lepDisabledAnalyzers,
-					disabledAggregators: lepDisabledAnalyzers,
 					importAllStatusFilePath: path.join(dbStorageDir, 'importall-phase-status.json'),
 					pipelineStatusFilePath: path.join(dbStorageDir, 'pipeline-status.json'),
 					githubPrReview,

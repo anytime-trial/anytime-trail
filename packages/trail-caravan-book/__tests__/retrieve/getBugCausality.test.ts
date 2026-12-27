@@ -40,35 +40,27 @@ async function openSeededDb() {
   insertEdge('e1', 'finding1', 'precedes', 'bug1');
   insertEdge('e2', 'bug1', 'relates_to', 'dec1');
 
-  db.run(
-    `INSERT INTO caravan_episodes
-       (id, session_id, message_uuid_start, message_uuid_end,
-        agent_runtime, model, valid_from, recorded_at, raw_excerpt)
-     VALUES ('ep1', 'sess1', 'm1', 'm2', 'claude_code', 'test', ?, ?, '原因は auth.ts の null 参照だと特定した長い議論の記録')`,
-    [NOW, NOW],
-  );
-
   const insertBugFix = (
     id: string, sha: string, bugId: string, pkg: string, cat: string, subject: string,
-    body: string, introduced: string | null, episode: string | null, files: string, at: string,
+    body: string, introduced: string | null, files: string, at: string,
   ) => {
     db.run(
       `INSERT INTO caravan_bug_fixes
          (id, commit_sha, bug_entity_id, package, category, subject_summary,
-          body_excerpt, affected_file_paths_json, introduced_commit_sha, root_cause_episode_id,
+          body_excerpt, affected_file_paths_json, introduced_commit_sha,
           committed_at, recorded_at, workspace)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'test-repo')`,
-      [id, sha, bugId, pkg, cat, subject, body, files, introduced, episode, at, NOW],
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'test-repo')`,
+      [id, sha, bugId, pkg, cat, subject, body, files, introduced, at, NOW],
     );
   };
   insertBugFix(
     'bf1', 'abc1234def', 'bug1', 'web-app', 'logic', 'login crashes with 500',
     '原因: auth.ts が null セッションを参照。採った方針: 早期リターン追加。',
-    'intro789abc', 'ep1', '["packages/web-app/src/auth.ts"]', '2026-05-30T00:00:00.000Z',
+    'intro789abc', '["packages/web-app/src/auth.ts"]', '2026-05-30T00:00:00.000Z',
   );
   insertBugFix(
     'bf2', 'ddd5678eee', 'bug2', 'web-app', 'logic', 'another bug in auth flow',
-    '', null, null, '["packages/web-app/src/auth.ts"]', '2026-05-20T00:00:00.000Z',
+    '', null, '["packages/web-app/src/auth.ts"]', '2026-05-20T00:00:00.000Z',
   );
 
   return {
@@ -92,7 +84,6 @@ describe('getBugCausality', () => {
     expect(card.bug.display_name).toBe('ログインが 500 で落ちる');
     expect(card.fix_commit.why).toContain('早期リターン追加');
     expect(card.introduced_commit).toEqual({ sha: 'intro789abc', inferred: true });
-    expect(card.root_cause_episode?.id).toBe('ep1');
     expect(card.precursor_findings).toHaveLength(1);
     expect(card.precursor_findings[0].excerpt).toContain('null チェック漏れ');
     expect(card.related_decisions).toHaveLength(1);
@@ -114,7 +105,6 @@ describe('getBugCausality', () => {
     const card = byQuery.cards[0];
     expect(card.fix_commit.why).toBeNull();
     expect(card.introduced_commit).toBeNull();
-    expect(card.root_cause_episode).toBeNull();
 
     close();
   }, 30000);

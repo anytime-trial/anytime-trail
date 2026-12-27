@@ -18,8 +18,6 @@ export interface HybridSearchInput extends SearchInput {
   readonly bm25_limit?: number;
   /** 低情報・信頼区分の除外後に返す最終件数。default 12 */
   readonly final_limit?: number;
-  /** 実体ごとの文脈エピソード上限。default 3（detail=full で 5。spec §7.5） */
-  readonly episodes_per_entity?: number;
 }
 
 export interface HybridSearchOptions {
@@ -147,19 +145,18 @@ export function hybridSearchCaravanBook(opts: HybridSearchOptions): HybridSearch
 
   // 字句一致ゼロは空振りとして明示する（消費者が「無い」と判定できるように。spec §7.5）
   if (hits.length === 0) {
-    return withIncomplete({ entities: [], edges: [], episodes: [], matched: false, no_confident_match: true as const });
+    return withIncomplete({ entities: [], edges: [], matched: false, no_confident_match: true as const });
   }
 
   const entities = buildMatchedEntities(db, hits, { finalLimit, excludeTrust: input.exclude_trust });
   if ((input.hops ?? 1) === 0 || entities.length === 0) {
-    return withIncomplete({ entities, edges: [], episodes: [], matched: entities.length > 0 });
+    return withIncomplete({ entities, edges: [], matched: entities.length > 0 });
   }
 
-  const { edges, episodes } = fetchGraphContext(db, entities.map((e) => e.id), {
-    maxEpisodesPerEntity: input.episodes_per_entity,
+  const { edges } = fetchGraphContext(db, entities.map((e) => e.id), {
     excludeTrust: input.exclude_trust,
   });
-  return withIncomplete({ entities, edges, episodes, matched: true });
+  return withIncomplete({ entities, edges, matched: true });
 }
 
 function hydrateEntities(db: CaravanDbConnection, ids: string[]): SearchEntity[] {

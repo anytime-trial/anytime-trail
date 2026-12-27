@@ -92,14 +92,6 @@ describe('Caravan API error paths', () => {
     await new Promise<void>((r) => setTimeout(r, 50));
     expect([200, 500]).toContain(res.status);
   });
-
-  it('GET /api/caravan/edges/invalidations returns 500 when handler throws', async () => {
-    const memApi = getCaravanApi(server);
-    jest.spyOn(memApi, 'listInvalidations').mockRejectedValue(new Error('invalidations error'));
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/edges/invalidations`);
-    await new Promise<void>((r) => setTimeout(r, 50));
-    expect([200, 500]).toContain(res.status);
-  });
 });
 
 // ---------------------------------------------------------------------------

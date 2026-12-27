@@ -31,16 +31,6 @@ function insertEntity(
   );
 }
 
-function insertEpisode(db: CaravanDbConnection, id: string, raw: string): void {
-  db.run(
-    `INSERT INTO caravan_episodes
-       (id, session_id, message_uuid_start, message_uuid_end, agent_runtime, model,
-        valid_from, recorded_at, raw_excerpt)
-     VALUES (?, 'sess', 'm1', 'm2', 'claude_code', 'sonnet', ?, ?, ?)`,
-    [id, TS, TS, raw],
-  );
-}
-
 function insertDrift(db: CaravanDbConnection, id: string, entityId: string, predicate: string): void {
   db.run(
     `INSERT INTO caravan_drift_events
@@ -91,19 +81,13 @@ describe('runRagFtsRebuild', () => {
     expect(names).toEqual(['Active Fn']);
   });
 
-  test('episodes / drift_events も FTS に投入される', async () => {
+  test('drift_events も FTS に投入される', async () => {
     insertEntity(db, 'subj', 'subj', 'Subj', '', null);
-    insertEpisode(db, 'ep1', 'The quick fox jumped');
     insertDrift(db, 'd1', 'subj', 'returns');
 
     const result = await runRagFtsRebuild({ db, trigger: 'manual' });
 
     expect(result.status).toBe('success');
-    const episodeMatch = db.exec(
-      `SELECT count(*) FROM caravan_episodes_fts WHERE caravan_episodes_fts MATCH 'quick'`,
-    );
-    expect(episodeMatch[0]?.values[0][0]).toBeGreaterThan(0);
-
     const driftMatch = db.exec(
       `SELECT count(*) FROM caravan_drift_events_fts WHERE caravan_drift_events_fts MATCH 'returns'`,
     );
@@ -136,10 +120,10 @@ describe('runRagFtsRebuild', () => {
     expect(state[0]?.values[0][0]).toBe('idle');
   });
 
-  test('processed カウントが entity + episode + drift の合計', async () => {
+  test('processed カウントが entity + drift の合計', async () => {
     insertEntity(db, 'e1', 'fn1', 'Fn1', '', null);
     insertEntity(db, 'e2', 'fn2', 'Fn2', '', null);
-    insertEpisode(db, 'ep1', 'text');
+    insertDrift(db, 'd1', 'e1', 'returns');
     const result = await runRagFtsRebuild({ db, trigger: 'manual' });
     expect(result.processed).toBe(3);
   });
@@ -168,12 +152,12 @@ describe('runRagFtsRebuild', () => {
     expect(runs[0]?.values[0][0]).toBe('error');
   });
 
-  test('onProgress callback receives progress notifications for entities and episodes phases', async () => {
-    // Insert entities + episode. onProgress fires at i%PROGRESS_EVERY(100)===0,
+  test('onProgress callback receives progress notifications for entities and drift phases', async () => {
+    // Insert entities + drift. onProgress fires at i%PROGRESS_EVERY(100)===0,
     // i.e. at i=0 of each phase that has items.
     insertEntity(db, 'e1', 'fn1', 'Fn1', '', null);
     insertEntity(db, 'e2', 'fn2', 'Fn2', '', null);
-    insertEpisode(db, 'ep1', 'episode text');
+    insertDrift(db, 'd1', 'e1', 'returns');
 
     const progressCalls: Array<{ processed: number; phase: string }> = [];
     const result = await runRagFtsRebuild({
@@ -183,13 +167,13 @@ describe('runRagFtsRebuild', () => {
     });
 
     expect(result.status).toBe('success');
-    expect(result.processed).toBe(3); // 2 entities + 1 episode
-    // onProgress fires at i=0 for entities (2 entities) and i=0 for episodes (1 episode)
-    // So at minimum 2 notifications: entities phase + episodes phase
+    expect(result.processed).toBe(3); // 2 entities + 1 drift
+    // onProgress fires at i=0 for entities (2 entities) and i=0 for drift (1 event)
+    // So at minimum 2 notifications: entities phase + drift phase
     expect(progressCalls.length).toBeGreaterThanOrEqual(2);
     const phases = progressCalls.map((c) => c.phase);
     expect(phases).toContain('entities');
-    expect(phases).toContain('episodes');
+    expect(phases).toContain('drift');
   });
 
   test('startup trigger variant → same behaviour as manual', async () => {

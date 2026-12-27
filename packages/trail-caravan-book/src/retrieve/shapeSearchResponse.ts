@@ -1,5 +1,5 @@
 import type { CaravanDbConnection } from '../db/connection/types';
-import type { SearchEdge, SearchEpisode } from './searchCaravanBook';
+import type { SearchEdge } from './searchCaravanBook';
 import type { HybridSearchResult } from '../rag/hybridSearchCaravanBook';
 import type { IncompleteReason } from './incomplete';
 import { capSources, sourceRef, type CappedSources, type SourceRef } from './sourceRef';
@@ -9,16 +9,14 @@ import { weakestTrust, type Trust } from './trust';
  * 検索応答の段階開示（spec memory-core §7.5・proposal 20260809 U2a）。
  *
  * 消費者（AI エージェント）のコンテキスト予算を応答契約に組み込む。
- * 既定 compact は 1 実体 1 行相当・エッジ (s,p,o) 集約・エピソード抜粋のみを返し、
- * `id` による追撃取得（get_entity / get_episode）で深掘りする前提の形。
+ * 既定 compact は 1 実体 1 行相当・エッジ (s,p,o) 集約のみを返し、
+ * `id` による追撃取得で深掘りする前提の形。
  */
 
 export type SearchDetail = 'compact' | 'normal' | 'full';
 
 export const COMPACT_SUMMARY_MAX_CHARS = 80;
-export const COMPACT_EPISODE_EXCERPT_MAX_CHARS = 200;
 export const COMPACT_EDGES_MAX = 30;
-export const COMPACT_EPISODES_MAX = 3;
 
 /** 出典（FR-20）: 畳んだ辺の id（新しい順に最大 MAX_SOURCES 件） */
 export type AggregatedEdge = {
@@ -51,24 +49,12 @@ export interface ShapedEntity {
   aliases?: string[];
 }
 
-export interface ShapedEpisode {
-  id: string;
-  session_id: string;
-  valid_from: string;
-  raw_excerpt: string;
-  /** 出典（FR-20）: エピソード */
-  source: SourceRef;
-  /** 信頼区分（FR-22）: agent */
-  trust: Trust;
-}
-
 export interface ShapedSearchResult {
   matched: boolean;
   no_confident_match?: true;
   detail: SearchDetail;
   entities: ShapedEntity[];
   edges: ShapedEdge[] | AggregatedEdge[];
-  episodes: ShapedEpisode[];
   /** 縮退して返した理由（FR-23）。完全な応答では省く */
   incomplete?: IncompleteReason[];
 }
@@ -153,14 +139,6 @@ export function shapeSearchResponse(
   };
 
   if (detail === 'compact') {
-    const seenEpisodes: ShapedEpisode[] = result.episodes.slice(0, COMPACT_EPISODES_MAX).map((ep) => ({
-      id: ep.id,
-      session_id: ep.session_id,
-      valid_from: ep.valid_from,
-      raw_excerpt: truncate(ep.raw_excerpt, COMPACT_EPISODE_EXCERPT_MAX_CHARS),
-      source: sourceRef('episode', ep.id),
-      trust: ep.trust,
-    }));
     return {
       ...base,
       entities: result.entities.map((e) => ({
@@ -175,7 +153,6 @@ export function shapeSearchResponse(
         ...(e.community !== undefined ? { community: e.community } : {}),
       })),
       edges: aggregateEdges(result.edges).slice(0, COMPACT_EDGES_MAX),
-      episodes: seenEpisodes,
     };
   }
 
@@ -196,6 +173,5 @@ export function shapeSearchResponse(
     ...base,
     entities: shapedEntities,
     edges: result.edges.map((edge) => ({ ...edge, source: sourceRef('edge', edge.id) })),
-    episodes: result.episodes.map((ep: SearchEpisode) => ({ ...ep, source: sourceRef('episode', ep.id) })),
   };
 }

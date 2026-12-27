@@ -2,6 +2,7 @@ import {
   FLIGHT_REVIEW_CORRECTION_SOURCE_PATH_COLUMN,
   JUDGMENT_LOG_SOURCE_PATH_COLUMN,
 } from '@anytime-markdown/trail-activity';
+import { columnExists } from '../columnExists';
 import type { CaravanDbConnection } from '../connection/types';
 
 /**
@@ -135,10 +136,5 @@ export function ensureJudgmentLogSourceColumns(conn: CaravanDbConnection): void 
 
 function tableExists(conn: CaravanDbConnection, name: string): boolean {
   const rows = conn.exec(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`, [name]);
-  return (rows[0]?.values.length ?? 0) > 0;
-}
-
-function columnExists(conn: CaravanDbConnection, table: string, column: string): boolean {
-  const rows = conn.exec(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`, [table, column]);
   return (rows[0]?.values.length ?? 0) > 0;
 }

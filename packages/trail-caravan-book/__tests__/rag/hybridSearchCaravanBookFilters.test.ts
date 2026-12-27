@@ -1,5 +1,5 @@
 /**
- * hybridSearchCaravanBook の entity_types / since / hops=1 edges/episodes フィルター補完テスト。
+ * hybridSearchCaravanBook の entity_types / since / hops=1 edges フィルター補完テスト。
  * src/rag/hybridSearchCaravanBook.ts L61-67, L136, L158-183 をカバーする。
  */
 import * as os from 'os';
@@ -142,7 +142,6 @@ describe('hybridSearchCaravanBook - filters and hops', () => {
   test('bm25Search: FTS テーブルなし の場合は空を返す (hybridSearchCaravanBook 内)', async () => {
     // FTS テーブルを DROP してから呼び出す
     db.execMany(`DROP TABLE IF EXISTS caravan_entities_fts;
-                 DROP TABLE IF EXISTS caravan_episodes_fts;
                  DROP TABLE IF EXISTS caravan_drift_events_fts;`);
 
     const recentTs = new Date().toISOString();

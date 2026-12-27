@@ -63,7 +63,6 @@ export {
   LEP_CONFIG_VERSION,
   LepConfigError,
   MEMORY_ANALYZER_IDS,
-  AGGREGATOR_ANALYZER_IDS,
   KNOWN_ANALYZER_IDS,
   disabledAnalyzerIds,
   disabledCaravanAnalyzerIds,
@@ -97,7 +96,6 @@ export type {
   MigrateConfigJsonOptions,
   MigrateConfigJsonResult,
   CaravanAnalyzerId,
-  AggregatorAnalyzerId,
   PartialLepConfig,
 } from './runtime/LepConfig';
 

@@ -644,27 +644,14 @@ describe('Phase H-4 dropSessionCommitRepoNameColumn — no-op on fresh DB', () =
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Lines 3072-3155: dropReleaseSubtreeRepoNameColumn / rebuildReleaseSubtreeTableDroppingRepoName
-// Lines 3232-3249: migrateDoraMetricsRepoIdFlip — no-op on fresh DB
 // Lines 3314: derived additive repo_id catch branch
 // Lines 3351-3403: dropDerivedRepoNameColumn — no-op on fresh DB
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('Phase H-1/F: activity_dora_metrics and release tables — no-op on fresh DB', () => {
+describe('Phase H-1/F: release tables — no-op on fresh DB', () => {
   let db: TrailDatabase;
   beforeEach(async () => { db = await createTestTrailDatabase(); });
   afterEach(() => db.close());
-
-  it('activity_dora_metrics table has no repo_name column if it exists (H-1 applied)', () => {
-    const res = inner(db).exec("SELECT name FROM sqlite_master WHERE type='table' AND name='activity_dora_metrics'");
-    if ((res[0]?.values ?? []).length === 0) {
-      // table not yet created (no dora data) — no-op branch was taken
-      expect(true).toBe(true);
-      return;
-    }
-    const colRes = inner(db).exec("PRAGMA table_info('activity_dora_metrics')");
-    const cols = (colRes[0]?.values ?? []).map((r) => r[1] as string);
-    expect(cols).not.toContain('repo_name');
-  });
 
   it('release_file_analysis is dropped (機能廃止 2026-08-08)', () => {
     const res = inner(db).exec("SELECT name FROM sqlite_master WHERE type='table' AND name='release_file_analysis'");

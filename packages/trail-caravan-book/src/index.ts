@@ -1,4 +1,4 @@
-export type { SearchInput, SearchResult, SearchEntity, SearchEdge, SearchEpisode } from './retrieve/searchCaravanBook';
+export type { SearchInput, SearchResult, SearchEntity, SearchEdge } from './retrieve/searchCaravanBook';
 export { openCaravanBookDb } from './db/connection';
 // テストが実 migration でスキーマを組めるようにする（手書き DDL だと
 // migration 側の変更に追随せず、乖離を検知できないまま緑になる）。
@@ -125,8 +125,6 @@ export type {
 export {
   upsertEntityFts,
   deleteEntityFts,
-  upsertEpisodeFts,
-  deleteEpisodeFts,
   upsertDriftFts,
   deleteDriftFts,
   aliasesJsonToText,

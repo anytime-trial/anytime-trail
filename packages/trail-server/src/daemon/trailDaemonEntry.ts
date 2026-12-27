@@ -110,8 +110,7 @@ const childAnalyzeFn = makeChildAnalyzeFn(analyzeChildPath, {
 let caravanBookService: CaravanBookService | null = null;
 let analyzeAllRunner: AnalyzeAllRunner | null = null;
 /**
- * AnalyzeAllRunner の PR レビュー系（PrReviewImporter / PrReviewFindingAnalyzer /
- * CrossSourceCorrelator の PR 相関）が読む caravan-book.db 接続。PR レビューの永続化先を
+ * AnalyzeAllRunner の PR レビュー系（PrReviewImporter / PrReviewFindingAnalyzer）が読む caravan-book.db 接続。PR レビューの永続化先を
  * caravan_reviews へ統合（2026-08-07）した配線で、LogService と同じ openCaravanBookDb 前例。
  * 接続の所有は daemon 側（rebuild ごとに開き直し、disposeAll で閉じる）。
  */
@@ -327,8 +326,7 @@ async function rebuildAnalyzeAllRunner(trailDb: TrailDatabase | undefined): Prom
     caravanBookService: caravanBookService ?? undefined,
     stage: cfg.stage,
     disabledCaravanAnalyzers: cfg.disabledCaravanAnalyzers,
-    disabledAggregators: cfg.disabledAggregators,
-    // 拡張は disabledCaravanAnalyzers に「全 disabled id」を渡すため (memory/aggregator/primary
+    // 拡張は disabledCaravanAnalyzers に「全 disabled id」を渡すため (memory/primary
     // を区別せず disabledAnalyzerIds の結果)、Layer 2 toggle 用にも同じ全リストを流用する。
     disabledPrimaryAnalyzers: cfg.disabledCaravanAnalyzers,
     githubPrReview: cfg.githubPrReview ? buildGitHubPrReview(cfg.githubPrReview) : undefined,

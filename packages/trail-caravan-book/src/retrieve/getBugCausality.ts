@@ -27,8 +27,6 @@ export interface BugCausalityCard {
   affected_files: string[];
   fix_commit: { sha: string; subject: string; why: string | null };
   introduced_commit: { sha: string; inferred: true } | null;
-  /** 会話の抜粋なので agent。agent を除外したときは null（原因の会話が無い場合と同じ形） */
-  root_cause_episode: { id: string; excerpt: string; source: SourceRef; trust: Trust } | null;
   /**
    * id は caravan_entities の ReviewFinding（caravan_review_findings の id ではない）ため、出典の種別は entity。
    * 区分は指摘そのもの（親レビューと抽出経路）で決める
@@ -179,7 +177,7 @@ function loadRelatedDecisions(
   }));
 }
 
-/** 検索結果 1 行（bug_fixes JOIN entities JOIN episodes）から因果カード 1 件を組み立てる。 */
+/** 検索結果 1 行（bug_fixes JOIN entities）から因果カード 1 件を組み立てる。 */
 function buildCard(
   db: CaravanDbConnection,
   row: readonly unknown[],
@@ -194,10 +192,8 @@ function buildCard(
   const subject = row[6] as string;
   const bodyExcerpt = (row[7] as string | null) ?? '';
   const introducedSha = row[8] as string | null;
-  const episodeId = row[9] as string | null;
-  const episodeExcerpt = (row[10] as string | null) ?? '';
-  const committedAt = row[11] as string;
-  const affectedJson = (row[12] as string | null) ?? '[]';
+  const committedAt = row[9] as string;
+  const affectedJson = (row[10] as string | null) ?? '[]';
 
   const precursorFindings = loadPrecursorFindings(db, bugEntityId, excludeTrust);
 
@@ -218,15 +214,6 @@ function buildCard(
       why: bodyExcerpt === '' ? null : truncate(bodyExcerpt, WHY_MAX_CHARS),
     },
     introduced_commit: introducedSha === null || introducedSha === '' ? null : { sha: introducedSha, inferred: true },
-    root_cause_episode:
-      episodeId === null || isTrustExcluded('agent', excludeTrust)
-        ? null
-        : {
-            id: episodeId,
-            excerpt: truncate(episodeExcerpt, EXCERPT_MAX_CHARS),
-            source: sourceRef('episode', episodeId),
-            trust: 'agent',
-          },
     precursor_findings: precursorFindings,
     recurrence: { same_file_bug_count: sameFileBugCount, same_category_count: sameCategoryCount },
     related_decisions: loadRelatedDecisions(db, bugEntityId, excludeTrust),
@@ -255,12 +242,11 @@ export function getBugCausalityPage(
   const rows = db.exec(
     `SELECT bf.id, bf.commit_sha, bf.bug_entity_id, bug.display_name, bf.package, bf.category,
             bf.subject_summary, bf.body_excerpt, bf.introduced_commit_sha,
-            bf.root_cause_episode_id, ep.raw_excerpt, bf.committed_at,
+            bf.committed_at,
             bf.affected_file_paths_json,
             COUNT(*) OVER () AS total
        FROM caravan_bug_fixes bf
        JOIN caravan_entities bug ON bug.id = bf.bug_entity_id
-       LEFT JOIN caravan_episodes ep ON ep.id = bf.root_cause_episode_id
       WHERE ${conditions.join(' AND ')}
       ORDER BY bf.committed_at DESC
       LIMIT ${Number(limit)}`,

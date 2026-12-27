@@ -7,8 +7,6 @@ import {
   aliasesJsonToText,
   upsertEntityFts,
   deleteEntityFts,
-  upsertEpisodeFts,
-  deleteEpisodeFts,
   upsertDriftFts,
   deleteDriftFts,
 } from '../../src/rag/ftsSync';
@@ -117,51 +115,6 @@ describe('upsertEntityFts / deleteEntityFts', () => {
 
   test('存在しない id への delete は throw しない', () => {
     expect(() => deleteEntityFts(db, 'nonexistent')).not.toThrow();
-  });
-});
-
-describe('upsertEpisodeFts / deleteEpisodeFts', () => {
-  const dbs: string[] = [];
-  let db: CaravanDbConnection;
-  let close: () => void;
-
-  beforeEach(async () => {
-    const tmpDb = makeTmpDb();
-    dbs.push(tmpDb);
-    const opened = await openCaravanBookDb(tmpDb);
-    db = opened.db;
-    close = opened.close;
-    db.run(
-      `INSERT INTO caravan_episodes
-        (id, session_id, message_uuid_start, message_uuid_end, agent_runtime, model,
-         valid_from, recorded_at, raw_excerpt)
-       VALUES ('ep1','sess-1','msg-start','msg-end','claude_code','sonnet',
-         '2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','The quick brown fox')`,
-    );
-  });
-
-  afterEach(() => close());
-  afterAll(() => {
-    for (const p of dbs) {
-      try {
-        fs.unlinkSync(p);
-      } catch (_) {}
-    }
-  });
-
-  test('upsert で raw_excerpt が FTS に入る', () => {
-    upsertEpisodeFts(db, 'ep1');
-    const r = db.exec(
-      `SELECT count(*) FROM caravan_episodes_fts WHERE caravan_episodes_fts MATCH 'quick'`,
-    );
-    expect(r[0]?.values[0][0]).toBeGreaterThan(0);
-  });
-
-  test('delete で FTS から除去', () => {
-    upsertEpisodeFts(db, 'ep1');
-    deleteEpisodeFts(db, 'ep1');
-    const r = db.exec(`SELECT count(*) FROM caravan_episodes_fts`);
-    expect(r[0]?.values[0][0]).toBe(0);
   });
 });
 

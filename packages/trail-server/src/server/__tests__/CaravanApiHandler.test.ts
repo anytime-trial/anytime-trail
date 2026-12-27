@@ -129,18 +129,12 @@ function buildTestDb(dbPath: string): void {
     ['drift', 'msg-abc', TS, 'timeout', 'request timed out', 2],
   );
 
-  // Seed: edge + invalidation
+  // Seed: edge
   run(
     `INSERT INTO caravan_edges (id, subject_entity_id, predicate, object_literal, valid_from, recorded_at, source_type, source_ref)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     ['edge-1', 'ent-1', 'prefers', 'TypeScript', TS, TS, 'conversation', 'session-1'],
   );
-  run(
-    `INSERT INTO caravan_edge_invalidations (id, edge_id, invalidated_at, reason, superseding_edge_id)
-     VALUES (?, ?, ?, ?, NULL)`,
-    ['inv-1', 'edge-1', TS2, 'rule_exclusive'],
-  );
-
   db.close();
 }
 
@@ -415,16 +409,6 @@ describe('CaravanApiHandler', () => {
     it('DB を開けないときは null（0 件と区別する）', async () => {
       const h = new CaravanApiHandler(makeMockLogger(), path.join(sumTmpDir, 'no-such.db'));
       expect(await h.getFlightReviewFindingSummary()).toBeNull();
-    });
-  });
-
-  describe('listInvalidations', () => {
-    it('returns edge invalidation records', async () => {
-      const rows = await handler.listInvalidations({});
-      expect(rows).toHaveLength(1);
-      expect(rows[0]?.id).toBe('inv-1');
-      expect(rows[0]?.reason).toBe('rule_exclusive');
-      expect(rows[0]?.supersedingEdgeId).toBeNull();
     });
   });
 });

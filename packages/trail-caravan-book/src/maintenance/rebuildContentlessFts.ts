@@ -1,7 +1,7 @@
 /**
  * contentless FTS5 索引を作り直す。
  *
- * `caravan_entities_fts` / `caravan_episodes_fts` は `content=''` の contentless FTS5 で、
+ * `caravan_entities_fts` は `content=''` の contentless FTS5 で、
  * 本体テーブルとのトリガ連動を持たない。`runRagFtsRebuild` は**現存する行を入れ直す**
  * だけなので、行が削除された場合の rowid は索引に残り続け、消したはずのエンティティが
  * 全文検索に出てくる（本番実測: purge 後に entities 44,691 に対し FTS 45,062 行）。
@@ -23,8 +23,6 @@ const FTS_TOKENIZE = "tokenize='unicode61 remove_diacritics 2'";
 export interface RebuildContentlessFtsResult {
   /** 入れ直した caravan_entities_fts の行数（= caravan_entities の行数）。 */
   entities: number;
-  /** 入れ直した caravan_episodes_fts の行数（= caravan_episodes の行数）。 */
-  episodes: number;
 }
 
 function countRows(db: CaravanDbConnection, table: string): number {
@@ -60,7 +58,7 @@ function insertEntityRows(db: CaravanDbConnection): void {
 }
 
 /**
- * エンティティ・エピソードの contentless FTS5 索引を drop → create → 全件 INSERT で
+ * エンティティの contentless FTS5 索引を drop → create → 全件 INSERT で
  * 作り直す。削除を索引へ反映するために使う（追加・更新だけなら `runRagFtsRebuild` で足りる）。
  *
  * 単一のトランザクションで行う。途中で落ちると索引が空のまま残り、全文検索が無言で
@@ -75,14 +73,9 @@ export function rebuildContentlessFtsIndexes(
     db.execMany(
       [
         `DROP TABLE IF EXISTS caravan_entities_fts`,
-        `DROP TABLE IF EXISTS caravan_episodes_fts`,
         `CREATE VIRTUAL TABLE caravan_entities_fts USING fts5(
            display_name, summary, aliases_text,
            content='', contentless_delete=1, ${FTS_TOKENIZE})`,
-        `CREATE VIRTUAL TABLE caravan_episodes_fts USING fts5(
-           raw_excerpt, content='', contentless_delete=1, ${FTS_TOKENIZE})`,
-        `INSERT INTO caravan_episodes_fts (rowid, raw_excerpt)
-         SELECT rowid, COALESCE(raw_excerpt, '') FROM caravan_episodes`,
       ].join(';\n'),
     );
     insertEntityRows(db);
@@ -92,13 +85,9 @@ export function rebuildContentlessFtsIndexes(
     throw err;
   }
 
-  const result = {
-    entities: countRows(db, 'caravan_entities_fts'),
-    episodes: countRows(db, 'caravan_episodes_fts'),
-  };
+  const result = { entities: countRows(db, 'caravan_entities_fts') };
   logger.info(
-    `[anytime-memory] rebuildContentlessFtsIndexes: entities=${result.entities} ` +
-      `episodes=${result.episodes}`,
+    `[anytime-memory] rebuildContentlessFtsIndexes: entities=${result.entities}`,
   );
   return result;
 }

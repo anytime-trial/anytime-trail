@@ -22,10 +22,7 @@ describe('migrations', () => {
     const names = (tables[0]?.values ?? []).map((r) => r[0] as string);
 
     expect(names).toContain('caravan_entities');
-    expect(names).toContain('caravan_episodes');
     expect(names).toContain('caravan_edges');
-    expect(names).toContain('caravan_edge_invalidations');
-    expect(names).toContain('caravan_episode_entities');
     expect(names).toContain('caravan_pipeline_state');
     expect(names).toContain('caravan_pipeline_runs');
     expect(names).toContain('caravan_failed_items');

@@ -16,7 +16,5 @@ export {
   buildPrReviewSourceRef,
   parsePrReviewSourceRef,
   readPrReviewSourceHash,
-  createPrReviewCaravanSource,
   type ParsedPrReviewSourceRef,
-  type PrReviewCaravanSource,
 } from './prReviewCaravanSource';

@@ -6,9 +6,7 @@ import { ensureJudgmentLogSourceColumns } from './043_judgment_log_entries';
  * ユーザー決定 doctrine judgment #143）。以後、導出先は log.md から導出した行だけを持つ。
  *
  * ## 登録の条件（まだ runner.ts の MIGRATIONS に入れていない）
- * **拡張の新版を Marketplace へリリースした後に登録し、当てる前に caravan-book.db を退避する。**
- * mcp-trail は main チェックアウトのソースから起動するため、登録した migration はマージ直後に
- * 既存 DB へ適用される。リリース前の旧拡張は MCP で行を書き足すので、先に消しても書き足される。
+ * **当てる前に caravan-book.db を退避する。** 登録した migration は、その版の拡張が DB を開いた時に当たる。
  * 消した行は戻せない（log.md に無い判断 #1〜#143 は再現できない）。
  *
  * ## 消すもの（いずれも出所の列が NULL＝log.md 由来でない行）
@@ -75,7 +73,7 @@ function purgeStatements(present: ReadonlySet<string>): string[] {
          AND substr(resolution_note, 1, 5) != 'auto:'`);
   }
   if (present.has('caravan_review_findings')) {
-    statements.push(...manualReviewLinkStatements());
+    statements.push(...manualReviewLinkStatements(present.has('caravan_edge_invalidations')));
   }
   return statements;
 }
@@ -91,7 +89,7 @@ function purgeStatements(present: ReadonlySet<string>): string[] {
  * 辺を作り直さない（指摘の addressed_* は入る）. upgrade: 辺の有無で対処を数える読み手が出たら、
  * 閉じた辺の valid_to を戻す手順を足す.
  */
-function manualReviewLinkStatements(): string[] {
+function manualReviewLinkStatements(hasInvalidations: boolean): string[] {
   return [
     `DROP TABLE IF EXISTS temp.mig044_manual_links`,
     `CREATE TEMP TABLE mig044_manual_links (finding_id TEXT NOT NULL, edge_id TEXT NOT NULL)`,
@@ -111,9 +109,14 @@ function manualReviewLinkStatements(): string[] {
     `UPDATE caravan_review_findings
         SET addressed_commit_sha = NULL, addressed_at = NULL, addressed_signals_json = NULL
       WHERE id IN (SELECT finding_id FROM temp.mig044_manual_links)`,
-    `DELETE FROM caravan_edge_invalidations WHERE edge_id IN (SELECT edge_id FROM temp.mig044_manual_links)`,
-    `UPDATE caravan_edge_invalidations SET superseding_edge_id = NULL
-      WHERE superseding_edge_id IN (SELECT edge_id FROM temp.mig044_manual_links)`,
+    // 048 が caravan_edge_invalidations を消した後の DB にも当てられるようにする
+    ...(hasInvalidations
+      ? [
+          `DELETE FROM caravan_edge_invalidations WHERE edge_id IN (SELECT edge_id FROM temp.mig044_manual_links)`,
+          `UPDATE caravan_edge_invalidations SET superseding_edge_id = NULL
+            WHERE superseding_edge_id IN (SELECT edge_id FROM temp.mig044_manual_links)`,
+        ]
+      : []),
     `DELETE FROM caravan_edges WHERE id IN (SELECT edge_id FROM temp.mig044_manual_links)`,
     `DROP TABLE temp.mig044_manual_links`,
   ];
@@ -126,6 +129,7 @@ const PURGE_TABLES = [
   'caravan_instructions',
   'caravan_drift_events',
   'caravan_review_findings',
+  'caravan_edge_invalidations',
 ] as const;
 
 function existingTables(conn: CaravanDbConnection): ReadonlySet<string> {

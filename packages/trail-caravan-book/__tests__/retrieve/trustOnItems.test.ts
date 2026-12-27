@@ -88,21 +88,13 @@ beforeAll(async () => {
   finding('f-agent', 'r-session', 'parser:session');
   finding('f-ext', 'r-codex', 'parser:review_doc');
 
-  run(
-    `INSERT INTO caravan_episodes
-       (id, session_id, message_uuid_start, message_uuid_end, agent_runtime, model, valid_from, recorded_at, raw_excerpt)
-     VALUES ('ep1', 's1', 'm1', 'm2', 'claude_code', 'unknown', ?, ?, 'authguard の原因を会話で調べた記録です')`,
-    [NOW, NOW],
-  );
-  run(`INSERT INTO caravan_episode_entities (episode_id, entity_id) VALUES ('ep1', 'file')`);
-
   for (const id of ['bf1', 'bf2']) {
     entity(`bug-${id}`, 'Bug', `authguard bug ${id}`);
     run(
       `INSERT INTO caravan_bug_fixes
          (id, commit_sha, bug_entity_id, package, category, subject_summary,
-          affected_file_paths_json, committed_at, recorded_at, workspace, root_cause_episode_id)
-       VALUES (?, ?, ?, 'web-app', 'regression', 'authguard crash', ?, ?, ?, 'test-repo', 'ep1')`,
+          affected_file_paths_json, committed_at, recorded_at, workspace)
+       VALUES (?, ?, ?, 'web-app', 'regression', 'authguard crash', ?, ?, ?, 'test-repo')`,
       [id, `sha-${id}`, `bug-${id}`, JSON.stringify([FILE]), NOW, NOW],
     );
   }
@@ -214,9 +206,9 @@ describe('除外した区分の項目が 0 件になる（AC-10 後半）', () =
   it('agent と external を除外しても、修正コミットの事実（primary）は返る', async () => {
     const r = await callAll(['agent', 'external']);
     expect(r['get_bug_history'] as unknown[]).toHaveLength(2);
-    const cards = (r['get_bug_causality'] as { cards: Array<{ root_cause_episode: unknown; precursor_findings: unknown[] }> })
+    const cards = (r['get_bug_causality'] as { cards: Array<{ precursor_findings: unknown[] }> })
       .cards;
     expect(cards.length).toBeGreaterThan(0);
-    expect(cards.every((c) => c.root_cause_episode === null && c.precursor_findings.length === 0)).toBe(true);
+    expect(cards.every((c) => c.precursor_findings.length === 0)).toBe(true);
   });
 });

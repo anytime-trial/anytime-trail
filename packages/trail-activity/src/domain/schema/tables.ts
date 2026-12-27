@@ -475,26 +475,6 @@ export const CREATE_FILE_ANALYSIS_INDEXES = [
     ON activity_current_file_analysis (repo_id, centrality_score DESC)`,
 ];
 
-// LEP Layer 4 (Aggregator): DORA 指標の月次集計。`DoraMetricsAggregator` が
-// 既存 activity.db データ (releases / activity_session_commits) のみから算出して書き込む。
-// 本 Step で算出するのは deployment frequency (期間内 release 件数) と
-// lead time for changes (commit → 含有 release の中央値) の 2 指標のみ。
-// change_failure_rate / mttr は bug→release attribution リンクが実データに無いため
-// 列を設けず deferred とする (列追加は将来の additive migration で対応)。
-// Phase F flip: PK を (repo_name, period) → (repo_id, period) 代理キーへ。repo_id は
-// repos(repo_id) を FK 参照する (PK 構成列のため NOT NULL)。DEFAULT 0 は repos に未登録の
-// sentinel だが、書き込み経路 (replaceDoraMetrics) は repoIdForName で解決済みの値を供給する。
-// Phase H-1: 非正規化キャッシュの repo_name 列を物理撤去。repo_name が必要な read は
-// JOIN activity_repos USING(repo_id) で r.repo_name を射影する (下流契約は不変)。
-export const CREATE_DORA_METRICS = `CREATE TABLE IF NOT EXISTS activity_dora_metrics (
-  repo_id INTEGER NOT NULL DEFAULT 0 REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-  period TEXT NOT NULL CHECK (period GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]'),
-  deployment_frequency REAL NOT NULL DEFAULT 0,
-  lead_time_hours REAL,
-  computed_at TEXT NOT NULL CHECK (computed_at GLOB ${TS_GLOB_MS} OR computed_at GLOB ${TS_GLOB_NO_MS}),
-  PRIMARY KEY (repo_id, period)
-) STRICT`;
-
 // LEP 新ソース参照実装 (Step 4b): GitHub PR review の生データ。
 // review_id は GitHub REST の review id (グローバル一意) を文字列で保持し PRIMARY KEY とする。
 // repo_name / pr_number を参照する FK (pr_review_comments) を妥当にするため、合成 PK ではなく
@@ -549,34 +529,6 @@ export const CREATE_PR_REVIEW_FINDINGS = `CREATE TABLE IF NOT EXISTS pr_review_f
 
 export const CREATE_PR_REVIEW_FINDINGS_INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_pr_review_findings_review_id ON pr_review_findings(review_id)`,
-];
-
-// LEP Layer 4 (Aggregator): 複数ソース横断の相関 (Step 4d)。
-// CrossSourceCorrelator が既存 activity.db データ (pr_reviews / pr_review_findings /
-// activity_session_commits / releases / activity_commit_files) のみを突合して書き込む。新規テーブルのみ。
-// Phase F flip: repo_id を additive 追加 (PK は (correlation_type, source_a_id, source_b_id) の
-// まま不変)。repo は確定しないこともある (source_b が release tag 等で別 repo を指す可能性) ため
-// repo_id は NULL-able + ON DELETE SET NULL とする。書き込み経路 (replaceCrossSourceCorrelations) は
-// repoIdForName で解決済みの値を供給し、source_b_id に release tag を保存している箇所でも repo_id 列で
-// リポを区別できるようにする。
-// Phase H-1: 非正規化キャッシュの repo_name 列を物理撤去。repo_name が必要な read は
-// LEFT JOIN activity_repos USING(repo_id) で r.repo_name を射影する (repo_id NULL 行は repo_name='' とする)。
-export const CREATE_CROSS_SOURCE_CORRELATIONS = `CREATE TABLE IF NOT EXISTS activity_cross_source_correlations (
-  correlation_type TEXT NOT NULL
-    CHECK (correlation_type IN ('pr_review_session', 'pr_review_release', 'pr_finding_commit')),
-  repo_id INTEGER REFERENCES activity_repos(repo_id) ON DELETE SET NULL,
-  source_a_kind TEXT NOT NULL CHECK (source_a_kind IN ('pr_review', 'pr_finding')),
-  source_a_id TEXT NOT NULL,
-  source_b_kind TEXT NOT NULL CHECK (source_b_kind IN ('session', 'release', 'commit')),
-  source_b_id TEXT NOT NULL,
-  confidence TEXT NOT NULL DEFAULT 'low' CHECK (confidence IN ('high', 'medium', 'low')),
-  computed_at TEXT NOT NULL CHECK (computed_at GLOB ${TS_GLOB_MS} OR computed_at GLOB ${TS_GLOB_NO_MS}),
-  PRIMARY KEY (correlation_type, source_a_id, source_b_id)
-) STRICT`;
-
-export const CREATE_CROSS_SOURCE_CORRELATIONS_INDEXES = [
-  // Phase F flip: repo フィルタ索引を repo_name → repo_id へ移行する。
-  `CREATE INDEX IF NOT EXISTS idx_cross_source_correlations_repo_id ON activity_cross_source_correlations(repo_id)`,
 ];
 
 // Phase 5 S1 (Emergency Protocol): セーフポイント。Stop フック（セッション終了）と

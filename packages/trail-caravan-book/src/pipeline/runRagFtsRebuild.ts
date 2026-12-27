@@ -2,7 +2,6 @@ import type { CaravanDbConnection } from '../db/connection/types';
 import { PipelineRunLedger } from './PipelineRunLedger';
 import {
   upsertEntityFts,
-  upsertEpisodeFts,
   upsertDriftFts,
 } from '../rag/ftsSync';
 
@@ -14,7 +13,7 @@ export interface RunRagFtsRebuildInput {
   readonly onProgress?: (info: {
     processed: number;
     total: number;
-    phase: 'entities' | 'episodes' | 'drift';
+    phase: 'entities' | 'drift';
   }) => void;
   readonly signal?: AbortSignal;
 }
@@ -75,7 +74,7 @@ export async function runRagFtsRebuild(
   try {
     if (signal?.aborted) throw new Error('aborted');
 
-    type FtsPhase = 'entities' | 'episodes' | 'drift';
+    type FtsPhase = 'entities' | 'drift';
 
     function rebuildPhase(
       ids: string[],
@@ -102,15 +101,7 @@ export async function runRagFtsRebuild(
       upsertEntityFts,
     );
 
-    // 2. episodes
-    const episodeRows = db.exec(`SELECT id FROM caravan_episodes ORDER BY id`);
-    rebuildPhase(
-      (episodeRows[0]?.values ?? []).map((r) => r[0] as string),
-      'episodes',
-      upsertEpisodeFts,
-    );
-
-    // 3. drift events
+    // 2. drift events
     const driftRows = db.exec(`SELECT id FROM caravan_drift_events ORDER BY id`);
     rebuildPhase(
       (driftRows[0]?.values ?? []).map((r) => r[0] as string),

@@ -30,14 +30,6 @@ export const MEMORY_ANALYZER_IDS = [
 export type CaravanAnalyzerId = (typeof MEMORY_ANALYZER_IDS)[number];
 
 /**
- * Step 4 で扱う Layer 4 (aggregator) analyzer の ID。
- * tier=4 は `stage='all'` でのみ実行される (opt-in)。`CrossSourceCorrelator` は Step 4d で追加。
- */
-export const AGGREGATOR_ANALYZER_IDS = ['DoraMetricsAggregator', 'CrossSourceCorrelator'] as const;
-
-export type AggregatorAnalyzerId = (typeof AGGREGATOR_ANALYZER_IDS)[number];
-
-/**
  * lep.json `analyzers` で toggle 可能な Layer 2 (primary) analyzer の ID。
  *
  * 核となる SessionImporter / CommitResolver / CostRebuilder / CountsRebuilder /
@@ -59,13 +51,12 @@ export type PrimaryToggleableAnalyzerId = (typeof PRIMARY_TOGGLEABLE_ANALYZER_ID
 /**
  * lep.json `analyzers` で toggle 可能な全 analyzer ID。
  *
- * 並びは実行 (Wave) 順に揃える: Layer 2 primary → Layer 3 memory → Layer 4 derived。
+ * 並びは実行 (Wave) 順に揃える: Layer 2 primary → Layer 3 memory。
  * DEFAULT_LEP_CONFIG.analyzers / 生成テンプレの出力順がこの順になる (toggle 機能には無影響)。
  */
 export const KNOWN_ANALYZER_IDS: readonly string[] = [
   ...PRIMARY_TOGGLEABLE_ANALYZER_IDS,
   ...MEMORY_ANALYZER_IDS,
-  ...AGGREGATOR_ANALYZER_IDS,
 ];
 
 export type LepLogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -305,9 +296,9 @@ export function resolveWorkspaceConfigPath(
 
 /**
  * `lep.json` の `analyzers.<id>.enabled === false` な analyzer id 一覧を返す
- * (primary / memory / aggregator を区別せず全 disabled id)。AnalyzeAllRunner の
- * `disabledPrimaryAnalyzers` / `disabledCaravanAnalyzers` / `disabledAggregators` の
- * いずれにもそのまま渡してよい (各 layer で自分の id のみ照合される)。
+ * (primary / memory を区別せず全 disabled id)。AnalyzeAllRunner の
+ * `disabledPrimaryAnalyzers` / `disabledCaravanAnalyzers` の
+ * どちらにもそのまま渡してよい (各 layer で自分の id のみ照合される)。
  */
 export function disabledAnalyzerIds(config: LepConfig): string[] {
   return Object.entries(config.analyzers)
@@ -399,7 +390,7 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
 ]);
 
 /**
- * 廃止した機能（ローカル LLM・設計書の取り込み）のキー。既存の lep.json に残っていても起動を止めず、
+ * 廃止した機能（ローカル LLM・設計書の取り込み・横断集計）のキー。既存の lep.json に残っていても起動を止めず、
  * 綴り違いの「未知のキー」とは区別して、消してよいことを伝える。
  */
 const RETIRED_TOP_LEVEL_KEYS = new Set(['llm', 'throttle']);
@@ -408,6 +399,8 @@ const RETIRED_ANALYZER_IDS = new Set([
   'ConversationCaravanAnalyzer',
   'EmbeddingBackfillAnalyzer',
   'SpecCaravanAnalyzer',
+  'DoraMetricsAggregator',
+  'CrossSourceCorrelator',
 ]);
 
 function retiredKeyWarning(sourceLabel: string, key: string): string {
@@ -979,10 +972,10 @@ const LEP_TOP_COMMENT = {
     '// や /* */ コメントは JSON.parse(LepConfig.ts) が壊れるため使用不可。注釈は _comment キーで代用する。この top-level _comment は起動時に \'lep.json: 未知のキー "_comment" は無視されます\' という info 警告を1行出すが動作には影響しない。各セクション内のネスト _comment は警告なし。',
   version: 'lep.json スキーマ版数。現行は 1 固定 (不一致は起動中止)。',
   stage:
-    '実行する Wave (Layer) 範囲。disabled=何もしない / sources=Wave1のみ / primary=Wave1+2 / memory=Wave3のみ / primary+memory=Wave1+2+3 / all=Wave1+2+3+4(全実行)。Wave1=sources取込, Wave2=primary解析, Wave3=memory(記憶), Wave4=derived(横断集計)。',
+    '実行する Wave (Layer) 範囲。disabled=何もしない / sources=Wave1のみ / primary=Wave1+2 / memory=Wave3のみ / primary+memory=Wave1+2+3 / all=全Wave(現在は primary+memory と同じ)。Wave1=sources取込, Wave2=primary解析, Wave3=memory(記憶)。',
   schedule: 'パイプラインの定期実行設定。',
   analyzers:
-    '各 analyzer の有効/無効。Layer2(primary)=Release/Coverage/Behavior/CommitFiles/SubagentType/MessageCommit(取込・解析を個別抑止可), Layer3(memory)=4個, Layer4(derived)=Dora/CrossSource(stage=all時のみ実行)。SessionImporter 等の核 analyzer は toggle 不可。enabled以外のキーは無視される。',
+    '各 analyzer の有効/無効。Layer2(primary)=Release/Coverage/Behavior/CommitFiles/SubagentType/MessageCommit(取込・解析を個別抑止可), Layer3(memory)=5個。SessionImporter 等の核 analyzer は toggle 不可。enabled以外のキーは無視される。',
   sources:
     '外部ソース取込設定 (Layer1)。gitRoots=解析対象 git リポジトリのルート群(拡張・daemon 共通。拡張は anytimeTrail.workspace.path も追加) / github=PR取込 / claude=セッションログ探索元 / codex=Codexセッション探索元。',
   memory: 'memory pipeline のパラメータ。stage が memory を含む(memory/primary+memory/all)時のみ効く。',
@@ -995,8 +988,6 @@ const LEP_ANALYZER_COMMENTS: Record<string, string> = {
   ReviewFindingCaravanAnalyzer: 'Layer3 memory。レビュー指摘→記憶。',
   DriftCaravanAnalyzer: 'Layer3 memory。drift→記憶。',
   JudgmentLogCaravanAnalyzer: 'Layer3 memory。判断ログ(log.md)→判断・指示・drift の解決・レビュー対処・振り返りの訂正。',
-  DoraMetricsAggregator: "Layer4 derived。DORA 指標集計。stage='all' の時のみ実行(opt-in)。",
-  CrossSourceCorrelator: "Layer4 derived。クロスソース相関(PR↔commit等)。stage='all' の時のみ実行(opt-in)。",
   ReleaseResolver: 'Layer2 primary。git tag→releases 解決 + release codegraph 連動。無効化でリリース取込を停止。',
   CoverageImporter: 'Layer2 primary。カバレッジレポート取込。無効化でカバレッジ取込を停止。',
   BehaviorAnalyzer: 'Layer2 primary。ツール使用挙動の集計。無効化で behavior 解析を停止。',
