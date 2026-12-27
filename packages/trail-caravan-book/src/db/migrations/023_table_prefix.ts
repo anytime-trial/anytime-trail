@@ -1,5 +1,6 @@
 import { planTableRenames, type TableRename } from '@anytime-markdown/trail-activity';
 import type { CaravanDbConnection } from '../connection/types';
+import { tableExists } from '../tableExists';
 
 /**
  * 023/024: caravan-book.db の runner 管理テーブルを caravan_ 接頭辞へ改名する。
@@ -71,6 +72,12 @@ export function applyTablePrefixFts(conn: CaravanDbConnection): void {
   // DROP → 新名 CREATE → ベーステーブルから全再構成する（contentless FTS への一括
   // rowid 差分操作は DB 破損の既知罠のため、再構築方式に固定）。新名側も DROP して
   // クラッシュ窓での再実行を冪等にする。
+  // caravan_episodes は 048 が消す。FTS5 の無い環境で 048 まで進んだ DB を FTS5 のある環境で開くと、
+  // 本体が無い状態でここに来るので、有るときだけ読む（作った空の索引は 047 が消す）
+  const episodeRows = tableExists(conn, 'caravan_episodes')
+    ? [`INSERT INTO caravan_episodes_fts (rowid, raw_excerpt)
+       SELECT rowid, COALESCE(raw_excerpt, '') FROM caravan_episodes`]
+    : [];
   conn.execMany(
     [
       'BEGIN',
@@ -100,8 +107,7 @@ export function applyTablePrefixFts(conn: CaravanDbConnection): void {
            ELSE ''
          END
        FROM caravan_entities`,
-      `INSERT INTO caravan_episodes_fts (rowid, raw_excerpt)
-       SELECT rowid, COALESCE(raw_excerpt, '') FROM caravan_episodes`,
+      ...episodeRows,
       `INSERT INTO caravan_drift_events_fts
          (rowid, predicate, conversation_value, spec_value, code_value, resolution_note)
        SELECT rowid, COALESCE(predicate, ''), COALESCE(conversation_value, ''),

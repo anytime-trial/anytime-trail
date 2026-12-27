@@ -91,6 +91,52 @@ describe('migration 047・048: 書き手のいない表の削除', () => {
     expect(ids(db, `SELECT id FROM caravan_bug_fixes ORDER BY id`)).toEqual(['bf-new', 'bf-old']);
   });
 
+  it('無効化の記録しか無い辺は、記録を消す前に失効日時を辺へ移し、既にある失効日時は変えない', () => {
+    runReleasedMigrations(db);
+    seedSpecSources(db);
+    const ended = '2026-11-01T00:00:00.000Z';
+    const later = '2026-12-05T00:00:00.000Z';
+    db.run(
+      `INSERT INTO caravan_edges (id, subject_entity_id, predicate, object_entity_id, valid_from, valid_to, recorded_at, source_type, source_ref)
+       VALUES ('e-ended', 'file', 'relates_to', 'claim', ?, ?, ?, 'code', 'x'), ('e-open', 'claim', 'relates_to', 'c4-shared', ?, NULL, ?, 'code', 'y')`,
+      [ended, ended, ended, AT, AT],
+    );
+    db.run(
+      `INSERT INTO caravan_edge_invalidations (id, edge_id, invalidated_at, reason, superseding_edge_id, detail)
+       VALUES ('i1', 'e-ended', ?, 'manual', NULL, ''), ('i2', 'e-code', ?, 'manual', NULL, '')`,
+      [later, later],
+    );
+
+    runMigrations(db);
+
+    // e-code は 2 回無効化されているので、最初の日時を使う
+    expect(ids(db, `SELECT id || ' ' || COALESCE(valid_to, 'active') FROM caravan_edges ORDER BY id`)).toEqual([
+      `e-code ${AT}`,
+      `e-ended ${ended}`,
+      'e-open active',
+    ]);
+  });
+
+  it('FTS5 の無い環境で移行した DB を、FTS5 のある環境で開いても移行が止まらない', () => {
+    const execMany = db.execMany.bind(db);
+    jest.spyOn(db, 'execMany').mockImplementation((sql: string) => {
+      if (sql.includes('__fts5_probe')) throw new Error('no such module: fts5');
+      execMany(sql);
+    });
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    runMigrations(db);
+    jest.restoreAllMocks();
+    expect(tableExists(db, 'caravan_entities_fts')).toBe(false);
+    db.close();
+
+    // FTS5 の有無は接続ごとに覚えるので、開き直す
+    db = new BetterSqlite3CaravanDb({ filePath: path.join(tmpDir, 'caravan-book.db') });
+    runMigrations(db);
+
+    expect(tableExists(db, 'caravan_entities_fts')).toBe(true);
+    expect(REMOVED.filter((t) => tableExists(db, t))).toEqual([]);
+  });
+
   it('再適用しても失敗しない', () => {
     runMigrations(db);
     expect(() => applyDestructiveDropUnusedTables(db)).not.toThrow();

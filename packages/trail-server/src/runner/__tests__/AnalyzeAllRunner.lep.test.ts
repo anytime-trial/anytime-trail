@@ -16,7 +16,7 @@ import { makeFakeScopeSession, makeCaravanBookWithSession } from './fakeCaravanS
 
 /**
  * Step 5 (caravan-book.db 付け替え) の PR review analyzer 群 (`PrReviewImporter` /
- * `PrReviewFindingAnalyzer` / `CrossSourceCorrelator`) が使う実 caravan-book.db を
+ * `PrReviewFindingAnalyzer`) が使う実 caravan-book.db を
  * `runMigrations` で組み立てる (`~/.claude/rules/bugfix-workflow.md` 系の方針: fake DB でなく
  * 実 SQLite の in-memory/一時ファイルを使う)。
  */
@@ -55,17 +55,9 @@ function makeFakeTrailDb(save: jest.Mock = jest.fn(), extra: Partial<Record<stri
     backfillCommitFilesPublic: () => undefined,
     backfillSubagentTypePublic: () => undefined,
     backfillMessageCommits: () => 0,
-    // Layer 4 (DORA) のデフォルト fake: 空データ
-    getDoraReleases: () => [],
-    getDoraCommits: () => [],
-    replaceDoraMetrics: () => undefined,
     // Step 5: PR review (pr_reviews / pr_review_findings) は caravan-book.db へ移設済み。
     // trailDb 側の pr 系メソッドは呼ばれなくなったが TrailDatabase から未削除 (別作業者管轄)
     // のため、fake にも残す必要はない。
-    // Step 4d cross-source 相関 (activity.db 側) のデフォルト fake: 空データ
-    getCorrelationSessionCommits: () => [],
-    getCorrelationCommitFiles: () => [],
-    replaceCrossSourceCorrelations: () => undefined,
     ...extra,
   } as unknown as TrailDatabase;
 }

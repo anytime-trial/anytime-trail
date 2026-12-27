@@ -155,12 +155,12 @@ trail-caravan-book DB（`${TRAIL_HOME}/db/caravan-book.db`）を直接読み書�
 
 ### 4.8 メモリグラフ検索（trail-caravan-book）
 
-trail-caravan-book に蓄積されたエンティティ・関係・エピソードをキーワード（BM25）で検索する。\
+trail-caravan-book に蓄積されたエンティティと関係をキーワード（BM25）で検索する。\
 言い換えには一致しないため、本文に出てくる語や識別子で照会する。
 
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |
-| `search_caravan_book` | `query` / `entity_types?` / `source_type?` / `since?` / `limit?` / `hops?` | メモリグラフでクエリに関連するエンティティ・関係・会話エピソードを検索する。`hops=1` でグラフ隣接ノードまで展開 |
+| `search_caravan_book` | `query` / `entity_types?` / `since?` / `limit?` / `hops?` / `detail?` / `exclude_trust?` | メモリグラフでクエリに関連するエンティティと関係を検索する。`hops=1` でグラフ隣接ノードまで展開 |
 
 
 ### 4.9 コード構造 discovery（読み取り）
