@@ -173,7 +173,7 @@ export type AnalyzerEvent = SourceEvent | DerivedEvent;
  * - `primary`:         Wave 1+2 (旧 importAll 相当)
  * - `memory`:          Wave 3 のみ (要 primary 済データ。trail-caravan-book 単体再解析)
  * - `primary+memory`:  Wave 1+2+3 (旧 analyzeAll enabled=true 相当)
- * - `all`:             Wave 1+2+3+4 (aggregator 含む。本 Step では Wave 4 は空)
+ * - `all`:             Wave 1+2+3+4 (Wave 4 に登録する analyzer は現在無い)
  */
 export type LepStage =
   | 'disabled'

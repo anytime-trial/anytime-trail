@@ -32,8 +32,6 @@ import {
   CREATE_BOUNDARY_DRIFT_WARNINGS,
   CREATE_CODE_DECISION_COMMENTS,
   CREATE_COMMIT_FILES,
-  CREATE_CROSS_SOURCE_CORRELATIONS,
-  CREATE_CROSS_SOURCE_CORRELATIONS_INDEXES,
   CREATE_CURRENT_CODE_GRAPH_COMMUNITIES,
   CREATE_CURRENT_CODE_GRAPHS,
   CREATE_CURRENT_COVERAGE,
@@ -42,7 +40,6 @@ import {
   CREATE_CURRENT_FUNCTION_ANALYSIS,
   CREATE_CURRENT_GRAPHS,
   CREATE_DAILY_COUNTS,
-  CREATE_DORA_METRICS,
   CREATE_EMERGENCY_INDEXES,
   CREATE_EMERGENCY_LOG,
   CREATE_FILE_ANALYSIS_INDEXES,
@@ -414,20 +411,11 @@ const SESSION_COMMIT_REPO_ID_DDL: Readonly<Record<string, string>> = {
   activity_session_commit_resolutions: CREATE_SESSION_COMMIT_RESOLUTIONS,
 };
 
-// Phase F flip: derived テーブル名 → 新スキーマ (repo_id 化) DDL の対応表。
-// migrateDerivedTablesRepoId で使う。activity_dora_metrics は PK 変更 (12-step 再構築) のため DDL を引く。
-// pr_reviews / activity_cross_source_correlations は PK 不変 (additive) のためここには含めない。
-const DERIVED_REPO_ID_DDL: Readonly<Record<string, string>> = {
-  activity_dora_metrics: CREATE_DORA_METRICS,
-};
-
 // Phase H-1: derived テーブル名 → 新スキーマ (repo_name 列を撤去した) DDL の対応表。
 // migrateDropDerivedRepoName が repo_name 物理撤去の 12-step 再構築で引く。
 // repo_name が必要な read は JOIN activity_repos USING(repo_id) で復元する (下流契約は不変)。
 const DERIVED_DROP_REPO_NAME_DDL: Readonly<Record<string, string>> = {
-  activity_dora_metrics: CREATE_DORA_METRICS,
   pr_reviews: CREATE_PR_REVIEWS,
-  activity_cross_source_correlations: CREATE_CROSS_SOURCE_CORRELATIONS,
 };
 
 // Phase H-3: current 系テーブル名 → 新スキーマ (repo_name 列を撤去した) DDL の対応表。
@@ -860,106 +848,6 @@ function collectJsonlFilesRecursive(rootDir: string): string[] {
 // ---------------------------------------------------------------------------
 //  Cost classification helpers
 // ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-//  DORA metrics (LEP Layer 4 / Step 4a)
-// ---------------------------------------------------------------------------
-
-/** {@link TrailDatabase.getDoraReleases} の戻り値。DORA 集計の入力 release 行。 */
-export interface DoraReleaseInput {
-  /** release tag */
-  readonly tag: string;
-  /** リリース日時 (ISO 8601 + Z)。NULL / 空文字の release は除外済み */
-  readonly releasedAt: string;
-  /** リポジトリ名 */
-  readonly repoName: string;
-}
-
-/** {@link TrailDatabase.getDoraCommits} の戻り値。lead time 算出の入力 commit 行。 */
-export interface DoraCommitInput {
-  /** commit hash */
-  readonly commitHash: string;
-  /** コミット日時 (ISO 8601 + Z)。NULL / 空文字の commit は除外済み */
-  readonly committedAt: string;
-  /** リポジトリ名 */
-  readonly repoName: string;
-}
-
-/** {@link TrailDatabase.replaceDoraMetrics} に渡す activity_dora_metrics 1 行。 */
-export interface DoraMetricRow {
-  readonly repoName: string;
-  /** 集計期間 'YYYY-MM' */
-  readonly period: string;
-  /** 期間内の deployment 件数 (release 数) */
-  readonly deploymentFrequency: number;
-  /** commit → 含有 release の中央値 (時間)。算出不能なら null */
-  readonly leadTimeHours: number | null;
-  /** 算出日時 (ISO 8601 + Z) */
-  readonly computedAt: string;
-}
-
-// ---------------------------------------------------------------------------
-//  GitHub PR review (LEP 新ソース / Step 4b-4c)
-// ---------------------------------------------------------------------------
-
-/** PR review 1 件の行形状（CrossSourceCorrelator 入力の契約。永続化は caravan_reviews 側・2026-08-07 統合）。 */
-export interface PrReviewRow {
-  readonly reviewId: string;
-  readonly repoName: string;
-  readonly prNumber: number;
-  readonly author: string;
-  readonly state: string;
-  readonly submittedAt: string;
-  readonly bodyHash: string;
-}
-
-/** PR review finding 1 件の行形状（相関計算の契約。永続化は caravan_review_findings 側・2026-08-07 統合）。 */
-export interface PrReviewFindingRow {
-  readonly findingId: string;
-  readonly reviewId: string;
-  readonly filePath: string;
-  readonly lineNumber: number | null;
-  readonly severity: 'error' | 'warn' | 'info' | null;
-  readonly category: string | null;
-  readonly body: string;
-  readonly createdAt: string;
-}
-
-// ---------------------------------------------------------------------------
-//  Cross-source correlation (LEP Layer 4 / Step 4d)
-// ---------------------------------------------------------------------------
-
-/** {@link TrailDatabase.getCorrelationSessionCommits} の戻り値。 */
-export interface CorrelationSessionCommit {
-  readonly sessionId: string;
-  readonly commitHash: string;
-  readonly committedAt: string;
-  readonly repoName: string;
-}
-
-/** {@link TrailDatabase.getCorrelationCommitFiles} の戻り値。 */
-export interface CorrelationCommitFile {
-  readonly commitHash: string;
-  readonly filePath: string;
-  readonly repoName: string;
-}
-
-/** cross-source 相関の左辺ソース種別 (pr_reviews / pr_review_findings 由来)。 */
-export type CrossSourceAKind = 'pr_review' | 'pr_finding';
-/** cross-source 相関の右辺ソース種別 (session / release / commit)。 */
-export type CrossSourceBKind = 'session' | 'release' | 'commit';
-
-/** {@link TrailDatabase.replaceCrossSourceCorrelations} に渡す 1 行。 */
-export interface CrossSourceCorrelationRow {
-  readonly correlationType: 'pr_review_session' | 'pr_review_release' | 'pr_finding_commit';
-  readonly repoName: string;
-  readonly sourceAKind: CrossSourceAKind;
-  readonly sourceAId: string;
-  readonly sourceBKind: CrossSourceBKind;
-  readonly sourceBId: string;
-  readonly confidence: 'high' | 'medium' | 'low';
-  readonly computedAt: string;
-}
 
 // ---------------------------------------------------------------------------
 //  TrailDatabase
@@ -3006,123 +2894,6 @@ export class TrailDatabase {
   }
 
   /**
-   * Phase F flip: 既存 DB の derived テーブル (activity_dora_metrics / pr_reviews /
-   * activity_cross_source_correlations) を repo_id 化する破壊的/additive マイグレーション。
-   *
-   * - `activity_dora_metrics`: PK を `(repo_name, period)` → `(repo_id, period)` へ再設計する。
-   *   `~/.claude/rules/sqlite-table-definition.md` の 12-step テーブル再作成パターンに従う。
-   * - `pr_reviews`: PK は `review_id` 単独のまま不変。repo_id を additive 追加し backfill する
-   *   のみ (12-step 不要)。旧 repo フィルタ索引 idx_pr_reviews_repo_pr を repo_id 先頭へ張替える。
-   * - `activity_cross_source_correlations`: PK は `(correlation_type, source_a_id, source_b_id)` のまま不変。
-   *   repo_id (NULL-able) を additive 追加し backfill する。旧 repo フィルタ索引を張替える。
-   *
-   * - CREATE_DORA_METRICS / CREATE_PR_REVIEWS 等の実行前に呼ぶ (CREATE TABLE IF NOT EXISTS は
-   *   既存テーブルへ無効なため)。新規 DB (テーブル不在) は no-op。CREATE_* が新スキーマを直接作る。
-   * - 既に flip 済 (repo_id 列あり) なら no-op (冪等)。
-   * - PRAGMA foreign_keys は init() で OFF のため踏襲。view/trigger を退避→再作成する。
-   *
-   * chicken-egg 回避: 各テーブルの distinct repo_name を `INSERT OR IGNORE INTO activity_repos` で
-   * self-seed してから repo_id 列を追加し、`repo_id = (SELECT repo_id FROM activity_repos WHERE
-   * repo_name = <table>.repo_name)` で backfill する (repo_name='' も sentinel repo へ解決される)。
-   * activity_dora_metrics の NOT NULL repo_id で IS NULL の orphan 行は 12-step 再構築の INSERT...SELECT で
-   * 除外する (通常発生しない)。
-   */
-  private migrateDerivedTablesRepoId(db: Database): void {
-    // ── activity_dora_metrics: PK 再設計 (12-step) ──
-    this.migrateDoraMetricsRepoIdFlip(db);
-    // ── pr_reviews / activity_cross_source_correlations: additive (repo_id 追加 + backfill + 索引張替) ──
-    this.migrateDerivedAdditiveRepoIdColumn(db, {
-      table: 'pr_reviews',
-      repoIdNotNull: true,
-      oldIndex: 'idx_pr_reviews_repo_pr',
-    });
-    this.migrateDerivedAdditiveRepoIdColumn(db, {
-      table: 'activity_cross_source_correlations',
-      repoIdNotNull: false,
-      oldIndex: 'idx_cross_source_correlations_repo',
-    });
-  }
-
-  /** Phase F flip: activity_dora_metrics を新スキーマ (repo_id PK) へ 12-step 再構築する (冪等)。 */
-  private migrateDoraMetricsRepoIdFlip(db: Database): void {
-    const exists =
-      db.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='activity_dora_metrics'")[0]?.values
-        ?.length;
-    if (!exists) return; // 新規 DB → CREATE_DORA_METRICS が新スキーマを作る
-    if (columnExists(db, 'activity_dora_metrics', 'repo_id')) return; // 既に flip 済 (冪等)
-    if (!columnExists(db, 'activity_dora_metrics', 'repo_name')) return; // 退化 DB は対象外
-
-    try {
-      // ── pre: repos を self-seed し、repo_id 列を追加して backfill する ──
-      db.run(
-        `INSERT OR IGNORE INTO activity_repos (repo_name, created_at)
-         SELECT DISTINCT repo_name, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         FROM activity_dora_metrics WHERE repo_name IS NOT NULL`,
-      );
-      db.run('ALTER TABLE activity_dora_metrics ADD COLUMN repo_id INTEGER');
-      db.run(
-        `UPDATE activity_dora_metrics
-           SET repo_id = (SELECT repo_id FROM activity_repos WHERE activity_repos.repo_name = activity_dora_metrics.repo_name)`,
-      );
-
-      // ── view / trigger を全件退避 (テーブル再作成中の検証エラーを防ぐ) ──
-      const viewDefs =
-        db.exec("SELECT name, sql FROM sqlite_master WHERE type='view' AND sql IS NOT NULL")[0]
-          ?.values ?? [];
-      const triggerDefs =
-        db.exec("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND sql IS NOT NULL")[0]
-          ?.values ?? [];
-      for (const t of triggerDefs) db.run(`DROP TRIGGER IF EXISTS "${asText(t[0] ?? '')}"`);
-      for (const v of viewDefs) db.run(`DROP VIEW IF EXISTS "${asText(v[0] ?? '')}"`);
-
-      db.run('BEGIN');
-      try {
-        this.rebuildDerivedTableForRepoIdFlip(db, 'activity_dora_metrics');
-        db.run('COMMIT');
-      } catch (e) {
-        db.run('ROLLBACK');
-        throw e;
-      }
-
-      this.recreateViewsAndTriggers(db, viewDefs, triggerDefs, '[derived flip]');
-      this.save();
-    } catch (e) {
-      this.logger.error('migrateDoraMetricsRepoIdFlip failed', e instanceof Error ? e : new Error(String(e)));
-      throw e;
-    }
-  }
-
-  /** flip: derived テーブルを新スキーマ (repo_id PK) へ 12-step 再構築する。 */
-  private rebuildDerivedTableForRepoIdFlip(db: Database, table: string): void {
-    const ddl = DERIVED_REPO_ID_DDL[table];
-    if (!ddl) {
-      this.logger.warn(`[derived flip] no DDL registered for ${table}, skip`);
-      return;
-    }
-    const re = new RegExp(String.raw`CREATE TABLE IF NOT EXISTS ${table}\b`);
-    db.run(`DROP TABLE IF EXISTS "${table}__new"`);
-    db.run(ddl.replace(re, `CREATE TABLE ${table}__new`));
-    const newCols = (db.exec(`PRAGMA table_info("${table}__new")`)[0]?.values ?? []).map((c) =>
-      asText(c[1] ?? ''),
-    );
-    const oldCols = new Set(
-      (db.exec(`PRAGMA table_info("${table}")`)[0]?.values ?? []).map((c) => asText(c[1] ?? '')),
-    );
-    // 新スキーマの列のうち旧テーブルにも存在する列を共有列としてコピーする (repo_id を含む)。
-    const sharedCols = newCols.filter((c) => oldCols.has(c));
-    // repo_id IS NULL の行 (= repos に無い repo_name の orphan) は新スキーマの NOT NULL を
-    // 満たさないため除外する。旧 PK (repo_name, period) は新 PK (repo_id, period) と 1:1 対応のため
-    // 残った行は新 PK で衝突しない。
-    const quotedColsF = sharedCols.map((c) => `"${c}"`).join(',');
-    db.run(
-      `INSERT INTO "${table}__new" (${quotedColsF})
-       SELECT ${quotedColsF} FROM "${table}" WHERE repo_id IS NOT NULL`,
-    );
-    db.run(`DROP TABLE "${table}"`);
-    db.run(`ALTER TABLE "${table}__new" RENAME TO "${table}"`);
-  }
-
-  /**
    * Phase F flip: PK 不変の derived テーブルへ repo_id 列を additive 追加し backfill する (冪等)。
    * 旧 repo フィルタ索引 (repo_name 先頭) を DROP し、CREATE_*_INDEXES の repo_id 先頭索引へ委ねる。
    * - 新規 DB / flip 済 DB (repo_id 列あり) は no-op。
@@ -3169,7 +2940,7 @@ export class TrailDatabase {
   }
 
   /**
-   * Phase H-1: derived 3 テーブル (activity_dora_metrics / pr_reviews / activity_cross_source_correlations) から
+   * Phase H-1: 旧 DB に残る pr_reviews から
    * 非正規化キャッシュの repo_name 列を物理撤去する (冪等)。`~/.claude/rules/
    * sqlite-table-definition.md` の 12-step テーブル再作成パターンに従う。
    *
@@ -3185,9 +2956,7 @@ export class TrailDatabase {
    * 結果行のキー名 repo_name を維持する (下流契約は不変)。
    */
   private migrateDropDerivedRepoName(db: Database): void {
-    for (const table of ['activity_dora_metrics', 'pr_reviews', 'activity_cross_source_correlations']) {
-      this.dropDerivedRepoNameColumn(db, table);
-    }
+    this.dropDerivedRepoNameColumn(db, 'pr_reviews');
   }
 
   /** Phase H-1: 1 テーブルから repo_name 列を 12-step 再構築で物理撤去する (冪等)。 */
@@ -3400,7 +3169,7 @@ export class TrailDatabase {
     // 廃止した機能のテーブルを除去する（台帳なしで毎回走る冪等手順）。
     this.destructiveDropRetiredTables(db);
     this.createRepoSessionAndAnalysisTables(db);
-    this.createC4AndReviewTables(db);
+    this.migrateLegacyDerivedTables(db);
     this.createOperationsTables(db);
     this.applyLegacyColumnsAndBackfills(db);
   }
@@ -3582,25 +3351,21 @@ export class TrailDatabase {
     db.run('CREATE INDEX IF NOT EXISTS idx_message_tool_calls_tool_name_file_path ON activity_message_tool_calls(tool_name, file_path)');
   }
 
-  /** derived 系・PR レビュー系・cross source correlations の作成とインデックス。 */
-  private createC4AndReviewTables(db: Database): void {
-    // Phase F flip: 既存 DB の derived テーブル (activity_dora_metrics PK 再設計 + pr_reviews /
-    // activity_cross_source_correlations の repo_id additive) を repo_id 化する。CREATE TABLE IF NOT EXISTS
-    // は既存テーブルに無効なため、CREATE_DORA_METRICS 等の実行前に呼ぶ。新規 DB / flip 済 DB では no-op。
-    this.migrateDerivedTablesRepoId(db);
-    // Phase H-1: derived 3 テーブルから repo_name 列 (非正規化キャッシュ) を物理撤去する。
-    // migrateDerivedTablesRepoId が先に repo_id を埋めた後に呼ぶ。CREATE TABLE IF NOT EXISTS は
-    // 既存テーブルに無効なため CREATE_* の前に呼ぶ。新規 DB / 撤去済 DB では no-op。
+  /**
+   * 旧 DB に残る pr_reviews の repo_id 化と repo_name 列の撤去。
+   *
+   * pr_reviews / pr_review_comments / pr_review_findings は caravan_reviews 系へ統合した（2026-08-07）。
+   * activity.db 側では作成しない（残存する旧テーブルは FlightRecordDatabase の移行が 0 行時のみ回収）。
+   */
+  private migrateLegacyDerivedTables(db: Database): void {
+    // Phase F flip: repo_id を追加し backfill する。Phase H-1 の撤去より先に呼ぶ。
+    // 新規 DB / flip 済 DB では no-op。
+    this.migrateDerivedAdditiveRepoIdColumn(db, {
+      table: 'pr_reviews',
+      repoIdNotNull: true,
+      oldIndex: 'idx_pr_reviews_repo_pr',
+    });
     this.migrateDropDerivedRepoName(db);
-    // LEP Layer 4 (Aggregator) の DORA 指標出力先。新規テーブル追加のみ (既存 DDL 不変)。
-    db.run(CREATE_DORA_METRICS);
-    // pr_reviews / pr_review_comments / pr_review_findings は caravan_reviews 系へ統合（2026-08-07）。
-    // activity.db 側では作成しない（残存する旧テーブルは FlightRecordDatabase の移行が 0 行時のみ回収）。
-    // cross-source 相関 (Step 4d)。新規テーブルのみ。
-    db.run(CREATE_CROSS_SOURCE_CORRELATIONS);
-    for (const idx of CREATE_CROSS_SOURCE_CORRELATIONS_INDEXES) {
-      db.run(idx);
-    }
   }
 
   /** Emergency Protocol / Flight Review / User Feedback / 受入 / ドクトリン判断 / 境界ドリフトの作成。 */
@@ -3712,9 +3477,6 @@ export class TrailDatabase {
     ]);
     this.migrateDropSessionsProjectColumn(db);
     this.runAlterStatements(db, [
-      'ALTER TABLE activity_messages ADD COLUMN rule_recommended_model TEXT',
-      'ALTER TABLE activity_messages ADD COLUMN feature_recommended_model TEXT',
-      'ALTER TABLE activity_messages ADD COLUMN cost_category TEXT',
       'ALTER TABLE activity_messages ADD COLUMN duration_ms INTEGER',
       'ALTER TABLE activity_messages ADD COLUMN tool_result_size INTEGER',
       'ALTER TABLE activity_messages ADD COLUMN agent_description TEXT',
@@ -4896,198 +4658,6 @@ export class TrailDatabase {
   /** LEP `CountsRebuilder` (Step 2c) 用 public wrapper。Wave 末端で 1 回呼ぶ想定。 */
   rebuildSessionStatsPublic(): void {
     this.rebuildSessionStats();
-  }
-
-  /**
-   * LEP `DoraMetricsAggregator` (Step 4a) 用: DORA 集計の入力 release を返す。
-   *
-   * `released_at` が NULL / 空文字の release は除外する (集計対象外)。
-   * 単純な範囲スキャン (code-quality.md §16) で、月次集計・lead time の中央値は
-   * 呼び出し側 (aggregator) で TS で算出する。
-   */
-  getDoraReleases(): DoraReleaseInput[] {
-    const db = this.ensureDb();
-    // Phase H-5: activity_releases.repo_name 列は撤去済。repos を LEFT JOIN して repo_name を射影する
-    // (repo_id=0 sentinel / NULL など未解決は '' = 旧 repo_name='' と等価・結果キー・順序は不変)。
-    const result = db.exec(
-      `SELECT rel.tag, rel.released_at, COALESCE(r.repo_name, '') AS repo_name
-       FROM activity_releases rel
-       LEFT JOIN activity_repos r ON r.repo_id = rel.repo_id
-       WHERE rel.released_at IS NOT NULL AND rel.released_at <> ''
-       ORDER BY rel.released_at`,
-    );
-    if (!result[0]) return [];
-    return result[0].values.map((row) => ({
-      tag: asText(row[0] ?? ''),
-      releasedAt: asText(row[1] ?? ''),
-      repoName: asText(row[2] ?? ''),
-    }));
-  }
-
-  /**
-   * LEP `DoraMetricsAggregator` (Step 4a) 用: lead time 算出の入力 commit を返す。
-   *
-   * `activity_session_commits` を commit_hash × repo_name で重複排除し、`committed_at` が
-   * NULL / 空文字のものは除外する。複数 session が同一 commit を参照しても 1 件にする。
-   */
-  getDoraCommits(): DoraCommitInput[] {
-    const db = this.ensureDb();
-    // Phase H-4: activity_session_commits.repo_name 列は撤去済。dedup は repo_id × commit_hash で行い
-    // (repo_id は repo_name と 1:1)、repo_name は repos を LEFT JOIN して射影する (結果キー・意味は不変)。
-    const result = db.exec(
-      `SELECT sc.commit_hash, MIN(sc.committed_at) AS committed_at, COALESCE(r.repo_name, '') AS repo_name
-       FROM activity_session_commits sc
-       LEFT JOIN activity_repos r ON r.repo_id = sc.repo_id
-       WHERE sc.committed_at IS NOT NULL AND sc.committed_at <> ''
-       GROUP BY sc.repo_id, sc.commit_hash
-       ORDER BY committed_at`,
-    );
-    if (!result[0]) return [];
-    return result[0].values.map((row) => ({
-      commitHash: asText(row[0] ?? ''),
-      committedAt: asText(row[1] ?? ''),
-      repoName: asText(row[2] ?? ''),
-    }));
-  }
-
-  /**
-   * LEP `DoraMetricsAggregator` (Step 4a) 用: activity_dora_metrics を洗い替えで更新する。
-   *
-   * DORA 指標は毎 run 全データから再算出するため、差分でなく全 DELETE → INSERT の
-   * wash-away 方式 (code-quality.md §21.2 と同方針)。トランザクションで原子的に置換する。
-   */
-  replaceDoraMetrics(rows: readonly DoraMetricRow[]): void {
-    this.withTransaction((db) => {
-      db.run('DELETE FROM activity_dora_metrics');
-      const stmt = db.prepare(
-        `INSERT INTO activity_dora_metrics
-           (repo_id, period, deployment_frequency, lead_time_hours, computed_at)
-         VALUES (?, ?, ?, ?, ?)`,
-      );
-      try {
-        for (const r of rows) {
-          // Phase F: 外部 API は repo_name を受けるが、内部で repoIdForName により repo_id を
-          // 解決して保存する (新 PK は (repo_id, period))。repoIdForName は upsert で repos に登録する。
-          // Phase H-1: repo_name 列は撤去済。repo_name は repos 経由で復元する (read で JOIN)。
-          const repoId = this.repoIdForName(r.repoName);
-          stmt.run([repoId, r.period, r.deploymentFrequency, r.leadTimeHours, r.computedAt]);
-        }
-      } finally {
-        stmt.free();
-      }
-    });
-  }
-
-  // PR review の永続化（旧 pr_reviews / pr_review_comments / pr_review_findings）は
-  // caravan_reviews / caravan_review_findings（source_kind='pr_comment'）へ統合した（2026-08-07）。
-  // 取込は trail-caravan-book の ingestPrReview、読み出しは trail-server の prReviewCaravanSource が担う。
-
-  /**
-   * CrossSourceCorrelator (Step 4d) 用: committed_at が有効な activity_session_commits を返す。
-   * `sinceCommittedAt` 指定時は `committed_at >= ?` で範囲を絞り (idx_session_commits_committed_at で
-   * 範囲スキャン)、相関の時間窓外の古い commit を全件ロードしないようにする。
-   */
-  getCorrelationSessionCommits(sinceCommittedAt?: string): CorrelationSessionCommit[] {
-    const db = this.ensureDb();
-    // Phase H-4: activity_session_commits.repo_name 列は撤去済。repos を LEFT JOIN して repo_name を射影する
-    // (repo_id=0 sentinel など未解決は '' = 旧 repo_name='' と等価・結果キーは不変)。
-    const base = `SELECT sc.session_id, sc.commit_hash, sc.committed_at, COALESCE(r.repo_name, '') AS repo_name
-       FROM activity_session_commits sc
-       LEFT JOIN activity_repos r ON r.repo_id = sc.repo_id
-       WHERE sc.committed_at IS NOT NULL AND sc.committed_at <> ''`;
-    const result = sinceCommittedAt
-      ? db.exec(`${base} AND sc.committed_at >= ?`, [sinceCommittedAt])
-      : db.exec(base);
-    if (!result[0]) return [];
-    return result[0].values.map((row) => ({
-      sessionId: asText(row[0] ?? ''),
-      commitHash: asText(row[1] ?? ''),
-      committedAt: asText(row[2] ?? ''),
-      repoName: asText(row[3] ?? ''),
-    }));
-  }
-
-  /**
-   * CrossSourceCorrelator (Step 4d) 用: 指定 file_path に触れた activity_commit_files を返す。
-   * file_path で絞ることで全件スキャンを避ける (correlation 対象は finding のファイルのみ)。
-   * `filePaths` が空なら何も返さない。
-   */
-  getCorrelationCommitFiles(filePaths: readonly string[]): CorrelationCommitFile[] {
-    if (filePaths.length === 0) return [];
-    const db = this.ensureDb();
-    const placeholders = filePaths.map(() => '?').join(', ');
-    // Phase H-4: activity_commit_files.repo_name 列は撤去済。repos を LEFT JOIN して repo_name を射影する
-    // (repo_id=0 sentinel など未解決は '' = 旧 repo_name='' と等価・結果キーは不変)。
-    const result = db.exec(
-      `SELECT cf.commit_hash, cf.file_path, COALESCE(r.repo_name, '') AS repo_name
-       FROM activity_commit_files cf
-       LEFT JOIN activity_repos r ON r.repo_id = cf.repo_id
-       WHERE cf.file_path IN (${placeholders})`,
-      filePaths,
-    );
-    if (!result[0]) return [];
-    return result[0].values.map((row) => ({
-      commitHash: asText(row[0] ?? ''),
-      filePath: asText(row[1] ?? ''),
-      repoName: asText(row[2] ?? ''),
-    }));
-  }
-
-  /** CrossSourceCorrelator (Step 4d) 用: activity_cross_source_correlations を洗い替えで更新する。 */
-  replaceCrossSourceCorrelations(rows: readonly CrossSourceCorrelationRow[]): void {
-    this.withTransaction((db) => {
-      db.run('DELETE FROM activity_cross_source_correlations');
-      const stmt = db.prepare(
-        `INSERT INTO activity_cross_source_correlations
-           (correlation_type, repo_id, source_a_kind, source_a_id, source_b_kind, source_b_id, confidence, computed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      );
-      try {
-        for (const r of rows) {
-          // Phase F: 外部 API は repo_name を受けるが、内部で repoIdForName により repo_id を解決して
-          // 保存する (PK は (correlation_type, source_a_id, source_b_id) のまま不変・repo_id は additive)。
-          // source_b_id に release tag を保存している箇所でも repo_id 列でリポを区別できるようにする。
-          // Phase H-1: repo_name 列は撤去済。repo_name は repos 経由で復元する (read で LEFT JOIN)。
-          const repoId = this.repoIdForName(r.repoName);
-          stmt.run([
-            r.correlationType,
-            repoId,
-            r.sourceAKind,
-            r.sourceAId,
-            r.sourceBKind,
-            r.sourceBId,
-            r.confidence,
-            r.computedAt,
-          ]);
-        }
-      } finally {
-        stmt.free();
-      }
-    });
-  }
-
-  /** テスト / 診断用: activity_cross_source_correlations を返す。 */
-  getCrossSourceCorrelations(): CrossSourceCorrelationRow[] {
-    const db = this.ensureDb();
-    // Phase H-1: repo_name は activity_cross_source_correlations に無い。repo_id は NULL-able のため
-    // LEFT JOIN activity_repos で射影し、未解決 (repo_id NULL/未登録) は '' とする (結果キー・値は不変)。
-    const result = db.exec(
-      `SELECT c.correlation_type, COALESCE(r.repo_name, '') AS repo_name, c.source_a_kind,
-              c.source_a_id, c.source_b_kind, c.source_b_id, c.confidence, c.computed_at
-       FROM activity_cross_source_correlations c LEFT JOIN activity_repos r USING(repo_id)
-       ORDER BY c.correlation_type, c.source_a_id, c.source_b_id`,
-    );
-    if (!result[0]) return [];
-    return result[0].values.map((row) => ({
-      correlationType: asText(row[0] ?? '') as CrossSourceCorrelationRow['correlationType'],
-      repoName: asText(row[1] ?? ''),
-      sourceAKind: asText(row[2] ?? '') as CrossSourceAKind,
-      sourceAId: asText(row[3] ?? ''),
-      sourceBKind: asText(row[4] ?? '') as CrossSourceBKind,
-      sourceBId: asText(row[5] ?? ''),
-      confidence: asText(row[6] ?? 'low') as 'high' | 'medium' | 'low',
-      computedAt: asText(row[7] ?? ''),
-    }));
   }
 
   /**

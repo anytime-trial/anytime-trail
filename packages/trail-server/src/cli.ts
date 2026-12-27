@@ -207,7 +207,6 @@ program
       caravanBookService,
       stage: lepStage,
       disabledCaravanAnalyzers: lepDisabledAnalyzers,
-      disabledAggregators: lepDisabledAnalyzers,
       githubPrReview,
       // per-phase の進捗を外部から読めるように書き出す
       importAllStatusFilePath: join(dbStorageDir, 'importall-phase-status.json'),

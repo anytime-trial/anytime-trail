@@ -16,7 +16,7 @@ export const CREATE_INDEXES = [
   'CREATE INDEX IF NOT EXISTS idx_session_commits_repo_id_hash ON activity_session_commits(repo_id, commit_hash)',
   'CREATE INDEX IF NOT EXISTS idx_commit_files_repo_id_file_path ON activity_commit_files(repo_id, file_path)',
   'CREATE INDEX IF NOT EXISTS idx_commit_files_repo_id_hash ON activity_commit_files(repo_id, commit_hash)',
-  // CrossSourceCorrelator (Step 4d) の `WHERE file_path IN (...)` 用。上の複合 idx は repo_name 先頭で
+  // リポジトリを指定しない `WHERE file_path IN (...)`（活動トレンド）用。上の複合 idx は repo_id 先頭で
   // file_path 単独条件に効かないため、file_path 単独 idx を足して activity_commit_files 全表スキャンを避ける。
   'CREATE INDEX IF NOT EXISTS idx_commit_files_file_path ON activity_commit_files(file_path)',
   'CREATE INDEX IF NOT EXISTS idx_message_commits_message_uuid ON activity_message_commits(message_uuid)',

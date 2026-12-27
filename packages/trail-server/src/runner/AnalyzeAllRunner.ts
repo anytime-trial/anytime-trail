@@ -24,11 +24,9 @@ import {
   createCaravanAnalyzers,
   type CaravanWaveSessionProvider,
 } from '../lep/analyzers/caravan';
-import { DoraMetricsAggregator, CrossSourceCorrelator } from '../lep/analyzers/aggregator';
 import {
   PrReviewImporter,
   PrReviewFindingAnalyzer,
-  createPrReviewCaravanSource,
   readPrReviewSourceHash,
 } from '../lep/analyzers/prreview';
 import {
@@ -107,7 +105,7 @@ export interface AnalyzeAllRunnerOptions {
   caravanBookService?: CaravanBookService;
   /**
    * caravan-book.db パス (Step 5: PR review analyzer 群 (`PrReviewImporter` /
-   * `PrReviewFindingAnalyzer` / `CrossSourceCorrelator`) が caravan_reviews /
+   * `PrReviewFindingAnalyzer`) が caravan_reviews /
    * caravan_review_findings へ読み書きするために使う)。ログ・診断専用で接続そのものは
    * 開かない — 実接続は呼び出し側が `trailDaemonEntry` の LogService 配線
    * (`openCaravanBookDb(caravanDbPath, { nativeBinding })`) と同じ前例で開き、`caravanDb` に
@@ -129,12 +127,6 @@ export interface AnalyzeAllRunnerOptions {
   stage?: LepStage;
   /** lep.json で `enabled:false` の memory analyzer id。Wave 3 で登録・実行しない。 */
   disabledCaravanAnalyzers?: readonly string[];
-  /**
-   * lep.json で `enabled:false` の aggregator (Layer 4) analyzer id。Wave 4 で登録・実行しない。
-   * 通常 `disabledCaravanAnalyzers` と同じ「全 disabled id」リストを渡してよい (id が一致した
-   * aggregator のみ skip される)。tier 4 は stage=all 選択時のみ実行される (opt-in)。
-   */
-  disabledAggregators?: readonly string[];
   /**
    * lep.json で `enabled:false` の toggle 可能 Layer 2 (primary) analyzer id。
    * Wave 2 で登録・実行しない (ReleaseResolver / CoverageImporter / BehaviorAnalyzer /
@@ -357,13 +349,6 @@ export class AnalyzeAllRunner extends BaseRunner {
     this.caravanAnalyzerIds = caravanAnalyzerIds;
     this.caravanSessionProvider = caravanSessionProvider;
 
-    // Layer 4 (aggregator): activity.db を読んで横断指標を算出する tier=4 analyzer。
-    // tier 4 は stage='all' でのみ実行される (LepOrchestrator の STAGE_TIERS)。
-    // trailDb が無い場合 (daemon の memory-only 等) は DORA を算出できないため登録しない。
-    if (opts.trailDb) {
-      this.registerAggregators(opts.trailDb, opts.disabledAggregators ?? [], bus, analyzers, opts.caravanDb);
-    }
-
     this.stage = opts.stage ?? 'primary+memory';
     this.pipelineStatusFilePath = opts.pipelineStatusFilePath;
     this.openPipelineRunLedger = opts.openPipelineRunLedger;
@@ -520,32 +505,6 @@ export class AnalyzeAllRunner extends BaseRunner {
       );
     }
     return ingesters;
-  }
-
-  /** Layer 4 aggregator (DORA / CrossSource) を bus + analyzers に登録する。 */
-  private registerAggregators(
-    trailDb: TrailDatabase,
-    disabledAggregators: readonly string[],
-    bus: EventBus,
-    analyzers: Analyzer[],
-    caravanDb?: CaravanDbConnection,
-  ): void {
-    if (!disabledAggregators.includes('DoraMetricsAggregator')) {
-      const doraAggregator = new DoraMetricsAggregator({ trailDb });
-      bus.subscribe(doraAggregator);
-      analyzers.push(doraAggregator);
-    }
-    if (!disabledAggregators.includes('CrossSourceCorrelator')) {
-      // caravanDb 未接続時は CrossSourceCorrelator 自身が info ログを出して PR review 相関を
-      // 空扱いにする (DoraMetricsAggregator と違い PR review 由来の相関は caravan-book.db
-      // 前提のため、analyzer 自体は常に登録し内部で silent skip を避ける)。
-      const correlator = new CrossSourceCorrelator({
-        trailDb,
-        caravanDb: caravanDb ? createPrReviewCaravanSource(caravanDb) : null,
-      });
-      bus.subscribe(correlator);
-      analyzers.push(correlator);
-    }
   }
 
   protected override async runImpl(reason: RunReason): Promise<void> {
