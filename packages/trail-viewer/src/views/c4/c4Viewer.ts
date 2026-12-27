@@ -14,6 +14,7 @@
  *  - MUI/React: NONE. All UI is raw DOM + inline styles.
  */
 
+import { ROW_HEADER_WIDTH, type MatrixLevel } from '../../c4/matrixLevel';
 import type { Viewport } from '@anytime-trial/graph-core';
 import { DEFAULT_VIEWPORT, layoutWithSubgroups, state as graphState } from '@anytime-trial/graph-core';
 import {
@@ -305,11 +306,6 @@ function matrixMakeSheetResult(sheet: MatrixSheetData): {
   );
   return { colHeaders, rowHeaders, adapter };
 }
-
-type MatrixLevel = 'package' | 'component' | 'code';
-
-/** 行見出しの幅（px）。下の階層ほど名前が長い。 */
-const ROW_HEADER_WIDTH: Readonly<Record<MatrixLevel, number>> = { package: 120, component: 200, code: 280 };
 
 export function computeMatrixGridOptions(
   level: MatrixLevel,

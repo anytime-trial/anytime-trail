@@ -33,7 +33,7 @@ function getIconForType(type: string): string {
 }
 
 /** frontmatter からメタデータを抽出 */
-function parseFrontmatter(content: string): { name: string; type: string } {
+export function parseFrontmatter(content: string): { name: string; type: string } {
 	const match = /^---\n([\s\S]*?)\n---/.exec(content);
 	if (!match) { return { name: '', type: '' }; }
 	const fm = match[1];

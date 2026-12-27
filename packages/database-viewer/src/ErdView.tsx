@@ -1,5 +1,6 @@
 "use client";
 
+import { useDatabaseT } from "./i18n/context";
 import {
   Box,
   CenterFocusStrongIcon,
@@ -516,6 +517,7 @@ function Minimap({ cards, viewport, viewSize, worldBounds, onChange, isDark }: R
 }
 
 export const ErdView: React.FC<Readonly<ErdViewProps>> = ({ schema, themeMode = "dark" }) => {
+  const t = useDatabaseT("Database");
   const isDark = themeMode === "dark";
 
   // edges を先に計算してから layout に利用する
@@ -803,7 +805,8 @@ export const ErdView: React.FC<Readonly<ErdViewProps>> = ({ schema, themeMode = 
       }}
     >
       <svg
-        aria-label="ER diagram"
+        role="group"
+        aria-label={t("showErd")}
         width="100%"
         height="100%"
         onPointerDown={handlePointerDownBackground}

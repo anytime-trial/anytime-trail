@@ -229,6 +229,21 @@ async function fetchSafePoints(deps: EmergencyCommandDeps): Promise<SafePointDto
   }
 }
 
+/** 復旧ブランチへ切り替える。失敗したら画面に知らせて false を返す。 */
+async function switchToRecoveryBranch(recovery: RecoveryBranch, commitHash: string, wsRoot: string): Promise<boolean> {
+  try {
+    await git(recovery.create ? ['switch', '-c', recovery.name, commitHash] : ['switch', recovery.name], wsRoot);
+    return true;
+  } catch (err) {
+    TrailLogger.error('rollbackToSafePoint: git switch failed', err);
+    const message = err instanceof Error ? err.message : String(err);
+    void vscode.window.showErrorMessage(
+      `Failed to switch to recovery branch ${recovery.name}: ${message}`,
+    );
+    return false;
+  }
+}
+
 async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<void> {
   const wsRoot = deps.getWorkspacePath();
   if (!wsRoot) {
@@ -307,19 +322,7 @@ async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<v
     );
     return;
   }
-  try {
-    await git(
-      recovery.create ? ['switch', '-c', recoverBranch, picked.point.commitHash] : ['switch', recoverBranch],
-      wsRoot,
-    );
-  } catch (err) {
-    TrailLogger.error('rollbackToSafePoint: git switch failed', err);
-    const message = err instanceof Error ? err.message : String(err);
-    void vscode.window.showErrorMessage(
-      `Failed to switch to recovery branch ${recoverBranch}: ${message}`,
-    );
-    return;
-  }
+  if (!(await switchToRecoveryBranch(recovery, picked.point.commitHash, wsRoot))) return;
   TrailLogger.info(`[emergency] rollback: ${recovery.create ? 'created' : 'reused'} ${recoverBranch} from ${picked.point.commitHash}`);
   await recordEmergencyEvent(deps.getServerUrl(), 'rollback_executed', {
     commitHash: picked.point.commitHash,

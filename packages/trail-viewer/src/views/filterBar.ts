@@ -4,7 +4,7 @@
  * セッション検索テキスト + ワークスペース選択の 2 フィールドを持つ横並びフィルタバー。
  * テーマ色は `--am-color-*` CSS 変数で追従（colors props 経由）。
  */
-import { compareCodeUnits } from '../domain/compareCodeUnits';
+import { compareCodeUnits } from '@anytime-markdown/trail-activity/compareCodeUnits';
 import {
   createTextField,
   createSelect,

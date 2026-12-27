@@ -7,8 +7,6 @@ import { VanillaIsland } from '../shared/vanillaIsland';
 import {
   mountCodeGraphCanvas,
   type CodeGraphCanvasViewProps,
-  COMMUNITY_COLORS,
-  riskColor,
 } from '../views/codeGraphCanvas';
 
 export type { CodeGraphGhostEdge, CodeGraphGhostEdgeGranularity } from '../views/codeGraphCanvas';

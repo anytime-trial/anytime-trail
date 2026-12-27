@@ -152,7 +152,17 @@ function readVendoredFromMarker(file) {
  */
 function collectVendoredFromMarkers(targetDir) {
   const found = new Map();
-  const roots = [path.join(targetDir, "src")];
+  for (const file of listGeneratedFiles(path.join(targetDir, "src"))) {
+    const marker = readVendoredFromMarker(file);
+    if (marker) found.set(marker.name, marker);
+  }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** フォルダ配下の `*.generated.ts` を挙げる（node_modules は見ない）。 */
+function listGeneratedFiles(rootDir) {
+  const files = [];
+  const roots = [rootDir];
   while (roots.length > 0) {
     const dir = roots.pop();
     if (!fs.existsSync(dir)) continue;
@@ -160,13 +170,12 @@ function collectVendoredFromMarkers(targetDir) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         if (entry.name !== "node_modules") roots.push(full);
-        continue;
+      } else if (entry.name.endsWith(".generated.ts")) {
+        files.push(full);
       }
-      const marker = entry.name.endsWith(".generated.ts") ? readVendoredFromMarker(full) : null;
-      if (marker) found.set(marker.name, marker);
     }
   }
-  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return files;
 }
 
 /** vendored-from マーカーで宣言された取り込み元の表記を組み立てる。 */

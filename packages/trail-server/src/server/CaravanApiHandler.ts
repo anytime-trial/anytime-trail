@@ -1528,6 +1528,13 @@ export class CaravanApiHandler {
 
   // ---- knowledge graph (共起ネットワーク表示用) ----
 
+  private warnIfPairScanExhausted(selected: number, limit: number, scanned: number): void {
+    if (selected >= limit || scanned < limit * KNOWLEDGE_GRAPH_PAIR_SCAN_MULTIPLIER) return;
+    this.logger.warn(
+      `[CaravanApiHandler.getKnowledgeGraph] pair scan exhausted: selected=${selected} limit=${limit} scanned=${scanned}`,
+    );
+  }
+
   /**
    * 知識グラフ（caravan_entities / caravan_edges）を共起ネットワーク描画用に集約して返す。
    * 画面設計書: spec/31.trail/02.trail-viewer/trail-viewer-screen/trail-viewer-screen-knowledge-graph.ja.md §2.2
@@ -1605,11 +1612,7 @@ export class CaravanApiHandler {
       const selectedIds = selectEdgeInducedNodeIds(pairRows, limit);
       // 走査を使い切ってなお枠が埋まらなかった＝ペア走査の打ち切りが効いた可能性がある。
       // 応答からは「繋がっているノードがそれしか無い」と区別できないのでログへ残す。
-      if (selectedIds.size < limit && pairRows.length >= limit * KNOWLEDGE_GRAPH_PAIR_SCAN_MULTIPLIER) {
-        this.logger.warn(
-          `[CaravanApiHandler.getKnowledgeGraph] pair scan exhausted: selected=${selectedIds.size} limit=${limit} scanned=${pairRows.length}`,
-        );
-      }
+      this.warnIfPairScanExhausted(selectedIds.size, limit, pairRows.length);
 
       // ペアが 1 つも収まらない場合（limit = 1・有効エッジ 0 本）だけ次数上位 N へ退避する。
       // 空集合を IN 句へ渡すと 0 件になり「データが無い」と区別できなくなる。

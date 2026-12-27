@@ -253,3 +253,39 @@ export function parseReleasesPayload(json: unknown): C4ReleaseEntry[] | null {
   if (!Array.isArray(json)) return null;
   return json.map(parseReleaseEntry).filter((e): e is C4ReleaseEntry => e !== null);
 }
+
+export interface C4InitialPayloads {
+  readonly modelJson: unknown;
+  readonly dsmJson: unknown;
+  readonly covJson: unknown;
+  readonly complexityJson: unknown;
+  readonly docsJson: unknown;
+  readonly releasesRes: Response | null;
+}
+
+/** C4 画面の初期表示に要る 6 本を並列で取る。取れなかったものは null にする。 */
+export async function fetchC4InitialPayloads(
+  serverUrl: string,
+  selectedRelease: string,
+  selectedRepo: string,
+  signal: AbortSignal,
+): Promise<C4InitialPayloads> {
+  const repo = encodeURIComponent(selectedRepo);
+  const repoSuffix = selectedRepo ? `&repo=${repo}` : '';
+  const releaseQuery = `?release=${encodeURIComponent(selectedRelease)}${repoSuffix}`;
+  const repoQuery = selectedRepo ? `?repo=${repo}` : '';
+  const get = (path: string): Promise<Response | null> => fetch(`${serverUrl}${path}`, { signal }).catch(() => null);
+  const [modelRes, dsmRes, covRes, complexityRes, releasesRes, docsRes] = await Promise.all([
+    get(`/api/c4/model${releaseQuery}`),
+    get(`/api/c4/dsm${releaseQuery}`),
+    get(`/api/c4/coverage${releaseQuery}`),
+    // Complexity は累積指標のため release パラメータは送らない
+    get(`/api/c4/complexity${repoQuery}`),
+    get('/api/c4/releases'),
+    get(`/api/docs-index${repoQuery}`),
+  ]);
+  const [modelJson, dsmJson, covJson, complexityJson, docsJson] = await Promise.all(
+    [modelRes, dsmRes, covRes, complexityRes, docsRes].map(readJson),
+  );
+  return { modelJson, dsmJson, covJson, complexityJson, docsJson, releasesRes };
+}

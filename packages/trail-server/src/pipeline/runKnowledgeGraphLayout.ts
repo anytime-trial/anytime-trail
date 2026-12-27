@@ -1,3 +1,4 @@
+import { compareCodeUnits } from '@anytime-markdown/trail-activity/compareCodeUnits';
 import { createHash } from 'node:crypto';
 import Graph from 'graphology';
 import { reassociateCaravanCommunitySummaries, type CaravanDbConnection } from '@anytime-markdown/trail-caravan-book';
@@ -70,10 +71,7 @@ function computeGraphVersion(edges: readonly EdgeRow[]): string {
   const pairs = edges.map(({ s, o }) => (s < o ? `${s}>${o}` : `${o}>${s}`));
   // 比較は符号位置順に固定する。`localeCompare` は照合順がロケール・ICU の版で変わるため、
   // 同じエッジ集合でも実行環境ごとに違う指紋になり、レイアウトの再計算を無駄に誘発する。
-  pairs.sort((a, b) => {
-    if (a < b) return -1;
-    return a > b ? 1 : 0;
-  });
+  pairs.sort(compareCodeUnits);
   const hash = createHash('sha256');
   for (const pair of pairs) hash.update(pair).update('\n');
   return `${edges.length}:${hash.digest('hex').slice(0, 16)}`;

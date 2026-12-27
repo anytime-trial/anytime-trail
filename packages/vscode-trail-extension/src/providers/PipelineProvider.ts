@@ -142,23 +142,19 @@ export function formatDuration(seconds: number): string {
   return mm === 0 ? `${h}h` : `${h}h${mm}m`;
 }
 
-function elapsedSeconds(p: PipelineStatusEntry, now: number): number | null {
-  if (!p.started_at) return null;
-  const startedMs = new Date(p.started_at).getTime();
-  if (!Number.isFinite(startedMs)) return null;
-  return Math.max(0, (now - startedMs) / 1000);
+function toMs(iso: string | undefined): number {
+  return iso ? new Date(iso).getTime() : Number.NaN;
 }
 
-function totalDurationSeconds(p: PipelineStatusEntry): number | null {
-  if (!p.started_at || !p.finished_at) return null;
-  const startedMs = new Date(p.started_at).getTime();
-  const finishedMs = new Date(p.finished_at).getTime();
+/** 開始から終了までの秒数。どちらかの時刻が無い・読めない場合は null。 */
+function secondsBetween(startedAt: string | undefined, finishedMs: number): number | null {
+  const startedMs = toMs(startedAt);
   if (!Number.isFinite(startedMs) || !Number.isFinite(finishedMs)) return null;
   return Math.max(0, (finishedMs - startedMs) / 1000);
 }
 
 function formatRunning(p: PipelineStatusEntry, now: number): string {
-  const elapsed = elapsedSeconds(p, now);
+  const elapsed = secondsBetween(p.started_at, now);
   const elapsedStr = elapsed !== null ? formatDuration(elapsed) : '';
   const processed = p.items_processed;
   if (p.items_total && processed !== undefined) {
@@ -172,7 +168,7 @@ function formatRunning(p: PipelineStatusEntry, now: number): string {
 }
 
 function formatDone(p: PipelineStatusEntry): string {
-  const dur = totalDurationSeconds(p);
+  const dur = secondsBetween(p.started_at, toMs(p.finished_at));
   const durStr = dur !== null ? ` in ${formatDuration(dur)}` : '';
   if (p.items_processed !== undefined && p.items_processed > 0) {
     return `${p.items_processed} done${durStr}${formatFailed(p)}`;
@@ -229,13 +225,6 @@ export function buildBackupDisplay(dbFilePath: string): BackupDisplay {
   }
 }
 
-/** 開始から終了までの秒数。どちらかの時刻が無い・読めない場合は null。 */
-function secondsBetween(startedAt: string | undefined, finishedMs: number): number | null {
-  const startedMs = startedAt ? new Date(startedAt).getTime() : Number.NaN;
-  if (!Number.isFinite(startedMs) || !Number.isFinite(finishedMs)) return null;
-  return Math.max(0, (finishedMs - startedMs) / 1000);
-}
-
 function describePhase(state: ImportAllPhaseState, now: number): string {
   switch (state.state) {
     case 'running': {
@@ -244,7 +233,7 @@ function describePhase(state: ImportAllPhaseState, now: number): string {
     }
     case 'success':
     case 'partial': {
-      const dur = secondsBetween(state.startedAt, state.finishedAt ? new Date(state.finishedAt).getTime() : Number.NaN);
+      const dur = secondsBetween(state.startedAt, toMs(state.finishedAt));
       const durStr = dur !== null ? ` in ${formatDuration(dur)}` : '';
       return state.count !== undefined ? `${state.count} done${durStr}` : `done${durStr}`;
     }

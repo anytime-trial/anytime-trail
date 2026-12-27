@@ -1,4 +1,4 @@
-import { compareCodeUnits } from '../../../../domain/compareCodeUnits';
+import { compareCodeUnits } from '@anytime-markdown/trail-activity/compareCodeUnits';
 import type { CombinedData } from '../../../../domain/parser/types';
 import { capTopN } from '../../../../domain/analytics/calculators';
 import type { PeriodDays } from '../../types';

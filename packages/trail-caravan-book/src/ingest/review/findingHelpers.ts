@@ -510,8 +510,8 @@ function maskNonPathTokens(text: string): string {
   return text
     .replace(/\b[a-zA-Z][a-zA-Z0-9+.-]*:\/\/\S*/g, ' ')
     .replaceAll('**', ' ')
-    // 先頭の \S* は [*?] と重なり super-linear になる（Sonar S8786）。
-    // 最初の * / ? までを非グロブ文字に限ることで境界を一意にする（一致範囲は同じ）。
+    // 空白で区切った語ごとに * / ? の有無を調べ、含む語を消す。
+    // 1 本の正規表現で書くと \S* と [*?] が重なり、super-linear になる（Sonar S8786）。
     .replace(/\S+/g, (token) => (/[*?]/.test(token) ? ' ' : token));
 }
 

@@ -1,4 +1,5 @@
 /** Supabase の reader 群が共有する、ページ取得・日付・集計キーの処理。 */
+import { floorToBucketStart, toLocalDateString } from '@anytime-markdown/trail-activity/hotspot/bucketing';
 
 const PAGE_SIZE = 1000;
 
@@ -22,35 +23,19 @@ export async function fetchAllPages<T>(page: (from: number, to: number) => PageR
   }
 }
 
-function getIanaOffsetMs(timeZone: string, at: Date): number {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' }).formatToParts(at);
-  const label = parts.find((p) => p.type === 'timeZoneName')?.value ?? 'GMT+00:00';
-  const match = /^GMT([+-])(\d{1,2}):(\d{2})$/.exec(label);
-  if (!match) return 0;
-  const sign = match[1] === '+' ? 1 : -1;
-  return sign * (Number(match[2]) * 60 + Number(match[3])) * 60_000;
-}
-
-function formatUtcDate(d: Date): string {
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
-}
-
 /** 時刻（ミリ秒）を JST の日付（YYYY-MM-DD）にする。 */
 export function msToJstDate(ms: number): string {
-  return formatUtcDate(new Date(ms + getIanaOffsetMs('Asia/Tokyo', new Date(ms))));
+  return toLocalDateString(new Date(ms).toISOString());
 }
 
 /** ISO 8601 の時刻を JST の日付（YYYY-MM-DD）にする。 */
 export function toJstDate(isoStr: string): string {
-  return msToJstDate(new Date(isoStr).getTime());
+  return toLocalDateString(isoStr);
 }
 
 /** 日付（YYYY-MM-DD）を含む週の月曜日を返す。 */
 export function getMonday(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const dt = new Date(Date.UTC(y!, m! - 1, d!));
-  const diffToMonday = (dt.getUTCDay() + 6) % 7;
-  return formatUtcDate(new Date(dt.getTime() - diffToMonday * 86_400_000));
+  return floorToBucketStart(dateStr, '1w');
 }
 
 /** MCP のツール名（`mcp__server__tool`）を、サーバー単位の `mcp__server` に揃える。 */
@@ -77,4 +62,23 @@ export function addUsage(map: Map<string, UsageTotals>, key: string, delta: Read
 
 export function increment(map: Map<string, number>, key: string, by = 1): void {
   map.set(key, (map.get(key) ?? 0) + by);
+}
+
+export type CommitSubjectColumn = 'commit_message' | 'subject';
+
+/**
+ * コミットの全行を取る。件名の列は `commit_message` を先に試し、読めなければ `subject` に切り替える
+ * （列名が違う古いスキーマのため）。途中で失敗したら、そこまでの行を返す。
+ */
+export async function fetchCommitPages<T>(
+  page: (column: CommitSubjectColumn, from: number, to: number) => PageResult,
+): Promise<T[]> {
+  let column: CommitSubjectColumn = 'commit_message';
+  const { rows } = await fetchAllPages<T>(async (from, to) => {
+    const result = await page(column, from, to);
+    if (!result.error || column === 'subject') return result;
+    column = 'subject';
+    return page(column, from, to);
+  });
+  return rows;
 }

@@ -49,7 +49,6 @@ import type {
   DaemonEvent,
   DaemonMessage,
   HostMessage,
-  MethodName,
   RunReason,
   SerializableAnalyzeAllConfig,
   SerializableAnalyzeCurrentCodeRequest,

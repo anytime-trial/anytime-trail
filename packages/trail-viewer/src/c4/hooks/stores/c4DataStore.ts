@@ -31,6 +31,7 @@ import { fetchFunctionAnalysis } from '../fetchFunctionAnalysisApi';
 
 import {
   buildWsUrl,
+  fetchC4InitialPayloads,
   isComplexityPayload,
   isDsmMatrixPayload,
   isModelPayload,
@@ -302,35 +303,9 @@ export function createC4DataStore(
     initialFetchController.abort();
     initialFetchController = new AbortController();
     const { signal } = initialFetchController;
-    let cancelled = false;
-
-    const repoQuery = selectedRepo ? `&repo=${encodeURIComponent(selectedRepo)}` : '';
-    const modelUrl = `${serverUrl}/api/c4/model?release=${encodeURIComponent(selectedRelease)}${repoQuery}`;
-    const dsmUrl = `${serverUrl}/api/c4/dsm?release=${encodeURIComponent(selectedRelease)}${repoQuery}`;
-    const complexityUrl = selectedRepo
-      ? `${serverUrl}/api/c4/complexity?repo=${encodeURIComponent(selectedRepo)}`
-      : `${serverUrl}/api/c4/complexity`;
-
-    const [modelRes, dsmRes, covRes, complexityRes, releasesRes, docsRes] = await Promise.all([
-      fetch(modelUrl, { signal }).catch(() => null),
-      fetch(dsmUrl, { signal }).catch(() => null),
-      fetch(`${serverUrl}/api/c4/coverage?release=${encodeURIComponent(selectedRelease)}${repoQuery}`, { signal }).catch(() => null),
-      fetch(complexityUrl, { signal }).catch(() => null),
-      fetch(`${serverUrl}/api/c4/releases`, { signal }).catch(() => null),
-      fetch(`${serverUrl}/api/docs-index` + (selectedRepo ? `?repo=${encodeURIComponent(selectedRepo)}` : ''), { signal }).catch(() => null),
-    ]);
-
-    if (signal.aborted) cancelled = true;
-
-    const [modelJson, dsmJson, covJson, complexityJson, docsJson] = await Promise.all([
-      readJson(modelRes),
-      readJson(dsmRes),
-      readJson(covRes),
-      readJson(complexityRes),
-      readJson(docsRes),
-    ]);
-
-    if (cancelled || disposed) return;
+    const { modelJson, dsmJson, covJson, complexityJson, docsJson, releasesRes } =
+      await fetchC4InitialPayloads(serverUrl, selectedRelease, selectedRepo, signal);
+    if (signal.aborted || disposed) return;
 
     if (isModelPayload(modelJson)) {
       remoteModel = modelJson.model;
@@ -357,7 +332,7 @@ export function createC4DataStore(
     if (releasesRes?.status === 200) {
       try {
         const entries = parseReleasesPayload(await releasesRes.json());
-        if (!cancelled && !disposed && entries) releases = entries;
+        if (!disposed && entries) releases = entries;
       } catch {
         // ignore
       }
@@ -475,7 +450,8 @@ export function createC4DataStore(
   // ------------------------------------------------------------------
 
   function sendCommand(cmd: string, payload?: unknown): void {
-    if (wsInstance?.readyState !== WebSocket.OPEN) return;
+    // WebSocket の無い環境では未接続のままなので、グローバルの WebSocket を参照する前に抜ける。
+    if (wsInstance === null || wsInstance.readyState !== WebSocket.OPEN) return;
     const message =
       typeof payload === 'object' && payload !== null
         ? { type: cmd, ...(payload as Record<string, unknown>) }

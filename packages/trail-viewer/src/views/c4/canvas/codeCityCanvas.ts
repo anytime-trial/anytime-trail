@@ -5,6 +5,7 @@
  * Follows the VanillaViewHandle<P> contract used by graphCanvas.ts.
  */
 
+import { escapeHtml } from '../../../shared/escapeHtml';
 import { PanPhysics } from '../../../c4/canvas/PanPhysics';
 import { groupByCommunity } from '../../../c4/canvas/communityGroup';
 import {
@@ -120,14 +121,6 @@ function computeOrderedBuildings(
 // ---------------------------------------------------------------------------
 // Factory
 // ---------------------------------------------------------------------------
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-}
 
 export function mountCodeCityCanvas(
   container: HTMLElement,

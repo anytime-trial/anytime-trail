@@ -1,4 +1,4 @@
-import type { TrailMessage, TrailSession, TrailTreeNode } from '../../domain/parser/types';
+import type { TrailSession, TrailTreeNode } from '../../domain/parser/types';
 
 export type LaneKind = 'user' | 'assistant' | 'system' | 'subagent';
 

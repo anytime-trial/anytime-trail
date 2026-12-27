@@ -1,3 +1,4 @@
+import { compareCodeUnits } from '@anytime-markdown/trail-activity/compareCodeUnits';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -160,12 +161,6 @@ function readDocFromFs(logger: CaravanLogger): (docPath: string) => string | nul
     cache.set(docPath, body);
     return body;
   };
-}
-
-/** 取り込み順をロケールに依存させないため、localeCompare は使わない。 */
-function compareCodeUnits(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
 }
 
 function listLogFiles(tasksDir: string, logger: CaravanLogger): string[] {

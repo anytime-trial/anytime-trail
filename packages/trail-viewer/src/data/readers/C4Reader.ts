@@ -5,7 +5,6 @@
 // SupabaseC4ModelStore はこの Reader への薄いファサードとして残置される。
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { C4Model } from '@anytime-markdown/trail-activity/c4';
 import { trailToC4 } from '@anytime-markdown/trail-activity/transform';
 import type { TrailGraph } from '@anytime-markdown/trail-activity/model';
 import type {

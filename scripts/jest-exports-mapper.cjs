@@ -111,8 +111,9 @@ function buildModuleNameMapperFromExports({ packageName, exports, rootToken, con
         sortKey: keyParts.prefix,
       });
     } else {
+      const specifier = subpath ? `${packageName}/${subpath}` : packageName;
       entries.push({
-        pattern: `^${escapeRegExp(subpath ? `${packageName}/${subpath}` : packageName)}$`,
+        pattern: `^${escapeRegExp(specifier)}$`,
         replacement: `${rootToken}/${targetPath}`,
         hasWildcard: false,
         sortKey: subpath,

@@ -9,7 +9,7 @@ import Graph from 'graphology';
 import type { ArchitectureLayer, CodeGraph } from '@anytime-markdown/trail-activity/codeGraph';
 import type { CouplingDirection } from '@anytime-markdown/trail-activity';
 import type { CodeGraphDiff } from '@anytime-markdown/trail-activity/codeGraphDiff';
-import { COMMUNITY_COLORS, communityColor, layerColor } from '../components/communityColors';
+import { communityColor, layerColor } from '../components/communityColors';
 import { DIFF_LABEL_PREFIX, diffEdgeColor, diffNodeColor } from './stateReplayColors';
 import {
   GHOST_EDGE_COMMIT_DARK,
@@ -267,6 +267,37 @@ function addGhostEdge(
   }
 }
 
+/** ノードを足す。座標が読めないノードは円周上に置き、件数を警告する。 */
+function addNodes(
+  g: InstanceType<typeof Graph>,
+  graph: CodeGraph,
+  colorOf: (community: number, layer: ArchitectureLayer | undefined) => string,
+): void {
+  let invalidCoordCount = 0;
+  for (const node of graph.nodes) {
+    const hasValidXY = Number.isFinite(node.x) && Number.isFinite(node.y);
+    if (!hasValidXY) invalidCoordCount++;
+    const fallbackAngle = (g.order / Math.max(graph.nodes.length, 1)) * Math.PI * 2;
+    const community = Number.isFinite(node.community) ? node.community : 0;
+    g.addNode(node.id, {
+      label: node.label,
+      x: hasValidXY ? node.x : Math.cos(fallbackAngle),
+      y: hasValidXY ? node.y : Math.sin(fallbackAngle),
+      size: Math.max(3, Math.min((node.size ?? 0) + 4, 20)),
+      color: colorOf(community, node.layer),
+      community,
+      layer: node.layer,
+    });
+  }
+
+  if (invalidCoordCount > 0) {
+    console.warn(
+      `[CodeGraphCanvas] ${invalidCoordCount} / ${graph.nodes.length} nodes had invalid x/y; ` +
+        `placed on a fallback circle. Run "Anytime Trail: Generate Code Graph" to fix.`,
+    );
+  }
+}
+
 /**
  * props から sigma へ渡す graphology グラフを組み立てる。
  *
@@ -288,29 +319,7 @@ export function buildSigmaGraph(props: CodeGraphCanvasViewProps): { g: InstanceT
     props.neutralColor ?? (isDark ? DEFAULT_NEUTRAL_COLOR_DARK : DEFAULT_NEUTRAL_COLOR_LIGHT);
   const g = new Graph();
 
-  let invalidCoordCount = 0;
-  for (const node of graph.nodes) {
-    const hasValidXY = Number.isFinite(node.x) && Number.isFinite(node.y);
-    if (!hasValidXY) invalidCoordCount++;
-    const fallbackAngle = (g.order / Math.max(graph.nodes.length, 1)) * Math.PI * 2;
-    const community = Number.isFinite(node.community) ? node.community : 0;
-    g.addNode(node.id, {
-      label: node.label,
-      x: hasValidXY ? node.x : Math.cos(fallbackAngle),
-      y: hasValidXY ? node.y : Math.sin(fallbackAngle),
-      size: Math.max(3, Math.min((node.size ?? 0) + 4, 20)),
-      color: nodeColor(colorBy, community, node.layer, isDark ?? false, neutralColor),
-      community,
-      layer: node.layer,
-    });
-  }
-
-  if (invalidCoordCount > 0) {
-    console.warn(
-      `[CodeGraphCanvas] ${invalidCoordCount} / ${graph.nodes.length} nodes had invalid x/y; ` +
-        `placed on a fallback circle. Run "Anytime Trail: Generate Code Graph" to fix.`,
-    );
-  }
+  addNodes(g, graph, (community, layer) => nodeColor(colorBy, community, layer, isDark ?? false, neutralColor));
 
   for (const edge of graph.edges) {
     if (g.hasNode(edge.source) && g.hasNode(edge.target) && !g.hasEdge(edge.source, edge.target)) {

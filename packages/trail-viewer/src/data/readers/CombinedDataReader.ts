@@ -1,4 +1,4 @@
-import { addUsage, fetchAllPages, getMonday, increment, msToJstDate, normalizeToolName, toJstDate, type UsageTotals } from './readerUtils';
+import { addUsage, fetchAllPages, fetchCommitPages, getMonday, increment, msToJstDate, normalizeToolName, toJstDate, type UsageTotals } from './readerUtils';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   CombinedData,
@@ -223,6 +223,54 @@ function aggregateDailyCounts(rows: readonly DailyCountRow[], periodKey: (date: 
   return { skillMap, toolDcMap, modelDcMap };
 }
 
+interface CommitChartRow {
+  session_id: string;
+  repo_name: string | null;
+  commit_hash: string;
+  commit_message?: string | null;
+  subject?: string | null;
+  committed_at: string;
+  lines_added: number | null;
+  lines_deleted: number | null;
+}
+
+/** 同じリポジトリの同じコミットを 1 件にまとめる（最初の行を残す）。 */
+function uniqueCommits<T extends { readonly repoName: string; readonly commitHash: string }>(rows: readonly T[]): T[] {
+  const byId = new Map<string, T>();
+  for (const r of rows) {
+    const id = `${r.repoName}:${r.commitHash}`;
+    if (!byId.has(id)) byId.set(id, r);
+  }
+  return [...byId.values()];
+}
+
+function extractPrefix(subject: string): string {
+  const m = /^([a-z]+)(?:\([^)]*\))?!?:\s/i.exec(subject);
+  return m ? m[1].toLowerCase() : 'other';
+}
+
+/** コミットを、期間と種別（feat / fix など）ごとに数える。 */
+function aggregateCommitPrefixes(rows: readonly CommitChartRow[], periodKey: (date: string) => string): {
+  prefixMap: Map<string, { count: number; linesAdded: number; linesDeleted: number }>;
+  regressionByPeriodMap: Map<string, number>;
+} {
+  const prefixMap = new Map<string, { count: number; linesAdded: number; linesDeleted: number }>();
+  const regressionByPeriodMap = new Map<string, number>();
+  const commits = uniqueCommits(rows.map((row) => ({ row, repoName: row.repo_name ?? '', commitHash: row.commit_hash })));
+  for (const { row } of commits) {
+    const subject = (row.commit_message ?? row.subject ?? '').split('\n')[0];
+    const p = periodKey(toJstDate(row.committed_at));
+    const key = `${p}::${extractPrefix(subject)}`;
+    const e = prefixMap.get(key) ?? { count: 0, linesAdded: 0, linesDeleted: 0 };
+    e.count++;
+    e.linesAdded += row.lines_added ?? 0;
+    e.linesDeleted += row.lines_deleted ?? 0;
+    prefixMap.set(key, e);
+    if (REGRESSION_FIX_RE.test(subject)) increment(regressionByPeriodMap, p);
+  }
+  return { prefixMap, regressionByPeriodMap };
+}
+
 export class CombinedDataReader {
   constructor(private readonly client: SupabaseClient) {}
 
@@ -306,7 +354,8 @@ export class CombinedDataReader {
         const query = this.client.from('trail_message_tool_calls').select(columns).in('session_id', batch);
         return (onlyErrors ? query.eq('is_error', 1) : query).range(from, to);
       });
-      rows.push(...batchRows);
+      // 1 バッチが数十万行になり得るので、引数に展開する push(...) は使わない。
+      for (const row of batchRows) rows.push(row);
     }
     return rows;
   }
@@ -367,16 +416,6 @@ export class CombinedDataReader {
 
       type SessionRow = { id: string; source: string | null; start_time?: string | null; repo_name?: string | null };
       type CostRow = { session_id: string; input_tokens: number | null; output_tokens: number | null; cache_read_tokens: number | null; cache_creation_tokens: number | null; estimated_cost_usd: number | null };
-      type CommitChartRow = {
-        session_id: string;
-        repo_name: string | null;
-        commit_hash: string;
-        commit_message?: string | null;
-        subject?: string | null;
-        committed_at: string;
-        lines_added: number | null;
-        lines_deleted: number | null;
-      };
 
       const fetchDailyCounts = async (): Promise<DailyCountRow[]> =>
         (await fetchAllPages<DailyCountRow>((from, to) =>
@@ -406,68 +445,34 @@ export class CombinedDataReader {
       // commit_message + lines_added + lines_deleted のみ取得し、JS 側で commit_hash の DISTINCT と
       // prefix 集計を行う。
       const fetchBaselineCommits = async (): Promise<ReadonlyArray<{ subject: string; linesAdded: number; linesDeleted: number; commitHash: string; repoName: string }>> => {
-        const rows: { subject: string; linesAdded: number; linesDeleted: number; commitHash: string; repoName: string }[] = [];
-        let column: 'commit_message' | 'subject' = 'commit_message';
-        for (let offset = 0; ; offset += 1000) {
-          let { data, error } = await this.client
+        const rows = await fetchCommitPages<{ repo?: { repo_name: string } | null; commit_hash: string; commit_message?: string | null; subject?: string | null; lines_added: number | null; lines_deleted: number | null }>((column, from, to) =>
+          this.client
             .from('trail_session_commits')
             .select(`commit_hash,${column},lines_added,lines_deleted,repo:trail_repos!repo_id(repo_name)`)
             .lt('committed_at', cutoffIso)
-            .range(offset, offset + 999);
-          if (error && column === 'commit_message') {
-            column = 'subject';
-            const fb = await this.client
-              .from('trail_session_commits')
-              .select('commit_hash,subject,lines_added,lines_deleted,repo:trail_repos!repo_id(repo_name)')
-              .lt('committed_at', cutoffIso)
-              .range(offset, offset + 999);
-            data = fb.data;
-            error = fb.error;
-          }
-          if (error || !data || data.length === 0) break;
-          for (const r of data as unknown as Array<{ repo?: { repo_name: string } | null; commit_hash: string; commit_message?: string | null; subject?: string | null; lines_added: number | null; lines_deleted: number | null }>) {
-            const subject = String((r.commit_message ?? r.subject ?? '')).split('\n')[0];
-            rows.push({
-              subject,
-              linesAdded: r.lines_added ?? 0,
-              linesDeleted: r.lines_deleted ?? 0,
-              commitHash: r.commit_hash,
-              repoName: r.repo?.repo_name ?? '',
-            });
-          }
-          if (data.length < 1000) break;
-        }
-        return rows;
+            .range(from, to),
+        );
+        return rows.map((r) => ({
+          subject: (r.commit_message ?? r.subject ?? '').split('\n')[0]!,
+          linesAdded: r.lines_added ?? 0,
+          linesDeleted: r.lines_deleted ?? 0,
+          commitHash: r.commit_hash,
+          repoName: r.repo?.repo_name ?? '',
+        }));
       };
 
       // activity_session_commits は agent.loc 集計と prefix/repo 集計の両方で使う列を 1 回で取得し、
       // 元実装の 2 重 fetch (Loop 4 + Loop 5) を 1 回に統合する。
       const fetchSessionCommits = async (): Promise<CommitChartRow[]> => {
-        const rows: CommitChartRow[] = [];
-        let column: 'commit_message' | 'subject' = 'commit_message';
-        for (let offset = 0; ; offset += 1000) {
-          let { data, error } = await this.client
+        const rows = await fetchCommitPages<CommitChartRow & { repo?: { repo_name: string } | null }>((column, from, to) =>
+          this.client
             .from('trail_session_commits')
             .select(`session_id,commit_hash,${column},committed_at,lines_added,lines_deleted,repo:trail_repos!repo_id(repo_name)`)
             .gte('committed_at', cutoffIso)
             .order('committed_at', { ascending: true })
-            .range(offset, offset + 999);
-          if (error && column === 'commit_message') {
-            column = 'subject';
-            const fallback = await this.client
-              .from('trail_session_commits')
-              .select('session_id,commit_hash,subject,committed_at,lines_added,lines_deleted,repo:trail_repos!repo_id(repo_name)')
-              .gte('committed_at', cutoffIso)
-              .order('committed_at', { ascending: true })
-              .range(offset, offset + 999);
-            data = fallback.data;
-            error = fallback.error;
-          }
-          if (error || !data || data.length === 0) break;
-          rows.push(...(data as unknown as Array<CommitChartRow & { repo?: { repo_name: string } | null }>).map((r) => ({ ...r, repo_name: r.repo?.repo_name ?? null })));
-          if (data.length < 1000) break;
-        }
-        return rows;
+            .range(from, to),
+        );
+        return rows.map((r) => ({ ...r, repo_name: r.repo?.repo_name ?? null }));
       };
 
       // === Phase A: activity_daily_counts と sessions を並列取得 ===
@@ -523,16 +528,7 @@ export class CombinedDataReader {
         fetchBaselineCommits(),
       ]);
 
-      // baseline: 同一 commit_hash の重複を排除してから集計
-      const baselineSeen = new Set<string>();
-      const baselineRows: { subject: string; linesAdded: number; linesDeleted: number }[] = [];
-      for (const r of baselineRowsRaw) {
-        const id = `${r.repoName}:${r.commitHash}`;
-        if (baselineSeen.has(id)) continue;
-        baselineSeen.add(id);
-        baselineRows.push({ subject: r.subject, linesAdded: r.linesAdded, linesDeleted: r.linesDeleted });
-      }
-      const commitBaseline = aggregateCommitBaseline(baselineRows);
+      const commitBaseline = aggregateCommitBaseline(uniqueCommits(baselineRowsRaw));
 
       const errorRate = [...errByPeriodTool.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
@@ -607,37 +603,12 @@ export class CombinedDataReader {
         };
       }).sort((a, b) => a.period.localeCompare(b.period) || b.count - a.count);
 
-      const extractPrefix = (subject: string): string => {
-        const m = /^([a-z]+)(?:\([^)]*\))?!?:\s/i.exec(subject);
-        return m ? m[1].toLowerCase() : 'other';
-      };
-      const seenHashes = new Set<string>();
-      const prefixMap = new Map<string, { count: number; linesAdded: number; linesDeleted: number }>();
-      const regressionByPeriodMap = new Map<string, number>();
-      // 旧実装は activity_session_commits を 2 度フェッチしていた (Loop 4: agent.loc, Loop 5: prefix/repo)。
-      // 同じ条件・同じテーブルなので allCommitRows 1 回の取得から両者を導出する。
+      // agent.loc はセッションごとの行をすべて数え、prefix の集計は同じコミットを 1 回だけ数える。
       for (const c of allCommitRows) {
         const agent = sourceBySessionId.get(c.session_id);
-        if (agent) {
-          const p = periodKey(toJstDate(c.committed_at));
-          addAgent(p, agent, { loc: c.lines_added ?? 0 });
-        }
-        const identity = `${c.repo_name ?? ''}:${c.commit_hash}`;
-        if (seenHashes.has(identity)) continue;
-        seenHashes.add(identity);
-        const subject = (c.commit_message ?? c.subject ?? '').split('\n')[0];
-        const prefix = extractPrefix(subject);
-        const p = periodKey(toJstDate(c.committed_at));
-        const commitKey = `${p}::${prefix}`;
-        const e = prefixMap.get(commitKey) ?? { count: 0, linesAdded: 0, linesDeleted: 0 };
-        e.count++;
-        e.linesAdded += c.lines_added ?? 0;
-        e.linesDeleted += c.lines_deleted ?? 0;
-        prefixMap.set(commitKey, e);
-        if (REGRESSION_FIX_RE.test(subject)) {
-          regressionByPeriodMap.set(p, (regressionByPeriodMap.get(p) ?? 0) + 1);
-        }
+        if (agent) addAgent(periodKey(toJstDate(c.committed_at)), agent, { loc: c.lines_added ?? 0 });
       }
+      const { prefixMap, regressionByPeriodMap } = aggregateCommitPrefixes(allCommitRows, periodKey);
       const commitRegressionByPeriod = [...regressionByPeriodMap.entries()]
         .map(([period, count]) => ({ period, count }))
         .sort((a, b) => a.period.localeCompare(b.period));

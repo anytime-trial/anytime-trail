@@ -14,6 +14,7 @@
     "./transform": "./src/transform/index.ts",
     "./model": "./src/model/index.ts",
     "./formatDate": "./src/formatDate.ts",
+    "./compareCodeUnits": "./src/compareCodeUnits.ts",
     "./describeUnknown": "./src/describeUnknown.ts",
     "./serverEndpoint": "./src/serverEndpoint.ts",
     "./domain": "./src/domain/index.ts",
@@ -32,6 +33,7 @@
     "./codeGraphDiff": "./src/codeGraphDiff.ts",
     "./codeGraphNodeId": "./src/codeGraphNodeId.ts",
     "./authorHeatmap": "./src/authorHeatmap/index.ts",
+    "./hotspot/bucketing": "./src/hotspot/bucketing.ts",
     "./deadCode": "./src/deadCode/index.ts",
     "./analyzeExclude": "./src/analyzeExclude/index.ts",
     "./commitCategories": {

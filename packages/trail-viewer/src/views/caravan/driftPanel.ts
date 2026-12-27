@@ -6,7 +6,7 @@
  * 詳細の取得（onLoadDetail）は所有者（driftSection）から props 経由で注入される。drift の解決は
  * タスクの log.md の `drift 解決` から取り込むため、ここに解決の操作は置かない（spec 31.trail/24）。
  */
-import { compareCodeUnits } from '../../domain/compareCodeUnits';
+import { compareCodeUnits } from '@anytime-markdown/trail-activity/compareCodeUnits';
 import {
   createButton,
   createChip,

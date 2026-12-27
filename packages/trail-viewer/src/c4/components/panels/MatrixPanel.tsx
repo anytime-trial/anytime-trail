@@ -1,3 +1,4 @@
+import { ROW_HEADER_WIDTH, type MatrixLevel } from '../../matrixLevel';
 import type { C4Element, C4ElementType, C4Model, ComplexityMatrix, CoverageMatrix } from '@anytime-markdown/trail-activity/c4';
 import { buildC4ElementById, collectDescendantIds, computeCommunityOverlay, mapFileToC4Elements } from '@anytime-markdown/trail-activity/c4';
 import type { CellAlign, HeaderSpan } from '@anytime-trial/spreadsheet-core';
@@ -116,11 +117,6 @@ export interface MatrixPanelProps {
   /** 指定要素の子孫 (descendants) のみに絞り込む。省略時はフィルタなし。 */
   readonly filterElementId?: string | null;
 }
-
-type MatrixLevel = 'package' | 'component' | 'code';
-
-/** 行見出しの幅（px）。下の階層ほど名前が長い。 */
-const ROW_HEADER_WIDTH: Readonly<Record<MatrixLevel, number>> = { package: 120, component: 200, code: 280 };
 
 export function MatrixPanel({
   coverageMatrix,

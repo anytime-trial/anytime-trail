@@ -26,3 +26,20 @@ describe('describeUnknown', () => {
     expect(describeUnknown(circular)).toBe('[object Object]');
   });
 });
+
+describe('describeUnknown の機密項目', () => {
+  it('入れ子の認証情報を伏せ、ほかの項目は残す', () => {
+    const text = describeUnknown({
+      status: 401,
+      tokens: 12,
+      config: { headers: { Authorization: 'Bearer abc', 'x-api-key': 'k1' }, service_role_key: 'k2' },
+      items: [{ password: 'p', accessToken: 'a' }],
+    });
+    expect(JSON.parse(text)).toEqual({
+      status: 401,
+      tokens: 12,
+      config: { headers: { Authorization: '[REDACTED]', 'x-api-key': '[REDACTED]' }, service_role_key: '[REDACTED]' },
+      items: [{ password: '[REDACTED]', accessToken: '[REDACTED]' }],
+    });
+  });
+});
