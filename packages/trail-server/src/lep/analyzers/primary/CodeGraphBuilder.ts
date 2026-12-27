@@ -23,7 +23,7 @@ export interface CodeGraphBuilderOptions {
  * Layer 2 Primary Analyzer (inputMode='self-read'): release tag ごとの code graph を構築する。
  *
  * 既存 importAll Phase 3 (`analyze_releases`) と等価。`TrailDatabase.analyzeReleases()` は
- * 内部で「未解析タグのみ git worktree を立てて analyzeFn 実行 → saveReleaseGraph」を行い、
+ * 内部で「直近 5 リリースの未解析タグのみ git worktree を立てて analyzeFn 実行 → saveReleaseGraph」を行い、
  * 解析済みタグは skip するため、Wave 末端で 1 回呼べば十分 (event ごとの再実行は不要)。
  *
  * `release_resolved` を subscribes に列挙しているのは「release 解決が走った run」を識別する

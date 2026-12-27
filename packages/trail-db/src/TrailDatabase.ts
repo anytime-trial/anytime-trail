@@ -125,6 +125,9 @@ import { resolveDbWithLegacyRename } from './legacyDbRename';
 // 呼び出し側 (analyzeReleases) は常に `await` するため両者を透過的に扱える。
 export type AnalyzeFunction = (options: AnalyzeOptions) => TrailGraph | Promise<TrailGraph>;
 
+/** activity_release_graphs に残すグラフの、リポジトリごとの件数。 */
+const RELEASE_GRAPH_KEEP_COUNT = 5;
+
 /** saveDecisionComments の入力（analyze-child の DecisionComment と構造一致）。 */
 export interface DecisionCommentInput {
   readonly filePath: string;
@@ -10581,11 +10584,6 @@ export class TrailDatabase {
     return updated;
   }
 
-  /**
-   * releases テーブルの各リリースタグのソースコードを git worktree でチェックアウトして解析し、
-   * activity_release_graphs テーブルにタグ ID で保存する。
-   * 既に activity_release_graphs に同タグが存在する場合はスキップ。
-   */
   /** Remove a git worktree directory, falling back to fs.rmSync on error. */
   private removeWorktreeDir(tmpDir: string, gitRoot: string): void {
     try {
@@ -10633,6 +10631,51 @@ export class TrailDatabase {
     return true;
   }
 
+  /** リポジトリごとの、リリース日の新しい順の順位（日付なしは最後）。解析の対象と削除の対象で同じ順を使う。 */
+  private static readonly RELEASE_RANK_SQL =
+    `ROW_NUMBER() OVER (PARTITION BY r.repo_id ORDER BY COALESCE(r.released_at, '') DESC, r.release_id DESC)`;
+
+  /**
+   * activity_release_graphs を、リポジトリごとに新しい {@link RELEASE_GRAPH_KEEP_COUNT} 件だけ残して消す。
+   * グラフは 1 件十数 MB あり、残し続けると DB の大半を占める。リリースの記録（activity_releases）は消さない。
+   * 順位はグラフのあるリリースの中で付けるので、直近のリリースを解析できなかったときは古いグラフが残る。
+   */
+  pruneReleaseGraphs(): number {
+    const db = this.ensureDb();
+    const result = db.exec(
+      `SELECT release_id FROM (
+         SELECT r.release_id, ${TrailDatabase.RELEASE_RANK_SQL} AS rank
+           FROM activity_release_graphs rg JOIN activity_releases r ON r.release_id = rg.release_id
+       ) WHERE rank > ?`,
+      [RELEASE_GRAPH_KEEP_COUNT],
+    );
+    const staleIds = result[0]?.values?.map((row) => Number(row[0])) ?? [];
+    if (staleIds.length === 0) return 0;
+    this.maybeSnapshotKb('activity_release_graphs');
+    db.run(
+      `DELETE FROM activity_release_graphs WHERE release_id IN (SELECT value FROM json_each(?))`,
+      [JSON.stringify(staleIds)],
+    );
+    this.save();
+    this.logger.info(`[pruneReleaseGraphs] deleted ${staleIds.length} old release graphs (keep=${RELEASE_GRAPH_KEEP_COUNT})`);
+    return staleIds.length;
+  }
+
+  /** グラフを持たせるリリース（リポジトリごとの直近 {@link RELEASE_GRAPH_KEEP_COUNT} 件）のタグを、新しい順に返す。 */
+  private getReleaseTagsToAnalyze(): string[] {
+    const result = this.ensureDb().exec(
+      `SELECT tag FROM (
+         SELECT r.tag, r.released_at, ${TrailDatabase.RELEASE_RANK_SQL} AS rank FROM activity_releases r
+       ) WHERE rank <= ? ORDER BY released_at DESC`,
+      [RELEASE_GRAPH_KEEP_COUNT],
+    );
+    return result[0]?.values?.map((row) => String(row[0])) ?? [];
+  }
+
+  /**
+   * リポジトリごとの直近 {@link RELEASE_GRAPH_KEEP_COUNT} 件のリリースを git worktree でチェックアウトして解析し、
+   * activity_release_graphs に保存する。既にグラフがあるタグは飛ばす。最後に、あふれた古いグラフを消す。
+   */
   async analyzeReleases(
     gitRoot: string,
     analyzeFn: AnalyzeFunction,
@@ -10640,8 +10683,8 @@ export class TrailDatabase {
     excludePatterns: readonly string[] = ['.worktrees', '.vscode-test', '__tests__', 'fixtures'],
   ): Promise<number> {
     const db = this.ensureDb();
-    const releases = this.getReleases();
-    if (releases.length === 0) return 0;
+    const tags = this.getReleaseTagsToAnalyze();
+    if (tags.length === 0) return 0;
 
     // flip 後 activity_release_graphs は release_id FK。dedup は tag ベースのため releases へ JOIN する。
     const existingResult = db.exec(
@@ -10655,8 +10698,7 @@ export class TrailDatabase {
     const tsconfigPath = path.join(gitRoot, 'tsconfig.json');
     let count = 0;
 
-    for (const release of releases) {
-      const tag = release.tag;
+    for (const tag of tags) {
       if (existingIds.has(tag)) continue;
       const tmpDir = path.join(os.tmpdir(), `trail-release-${tag.replaceAll('/', '-')}`);
       try {
@@ -10672,6 +10714,7 @@ export class TrailDatabase {
       }
     }
 
+    this.pruneReleaseGraphs();
     return count;
   }
 
