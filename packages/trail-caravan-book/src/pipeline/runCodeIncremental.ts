@@ -5,6 +5,7 @@ import { describeError, PipelineRunLedger } from './PipelineRunLedger';
 import { fromTrailGraph } from '../ingest/code/fromTrailGraph';
 import { ingestAstFacts, type AstFactInput } from '../ingest/code/astFunctionLevel';
 import { ingestDecisionComments, type DecisionCommentItem } from '../ingest/code/extractComments';
+import { pruneStaleCodeFacts } from '../ingest/code/pruneStaleCodeFacts';
 import { extractCommitRationale } from '../ingest/code/extractCommitRationale';
 import { noopLogger, type CaravanLogger } from '../logger';
 // typescript / analyzeWithProgram への依存は撤去。code graph は trail-db の activity_current_graphs、
@@ -346,6 +347,23 @@ export async function runCodeIncremental(opts: {
   if (!astResult.ok) {
     hasIngestFailure = true;
     graphIngestOk = false;
+  }
+
+  // ── 7b. 古い断面の整理 ───────────────────────────────────────────────────
+  // HEAD を解決できない run では最新断面を特定できないので消さない。整理の失敗は取込の
+  // 完走とは無関係なので、ウォーターマーク（graphIngestOk）には影響させない。
+  if (astResult.ok && commitSha !== null) {
+    try {
+      const pruned = pruneStaleCodeFacts(db, repoName, commitSha);
+      logger.info(
+        `[anytime-memory] runCodeIncremental: 古い断面を整理 (repo="${repoName}", ` +
+          `facts=${pruned.facts_deleted}, edges=${pruned.edges_repointed})`
+      );
+    } catch (err) {
+      logger.error(`[anytime-memory] runCodeIncremental: pruneStaleCodeFacts failed`, err);
+      failureDetails.push(`pruneStaleCodeFacts: ${describeError(err)}`);
+      hasIngestFailure = true;
+    }
   }
 
   // ── 8. ingestDecisionComments（trail.activity_code_decision_comments を読む）─────────

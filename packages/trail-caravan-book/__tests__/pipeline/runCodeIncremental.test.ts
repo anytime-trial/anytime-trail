@@ -279,6 +279,36 @@ describe('runCodeIncremental', () => {
     });
   });
 
+  describe('古い断面の整理', () => {
+    const insertOldFact = (db: BetterSqlite3CaravanDb): void => {
+      db.run(
+        `INSERT INTO caravan_code_facts (id, repo_name, file_path, fact_type, fact_value, commit_sha, recorded_at)
+         VALUES ('old-fact', ?, 'src/removed.ts', 'imports', 'x', 'old-sha', '2026-01-01T00:00:00.000Z')`,
+        [REPO],
+      );
+    };
+    const oldFactCount = (db: BetterSqlite3CaravanDb): unknown =>
+      db.exec(`SELECT COUNT(*) FROM caravan_code_facts WHERE id = 'old-fact'`)[0]?.values[0]?.[0];
+
+    it.each([
+      ['HEAD を解決できれば前のコミットの断面を消す', process.cwd(), 0],
+      ['HEAD を解決できなければ最新断面を特定できないので残す', '/fake/root', 1],
+    ])('%s', async (_name, gitRoot, expected) => {
+      const memDb = makeCaravanDb();
+      const trailDb = makeTrailDb();
+      insertCodeGraph(trailDb, REPO, GRAPH_UPDATED_AT);
+      attachTrailDbFromHandle(memDb, trailDb);
+      insertOldFact(memDb);
+
+      const result = await runCodeIncremental({
+        db: memDb, repoName: REPO, tsconfigPath: '/fake/tsconfig.json', gitRoot, logger: silentLogger,
+      });
+
+      expect(result.status).toBe('success');
+      expect(oldFactCount(memDb)).toBe(expected);
+    });
+  });
+
   describe('status=skipped on 2nd run when graph unchanged', () => {
     it('skips if updated_at has not changed since last run', async () => {
       const memDb = makeCaravanDb();

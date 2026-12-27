@@ -58,6 +58,7 @@ import {
   CREATE_COMMIT_CODE_GRAPHS,
   CREATE_RELEASE_CODE_GRAPHS,
   CREATE_RELEASE_COVERAGE,
+  REDUNDANT_INDEXES,
   CREATE_RELEASE_FILES,
   CREATE_RELEASE_GRAPHS,
   CREATE_RELEASE_INDEXES,
@@ -3674,6 +3675,7 @@ export class TrailDatabase {
       'idx_mtc_turn',
       'idx_mtc_ts_turn',
       ...(uniqueCoveredMtc ? ['idx_mtc_unique'] : []),
+      ...REDUNDANT_INDEXES,
     ]) {
       db.run(`DROP INDEX IF EXISTS ${legacyIdx}`);
     }

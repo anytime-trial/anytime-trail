@@ -15,6 +15,8 @@ export interface LogEntry {
 /** system run に溜まる live ログの総件数上限。超過分を古い順に落とす。 */
 const HARD_LIMIT = 1_000_000;
 
+const SYSTEM_RUNS = `SELECT id FROM caravan_pipeline_runs WHERE wave = 'system'`;
+
 export class LogService {
   private readonly insertStmt: CaravanDbStatement;
 
@@ -52,13 +54,13 @@ export class LogService {
   }
 
   /**
-   * live ログ（daemon / 拡張本体の垂れ流し）だけを刈り込む。
+   * live ログ（daemon / 拡張本体の垂れ流し）と、期限切れの run 行を刈り込む。
    *
-   * 保持ポリシーを `run_id = systemRunId` に限定するのが要点。analyzer の run に
-   * 紐づく調査用ログは run 件数で自然に上限が付き、かつ「あとから失敗理由を追う」
-   * という本機能の目的そのものなので消さない。一方 system run は daemon が動いて
-   * いる限り全ログを集約し続けるため、無制限だと caravan-book.db が肥大化する
-   * （旧 extension_logs が保持期限を持っていた理由）。
+   * ログの保持ポリシーは `wave = 'system'` の run に限定する。analyzer の run に
+   * 紐づく調査用ログは「あとから失敗理由を追う」という本機能の目的そのものなので
+   * 消さない。system run は全ログを集約し続けるため、無制限だと caravan-book.db が
+   * 肥大化する。system run は daemon の起動ごとに増えるので、現在の systemRunId だけを
+   * 対象にすると、再起動前のログが期限の対象から外れて残り続ける。
    */
   cleanup(now: Date = new Date()): void {
     const cutoff = (days: number): string =>
@@ -66,26 +68,26 @@ export class LogService {
 
     this.db.run(
       `DELETE FROM caravan_pipeline_run_logs
-       WHERE run_id = ? AND level = 'debug' AND timestamp < ?`,
-      [this.systemRunId, cutoff(3)],
+       WHERE run_id IN (${SYSTEM_RUNS}) AND level = 'debug' AND timestamp < ?`,
+      [cutoff(3)],
     );
     this.db.run(
       `DELETE FROM caravan_pipeline_run_logs
-       WHERE run_id = ? AND level = 'info' AND timestamp < ?`,
-      [this.systemRunId, cutoff(30)],
+       WHERE run_id IN (${SYSTEM_RUNS}) AND level = 'info' AND timestamp < ?`,
+      [cutoff(30)],
     );
     this.db.run(
       `DELETE FROM caravan_pipeline_run_logs
-       WHERE run_id = ? AND level IN ('warn','error') AND timestamp < ?`,
-      [this.systemRunId, cutoff(90)],
+       WHERE run_id IN (${SYSTEM_RUNS}) AND level IN ('warn','error') AND timestamp < ?`,
+      [cutoff(90)],
     );
 
     const countStmt = this.db.prepare(
-      `SELECT COUNT(*) AS n FROM caravan_pipeline_run_logs WHERE run_id = ?`,
+      `SELECT COUNT(*) AS n FROM caravan_pipeline_run_logs WHERE run_id IN (${SYSTEM_RUNS})`,
     );
     let total = 0;
     try {
-      const row = countStmt.get(this.systemRunId);
+      const row = countStmt.get();
       total = Number(row?.n ?? 0);
     } finally {
       countStmt.free?.();
@@ -93,11 +95,23 @@ export class LogService {
     if (total > HARD_LIMIT) {
       this.db.run(
         `DELETE FROM caravan_pipeline_run_logs WHERE id IN (
-          SELECT id FROM caravan_pipeline_run_logs WHERE run_id = ?
+          SELECT id FROM caravan_pipeline_run_logs WHERE run_id IN (${SYSTEM_RUNS})
           ORDER BY timestamp ASC, id ASC LIMIT ?
         )`,
-        [this.systemRunId, total - HARD_LIMIT],
+        [total - HARD_LIMIT],
       );
     }
+
+    // ログを刈った後に run 行を刈る。run_id は ON DELETE CASCADE なので、ログが残る run を
+    // 消すと期限内の warn / error まで道連れになる。
+    this.db.run(
+      `DELETE FROM caravan_pipeline_runs
+       WHERE ((status = 'success' AND started_at < ?)
+           OR (status IN ('partial','error','skipped') AND started_at < ?))
+         AND NOT EXISTS (
+           SELECT 1 FROM caravan_pipeline_run_logs l WHERE l.run_id = caravan_pipeline_runs.id
+         )`,
+      [cutoff(30), cutoff(90)],
+    );
   }
 }
