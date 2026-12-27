@@ -10,11 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Logs from earlier daemon sessions were never deleted. The retention periods (3 days for debug, 30 days for info, 90 days for warnings and errors) now apply to them as well.
 - Pipeline run history was kept forever. Successful runs are now deleted after 30 days, and failed, partial, and skipped runs after 90 days. Runs that still have logs are kept.
-- Code facts of past commits accumulated in `caravan-book.db` each time code was analyzed. Only the latest commit is now kept, together with facts that relations still cite as their source.
+- Code facts of past commits accumulated in `caravan-book.db` each time code was analyzed. The next time a repository's code is analyzed, its older commits are removed, except for facts that relations still cite as their source.
 
 ### Removed
 
-- Five indexes in `activity.db` that duplicated other indexes.
+- Four indexes in `activity.db` that duplicated other indexes.
 
 ## [2.4.2] - 2026-12-27
 

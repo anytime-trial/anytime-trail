@@ -307,6 +307,32 @@ describe('runCodeIncremental', () => {
       expect(result.status).toBe('success');
       expect(oldFactCount(memDb)).toBe(expected);
     });
+
+    it('fact の一部を取り込めなかった run では古い断面を残す', async () => {
+      const memDb = makeCaravanDb();
+      const trailDb = makeTrailDb();
+      insertCodeGraph(trailDb, REPO, GRAPH_UPDATED_AT);
+      const twoCalls = {
+        ...RAW_TRAIL_GRAPH,
+        edges: [
+          ...RAW_TRAIL_GRAPH.edges,
+          { source: 'src/index.ts#myFunc', target: 'src/index.ts', type: 'call' as const },
+        ],
+      };
+      trailDb.run('UPDATE activity_current_graphs SET graph_json = ?', [JSON.stringify(twoCalls)]);
+      attachTrailDbFromHandle(memDb, trailDb);
+      insertOldFact(memDb);
+      memDb.run(`
+        CREATE TRIGGER fail_one BEFORE INSERT ON caravan_code_facts WHEN NEW.symbol_path IS NOT NULL
+        BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+
+      await runCodeIncremental({
+        db: memDb, repoName: REPO, tsconfigPath: '/fake/tsconfig.json', gitRoot: process.cwd(), logger: silentLogger,
+      });
+
+      expect(memDb.exec('SELECT COUNT(*) FROM caravan_code_facts')[0]?.values[0]?.[0]).toBe(2);
+      expect(oldFactCount(memDb)).toBe(1);
+    });
   });
 
   describe('status=skipped on 2nd run when graph unchanged', () => {

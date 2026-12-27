@@ -1,6 +1,9 @@
 // domain/schema/indexes.ts — SQL index creation statements
 
 export const CREATE_INDEXES = [
+  // 下の (session_id, type, timestamp) と先頭列が重なるが残す。rebuildSessionStats の
+  // `WHERE session_id = ? ORDER BY rowid LIMIT 1` は、単独インデックスでないと全行の並べ替えになる。
+  'CREATE INDEX IF NOT EXISTS idx_messages_session ON activity_messages(session_id)',
   'CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON activity_messages(timestamp)',
   'CREATE INDEX IF NOT EXISTS idx_messages_parent_uuid ON activity_messages(parent_uuid)',
   'CREATE INDEX IF NOT EXISTS idx_messages_session_type_ts ON activity_messages(session_id, type, timestamp)',
@@ -56,10 +59,10 @@ export const CREATE_MESSAGE_TOOL_CALLS_INDEXES = [
 
 /**
  * 複合インデックスの先頭列と重複するため撤去した単独インデックス。旧版が作った DB から落とす。
- * 単独列の絞り込みと並べ替えは、右に挙げた複合インデックスが同じように受け持つ。
+ * 単独列の絞り込みと、その列での並べ替えは、右に挙げた複合インデックスが受け持つ
+ * （rowid 順の並べ替えだけは肩代わりできない）。
  */
 export const REDUNDANT_INDEXES = [
-  'idx_messages_session', // idx_messages_session_type_ts
   'idx_messages_type', // idx_messages_type_timestamp
   'idx_message_tool_calls_session_id', // idx_message_tool_calls_session_turn
   'idx_message_tool_calls_tool_name', // idx_message_tool_calls_tool_name_file_path
