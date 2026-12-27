@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-27
+
+### Fixed
+
+- The ER diagram now has a name that screen readers can announce, and the minimap, which repeats the diagram, is hidden from them.
+
 ## [0.4.0] - 2026-12-26
 
 ### Fixed

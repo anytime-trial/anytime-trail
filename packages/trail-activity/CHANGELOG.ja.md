@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-12-27
+
+### 追加
+
+- 型の分からない値をログ用の文字列にし、認証情報の項目を伏せる `describeUnknown` と、`compareCodeUnits` を追加しました。`hotspot/bucketing` も公開しました。
+
 ## [2.4.1] - 2026-12-26
 
 ### 変更

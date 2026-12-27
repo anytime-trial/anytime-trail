@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-12-27
+
+### Added
+
+- `describeUnknown`, which turns a value of unknown type into text for logs and masks credential fields, and `compareCodeUnits`. `hotspot/bucketing` is now exported as well.
+
 ## [2.4.1] - 2026-12-26
 
 ### Changed

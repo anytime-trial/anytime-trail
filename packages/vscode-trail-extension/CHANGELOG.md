@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-12-27
+
+### Changed
+
+- Bundled skill `anytime-dev-retro`: when `type:` is empty in a memory file, the next line is no longer read as the type.
+
+### Fixed
+
+- Some log messages showed `[object Object]` for errors that are not `Error` objects. They now show the contents as JSON. Values of credential fields such as passwords, tokens, and API keys are replaced with `[REDACTED]`.
+- When a design document could not be displayed after falling back to the default editor, nothing was shown. A warning now appears.
+- In the list of AI memories, a memory whose `name:` or `type:` is empty no longer shows the next line of the file as its value.
+
 ## [2.4.1] - 2026-12-26
 
 ### Changed

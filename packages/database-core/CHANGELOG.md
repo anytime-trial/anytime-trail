@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-27
+
+### Changed
+
+- Internal refactoring only. No functional changes.
+
 ## [0.4.0] - 2026-12-26
 
 ### Fixed
