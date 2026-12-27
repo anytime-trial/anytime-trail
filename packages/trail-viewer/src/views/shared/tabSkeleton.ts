@@ -17,7 +17,8 @@ export function mountTabSkeleton(
 ): { el: HTMLElement } {
   const height = props.height ?? '70vh';
   const root = document.createElement('div');
-  root.style.cssText = `padding:16px;height:${typeof height === 'number' ? `${height}px` : height};`;
+  const cssHeight = typeof height === 'number' ? `${height}px` : height;
+  root.style.cssText = `padding:16px;height:${cssHeight};`;
 
   // Title
   const { el: title } = createSkeleton({

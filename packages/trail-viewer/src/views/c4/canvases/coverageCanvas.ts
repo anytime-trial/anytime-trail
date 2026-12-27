@@ -82,11 +82,16 @@ function buildGrid(
   const allElements = collectElements(model.elements);
   const elementMap = new Map(allElements.map((e) => [e.id, e]));
 
-  const allowedTypes: ReadonlySet<string> | null =
-    level === 2 ? new Set(['container', 'containerDb']) :
-    level === 3 ? new Set(['component']) :
-    level === 4 ? new Set(['code']) :
-    null;
+  let allowedTypes: ReadonlySet<string> | null;
+  if (level === 2) {
+    allowedTypes = new Set(['container', 'containerDb']);
+  } else if (level === 3) {
+    allowedTypes = new Set(['component']);
+  } else if (level === 4) {
+    allowedTypes = new Set(['code']);
+  } else {
+    allowedTypes = null;
+  }
 
   const rows: GridRow[] = [];
   for (const entry of matrix.entries) {

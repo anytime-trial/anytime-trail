@@ -270,7 +270,7 @@ export class MetricsReader {
         // gte で取り直すため、新規 0 件 (同一 committed_at が PAGE_SIZE を超過) なら
         // 無限ループを避けて打ち切る。
         if (added === 0) break;
-        cursor = rows[rows.length - 1].committed_at;
+        cursor = rows.at(-1)!.committed_at;
       }
       return results;
     };

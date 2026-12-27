@@ -50,11 +50,16 @@ function buildGrid(
   const elementMap = new Map(model.elements.map((e) => [e.id, e.name]));
   const typeMap = new Map(model.elements.map((e) => [e.id, e.type]));
 
-  const allowedTypes: ReadonlySet<string> | null =
-    level === 2 ? new Set(['container', 'containerDb']) :
-    level === 3 ? new Set(['component']) :
-    level === 4 ? new Set(['code']) :
-    null;
+  let allowedTypes: ReadonlySet<string> | null;
+  if (level === 2) {
+    allowedTypes = new Set(['container', 'containerDb']);
+  } else if (level === 3) {
+    allowedTypes = new Set(['component']);
+  } else if (level === 4) {
+    allowedTypes = new Set(['code']);
+  } else {
+    allowedTypes = null;
+  }
 
   const colIds = [...new Set(fm.mappings.map((m) => m.elementId))]
     .filter((id) => !excluded?.has(id))

@@ -4,6 +4,7 @@
  * セッション検索テキスト + ワークスペース選択の 2 フィールドを持つ横並びフィルタバー。
  * テーマ色は `--am-color-*` CSS 変数で追従（colors props 経由）。
  */
+import { compareCodeUnits } from '../domain/compareCodeUnits';
 import {
   createTextField,
   createSelect,
@@ -33,7 +34,7 @@ function getWorkspaces(sessions: readonly TrailSession[]): string[] {
   for (const s of sessions) {
     if (s.workspace) set.add(s.workspace);
   }
-  return [...set].sort();
+  return [...set].sort(compareCodeUnits);
 }
 
 export function mountFilterBar(

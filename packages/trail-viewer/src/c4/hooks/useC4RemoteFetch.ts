@@ -16,6 +16,9 @@ import {
   isComplexityPayload,
   isDsmMatrixPayload,
   isModelPayload,
+  parseCoveragePayload,
+  parseDocsPayload,
+  parseReleasesPayload,
   readJson,
 } from './c4WsMessages';
 
@@ -65,7 +68,7 @@ export function useRemoteInitialFetch(
         fetch(`${serverUrl}/api/c4/coverage?release=${encodeURIComponent(selectedRelease)}${repoQuery}`, { signal }).catch(() => null),
         fetch(complexityUrl, { signal }).catch(() => null),
         fetch(`${serverUrl}/api/c4/releases`, { signal }).catch(() => null),
-        fetch(`${serverUrl}/api/docs-index${selectedRepo ? `?repo=${encodeURIComponent(selectedRepo)}` : ''}`, { signal }).catch(() => null),
+        fetch(`${serverUrl}/api/docs-index` + (selectedRepo ? `?repo=${encodeURIComponent(selectedRepo)}` : ''), { signal }).catch(() => null),
       ]);
 
       const [modelJson, dsmJson, covJson, complexityJson, docsJson] = await Promise.all([
@@ -93,39 +96,18 @@ export function useRemoteInitialFetch(
         setDsmMatrix(null);
       }
 
-      if (covJson && typeof covJson === 'object') {
-        const cov = covJson as { coverageMatrix?: CoverageMatrix | null; coverageDiff?: CoverageDiffMatrix | null };
-        setCoverageMatrix(cov.coverageMatrix ?? null);
-        setCoverageDiff(cov.coverageDiff ?? null);
-      } else {
-        setCoverageMatrix(null);
-        setCoverageDiff(null);
-      }
+      const coverage = parseCoveragePayload(covJson);
+      setCoverageMatrix(coverage.coverageMatrix);
+      setCoverageDiff(coverage.coverageDiff);
 
       setComplexityMatrix(isComplexityPayload(complexityJson) ? complexityJson.complexityMatrix : null);
 
-      if (docsJson && typeof docsJson === 'object' && 'docs' in docsJson && Array.isArray((docsJson as { docs: unknown }).docs)) {
-        setDocLinks((docsJson as { docs: DocLink[] }).docs);
-      }
+      const docs = parseDocsPayload(docsJson);
+      if (docs) setDocLinks(docs);
 
       if (releasesRes?.status === 200) {
-        const json: unknown = await releasesRes.json();
-        if (!cancelled && Array.isArray(json)) {
-          const normalized: C4ReleaseEntry[] = (json as unknown[]).map((item) => {
-            if (typeof item === 'string') {
-              return { tag: item, repoName: null };
-            }
-            if (item && typeof item === 'object' && 'tag' in item) {
-              const obj = item as { tag: unknown; repoName?: unknown };
-              return {
-                tag: String(obj.tag),
-                repoName: typeof obj.repoName === 'string' ? obj.repoName : null,
-              };
-            }
-            return null;
-          }).filter((e): e is C4ReleaseEntry => e !== null);
-          setReleases(normalized);
-        }
+        const entries = parseReleasesPayload(await releasesRes.json());
+        if (!cancelled && entries) setReleases(entries);
       }
     }
 

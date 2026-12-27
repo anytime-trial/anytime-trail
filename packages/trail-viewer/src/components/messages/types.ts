@@ -29,4 +29,4 @@ export interface Turn {
 
 // `TrailMessage` is re-exported here for downstream timeline modules that
 // build TimelineEntry-compatible structures from raw JSONL messages.
-export type { TrailMessage };
+export type { TrailMessage } from '../../domain/parser/types';

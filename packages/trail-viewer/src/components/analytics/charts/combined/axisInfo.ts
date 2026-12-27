@@ -1,3 +1,4 @@
+import { compareCodeUnits } from '../../../../domain/compareCodeUnits';
 import type { CombinedData } from '../../../../domain/parser/types';
 import { capTopN } from '../../../../domain/analytics/calculators';
 import type { PeriodDays } from '../../types';
@@ -18,13 +19,13 @@ export function computeCombinedAxisInfo(data: CombinedData | null, periodDays: P
   // 表示 cutoff より前の行を抜き出し、cumulative モードで baseline に加算する。
   const commitRowsPreWindow = (data.commitPrefixStats ?? []).filter(r => r.period < cutoffStr);
   const aiRateRows = (data.aiFirstTryRate ?? []).filter(r => r.period >= cutoffStr);
-  const allPeriods = [...new Set(toolRows.map(r => r.period))].sort();
+  const allPeriods = [...new Set(toolRows.map(r => r.period))].sort(compareCodeUnits);
   const labels = allPeriods.map(p => p.length > 5 ? p.slice(5) : p);
-  const modelPeriods = [...new Set(modelRows.map(r => r.period))].sort();
+  const modelPeriods = [...new Set(modelRows.map(r => r.period))].sort(compareCodeUnits);
   const modelLabels = modelPeriods.map(p => p.length > 5 ? p.slice(5) : p);
-  const agentPeriods = [...new Set(agentRows.map(r => r.period))].sort();
+  const agentPeriods = [...new Set(agentRows.map(r => r.period))].sort(compareCodeUnits);
   const agentLabels = agentPeriods.map(p => p.length > 5 ? p.slice(5) : p);
-  const commitPeriods = [...new Set(commitRows.map(r => r.period))].sort();
+  const commitPeriods = [...new Set(commitRows.map(r => r.period))].sort(compareCodeUnits);
   const commitLabels = commitPeriods.map(p => p.length > 5 ? p.slice(5) : p);
 
   const toolTotals = new Map<string, number>();

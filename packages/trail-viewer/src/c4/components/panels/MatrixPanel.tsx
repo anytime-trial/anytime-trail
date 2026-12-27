@@ -42,7 +42,7 @@ function buildSpansFromKey(keys: readonly string[]): HeaderSpan[] {
 
 function buildCoverageBreadcrumb(
   elementId: string,
-  level: 'package' | 'component' | 'code',
+  level: MatrixLevel,
   elementById: ReadonlyMap<string, C4Element>,
 ): string {
   const el = elementById.get(elementId);
@@ -112,10 +112,15 @@ export interface MatrixPanelProps {
   /** Community 配色の有効/無効。C4 ビューの Community トグルと連動させるため外部制御する。省略時は false。 */
   readonly isCommunityColor?: boolean;
   /** マウント時の初期レベル。省略時は 'component'。 */
-  readonly initialLevel?: 'package' | 'component' | 'code';
+  readonly initialLevel?: MatrixLevel;
   /** 指定要素の子孫 (descendants) のみに絞り込む。省略時はフィルタなし。 */
   readonly filterElementId?: string | null;
 }
+
+type MatrixLevel = 'package' | 'component' | 'code';
+
+/** 行見出しの幅（px）。下の階層ほど名前が長い。 */
+const ROW_HEADER_WIDTH: Readonly<Record<MatrixLevel, number>> = { package: 120, component: 200, code: 280 };
 
 export function MatrixPanel({
   coverageMatrix,
@@ -132,7 +137,7 @@ export function MatrixPanel({
 }: Readonly<MatrixPanelProps>) {
   const colors = useMemo(() => getC4Colors(isDark), [isDark]);
 
-  const [level, setLevel] = useState<'package' | 'component' | 'code'>(initialLevel);
+  const [level, setLevel] = useState<MatrixLevel>(initialLevel);
 
   const { graph: codeGraph } = useCodeGraph(serverUrl ?? '', {
     enabled: isActive,
@@ -167,10 +172,14 @@ export function MatrixPanel({
 
   const filteredCoverageMatrix = useMemo(() => {
     if (!coverageMatrix || !c4Model) return coverageMatrix;
-    const typeFilter: Set<C4ElementType> =
-      level === 'package' ? new Set(['container', 'containerDb']) :
-      level === 'code'    ? new Set(['code']) :
-                               new Set(['component']);
+    let typeFilter: Set<C4ElementType>;
+    if (level === 'package') {
+      typeFilter = new Set(['container', 'containerDb']);
+    } else if (level === 'code') {
+      typeFilter = new Set(['code']);
+    } else {
+      typeFilter = new Set(['component']);
+    }
     let validIds = new Set(c4Model.elements.filter(e => typeFilter.has(e.type)).map(e => e.id));
     if (filterScopeIds) {
       validIds = new Set([...validIds].filter(id => filterScopeIds.has(id)));
@@ -265,10 +274,7 @@ export function MatrixPanel({
       showToolbar: false,
       columnHeaders: activeColHeaders,
       rowHeaders: activeRowHeaders,
-      rowHeaderWidth:
-        level === 'code'      ? 280 :
-        level === 'component' ? 200 :
-        120,
+      rowHeaderWidth: ROW_HEADER_WIDTH[level],
       rowHeaderGroups: coverageRowHeaderGroups,
       gridRows: gridDimensions.rows,
       gridCols: gridDimensions.cols,

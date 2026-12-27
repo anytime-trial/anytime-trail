@@ -4,7 +4,7 @@ import { VanillaIsland } from '../../shared/vanillaIsland';
 import { mountMessageTimeline, type MessageTimelineViewProps } from '../../views/messages/messageTimeline';
 import { useTimelineScrollSync } from './timeline/useTimelineScrollSync';
 
-export { useTimelineScrollSync };
+export { useTimelineScrollSync } from './timeline/useTimelineScrollSync';
 
 export function MessageTimeline({
   nodes,

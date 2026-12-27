@@ -145,7 +145,7 @@ export function mountToolCallDetail(
   return {
     update(next) {
       const newRoot = buildDom(next);
-      container.replaceChild(newRoot, root);
+      root.replaceWith(newRoot);
       root = newRoot;
     },
     destroy() {

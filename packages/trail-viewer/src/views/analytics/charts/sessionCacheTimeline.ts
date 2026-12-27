@@ -4,12 +4,7 @@
  */
 import type { ChartSpec, Series } from '@anytime-trial/chart-core';
 import type { TrailMessage, TrailSession } from '../../../domain/parser/types';
-import {
-  countCompactDrops,
-  dominantTool,
-  extractPrefixWithScope,
-  parseCommitSubject,
-} from '../../../domain/analytics/calculators';
+import { countCompactDrops } from '../../../domain/analytics/calculators';
 import { getMainAgentLabel } from '../../../components/analytics/helpers';
 import type { ThemeColors, ThemeChartColors } from '../../../theme/designTokens';
 import { mountAnytimeChartView } from '../anytimeChartView';
@@ -373,7 +368,8 @@ export function mountSessionCacheTimeline(
     const hasData = assistantMsgs.length > 0;
     const compactDrops = countCompactDrops(assistantMsgs);
 
-    titleEl.textContent = `${props.t('analytics.sessionCacheTimelineTitle')}${hasData ? ` (${assistantMsgs.length} ${props.t('analytics.turns')})` : ''}`;
+    titleEl.textContent = props.t('analytics.sessionCacheTimelineTitle')
+      + (hasData ? ` (${assistantMsgs.length} ${props.t('analytics.turns')})` : '');
 
     toolBtn.textContent = props.t('analytics.modeTool');
     toolBtn.title = props.t('analytics.modeTool.description');
@@ -393,7 +389,7 @@ export function mountSessionCacheTimeline(
       chipEl.style.cssText =
         'border:1px solid var(--am-color-warning,#ff9800);border-radius:4px;font-size:0.7rem;padding:0 4px;height:20px;line-height:20px;flex-shrink:0;cursor:default;';
       // Insert before spacer
-      header.insertBefore(chipEl, spacer);
+      spacer.before(chipEl);
     }
   }
 
@@ -433,9 +429,6 @@ export function mountSessionCacheTimeline(
 
     const commitTurns: number[] = assistantMsgs.flatMap((m, i) => {
       if (!((m.triggerCommitHashes && m.triggerCommitHashes.length > 0) || m.hasCommit)) return [];
-      const bashCmd = m.toolCalls?.find((tc) => tc.name === 'Bash')?.input?.command;
-      const subject = typeof bashCmd === 'string' ? parseCommitSubject(bashCmd) : '';
-      void extractPrefixWithScope(subject); // side-effect-free, used for completeness
       return [i + 1];
     });
 

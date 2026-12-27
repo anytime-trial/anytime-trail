@@ -1,4 +1,4 @@
-import type { VanillaViewHandle } from '../../../shared/vanillaIsland';
+import type { VanillaViewHandle, VanillaViewHandle as ChartHandle } from '../../../shared/vanillaIsland';
 import type { AnalyticsData } from '../../../domain/parser/types';
 import type { QualityMetrics } from '@anytime-markdown/trail-activity/domain/metrics';
 import type { TrailRelease } from '@anytime-markdown/trail-activity/domain';
@@ -7,7 +7,6 @@ import { formatDoraValue } from '../widgets/doraValueDisplay';
 import { mountCyclingCard } from '../widgets/cyclingCard';
 import { OVERVIEW_CARD_SIZING, applyCardShell } from '../widgets/overviewCardShell';
 import type { VanillaMetricItem } from '../widgets/cyclingCard';
-import type { VanillaViewHandle as ChartHandle } from '../../../shared/vanillaIsland';
 
 export interface OverviewCardsProps {
   totals: AnalyticsData['totals'];
@@ -24,8 +23,36 @@ function fmtMinutes(minutes: number): string {
 }
 
 function makeDeltaText(deltaPct: number): string {
-  const arrow = deltaPct > 0 ? '↑' : deltaPct < 0 ? '↓' : '→';
+  let arrow: '↑' | '↓' | '→';
+  if (deltaPct > 0) {
+    arrow = '↑';
+  } else if (deltaPct < 0) {
+    arrow = '↓';
+  } else {
+    arrow = '→';
+  }
   return `${arrow} ${Math.abs(deltaPct).toFixed(1)}%`;
+}
+
+type DeltaColor = 'success.main' | 'error.main' | 'text.secondary';
+
+/** 前期間からの増減の表示。比較できる値が無ければ undefined。 */
+function makeDelta(
+  deltaPct: number | null | undefined,
+  increaseColor: DeltaColor,
+  decreaseColor: DeltaColor,
+): { text: string; color: DeltaColor } | undefined {
+  if (deltaPct == null) return undefined;
+  let color: DeltaColor = 'text.secondary';
+  if (deltaPct > 0) color = increaseColor;
+  else if (deltaPct < 0) color = decreaseColor;
+  return { text: makeDeltaText(deltaPct), color };
+}
+
+function releaseTimeLevelOf(minutes: number): 'elite' | 'high' | 'medium' | 'low' {
+  if (minutes < 30) return 'elite';
+  if (minutes < 60) return 'high';
+  return minutes < 120 ? 'medium' : 'low';
 }
 
 const DORA_ID_KEYS: Record<string, string> = {
@@ -63,7 +90,6 @@ export function mountOverviewCards(
 
   let usageIdx = 0;
   let cyclingHandle: ChartHandle<import('../widgets/cyclingCard').CyclingCardProps> | null = null;
-  const doraContainers: HTMLElement[] = [];
 
   function buildUsageCards(p: OverviewCardsProps): VanillaMetricItem[] {
     const totals = p.totals;
@@ -73,23 +99,13 @@ export function mountOverviewCards(
       totals.cacheReadTokens +
       totals.cacheCreationTokens;
 
+    const { comparison } = totals;
     return [
       {
         label: p.t('analytics.linesAdded'),
         value: fmtNum(totals.totalLinesAdded),
         tooltip: p.t('analytics.linesAdded.description'),
-        delta:
-          totals.comparison?.loc?.deltaPct != null
-            ? {
-                text: makeDeltaText(totals.comparison.loc.deltaPct),
-                color:
-                  totals.comparison.loc.deltaPct > 0
-                    ? 'success.main'
-                    : totals.comparison.loc.deltaPct < 0
-                    ? 'error.main'
-                    : 'text.secondary',
-              }
-            : undefined,
+        delta: makeDelta(comparison?.loc?.deltaPct, 'success.main', 'error.main'),
       },
       {
         label: p.t('analytics.totalLoc'),
@@ -100,69 +116,25 @@ export function mountOverviewCards(
         label: p.t('analytics.totalTokens'),
         value: fmtTokens(totalTokens),
         tooltip: p.t('analytics.totalTokens.description'),
-        delta:
-          totals.comparison?.tokens?.deltaPct != null
-            ? {
-                text: makeDeltaText(totals.comparison.tokens.deltaPct),
-                color:
-                  totals.comparison.tokens.deltaPct > 0
-                    ? 'error.main'
-                    : totals.comparison.tokens.deltaPct < 0
-                    ? 'success.main'
-                    : 'text.secondary',
-              }
-            : undefined,
+        delta: makeDelta(comparison?.tokens?.deltaPct, 'error.main', 'success.main'),
       },
       {
         label: p.t('analytics.estimatedCost'),
         value: fmtUsd(totals.estimatedCostUsd),
         tooltip: p.t('analytics.estimatedCost.description'),
-        delta:
-          totals.comparison?.cost?.deltaPct != null
-            ? {
-                text: makeDeltaText(totals.comparison.cost.deltaPct),
-                color:
-                  totals.comparison.cost.deltaPct > 0
-                    ? 'error.main'
-                    : totals.comparison.cost.deltaPct < 0
-                    ? 'success.main'
-                    : 'text.secondary',
-              }
-            : undefined,
+        delta: makeDelta(comparison?.cost?.deltaPct, 'error.main', 'success.main'),
       },
       {
         label: p.t('analytics.totalCommits'),
         value: fmtNum(totals.totalCommits),
         tooltip: p.t('analytics.totalCommits.description'),
-        delta:
-          totals.comparison?.commits?.deltaPct != null
-            ? {
-                text: makeDeltaText(totals.comparison.commits.deltaPct),
-                color:
-                  totals.comparison.commits.deltaPct > 0
-                    ? 'success.main'
-                    : totals.comparison.commits.deltaPct < 0
-                    ? 'error.main'
-                    : 'text.secondary',
-              }
-            : undefined,
+        delta: makeDelta(comparison?.commits?.deltaPct, 'success.main', 'error.main'),
       },
       {
         label: p.t('analytics.totalSessions'),
         value: fmtNum(totals.sessions),
         tooltip: p.t('analytics.totalSessions.description'),
-        delta:
-          totals.comparison?.sessions?.deltaPct != null
-            ? {
-                text: makeDeltaText(totals.comparison.sessions.deltaPct),
-                color:
-                  totals.comparison.sessions.deltaPct > 0
-                    ? 'success.main'
-                    : totals.comparison.sessions.deltaPct < 0
-                    ? 'error.main'
-                    : 'text.secondary',
-              }
-            : undefined,
+        delta: makeDelta(comparison?.sessions?.deltaPct, 'success.main', 'error.main'),
       },
     ];
   }
@@ -270,7 +242,6 @@ export function mountOverviewCards(
         if (m.sampleSize <= 0 || m.id === 'leadTimePerLoc' || m.id === 'deploymentFrequency') {
           continue;
         }
-        const deltaPct = m.comparison?.deltaPct ?? null;
         const formatted = formatDoraValue(m);
         result.push({
           primary: formatted.primary,
@@ -283,18 +254,7 @@ export function mountOverviewCards(
           badge: m.level
             ? { label: LEVEL_LABELS[m.level] ?? m.level, color: p.doraColors[m.level] ?? '#888' }
             : undefined,
-          delta:
-            deltaPct != null
-              ? {
-                  text: makeDeltaText(deltaPct),
-                  color:
-                    deltaPct > 0
-                      ? 'success.main'
-                      : deltaPct < 0
-                      ? 'error.main'
-                      : 'text.secondary',
-                }
-              : undefined,
+          delta: makeDelta(m.comparison?.deltaPct, 'success.main', 'error.main'),
         });
       }
     }
@@ -310,42 +270,19 @@ export function mountOverviewCards(
       currentAvgMin != null && previousAvgMin != null && previousAvgMin > 0
         ? ((currentAvgMin - previousAvgMin) / previousAvgMin) * 100
         : null;
-    const releaseTimeLevel =
-      currentAvgMin == null
-        ? null
-        : currentAvgMin < 30
-        ? 'elite'
-        : currentAvgMin < 60
-        ? 'high'
-        : currentAvgMin < 120
-        ? 'medium'
-        : 'low';
-
     if (currentAvgMin != null) {
+      const releaseTimeLevel = releaseTimeLevelOf(currentAvgMin);
       result.push({
         primary: fmtMinutes(currentAvgMin),
         suffix: undefined,
         unit: 'min',
         label: p.t('releases.releaseTimeMin'),
         tooltip: p.t('releases.releaseTimeMin.description'),
-        badge: releaseTimeLevel
-          ? {
-              label: LEVEL_LABELS[releaseTimeLevel] ?? releaseTimeLevel,
-              color: p.doraColors[releaseTimeLevel] ?? '#888',
-            }
-          : undefined,
-        delta:
-          releaseTimeDeltaPct != null
-            ? {
-                text: makeDeltaText(releaseTimeDeltaPct),
-                color:
-                  releaseTimeDeltaPct > 0
-                    ? 'error.main'
-                    : releaseTimeDeltaPct < 0
-                    ? 'success.main'
-                    : 'text.secondary',
-              }
-            : undefined,
+        badge: {
+          label: LEVEL_LABELS[releaseTimeLevel] ?? releaseTimeLevel,
+          color: p.doraColors[releaseTimeLevel] ?? '#888',
+        },
+        delta: makeDelta(releaseTimeDeltaPct, 'error.main', 'success.main'),
       });
     }
 
@@ -354,7 +291,6 @@ export function mountOverviewCards(
 
   function mount(p: OverviewCardsProps): void {
     root.innerHTML = '';
-    doraContainers.length = 0;
 
     // Usage cycling card は外側ラッパーを挟まず、mountCyclingCard が作る root を
     // 行の直接の子にする。ラッパーへ寸法・内側へ装飾と分散させると、装飾を持つ要素が
@@ -389,7 +325,6 @@ export function mountOverviewCards(
     for (const card of doraCards) {
       const doraEl = document.createElement('div');
       root.appendChild(doraEl);
-      doraContainers.push(doraEl);
       renderDoraCard(doraEl, card, p);
     }
   }

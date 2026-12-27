@@ -62,7 +62,6 @@ export function mountSessionErrorChart(
     const sorted = [...errors].sort((a, b) => b.count - a.count);
     const spec = buildPieSpec(
       sorted.map((e) => ({ label: `${e.tool} (${e.count})`, value: e.count })),
-      undefined,
     );
     chartHandle = mountAnytimeChartView(contentEl, { spec, height: 130, palette: 'red', isDark: props.isDark });
   }

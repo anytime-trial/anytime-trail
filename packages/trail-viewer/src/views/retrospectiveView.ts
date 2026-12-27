@@ -152,9 +152,10 @@ export function mountRetrospectiveView(
   function renderRationaleSection(): string {
     const { t, rationale } = props;
     const filtered = rationaleFilter === '' ? rationale : rationale.filter((n) => n.confidenceLabel === rationaleFilter);
+    const emptyText = rationale.length === 0 ? t('flightRecord.rationale.empty') : t('flightRecord.detail.none');
     const list =
       filtered.length === 0
-        ? `<p data-am-retro-empty>${escapeHtml(rationale.length === 0 ? t('flightRecord.rationale.empty') : t('flightRecord.detail.none'))}</p>`
+        ? `<p data-am-retro-empty>${escapeHtml(emptyText)}</p>`
         : `<ul data-am-rationale-list>${filtered
             .map(
               (n) => `<li>
@@ -187,10 +188,11 @@ export function mountRetrospectiveView(
 
   function renderListSection(title: string, items: readonly string[]): string {
     const { t } = props;
+    const listItems = items.map((item) => `<li>${escapeHtml(item)}</li>`).join('');
     const body =
       items.length === 0
         ? `<p data-am-retro-empty>${escapeHtml(t('flightRecord.detail.none'))}</p>`
-        : `<ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`;
+        : `<ul>${listItems}</ul>`;
     return `<section><h4>${escapeHtml(title)}</h4>${body}</section>`;
   }
 

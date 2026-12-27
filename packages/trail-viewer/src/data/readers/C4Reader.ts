@@ -163,4 +163,4 @@ export class C4Reader implements IC4ModelStore {
 }
 
 // C4Model 型を re-export（既存の trailToC4 の戻り値型を消費する側で使う場合がある）
-export type { C4Model };
+export type { C4Model } from '@anytime-markdown/trail-activity/c4';

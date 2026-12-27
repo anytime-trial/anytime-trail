@@ -42,6 +42,13 @@ interface RowHandle {
   tooltip: { el: HTMLElement; update: (opts: { title: string }) => void; destroy: () => void };
 }
 
+function sessionChipLabels(session: TrailSession, t: SessionListProps['t']): string[] {
+  const labels: string[] = [session.source ?? 'claude_code', `${session.messageCount} ${t('sessionList.messages')}`];
+  if (session.errorCount) labels.push(`${session.errorCount} errors`);
+  if (session.subAgentCount) labels.push(`${session.subAgentCount} ${t('sessionList.subAgents')}`);
+  return labels;
+}
+
 export function mountSessionList(
   container: HTMLElement,
   initial: SessionListProps,
@@ -143,19 +150,8 @@ export function mountSessionList(
       const chipsRow = document.createElement('span');
       chipsRow.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
 
-      const chipDefs: Array<{ label: string; show?: boolean }> = [
-        { label: session.source ?? 'claude_code' },
-        { label: `${session.messageCount} ${props.t('sessionList.messages')}` },
-        ...(session.errorCount != null && session.errorCount > 0
-          ? [{ label: `${session.errorCount} errors` }]
-          : []),
-        ...(session.subAgentCount != null && session.subAgentCount > 0
-          ? [{ label: `${session.subAgentCount} ${props.t('sessionList.subAgents')}` }]
-          : []),
-      ];
-
-      for (const c of chipDefs) {
-        const { el } = createChip({ label: c.label, size: 'small', variant: 'outlined' });
+      for (const label of sessionChipLabels(session, props.t)) {
+        const { el } = createChip({ label, size: 'small', variant: 'outlined' });
         el.style.height = '20px';
         el.style.fontSize = '0.7rem';
         el.style.borderColor = props.colors.iceBlue;

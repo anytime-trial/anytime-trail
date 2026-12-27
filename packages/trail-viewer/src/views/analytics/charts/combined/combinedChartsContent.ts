@@ -6,15 +6,8 @@
  * 既存の mount を destroy して新しい mount を起動するか、同じ種別なら update する。
  */
 import type { CombinedData } from '../../../../domain/parser/types';
-import type {
-  AgentMetric,
-  ChartMetric,
-  CombinedChartKind,
-  CommitMetric,
-  ToolChartMetric,
-} from '../../../../components/analytics/types';
+import type { AgentMetric, ChartMetric, CombinedChartKind, CommitMetric, ToolChartMetric, PeriodDays } from '../../../../components/analytics/types';
 import { computeCombinedAxisInfo } from '../../../../components/analytics/charts/combined/axisInfo';
-import type { PeriodDays } from '../../../../components/analytics/types';
 import type { VanillaViewHandle } from '../../../../shared/vanillaIsland';
 import { mountAgentsCombinedChart, type AgentsCombinedChartProps } from './agentsCombinedChart';
 import { mountCommitsCombinedChart, type CommitsCombinedChartProps } from './commitsCombinedChart';

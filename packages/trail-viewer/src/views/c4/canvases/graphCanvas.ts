@@ -258,12 +258,24 @@ function drawGhostEdges(
   isDark: boolean,
 ): void {
   if (ghosts.length === 0) return;
-  const color =
-    granularity === 'subagentType'
-      ? (isDark ? GHOST_EDGE_SUBAGENT_DARK : GHOST_EDGE_SUBAGENT_LIGHT)
-      : granularity === 'session'
-        ? (isDark ? GHOST_EDGE_SESSION_DARK : GHOST_EDGE_SESSION_LIGHT)
-        : (isDark ? GHOST_EDGE_COMMIT_DARK : GHOST_EDGE_COMMIT_LIGHT);
+  let color: string;
+  if (granularity === 'subagentType') {
+    if (isDark) {
+      color = GHOST_EDGE_SUBAGENT_DARK;
+    } else {
+      color = GHOST_EDGE_SUBAGENT_LIGHT;
+    }
+  } else if (granularity === 'session') {
+    if (isDark) {
+      color = GHOST_EDGE_SESSION_DARK;
+    } else {
+      color = GHOST_EDGE_SESSION_LIGHT;
+    }
+  } else if (isDark) {
+    color = GHOST_EDGE_COMMIT_DARK;
+  } else {
+    color = GHOST_EDGE_COMMIT_LIGHT;
+  }
 
   const idToWorld = new Map<string, { x: number; y: number }>();
   for (const n of nodes) {

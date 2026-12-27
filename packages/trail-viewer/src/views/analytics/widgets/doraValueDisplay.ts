@@ -4,30 +4,43 @@ export interface DoraValueDisplayProps {
   metric: { value: number; unit: string };
 }
 
-export function formatDoraValue(m: { value: number; unit: string }): {
+interface FormattedDoraValue {
   primary: string;
   suffix?: string;
   unit?: string;
-} {
-  if (m.unit === 'perDay') {
-    if (m.value >= 1) return { primary: m.value.toFixed(1), suffix: '/day' };
-    if (m.value > 0) return { primary: (m.value * 7).toFixed(1), suffix: '/week' };
-    return { primary: '0', suffix: '/day' };
+}
+
+function formatPerDay(value: number): FormattedDoraValue {
+  if (value >= 1) return { primary: value.toFixed(1), suffix: '/day' };
+  if (value > 0) return { primary: (value * 7).toFixed(1), suffix: '/week' };
+  return { primary: '0', suffix: '/day' };
+}
+
+function formatMinPerLoc(value: number): FormattedDoraValue {
+  return value < 60
+    ? { primary: value.toFixed(2), unit: 'min/LOC' }
+    : { primary: (value / 60).toFixed(1), unit: 'h/LOC' };
+}
+
+function formatHours(value: number): FormattedDoraValue {
+  if (value < 1) return { primary: (value * 60).toFixed(0), unit: 'min' };
+  if (value < 48) return { primary: value.toFixed(1), unit: 'h' };
+  return { primary: (value / 24).toFixed(1), unit: 'days' };
+}
+
+export function formatDoraValue(m: { value: number; unit: string }): FormattedDoraValue {
+  switch (m.unit) {
+    case 'perDay':
+      return formatPerDay(m.value);
+    case 'minPerLoc':
+      return formatMinPerLoc(m.value);
+    case 'tokensPerLoc':
+      return { primary: m.value >= 1000 ? `${(m.value / 1000).toFixed(1)}k` : m.value.toFixed(0), unit: 'tok/LOC' };
+    case 'hours':
+      return formatHours(m.value);
+    default:
+      return { primary: m.value.toFixed(1), suffix: '%' };
   }
-  if (m.unit === 'minPerLoc') {
-    const num = m.value < 60 ? m.value.toFixed(2) : (m.value / 60).toFixed(1);
-    return { primary: num, unit: m.value < 60 ? 'min/LOC' : 'h/LOC' };
-  }
-  if (m.unit === 'tokensPerLoc') {
-    const num = m.value >= 1000 ? `${(m.value / 1000).toFixed(1)}k` : m.value.toFixed(0);
-    return { primary: num, unit: 'tok/LOC' };
-  }
-  if (m.unit === 'hours') {
-    if (m.value < 1) return { primary: (m.value * 60).toFixed(0), unit: 'min' };
-    if (m.value < 48) return { primary: m.value.toFixed(1), unit: 'h' };
-    return { primary: (m.value / 24).toFixed(1), unit: 'days' };
-  }
-  return { primary: m.value.toFixed(1), suffix: '%' };
 }
 
 export function mountDoraValueDisplay(

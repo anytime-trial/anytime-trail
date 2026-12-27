@@ -46,6 +46,9 @@ import {
   isWsMultiAgentMessage,
   MAX_RETRIES,
   RECONNECT_DELAY_MS,
+  parseCoveragePayload,
+  parseDocsPayload,
+  parseReleasesPayload,
   readJson,
   type AnalysisProgress,
   type ClaudeActivityState,
@@ -189,19 +192,23 @@ export function createC4DataStore(
   // WS message handler
   // ------------------------------------------------------------------
 
+  function applyAnalysisProgress(phase: string, percent: number): void {
+    analysisProgress = phase ? { phase, percent } : null;
+    if (phase === '' && percent === 100) {
+      analysisCompleteCounter += 1;
+      // Re-trigger file/function analysis fetches
+      void runFileAnalysis();
+      void runFunctionAnalysis();
+    }
+    notify();
+  }
+
   function handleWsMessage(event: MessageEvent): void {
     if (disposed) return;
     try {
       const parsed: unknown = JSON.parse(String(event.data));
       if (isWsAnalysisProgressMessage(parsed)) {
-        analysisProgress = parsed.phase ? { phase: parsed.phase, percent: parsed.percent } : null;
-        if (parsed.phase === '' && parsed.percent === 100) {
-          analysisCompleteCounter += 1;
-          // Re-trigger file/function analysis fetches
-          void runFileAnalysis();
-          void runFunctionAnalysis();
-        }
-        notify();
+        applyAnalysisProgress(parsed.phase, parsed.percent);
       } else if (isWsModelMessage(parsed)) {
         remoteModel = parsed.model;
         remoteBoundaries = parsed.boundaries;
@@ -310,7 +317,7 @@ export function createC4DataStore(
       fetch(`${serverUrl}/api/c4/coverage?release=${encodeURIComponent(selectedRelease)}${repoQuery}`, { signal }).catch(() => null),
       fetch(complexityUrl, { signal }).catch(() => null),
       fetch(`${serverUrl}/api/c4/releases`, { signal }).catch(() => null),
-      fetch(`${serverUrl}/api/docs-index${selectedRepo ? `?repo=${encodeURIComponent(selectedRepo)}` : ''}`, { signal }).catch(() => null),
+      fetch(`${serverUrl}/api/docs-index` + (selectedRepo ? `?repo=${encodeURIComponent(selectedRepo)}` : ''), { signal }).catch(() => null),
     ]);
 
     if (signal.aborted) cancelled = true;
@@ -341,43 +348,16 @@ export function createC4DataStore(
       dsmMatrix = null;
     }
 
-    if (covJson && typeof covJson === 'object') {
-      const cov = covJson as { coverageMatrix?: CoverageMatrix | null; coverageDiff?: CoverageDiffMatrix | null };
-      coverageMatrix = cov.coverageMatrix ?? null;
-      coverageDiff = cov.coverageDiff ?? null;
-    } else {
-      coverageMatrix = null;
-      coverageDiff = null;
-    }
+    ({ coverageMatrix, coverageDiff } = parseCoveragePayload(covJson));
 
     complexityMatrix = isComplexityPayload(complexityJson) ? complexityJson.complexityMatrix : null;
 
-    if (
-      docsJson &&
-      typeof docsJson === 'object' &&
-      'docs' in docsJson &&
-      Array.isArray((docsJson as { docs: unknown }).docs)
-    ) {
-      docLinks = (docsJson as { docs: DocLink[] }).docs;
-    }
+    docLinks = parseDocsPayload(docsJson) ?? docLinks;
 
     if (releasesRes?.status === 200) {
       try {
-        const json: unknown = await releasesRes.json();
-        if (!cancelled && !disposed && Array.isArray(json)) {
-          const normalized: C4ReleaseEntry[] = (json as unknown[]).map((item) => {
-            if (typeof item === 'string') return { tag: item, repoName: null };
-            if (item && typeof item === 'object' && 'tag' in item) {
-              const obj = item as { tag: unknown; repoName?: unknown };
-              return {
-                tag: String(obj.tag),
-                repoName: typeof obj.repoName === 'string' ? obj.repoName : null,
-              };
-            }
-            return null;
-          }).filter((e): e is C4ReleaseEntry => e !== null);
-          releases = normalized;
-        }
+        const entries = parseReleasesPayload(await releasesRes.json());
+        if (!cancelled && !disposed && entries) releases = entries;
       } catch {
         // ignore
       }
@@ -495,7 +475,7 @@ export function createC4DataStore(
   // ------------------------------------------------------------------
 
   function sendCommand(cmd: string, payload?: unknown): void {
-    if (!wsInstance || wsInstance.readyState !== WebSocket.OPEN) return;
+    if (wsInstance?.readyState !== WebSocket.OPEN) return;
     const message =
       typeof payload === 'object' && payload !== null
         ? { type: cmd, ...(payload as Record<string, unknown>) }

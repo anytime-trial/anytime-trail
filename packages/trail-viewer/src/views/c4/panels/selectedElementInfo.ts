@@ -21,14 +21,13 @@ import type {
   SizeMatrix,
 } from '@anytime-markdown/trail-activity/c4';
 import type { BusFactorEntry } from '@anytime-markdown/trail-activity';
-import type { ArchitectureLayer } from '@anytime-markdown/trail-activity/codeGraph';
+import type { ArchitectureLayer, CommunitySummary } from '@anytime-markdown/trail-activity/codeGraph';
 import {
   aggregateDsmToC4ComponentLevel,
   aggregateDsmToC4ContainerLevel,
   aggregateDsmToC4SystemLevel,
   resolveSelectedElementCommunity,
 } from '@anytime-markdown/trail-activity/c4';
-import type { CommunitySummary } from '@anytime-markdown/trail-activity/codeGraph';
 
 export interface DsmDegree {
   readonly in: number;

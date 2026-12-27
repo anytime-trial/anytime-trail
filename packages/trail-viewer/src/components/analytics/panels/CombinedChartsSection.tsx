@@ -21,15 +21,7 @@ import type {
   ReleaseQualityBucket,
 } from '@anytime-markdown/trail-activity/domain/metrics';
 import type { TrailRelease } from '@anytime-markdown/trail-activity/domain';
-import type {
-  AgentMetric,
-  ChartMetric,
-  CombinedMetric,
-  CommitMetric,
-  DailyViewMode,
-  PeriodDays,
-  ToolChartMetric,
-} from '../types';
+import type { PeriodDays } from '../types';
 import { VanillaIsland } from '../../../shared/vanillaIsland';
 import { mountCombinedChartsSection } from '../../../views/analytics/panels/combinedChartsSection';
 

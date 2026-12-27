@@ -312,7 +312,7 @@ export function mountCodeGraphPanel(
   // 未生成の時点を選んでいる間も残らないと「選んだ瞬間に戻る手段が消える」ため、
   // 可視性の制御を分ける（機能仕様書 §4.4）。
   const scrubberEl = document.createElement('div');
-  scrubberEl.setAttribute('data-testid', 'code-graph-scrubber');
+  scrubberEl.dataset.testid = 'code-graph-scrubber';
   scrubberEl.style.cssText =
     'padding:8px;display:none;flex-direction:column;gap:4px;' +
     'border-bottom:1px solid var(--am-color-divider);flex-shrink:0;';
@@ -344,18 +344,18 @@ export function mountCodeGraphPanel(
   sliderWrap.appendChild(tickStrip);
 
   const scrubberValue = document.createElement('span');
-  scrubberValue.setAttribute('data-testid', 'code-graph-scrubber-value');
+  scrubberValue.dataset.testid = 'code-graph-scrubber-value';
   scrubberValue.style.cssText = 'font-size:0.75rem;font-variant-numeric:tabular-nums;flex-shrink:0;';
   scrubberRow.appendChild(scrubberValue);
 
   // --- Auto Playback ---
   const playbackWrap = document.createElement('div');
-  playbackWrap.setAttribute('data-testid', 'code-graph-playback');
+  playbackWrap.dataset.testid = 'code-graph-playback';
   playbackWrap.style.cssText = 'display:none;align-items:center;gap:4px;flex-shrink:0;';
   scrubberRow.appendChild(playbackWrap);
 
   const playButton = document.createElement('button');
-  playButton.setAttribute('data-testid', 'code-graph-playback-toggle');
+  playButton.dataset.testid = 'code-graph-playback-toggle';
   playButton.style.cssText =
     'padding:2px 8px;border:1px solid var(--am-color-divider);border-radius:4px;' +
     'background:transparent;color:inherit;cursor:pointer;font-size:0.7rem;flex-shrink:0;';
@@ -379,7 +379,7 @@ export function mountCodeGraphPanel(
     fullWidth: false,
     minWidth: 76,
   });
-  speedSelectHandle.el.setAttribute('data-testid', 'code-graph-playback-speed');
+  speedSelectHandle.el.dataset.testid = 'code-graph-playback-speed';
   playbackWrap.appendChild(speedSelectHandle.el);
 
   /**
@@ -387,7 +387,7 @@ export function mountCodeGraphPanel(
    * 1 秒間隔の読み上げは操作を妨げるため、再生中の位置は slider の aria-valuetext に任せる。
    */
   const playbackStatus = document.createElement('div');
-  playbackStatus.setAttribute('data-testid', 'code-graph-playback-status');
+  playbackStatus.dataset.testid = 'code-graph-playback-status';
   playbackStatus.setAttribute('role', 'status');
   playbackStatus.style.cssText =
     'font-size:0.65rem;color:var(--am-color-text-secondary);min-height:0;';
@@ -396,7 +396,7 @@ export function mountCodeGraphPanel(
   // 粒度（リリース / コミット）の切替と区間表示。スライダーの行とは分ける
   // （ズーム操作は目盛りを選ぶ操作とは別の軸で、同じ行に混ぜると押し間違える）。
   const zoomRow = document.createElement('div');
-  zoomRow.setAttribute('data-testid', 'code-graph-scrubber-zoom');
+  zoomRow.dataset.testid = 'code-graph-scrubber-zoom';
   zoomRow.style.cssText =
     'display:flex;align-items:center;gap:8px;font-size:0.7rem;color:var(--am-color-text-secondary);';
   scrubberEl.appendChild(zoomRow);
@@ -413,11 +413,11 @@ export function mountCodeGraphPanel(
   zoomRow.appendChild(zoomButton);
 
   const zoomLabel = document.createElement('span');
-  zoomLabel.setAttribute('data-testid', 'code-graph-scrubber-granularity');
+  zoomLabel.dataset.testid = 'code-graph-scrubber-granularity';
   zoomRow.appendChild(zoomLabel);
 
   const scrubberLegend = document.createElement('div');
-  scrubberLegend.setAttribute('data-testid', 'code-graph-scrubber-legend');
+  scrubberLegend.dataset.testid = 'code-graph-scrubber-legend';
   scrubberLegend.style.cssText =
     'display:flex;gap:12px;align-items:center;font-size:0.65rem;color:var(--am-color-text-secondary);';
   scrubberEl.appendChild(scrubberLegend);
@@ -503,13 +503,13 @@ export function mountCodeGraphPanel(
     fullWidth: false,
     minWidth: 148,
   });
-  colorBySelectHandle.el.setAttribute('data-testid', 'code-graph-color-by');
+  colorBySelectHandle.el.dataset.testid = 'code-graph-color-by';
   colorByWrap.appendChild(colorBySelectHandle.el);
   toolbar.appendChild(colorByWrap);
 
   // --- Layer legend (shown only when colorBy === 'layer') ---
   const legendEl = document.createElement('div');
-  legendEl.setAttribute('data-testid', 'code-graph-legend');
+  legendEl.dataset.testid = 'code-graph-legend';
   legendEl.style.cssText =
     'display:none;gap:8px;align-items:center;flex-wrap:wrap;font-size:0.65rem;' +
     'color:var(--am-color-text-secondary);';
@@ -747,12 +747,14 @@ export function mountCodeGraphPanel(
       playbackStatus.textContent = '';
       return;
     }
-    const reasonKey =
-      result.reason === 'completed'
-        ? 'codeGraph.playback.doneCompleted'
-        : result.reason === 'failed'
-          ? 'codeGraph.playback.doneFailed'
-          : 'codeGraph.playback.donePaused';
+    let reasonKey: 'codeGraph.playback.doneCompleted' | 'codeGraph.playback.doneFailed' | 'codeGraph.playback.donePaused';
+    if (result.reason === 'completed') {
+      reasonKey = 'codeGraph.playback.doneCompleted';
+    } else if (result.reason === 'failed') {
+      reasonKey = 'codeGraph.playback.doneFailed';
+    } else {
+      reasonKey = 'codeGraph.playback.donePaused';
+    }
     playbackStatus.textContent = playbackCounters(
       `${tr(reasonKey)}（${result.position} / ${result.total}）`,
       result.skipped,
@@ -796,7 +798,7 @@ export function mountCodeGraphPanel(
     if (props.commitsError) {
       scrubberValue.textContent = tr('codeGraph.scrubber.commitsError');
       const retry = document.createElement('button');
-      retry.setAttribute('data-testid', 'code-graph-commits-retry');
+      retry.dataset.testid = 'code-graph-commits-retry';
       retry.textContent = tr('codeGraph.scrubber.retry');
       retry.style.cssText =
         'padding:2px 8px;border:1px solid var(--am-color-divider);border-radius:4px;' +
@@ -900,8 +902,7 @@ export function mountCodeGraphPanel(
   ): HeatmapVisual | null {
     if (!data) return null;
     if (
-      visualCache &&
-      visualCache.data === data &&
+      visualCache?.data === data &&
       visualCache.colorBy === mode &&
       visualCache.isDark === isDark
     ) {
@@ -953,7 +954,7 @@ export function mountCodeGraphPanel(
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.checked = showRemovedNodes;
-    box.setAttribute('data-testid', 'code-graph-diff-show-removed');
+    box.dataset.testid = 'code-graph-diff-show-removed';
     box.addEventListener('change', () => {
       showRemovedNodes = box.checked;
       renderState();
@@ -983,7 +984,7 @@ export function mountCodeGraphPanel(
     // 既存の Time Scrubber の生成ボタンと同じ素 button で揃える（ui-core の createButton は
     // ハンドルを返すため、凡例のインライン要素として扱うにはこちらが素直）。
     const btn = document.createElement('button');
-    btn.setAttribute('data-testid', 'code-graph-diff-generate-baseline');
+    btn.dataset.testid = 'code-graph-diff-generate-baseline';
     btn.textContent = tr('codeGraph.diff.generateBaseline');
     btn.style.cssText =
       'padding:2px 8px;background:var(--am-color-primary-main);color:#fff;border:none;' +
@@ -1100,7 +1101,7 @@ export function mountCodeGraphPanel(
   function renderMissingRelease(tag: string, label = tag): void {
     clearCanvas();
     const el = document.createElement('div');
-    el.setAttribute('data-testid', 'code-graph-missing-release');
+    el.dataset.testid = 'code-graph-missing-release';
     el.style.cssText = 'padding:24px;font-size:0.875rem;display:flex;flex-direction:column;gap:8px;align-items:flex-start;';
 
     const gen = props.generateState ?? { status: 'idle' as const };
@@ -1130,7 +1131,7 @@ export function mountCodeGraphPanel(
 
     if (!running) {
       const btn = document.createElement('button');
-      btn.setAttribute('data-testid', 'code-graph-generate-release');
+      btn.dataset.testid = 'code-graph-generate-release';
       btn.textContent = tr(
         granularity() === 'commit' ? 'codeGraph.scrubber.generateCommit' : 'codeGraph.scrubber.generate',
       );
@@ -1202,7 +1203,7 @@ export function mountCodeGraphPanel(
     }
 
     // design.md 11.3: canvasPane の aria-busy / data-state を graphState と同期する
-    setBusyState(canvasPane, state.status === 'loading' ? 'loading' : state.status === 'error' ? 'error' : 'idle');
+    setBusyState(canvasPane, state.status === 'loading' || state.status === 'error' ? state.status : 'idle');
     if (state.status === 'loading') {
       showPlaceholder(
         '<div style="display:flex;align-items:center;gap:12px;">' +
@@ -1313,7 +1314,7 @@ export function mountCodeGraphPanel(
 
     const summary = props.communitySummaries?.[node.community];
     lines.push({
-      text: `コミュニティ: ${summary ? `${summary.name} (${node.communityLabel})` : node.communityLabel}`,
+      text: 'コミュニティ: ' + (summary ? `${summary.name} (${node.communityLabel})` : node.communityLabel),
     });
 
     if (summary?.summary) {
@@ -1335,7 +1336,7 @@ export function mountCodeGraphPanel(
   // Add spin keyframe once per document (shared across instances — guarded by data attr).
   if (!document.head?.querySelector('style[data-am-spin]')) {
     const spinStyle = document.createElement('style');
-    spinStyle.setAttribute('data-am-spin', '');
+    spinStyle.dataset.amSpin = '';
     spinStyle.textContent = '@keyframes am-spin{to{transform:rotate(360deg)}}';
     document.head?.appendChild(spinStyle);
   }

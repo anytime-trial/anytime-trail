@@ -121,6 +121,14 @@ function computeOrderedBuildings(
 // Factory
 // ---------------------------------------------------------------------------
 
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
 export function mountCodeCityCanvas(
   container: HTMLElement,
   initialProps: CodeCityCanvasViewProps,
@@ -193,14 +201,6 @@ export function mountCodeCityCanvas(
     tooltipEl.style.left = `${x + 12}px`;
   }
 
-  function escapeHtml(text: string): string {
-    return text
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;');
-  }
-
   // ── Initial fit ────────────────────────────────────────────────────────────
 
   function fitToBlocks(currentBlocks: readonly BlockLayout[]): void {
@@ -208,10 +208,8 @@ export function mountCodeCityCanvas(
     const xs: number[] = [];
     const ys: number[] = [];
     for (const block of currentBlocks) {
-      xs.push(block.blockX);
-      xs.push(block.blockX + block.blockSize);
-      ys.push(block.blockY);
-      ys.push(block.blockY + block.blockSize);
+      xs.push(block.blockX, block.blockX + block.blockSize);
+      ys.push(block.blockY, block.blockY + block.blockSize);
     }
     const canvasW = canvas.clientWidth || 600;
     const heightProp = props.height ?? 400;
@@ -321,12 +319,11 @@ export function mountCodeCityCanvas(
     }
 
     // ── Buildings (Painter's order: back to front) ──────────────────────────
-    for (const { b, blockId } of orderedBuildings) {
+    for (const { b } of orderedBuildings) {
       const halfF = b.footprint / 2;
       const base = ROLE_COLORS[b.entry.functionRole] ?? '#9e9e9e';
 
-      // 8 vertices: g0..g3 ground (NW,NE,SE,SW), t0..t3 top
-      const g0 = project(b.bx - halfF, b.by - halfF, 0);
+      // g1..g3 ground (NE,SE,SW), t0..t3 top (NW,NE,SE,SW)。地面の NW は常に建物の陰なので使わない
       const g1 = project(b.bx + halfF, b.by - halfF, 0);
       const g2 = project(b.bx + halfF, b.by + halfF, 0);
       const g3 = project(b.bx - halfF, b.by + halfF, 0);
@@ -381,13 +378,17 @@ export function mountCodeCityCanvas(
       ctx.fill();
 
       // Outline (subtle)
-      ctx.strokeStyle = isHovered
-        ? dark
-          ? 'rgba(255, 220, 120, 0.9)'
-          : 'rgba(80, 40, 0, 0.7)'
-        : dark
-          ? 'rgba(0, 0, 0, 0.4)'
-          : 'rgba(0, 0, 0, 0.25)';
+      if (isHovered) {
+        if (dark) {
+          ctx.strokeStyle = 'rgba(255, 220, 120, 0.9)';
+        } else {
+          ctx.strokeStyle = 'rgba(80, 40, 0, 0.7)';
+        }
+      } else if (dark) {
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.4)';
+      } else {
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+      }
       ctx.lineWidth = isHovered ? 1.5 : 0.5;
       ctx.beginPath();
       ctx.moveTo(t0.sx, t0.sy);
@@ -397,8 +398,6 @@ export function mountCodeCityCanvas(
       ctx.closePath();
       ctx.stroke();
 
-      // blockId is used in the tooltip; suppress unused-variable lint for this loop
-      void blockId;
     }
 
     // ── HUD ────────────────────────────────────────────────────────────────

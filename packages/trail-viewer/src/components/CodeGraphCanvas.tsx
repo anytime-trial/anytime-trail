@@ -12,15 +12,15 @@ import {
 } from '../views/codeGraphCanvas';
 
 export type { CodeGraphGhostEdge, CodeGraphGhostEdgeGranularity } from '../views/codeGraphCanvas';
-export { COMMUNITY_COLORS, riskColor };
+export { COMMUNITY_COLORS, riskColor } from '../views/codeGraphCanvas';
 
 interface CodeGraphCanvasProps {
   readonly graph: CodeGraphCanvasViewProps['graph'];
   readonly highlightedNodes?: ReadonlySet<string>;
   readonly onNodeClick?: (nodeId: string) => void;
   readonly isDark?: boolean;
-  readonly ghostEdges?: CodeGraphCanvasViewProps['ghostEdges'];
-  readonly ghostEdgeGranularity?: CodeGraphCanvasViewProps['ghostEdgeGranularity'];
+  readonly ghostEdges?: NonNullable<CodeGraphCanvasViewProps['ghostEdges']>;
+  readonly ghostEdgeGranularity?: NonNullable<CodeGraphCanvasViewProps['ghostEdgeGranularity']>;
   readonly riskMap?: ReadonlyMap<string, number> | null;
 }
 

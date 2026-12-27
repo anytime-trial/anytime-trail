@@ -1,13 +1,15 @@
+import { addUsage, fetchAllPages, getMonday, increment, msToJstDate, normalizeToolName, toJstDate, type UsageTotals } from './readerUtils';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   CombinedData,
   CombinedPeriodMode,
   CombinedRangeDays,
   ToolMetrics,
+  CommitBaselineSummary,
+  CommitPrefixBaseline,
 } from '../../domain/parser/types';
 import { findDuplicateUsageRows, tokensPerToolCall } from '@anytime-markdown/trail-activity/domain/metrics';
 import { extractCommitPrefix } from '@anytime-markdown/trail-activity/domain/model/commitPrefix';
-import type { CommitBaselineSummary, CommitPrefixBaseline } from '../../domain/parser/types';
 
 const REGRESSION_FIX_RE = /^fix\([^)]*regression[^)]*\)/i;
 
@@ -33,6 +35,194 @@ function aggregateCommitBaseline(
   return { perPrefix, totalCount, regressionCount };
 }
 
+interface ActivityTotals {
+  totalRetries: number;
+  totalEdits: number;
+  totalBuildRuns: number;
+  totalBuildFails: number;
+  totalTestRuns: number;
+  totalTestFails: number;
+}
+
+function emptyActivityTotals(): ActivityTotals {
+  return { totalRetries: 0, totalEdits: 0, totalBuildRuns: 0, totalBuildFails: 0, totalTestRuns: 0, totalTestFails: 0 };
+}
+
+/** ツール名からの近似で、編集・再試行・ビルド・テストの回数を数える。 */
+function countToolCall(totals: ActivityTotals, call: { name?: string; error?: boolean }): void {
+  const name = call.name ?? '';
+  const lower = name.toLowerCase();
+  if (name === 'Retry') totals.totalRetries++;
+  if (name === 'Edit' || name === 'Write') totals.totalEdits++;
+  if (lower.includes('build')) {
+    totals.totalBuildRuns++;
+    if (call.error) totals.totalBuildFails++;
+  }
+  if (lower.includes('test')) {
+    totals.totalTestRuns++;
+    if (call.error) totals.totalTestFails++;
+  }
+}
+
+function countToolCalls(rows: readonly { tool_calls: string | null }[], sessionId: string): ActivityTotals {
+  const totals = emptyActivityTotals();
+  for (const row of rows) {
+    if (!row.tool_calls) continue;
+    try {
+      const calls = JSON.parse(row.tool_calls) as readonly { name?: string; error?: boolean }[];
+      for (const call of calls) countToolCall(totals, call);
+    } catch (parseError) {
+      console.warn('CombinedDataReader.getSessionToolMetrics: failed to parse tool_calls', {
+        context: { sessionId, length: row.tool_calls.length },
+        error: parseError instanceof Error
+          ? { message: parseError.message, stack: parseError.stack }
+          : { value: String(parseError) },
+      });
+    }
+  }
+  return totals;
+}
+
+interface SessionToolCallRow {
+  message_uuid: string;
+  turn_index: number;
+  tool_name: string;
+  skill_name: string | null;
+  is_error: number;
+  turn_exec_ms: number | null;
+  model: string | null;
+}
+
+/** キー（ツール・スキル）別の利用集計。ターンの実行時間は、ターン内のツール数で等分する。 */
+function aggregateToolUsage(
+  rows: readonly SessionToolCallRow[],
+  keyOf: (row: SessionToolCallRow) => string | null,
+  tokensByMessage: ReadonlyMap<string, number>,
+  turnToolCount: ReadonlyMap<number, number>,
+): [string, UsageTotals][] {
+  const agg = new Map<string, UsageTotals>();
+  for (const r of rows) {
+    const key = keyOf(r);
+    if (!key) continue;
+    addUsage(agg, key, {
+      count: 1,
+      tokens: tokensByMessage.get(r.message_uuid) ?? 0,
+      durationMs: Math.round((r.turn_exec_ms ?? 0) / (turnToolCount.get(r.turn_index) ?? 1)),
+    });
+  }
+  return [...agg.entries()].sort(([, a], [, b]) => b.count - a.count);
+}
+
+interface ModelMessageRow {
+  uuid: string;
+  request_id: string | null;
+  model: string | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cache_read_tokens: number | null;
+  cache_creation_tokens: number | null;
+}
+
+/** モデル別の利用集計。count / tokens は assistant メッセージから、durationMs は turn_exec_ms からターン単位で求める。 */
+function aggregateModelUsage(
+  messages: readonly ModelMessageRow[],
+  toolCalls: readonly SessionToolCallRow[],
+): [string, UsageTotals][] {
+  const usageDuplicates = findDuplicateUsageRows(messages.map((m) => ({
+    uuid: m.uuid,
+    requestId: m.request_id,
+    inputTokens: m.input_tokens ?? 0,
+    outputTokens: m.output_tokens ?? 0,
+    cacheReadTokens: m.cache_read_tokens ?? 0,
+    cacheCreationTokens: m.cache_creation_tokens ?? 0,
+    hasSkill: false,
+  })));
+  const agg = new Map<string, UsageTotals>();
+  for (const m of messages) {
+    if (!m.model) continue;
+    const tokens = usageDuplicates.has(m.uuid) ? 0 : (m.input_tokens ?? 0) + (m.output_tokens ?? 0);
+    addUsage(agg, m.model, { count: 1, tokens, durationMs: 0 });
+  }
+  // turn_exec_ms はターン内全行で同一値。turn_index 単位で一度だけ加算する。
+  const turnSeen = new Set<number>();
+  for (const r of toolCalls) {
+    if (turnSeen.has(r.turn_index)) continue;
+    turnSeen.add(r.turn_index);
+    const usage = r.model ? agg.get(r.model) : undefined;
+    if (usage) usage.durationMs += r.turn_exec_ms ?? 0;
+  }
+  return [...agg.entries()].sort(([, a], [, b]) => b.count - a.count);
+}
+
+const BUILD_RE = /npm run build|npx tsc|\btsc\b|webpack|vite build|esbuild|rollup/;
+const TEST_RE = /jest|vitest|npm run test|npm test/;
+
+interface DayToolCallRow {
+  session_id: string;
+  tool_name: string;
+  file_path: string | null;
+  command: string | null;
+  is_error: number;
+}
+
+function countCommand(totals: ActivityTotals, command: string, isError: boolean): void {
+  if (BUILD_RE.test(command)) {
+    totals.totalBuildRuns++;
+    if (isError) totals.totalBuildFails++;
+  } else if (TEST_RE.test(command)) {
+    totals.totalTestRuns++;
+    if (isError) totals.totalTestFails++;
+  }
+}
+
+/** 1 日分のツール呼び出しから回数を数える。同じセッションで同じファイルを 2 回以上編集した分を再試行とみなす。 */
+function countDayToolCalls(rows: readonly DayToolCallRow[]): { totals: ActivityTotals; errors: Map<string, number> } {
+  const totals = emptyActivityTotals();
+  const errors = new Map<string, number>();
+  const editsByFile = new Map<string, number>();
+  for (const r of rows) {
+    if (r.is_error) increment(errors, normalizeToolName(r.tool_name));
+    if (r.tool_name === 'Edit' || r.tool_name === 'Write') {
+      totals.totalEdits++;
+      if (r.file_path) increment(editsByFile, `${r.session_id}:${r.file_path}`);
+    } else if (r.tool_name === 'Bash' && r.command) {
+      countCommand(totals, r.command, Boolean(r.is_error));
+    }
+  }
+  for (const count of editsByFile.values()) totals.totalRetries += count - 1;
+  return { totals, errors };
+}
+
+interface DailyCountRow {
+  date: string;
+  kind: string;
+  key: string;
+  count: number;
+  tokens: number;
+  duration_ms: number;
+}
+
+/** 日次集計の行を、期間とキーの組でまとめる。 */
+function aggregateDailyCounts(rows: readonly DailyCountRow[], periodKey: (date: string) => string): {
+  skillMap: Map<string, number>;
+  toolDcMap: Map<string, UsageTotals>;
+  modelDcMap: Map<string, UsageTotals>;
+} {
+  // skill / model: key = `${period}::${name}`
+  const skillMap = new Map<string, number>();
+  // tool: key = `${period}|${toolName}`
+  const toolDcMap = new Map<string, UsageTotals>();
+  const modelDcMap = new Map<string, UsageTotals>();
+  for (const r of rows) {
+    const p = periodKey(r.date);
+    const usage = { count: r.count, tokens: r.tokens ?? 0, durationMs: r.duration_ms ?? 0 };
+    if (r.kind === 'skill') increment(skillMap, `${p}::${r.key}`, r.count);
+    else if (r.kind === 'tool') addUsage(toolDcMap, `${p}|${normalizeToolName(r.key)}`, usage);
+    else if (r.kind === 'model') addUsage(modelDcMap, `${p}::${r.key}`, usage);
+  }
+  return { skillMap, toolDcMap, modelDcMap };
+}
+
 export class CombinedDataReader {
   constructor(private readonly client: SupabaseClient) {}
 
@@ -44,163 +234,81 @@ export class CombinedDataReader {
       .not('tool_calls', 'is', null);
     if (error) return null;
 
-    let totalRetries = 0;
-    let totalEdits = 0;
-    let totalBuildRuns = 0;
-    let totalBuildFails = 0;
-    let totalTestRuns = 0;
-    let totalTestFails = 0;
-
-    for (const row of data ?? []) {
-      if (!row.tool_calls) continue;
-      try {
-        const calls = JSON.parse(row.tool_calls) as readonly { name?: string; error?: boolean }[];
-        for (const call of calls) {
-          const name = call.name ?? '';
-          if (name === 'Retry') totalRetries++;
-          if (name === 'Edit' || name === 'Write') totalEdits++;
-          if (name === 'Bash' && totalBuildRuns >= 0) {
-            // Approximation — count build/test by name heuristic
-          }
-          if (name.toLowerCase().includes('build')) {
-            totalBuildRuns++;
-            if (call.error) totalBuildFails++;
-          }
-          if (name.toLowerCase().includes('test')) {
-            totalTestRuns++;
-            if (call.error) totalTestFails++;
-          }
-        }
-      } catch (parseError) {
-        console.warn('CombinedDataReader.getSessionToolMetrics: failed to parse tool_calls', {
-          context: { sessionId, length: row.tool_calls?.length ?? 0 },
-          error: parseError instanceof Error
-            ? { message: parseError.message, stack: parseError.stack }
-            : { value: String(parseError) },
-        });
-      }
-    }
+    const totals = countToolCalls((data ?? []) as { tool_calls: string | null }[], sessionId);
 
     // ツール別利用統計を activity_message_tool_calls + messages から集計
-    const normalizeTool = (name: string): string => {
-      if (!name.startsWith('mcp__')) return name;
-      const parts = name.split('__');
-      return parts.length >= 3 ? `${parts[0]}__${parts[1]}` : name;
-    };
     const { data: tcData } = await this.client
       .from('trail_message_tool_calls')
       .select('message_uuid, turn_index, tool_name, skill_name, is_error, turn_exec_ms, model')
       .eq('session_id', sessionId);
-    const tcRows = (tcData ?? []) as { message_uuid: string; turn_index: number; tool_name: string; skill_name: string | null; is_error: number; turn_exec_ms: number | null; model: string | null }[];
+    const tcRows = (tcData ?? []) as SessionToolCallRow[];
 
-    // メッセージのトークン数を取得
-    const msgUuids = [...new Set(tcRows.map(r => r.message_uuid))];
-    const toolMessages: { uuid: string; requestId: string | null; tokens: number }[] = [];
-    for (let i = 0; i < msgUuids.length; i += 1000) {
-      const batch = msgUuids.slice(i, i + 1000);
-      const { data: msgData } = await this.client
-        .from('trail_messages')
-        .select('uuid, request_id, input_tokens, output_tokens')
-        .in('uuid', batch);
-      if (msgData) {
-        for (const m of msgData as { uuid: string; request_id: string | null; input_tokens: number; output_tokens: number }[]) {
-          toolMessages.push({ uuid: m.uuid, requestId: m.request_id, tokens: (m.input_tokens ?? 0) + (m.output_tokens ?? 0) });
-        }
-      }
-    }
+    const toolMessages = await this.fetchToolMessages([...new Set(tcRows.map((r) => r.message_uuid))]);
     const toolTokens = tokensPerToolCall(tcRows.map((r) => r.message_uuid), toolMessages);
     const skillTokens = tokensPerToolCall(tcRows.filter((r) => r.skill_name).map((r) => r.message_uuid), toolMessages);
     // ターン内ツール数
-    const turnToolCount = new Map<string, number>();
-    for (const r of tcRows) {
-      const tk = `${sessionId}:${r.turn_index}`;
-      turnToolCount.set(tk, (turnToolCount.get(tk) ?? 0) + 1);
-    }
-    const toolAgg = new Map<string, { count: number; tokens: number; durationMs: number }>();
-    for (const r of tcRows) {
-      const tool = normalizeTool(r.tool_name);
-      const e = toolAgg.get(tool) ?? { count: 0, tokens: 0, durationMs: 0 };
-      e.count++;
-      e.tokens += toolTokens.get(r.message_uuid) ?? 0;
-      const tk = `${sessionId}:${r.turn_index}`;
-      const tTools = turnToolCount.get(tk) ?? 1;
-      e.durationMs += Math.round((r.turn_exec_ms ?? 0) / tTools);
-      toolAgg.set(tool, e);
-    }
-    const toolUsage = [...toolAgg.entries()]
-      .sort(([, a], [, b]) => b.count - a.count)
-      .map(([tool, e]) => ({ tool, ...e }));
+    const turnToolCount = new Map<number, number>();
+    for (const r of tcRows) turnToolCount.set(r.turn_index, (turnToolCount.get(r.turn_index) ?? 0) + 1);
 
-    // スキル別利用統計
-    const skillAgg = new Map<string, { count: number; tokens: number; durationMs: number }>();
-    for (const r of tcRows) {
-      if (!r.skill_name) continue;
-      const skill = r.skill_name;
-      const e = skillAgg.get(skill) ?? { count: 0, tokens: 0, durationMs: 0 };
-      e.count++;
-      e.tokens += skillTokens.get(r.message_uuid) ?? 0;
-      const tk = `${sessionId}:${r.turn_index}`;
-      const tTools = turnToolCount.get(tk) ?? 1;
-      e.durationMs += Math.round((r.turn_exec_ms ?? 0) / tTools);
-      skillAgg.set(skill, e);
-    }
-    const skillUsage = [...skillAgg.entries()]
-      .sort(([, a], [, b]) => b.count - a.count)
+    const toolUsage = aggregateToolUsage(tcRows, (r) => normalizeToolName(r.tool_name), toolTokens, turnToolCount)
+      .map(([tool, e]) => ({ tool, ...e }));
+    const skillUsage = aggregateToolUsage(tcRows, (r) => r.skill_name, skillTokens, turnToolCount)
       .map(([skill, e]) => ({ skill, ...e }));
 
     // ツール別エラー回数（MCP 正規化）
     const errorAgg = new Map<string, number>();
     for (const r of tcRows) {
-      if (!r.is_error) continue;
-      const tool = normalizeTool(r.tool_name);
-      errorAgg.set(tool, (errorAgg.get(tool) ?? 0) + 1);
+      if (r.is_error) increment(errorAgg, normalizeToolName(r.tool_name));
     }
     const errorsByTool = [...errorAgg.entries()]
       .sort(([, a], [, b]) => b - a)
       .map(([tool, count]) => ({ tool, count }));
 
-    // モデル別利用統計: count/tokens は assistant メッセージから、durationMs は turn_exec_ms をターン単位で集計
     const { data: modelMsgData } = await this.client
       .from('trail_messages')
       .select('uuid, request_id, model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens')
       .eq('session_id', sessionId)
       .eq('type', 'assistant')
       .not('model', 'is', null);
-    const modelAgg = new Map<string, { count: number; tokens: number; durationMs: number }>();
-    const modelMessages = (modelMsgData ?? []) as {
-      uuid: string; request_id: string | null; model: string | null; input_tokens: number | null; output_tokens: number | null;
-      cache_read_tokens: number | null; cache_creation_tokens: number | null;
-    }[];
-    const usageDuplicates = findDuplicateUsageRows(modelMessages.map((m) => ({
-      uuid: m.uuid,
-      requestId: m.request_id,
-      inputTokens: m.input_tokens ?? 0,
-      outputTokens: m.output_tokens ?? 0,
-      cacheReadTokens: m.cache_read_tokens ?? 0,
-      cacheCreationTokens: m.cache_creation_tokens ?? 0,
-      hasSkill: false,
-    })));
-    for (const m of modelMessages) {
-      if (!m.model) continue;
-      const e = modelAgg.get(m.model) ?? { count: 0, tokens: 0, durationMs: 0 };
-      e.count++;
-      if (!usageDuplicates.has(m.uuid)) e.tokens += (m.input_tokens ?? 0) + (m.output_tokens ?? 0);
-      modelAgg.set(m.model, e);
-    }
-    // turn_exec_ms はターン内全行で同一値。turn_index 単位で一度だけ加算する。
-    const turnSeen = new Set<number>();
-    for (const r of tcRows) {
-      if (turnSeen.has(r.turn_index)) continue;
-      turnSeen.add(r.turn_index);
-      if (!r.model) continue;
-      const e = modelAgg.get(r.model);
-      if (e) e.durationMs += r.turn_exec_ms ?? 0;
-    }
-    const modelUsage = [...modelAgg.entries()]
-      .sort(([, a], [, b]) => b.count - a.count)
+    const modelUsage = aggregateModelUsage((modelMsgData ?? []) as ModelMessageRow[], tcRows)
       .map(([model, e]) => ({ model, ...e }));
 
-    return { totalRetries, totalEdits, totalBuildRuns, totalBuildFails, totalTestRuns, totalTestFails, toolUsage, skillUsage, errorsByTool, modelUsage };
+    return { ...totals, toolUsage, skillUsage, errorsByTool, modelUsage };
+  }
+
+  private async fetchToolMessages(
+    uuids: readonly string[],
+  ): Promise<{ uuid: string; requestId: string | null; tokens: number }[]> {
+    const messages: { uuid: string; requestId: string | null; tokens: number }[] = [];
+    for (let i = 0; i < uuids.length; i += 1000) {
+      const { data } = await this.client
+        .from('trail_messages')
+        .select('uuid, request_id, input_tokens, output_tokens')
+        .in('uuid', uuids.slice(i, i + 1000));
+      for (const m of (data ?? []) as { uuid: string; request_id: string | null; input_tokens: number; output_tokens: number }[]) {
+        messages.push({ uuid: m.uuid, requestId: m.request_id, tokens: (m.input_tokens ?? 0) + (m.output_tokens ?? 0) });
+      }
+    }
+    return messages;
+  }
+
+  /** セッション 200 件ずつに分けて、ツール呼び出しの行を全ページ取る。 */
+  private async fetchToolCallsBySession<T>(
+    sessionIds: readonly string[],
+    columns: string,
+    onlyErrors = false,
+  ): Promise<T[]> {
+    const rows: T[] = [];
+    const BATCH = 200;
+    for (let i = 0; i < sessionIds.length; i += BATCH) {
+      const batch = sessionIds.slice(i, i + BATCH);
+      const { rows: batchRows } = await fetchAllPages<T>((from, to) => {
+        const query = this.client.from('trail_message_tool_calls').select(columns).in('session_id', batch);
+        return (onlyErrors ? query.eq('is_error', 1) : query).range(from, to);
+      });
+      rows.push(...batchRows);
+    }
+    return rows;
   }
 
   async getDayToolMetrics(date: string): Promise<ToolMetrics | null> {
@@ -223,95 +331,29 @@ export class CombinedDataReader {
 
     if (dailyResult.error || !dailyResult.data) return null;
 
-    type Row = { kind: string; key: string; count: number; tokens: number; duration_ms: number };
-    const toolMap = new Map<string, { count: number; tokens: number; durationMs: number }>();
-    const skillMap = new Map<string, { count: number; tokens: number; durationMs: number }>();
-    const errMap = new Map<string, number>();
-    const modelMap = new Map<string, { count: number; tokens: number; durationMs: number }>();
-
-    for (const r of dailyResult.data as Row[]) {
-      if (r.kind === 'tool') {
-        const e = toolMap.get(r.key) ?? { count: 0, tokens: 0, durationMs: 0 };
-        e.count += r.count; e.tokens += r.tokens; e.durationMs += r.duration_ms;
-        toolMap.set(r.key, e);
-      } else if (r.kind === 'skill') {
-        const e = skillMap.get(r.key) ?? { count: 0, tokens: 0, durationMs: 0 };
-        e.count += r.count; e.tokens += r.tokens; e.durationMs += r.duration_ms;
-        skillMap.set(r.key, e);
-      } else if (r.kind === 'model') {
-        const e = modelMap.get(r.key) ?? { count: 0, tokens: 0, durationMs: 0 };
-        e.count += r.count; e.tokens += r.tokens; e.durationMs += r.duration_ms;
-        modelMap.set(r.key, e);
-      }
+    const usageByKind = new Map<string, Map<string, UsageTotals>>([
+      ['tool', new Map()],
+      ['skill', new Map()],
+      ['model', new Map()],
+    ]);
+    for (const r of dailyResult.data as Omit<DailyCountRow, 'date'>[]) {
+      const usage = usageByKind.get(r.kind);
+      if (usage) addUsage(usage, r.key, { count: r.count, tokens: r.tokens, durationMs: r.duration_ms });
     }
+    const usageOf = (kind: 'tool' | 'skill' | 'model'): [string, UsageTotals][] =>
+      [...usageByKind.get(kind)!.entries()].sort(([, a], [, b]) => b.count - a.count);
 
     // Compute retry/build/test metrics from activity_message_tool_calls for the day's sessions
-    let totalEdits = 0;
-    let totalRetries = 0;
-    let totalBuildRuns = 0;
-    let totalBuildFails = 0;
-    let totalTestRuns = 0;
-    let totalTestFails = 0;
-
-    const normalizeTool = (name: string): string => {
-      if (!name.startsWith('mcp__')) return name;
-      const parts = name.split('__');
-      return parts.length >= 3 ? `${parts[0]}__${parts[1]}` : name;
-    };
-
     const sessionIds = (sessionResult.data ?? []).map((s: { id: string }) => s.id);
-    if (sessionIds.length > 0) {
-      type TcRow = { session_id: string; tool_name: string; file_path: string | null; command: string | null; is_error: number };
-      const BUILD_RE = /npm run build|npx tsc|\btsc\b|webpack|vite build|esbuild|rollup/;
-      const TEST_RE = /jest|vitest|npm run test|npm test/;
-      const editFileMap = new Map<string, number>();
-
-      const BATCH = 200;
-      for (let i = 0; i < sessionIds.length; i += BATCH) {
-        const batch = sessionIds.slice(i, i + BATCH);
-        for (let offset = 0; ; offset += 1000) {
-          const { data: td } = await this.client
-            .from('trail_message_tool_calls')
-            .select('session_id,tool_name,file_path,command,is_error')
-            .in('session_id', batch)
-            .range(offset, offset + 999);
-          if (!td || td.length === 0) break;
-          for (const r of td as TcRow[]) {
-            if (r.is_error) {
-              const tool = normalizeTool(r.tool_name);
-              errMap.set(tool, (errMap.get(tool) ?? 0) + 1);
-            }
-            if (r.tool_name === 'Edit' || r.tool_name === 'Write') {
-              totalEdits++;
-              if (r.file_path) {
-                const key = `${r.session_id}:${r.file_path}`;
-                editFileMap.set(key, (editFileMap.get(key) ?? 0) + 1);
-              }
-            } else if (r.tool_name === 'Bash' && r.command) {
-              if (BUILD_RE.test(r.command)) {
-                totalBuildRuns++;
-                if (r.is_error) totalBuildFails++;
-              } else if (TEST_RE.test(r.command)) {
-                totalTestRuns++;
-                if (r.is_error) totalTestFails++;
-              }
-            }
-          }
-          if (td.length < 1000) break;
-        }
-      }
-      for (const count of editFileMap.values()) {
-        if (count > 1) totalRetries += count - 1;
-      }
-    }
+    const dayRows = await this.fetchToolCallsBySession<DayToolCallRow>(sessionIds, 'session_id,tool_name,file_path,command,is_error');
+    const { totals, errors } = countDayToolCalls(dayRows);
 
     return {
-      totalRetries, totalEdits, totalBuildRuns, totalBuildFails,
-      totalTestRuns, totalTestFails,
-      toolUsage: [...toolMap.entries()].map(([tool, e]) => ({ tool, ...e })).sort((a, b) => b.count - a.count),
-      skillUsage: [...skillMap.entries()].map(([skill, e]) => ({ skill, ...e })).sort((a, b) => b.count - a.count),
-      errorsByTool: [...errMap.entries()].map(([tool, count]) => ({ tool, count })).sort((a, b) => b.count - a.count),
-      modelUsage: [...modelMap.entries()].map(([model, e]) => ({ model, ...e })).sort((a, b) => b.count - a.count),
+      ...totals,
+      toolUsage: usageOf('tool').map(([tool, e]) => ({ tool, ...e })),
+      skillUsage: usageOf('skill').map(([skill, e]) => ({ skill, ...e })),
+      errorsByTool: [...errors.entries()].map(([tool, count]) => ({ tool, count })).sort((a, b) => b.count - a.count),
+      modelUsage: usageOf('model').map(([model, e]) => ({ model, ...e })),
     };
   }
 
@@ -319,20 +361,10 @@ export class CombinedDataReader {
     try {
       // activity_daily_counts の date は JST (YYYY-MM-DD)。
       // cutoff も JST 日付文字列で比較する。
-      const getIanaOffsetMs = (timeZone: string, at: Date): number => {
-        const parts = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' }).formatToParts(at);
-        const label = parts.find(p => p.type === 'timeZoneName')?.value ?? 'GMT+00:00';
-        const match = /^GMT([+-])(\d{1,2}):(\d{2})$/.exec(label);
-        if (!match) return 0;
-        const sign = match[1] === '+' ? 1 : -1;
-        return sign * (Number(match[2]) * 60 + Number(match[3])) * 60_000;
-      };
       const cutoffMs = Date.now() - rangeDays * 86_400_000;
       const cutoffIso = new Date(cutoffMs).toISOString();
-      const cutoffLocal = new Date(cutoffMs + getIanaOffsetMs('Asia/Tokyo', new Date(cutoffMs)));
-      const cutoffDate = `${cutoffLocal.getUTCFullYear()}-${String(cutoffLocal.getUTCMonth() + 1).padStart(2, '0')}-${String(cutoffLocal.getUTCDate()).padStart(2, '0')}`;
+      const cutoffDate = msToJstDate(cutoffMs);
 
-      type DcRow = { date: string; kind: string; key: string; count: number; tokens: number; duration_ms: number };
       type SessionRow = { id: string; source: string | null; start_time?: string | null; repo_name?: string | null };
       type CostRow = { session_id: string; input_tokens: number | null; output_tokens: number | null; cache_read_tokens: number | null; cache_creation_tokens: number | null; estimated_cost_usd: number | null };
       type CommitChartRow = {
@@ -346,48 +378,30 @@ export class CombinedDataReader {
         lines_deleted: number | null;
       };
 
-      const fetchDailyCounts = async (): Promise<DcRow[]> => {
-        const rows: DcRow[] = [];
-        for (let offset = 0; ; offset += 1000) {
-          const { data, error } = await this.client
+      const fetchDailyCounts = async (): Promise<DailyCountRow[]> =>
+        (await fetchAllPages<DailyCountRow>((from, to) =>
+          this.client
             .from('trail_daily_counts')
             .select('date,kind,key,count,tokens,duration_ms')
             .in('kind', ['skill', 'tool', 'model'])
             .gte('date', cutoffDate)
-            .range(offset, offset + 999);
-          if (error || !data || data.length === 0) break;
-          rows.push(...(data as DcRow[]));
-          if (data.length < 1000) break;
-        }
-        return rows;
-      };
-      const fetchSessions = async (): Promise<SessionRow[]> => {
-        const rows: SessionRow[] = [];
-        for (let offset = 0; ; offset += 1000) {
-          const { data, error } = await this.client
+            .range(from, to),
+        )).rows;
+      const fetchSessions = async (): Promise<SessionRow[]> =>
+        (await fetchAllPages<SessionRow & { repo?: { repo_name: string } | null }>((from, to) =>
+          this.client
             .from('trail_sessions')
             .select('id,source,start_time,repo:trail_repos!repo_id(repo_name)')
             .gte('start_time', cutoffIso)
-            .range(offset, offset + 999);
-          if (error || !data || data.length === 0) break;
-          rows.push(...(data as unknown as Array<SessionRow & { repo?: { repo_name: string } | null }>).map((r) => ({ ...r, repo_name: r.repo?.repo_name ?? null })));
-          if (data.length < 1000) break;
-        }
-        return rows;
-      };
-      const fetchSessionCosts = async (): Promise<CostRow[]> => {
-        const rows: CostRow[] = [];
-        for (let offset = 0; ; offset += 1000) {
-          const { data, error } = await this.client
+            .range(from, to),
+        )).rows.map((r) => ({ ...r, repo_name: r.repo?.repo_name ?? null }));
+      const fetchSessionCosts = async (): Promise<CostRow[]> =>
+        (await fetchAllPages<CostRow>((from, to) =>
+          this.client
             .from('trail_session_costs')
             .select('session_id,input_tokens,output_tokens,cache_read_tokens,cache_creation_tokens,estimated_cost_usd')
-            .range(offset, offset + 999);
-          if (error || !data || data.length === 0) break;
-          rows.push(...(data as CostRow[]));
-          if (data.length < 1000) break;
-        }
-        return rows;
-      };
+            .range(from, to),
+        )).rows;
       // cutoff より前の commit を category 別に集計するための baseline fetcher (累積モード用)。
       // commit_message + lines_added + lines_deleted のみ取得し、JS 側で commit_hash の DISTINCT と
       // prefix 集計を行う。
@@ -459,53 +473,10 @@ export class CombinedDataReader {
       // === Phase A: activity_daily_counts と sessions を並列取得 ===
       const [allDcRows, allSessionRows] = await Promise.all([fetchDailyCounts(), fetchSessions()]);
 
-      const getMonday = (dateStr: string): string => {
-        const [y, m, d] = dateStr.split('-').map(Number);
-        const dt = new Date(Date.UTC(y!, m! - 1, d!));
-        const diffToMonday = (dt.getUTCDay() + 6) % 7;
-        const monday = new Date(dt.getTime() - diffToMonday * 86_400_000);
-        return `${monday.getUTCFullYear()}-${String(monday.getUTCMonth() + 1).padStart(2, '0')}-${String(monday.getUTCDate()).padStart(2, '0')}`;
-      };
       const periodKey = (dateStr: string): string =>
         period === 'week' ? getMonday(dateStr) : dateStr;
-      const toJSTDate = (isoStr: string): string => {
-        const ms = new Date(isoStr).getTime();
-        const jstMs = ms + getIanaOffsetMs('Asia/Tokyo', new Date(ms));
-        const d = new Date(jstMs);
-        return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
-      };
-      const normalizeTool = (name: string): string => {
-        if (!name.startsWith('mcp__')) return name;
-        const parts = name.split('__');
-        return parts.length >= 3 ? `${parts[0]}__${parts[1]}` : name;
-      };
 
-      const skillMap = new Map<string, number>();
-      // tool: key = `${periodKey}|${toolName}`, value = { count, tokens, durationMs }
-      const toolDcMap = new Map<string, { count: number; tokens: number; durationMs: number }>();
-      // model: key = `${periodKey}::${modelName}`, value = { count, tokens }
-      const modelDcMap = new Map<string, { count: number; tokens: number }>();
-
-      for (const r of allDcRows) {
-        const p = periodKey(r.date);
-        if (r.kind === 'skill') {
-          const k = `${p}::${r.key}`;
-          skillMap.set(k, (skillMap.get(k) ?? 0) + r.count);
-        } else if (r.kind === 'tool') {
-          const k = `${p}|${normalizeTool(r.key)}`;
-          const cur = toolDcMap.get(k) ?? { count: 0, tokens: 0, durationMs: 0 };
-          cur.count += r.count;
-          cur.tokens += r.tokens ?? 0;
-          cur.durationMs += r.duration_ms ?? 0;
-          toolDcMap.set(k, cur);
-        } else if (r.kind === 'model') {
-          const k = `${p}::${r.key}`;
-          const cur = modelDcMap.get(k) ?? { count: 0, tokens: 0 };
-          cur.count += r.count;
-          cur.tokens += r.tokens ?? 0;
-          modelDcMap.set(k, cur);
-        }
-      }
+      const { skillMap, toolDcMap, modelDcMap } = aggregateDailyCounts(allDcRows, periodKey);
 
       const splitKey = (k: string): [string, string] => {
         const sep = k.indexOf('::');
@@ -527,29 +498,19 @@ export class CombinedDataReader {
       // エラー集計: session start_time 基準（activity_daily_counts の timestamp 基準と異なる）
       const fetchSessionErrors = async (): Promise<Map<string, Record<string, number>>> => {
         const result = new Map<string, Record<string, number>>();
-        const sids = [...sessionStartById.keys()];
-        const BATCH = 200;
-        for (let i = 0; i < sids.length; i += BATCH) {
-          const batch = sids.slice(i, i + BATCH);
-          for (let offset = 0; ; offset += 1000) {
-            const { data } = await this.client
-              .from('trail_message_tool_calls')
-              .select('session_id,tool_name')
-              .in('session_id', batch)
-              .eq('is_error', 1)
-              .range(offset, offset + 999);
-            if (!data || data.length === 0) break;
-            for (const r of data as { session_id: string; tool_name: string }[]) {
-              const start = sessionStartById.get(r.session_id);
-              if (!start) continue;
-              const p = periodKey(toJSTDate(start));
-              const tool = normalizeTool(r.tool_name);
-              const byTool = result.get(p) ?? {};
-              byTool[tool] = (byTool[tool] ?? 0) + 1;
-              result.set(p, byTool);
-            }
-            if (data.length < 1000) break;
-          }
+        const rows = await this.fetchToolCallsBySession<{ session_id: string; tool_name: string }>(
+          [...sessionStartById.keys()],
+          'session_id,tool_name',
+          true,
+        );
+        for (const r of rows) {
+          const start = sessionStartById.get(r.session_id);
+          if (!start) continue;
+          const p = periodKey(toJstDate(start));
+          const tool = normalizeToolName(r.tool_name);
+          const byTool = result.get(p) ?? {};
+          byTool[tool] = (byTool[tool] ?? 0) + 1;
+          result.set(p, byTool);
         }
         return result;
       };
@@ -592,7 +553,7 @@ export class CombinedDataReader {
         if (!agent) continue;
         const start = sessionStartById.get(c.session_id);
         if (!start) continue;
-        const p = periodKey(toJSTDate(start));
+        const p = periodKey(toJstDate(start));
         const tokens = (c.input_tokens ?? 0) + (c.output_tokens ?? 0) + (c.cache_read_tokens ?? 0) + (c.cache_creation_tokens ?? 0);
         addAgent(p, agent, { tokens, costUsd: c.estimated_cost_usd ?? 0 });
       }
@@ -658,7 +619,7 @@ export class CombinedDataReader {
       for (const c of allCommitRows) {
         const agent = sourceBySessionId.get(c.session_id);
         if (agent) {
-          const p = periodKey(toJSTDate(c.committed_at));
+          const p = periodKey(toJstDate(c.committed_at));
           addAgent(p, agent, { loc: c.lines_added ?? 0 });
         }
         const identity = `${c.repo_name ?? ''}:${c.commit_hash}`;
@@ -666,7 +627,7 @@ export class CombinedDataReader {
         seenHashes.add(identity);
         const subject = (c.commit_message ?? c.subject ?? '').split('\n')[0];
         const prefix = extractPrefix(subject);
-        const p = periodKey(toJSTDate(c.committed_at));
+        const p = periodKey(toJstDate(c.committed_at));
         const commitKey = `${p}::${prefix}`;
         const e = prefixMap.get(commitKey) ?? { count: 0, linesAdded: 0, linesDeleted: 0 };
         e.count++;

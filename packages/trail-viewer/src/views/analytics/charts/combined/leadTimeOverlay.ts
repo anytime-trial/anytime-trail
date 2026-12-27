@@ -2,6 +2,7 @@
  * vanilla 版 LeadTimeOverlay
  * (`components/analytics/charts/combined/LeadTimeOverlay.tsx` の素 DOM 等価)。
  */
+import { compareCodeUnits } from '../../../../domain/compareCodeUnits';
 import type { ChartSpec, Series } from '@anytime-trial/chart-core';
 import { capTopN } from '../../../../domain/analytics/calculators';
 import { LEAD_TIME_LOC_COLOR } from '../../../../theme/designTokens';
@@ -44,7 +45,7 @@ function buildResult(p: LeadTimeOverlayProps): { spec: ChartSpec; fullDates: str
   const bucketKeys = [...new Set([
     ...byPrefixSeries.map((r) => r.bucketStart),
     ...ratioRows.map((r) => r.bucketStart),
-  ])].sort();
+  ])].sort(compareCodeUnits);
   const ratioByBucket = new Map(ratioRows.map((r) => [r.bucketStart, r.value]));
   const prefixRowByBucket = new Map(byPrefixSeries.map((r) => [r.bucketStart, r.byPrefix]));
   const fullDates = bucketKeys.map((b) => b.slice(0, 10));

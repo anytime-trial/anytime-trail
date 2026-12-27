@@ -58,7 +58,7 @@ export function useCodeGraph(
       else if (release && release !== 'current') params.set('release', release);
       if (repo) params.set('repo', repo);
       const qs = params.toString();
-      const url = `${serverUrl}/api/code-graph${qs ? `?${qs}` : ''}`;
+      const url = `${serverUrl}/api/code-graph` + (qs ? `?${qs}` : '');
       const res = await fetch(url);
       if (isStale()) return;
       if (res.status === 404) {

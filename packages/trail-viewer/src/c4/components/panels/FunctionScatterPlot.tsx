@@ -23,7 +23,6 @@ export interface FunctionScatterPlotProps {
   readonly t: (key: string) => string;
   readonly colors: Colors;
   readonly onFunctionOpen?: (filePath: string, functionName: string, startLine: number) => void;
-  readonly filterElementId?: string | null;
 }
 
 const ROLE_COLORS: Record<FunctionRole, string> = {
