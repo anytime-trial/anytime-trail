@@ -27,7 +27,7 @@ export function useFunctionGraph(
     const ctrl = new AbortController();
     setLoading(true);
     setError(null);
-    (async () => {
+    void (async () => {
       try {
         const res = await fetchFunctionGraph(serverUrl, elementId, ctrl.signal);
         setData(res);

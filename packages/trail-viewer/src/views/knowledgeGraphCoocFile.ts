@@ -4,8 +4,7 @@
  * 画面設計書: spec/31.trail/02.trail-viewer/trail-viewer-screen/trail-viewer-screen-knowledge-graph.ja.md §3.3
  */
 
-import { computeSpecHash, type CooccurrenceFile } from '@anytime-trial/graph-core';
-import type { CooccurrenceLinkTuple } from '@anytime-trial/graph-core';
+import { computeSpecHash, type CooccurrenceFile, type CooccurrenceLinkTuple } from '@anytime-trial/graph-core';
 
 export interface KnowledgeGraphNodeDto {
   /** 実体 ID（caravan_entities.id）。旧サーバ応答には無い（§2.5 で追加）。 */
@@ -91,11 +90,14 @@ export function buildKnowledgeGraphCoocFile(
   const byId = options?.subjectId === undefined
     ? -1
     : response.nodes.findIndex((n) => n.id === options.subjectId);
-  const subjectIndex = byId >= 0
-    ? byId
-    : options?.subjectLabel === undefined
-      ? -1
-      : response.nodes.findIndex((n) => n.label === options.subjectLabel);
+  let subjectIndex: number;
+  if (byId >= 0) {
+    subjectIndex = byId;
+  } else if (options?.subjectLabel === undefined) {
+    subjectIndex = -1;
+  } else {
+    subjectIndex = response.nodes.findIndex((n) => n.label === options.subjectLabel);
+  }
 
   // 範囲外添字・自己ループは黙って捨てるのではなく図を壊さないために除外する。
   // サーバが正しければ空振りする防御で、除外がテスト対象（設計書 §3.3）。

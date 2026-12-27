@@ -1,6 +1,5 @@
 import type { GraphNode } from '@anytime-trial/graph-core';
 import { engine } from '@anytime-trial/graph-core';
-import type { C4Model } from '@anytime-markdown/trail-activity/c4';
 
 import {
   SELECTED_ELEMENT_DETAILS_RIGHT_OFFSET,

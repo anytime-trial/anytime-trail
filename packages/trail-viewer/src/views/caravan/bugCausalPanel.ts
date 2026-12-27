@@ -4,13 +4,7 @@
  * 選択バグの因果情報（同一原因バグ・事前指摘・混入コミット・影響ファイル・根本原因）を表示する。
  * data 取得はホスト（bugHistoryPanel.ts）が行い、loading/info を props として受け取る。
  */
-import {
-  createChip,
-  createDivider,
-  createText,
-  createTooltip,
-  OpenInNew,
-} from '@anytime-trial/ui-core';
+import { createChip, createDivider, createTooltip } from '@anytime-trial/ui-core';
 import type { CaravanBugCausalInfo } from '../../data/types';
 import type { CaravanReader } from '../../data/readers/CaravanReader';
 import type { VanillaViewHandle } from '../../shared/vanillaIsland';

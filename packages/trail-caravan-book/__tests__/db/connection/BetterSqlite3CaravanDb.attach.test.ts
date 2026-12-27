@@ -35,7 +35,7 @@ describe('BetterSqlite3CaravanDb.attach (readOnly URI mode)', () => {
     db.attach(trailDbPath, 'trail', false);
     db.run("INSERT INTO trail.activity_sessions VALUES (?, ?)", ['tmp', '/tmp']);
     const rows = db.exec("SELECT id FROM trail.activity_sessions WHERE id = 'tmp'");
-    expect(rows[0].values.length).toBe(1);
+    expect(rows[0].values).toHaveLength(1);
     db.run("DELETE FROM trail.activity_sessions WHERE id = 'tmp'");
     db.close();
   });

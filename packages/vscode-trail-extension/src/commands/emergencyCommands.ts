@@ -212,6 +212,38 @@ async function recordSafePointCommand(deps: EmergencyCommandDeps): Promise<void>
   }
 }
 
+/** セーフポイントの一覧を取る。取れなければ画面に知らせて null を返す。 */
+async function fetchSafePoints(deps: EmergencyCommandDeps): Promise<SafePointDto[] | null> {
+  try {
+    const serverUrl = deps.getServerUrl();
+    if (serverUrl === undefined) throw new Error('trail daemon is not connected');
+    const res = await fetch(`${serverUrl}/api/trail/safe-points?limit=50`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return ((await res.json()) as { safePoints: SafePointDto[] }).safePoints;
+  } catch (err) {
+    TrailLogger.error('rollbackToSafePoint: list failed', err);
+    void vscode.window.showErrorMessage(
+      'Failed to list safe points (trail daemon not running?).',
+    );
+    return null;
+  }
+}
+
+/** 復旧ブランチへ切り替える。失敗したら画面に知らせて false を返す。 */
+async function switchToRecoveryBranch(recovery: RecoveryBranch, commitHash: string, wsRoot: string): Promise<boolean> {
+  try {
+    await git(recovery.create ? ['switch', '-c', recovery.name, commitHash] : ['switch', recovery.name], wsRoot);
+    return true;
+  } catch (err) {
+    TrailLogger.error('rollbackToSafePoint: git switch failed', err);
+    const message = err instanceof Error ? err.message : String(err);
+    void vscode.window.showErrorMessage(
+      `Failed to switch to recovery branch ${recovery.name}: ${message}`,
+    );
+    return false;
+  }
+}
+
 async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<void> {
   const wsRoot = deps.getWorkspacePath();
   if (!wsRoot) {
@@ -219,20 +251,8 @@ async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<v
     return;
   }
 
-  let safePoints: SafePointDto[];
-  try {
-    const serverUrl = deps.getServerUrl();
-    if (serverUrl === undefined) throw new Error('trail daemon is not connected');
-    const res = await fetch(`${serverUrl}/api/trail/safe-points?limit=50`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    safePoints = ((await res.json()) as { safePoints: SafePointDto[] }).safePoints;
-  } catch (err) {
-    TrailLogger.error('rollbackToSafePoint: list failed', err);
-    void vscode.window.showErrorMessage(
-      'Failed to list safe points (trail daemon not running?).',
-    );
-    return;
-  }
+  const safePoints = await fetchSafePoints(deps);
+  if (safePoints === null) return;
   if (safePoints.length === 0) {
     void vscode.window.showInformationMessage('No safe points recorded yet.');
     return;
@@ -302,19 +322,7 @@ async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<v
     );
     return;
   }
-  try {
-    await git(
-      recovery.create ? ['switch', '-c', recoverBranch, picked.point.commitHash] : ['switch', recoverBranch],
-      wsRoot,
-    );
-  } catch (err) {
-    TrailLogger.error('rollbackToSafePoint: git switch failed', err);
-    const message = err instanceof Error ? err.message : String(err);
-    void vscode.window.showErrorMessage(
-      `Failed to switch to recovery branch ${recoverBranch}: ${message}`,
-    );
-    return;
-  }
+  if (!(await switchToRecoveryBranch(recovery, picked.point.commitHash, wsRoot))) return;
   TrailLogger.info(`[emergency] rollback: ${recovery.create ? 'created' : 'reused'} ${recoverBranch} from ${picked.point.commitHash}`);
   await recordEmergencyEvent(deps.getServerUrl(), 'rollback_executed', {
     commitHash: picked.point.commitHash,

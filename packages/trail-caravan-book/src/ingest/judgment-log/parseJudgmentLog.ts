@@ -57,7 +57,7 @@ function frontmatterEnd(lines: readonly string[]): number {
 }
 
 function isLabel(text: string): text is JudgmentLogLabel {
-  return JUDGMENT_LOG_LABELS.some((l) => l === text);
+  return (JUDGMENT_LOG_LABELS as readonly string[]).includes(text);
 }
 
 type ParserState =

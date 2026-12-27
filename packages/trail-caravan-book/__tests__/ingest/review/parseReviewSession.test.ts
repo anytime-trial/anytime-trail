@@ -689,7 +689,7 @@ describe('parseReviewSessions', () => {
     });
 
     expect(results).toHaveLength(1);
-    expect(results[0].body_excerpt.length).toBe(4096);
+    expect(results[0].body_excerpt).toHaveLength(4096);
 
     mainDb.close();
     trailDb.close();

@@ -14,8 +14,8 @@
  * (テスト内で型注釈以外 — 例えば `let db: Database` — に使われている場合もあるが、
  * 上記置換で SqlJsMemoryDb に切替わるため、未使用 import は tsc が許容する)。
  */
-import * as fs from 'fs';
-import * as path from 'path';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
 const TESTS_ROOT = path.join(PROJECT_ROOT, '__tests__');
@@ -35,7 +35,7 @@ function* walk(dir: string): IterableIterator<string> {
 
 function relativeImport(fromFile: string): string {
   const dir = path.dirname(fromFile);
-  const rel = path.relative(dir, SQLJSMEMORYDB_PATH).replace(/\\/g, '/').replace(/\.ts$/, '');
+  const rel = path.relative(dir, SQLJSMEMORYDB_PATH).replaceAll('\\', '/').replace(/\.ts$/, '');
   return rel.startsWith('.') ? rel : `./${rel}`;
 }
 
@@ -72,7 +72,7 @@ for (const file of walk(TESTS_ROOT)) {
   }
 
   // 3. `db.export()` → `db.exportBytes()` (sql.js の export() メソッド名衝突)
-  updated = updated.replace(/\.export\(\)/g, '.exportBytes()');
+  updated = updated.replaceAll('.export()', '.exportBytes()');
 
   // 4. 型注釈 `: Database` → `: SqlJsMemoryDb`
   updated = updated.replace(

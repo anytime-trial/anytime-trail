@@ -103,7 +103,10 @@ export function foldInstructionDeliverables(deliverables: readonly InstructionDe
 export function assembleInstructionRecord(input: AssembleInstructionRecordInput): InstructionRecord {
   const { instruction, reviews, sessionCount, tokenUsage, deliverables } = input;
 
-  const sorted = [...reviews].sort((a, b) => (a.endedAt < b.endedAt ? -1 : a.endedAt > b.endedAt ? 1 : 0));
+  const sorted = [...reviews].sort((a, b) => {
+    if (a.endedAt < b.endedAt) return -1;
+    return a.endedAt > b.endedAt ? 1 : 0;
+  });
 
   const endedAt = maxIso(sorted.map((r) => r.endedAt));
   // startedAt が 1 件も無い場合、endedAt の最小へ縮退する（transcript 読取不能セッション）

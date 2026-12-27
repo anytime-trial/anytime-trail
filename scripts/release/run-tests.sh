@@ -35,7 +35,7 @@ for p in $packages; do
 done
 
 for dir in .claude .vscode-server; do
-  if [ -e "$SANDBOX/home/$dir" ]; then
+  if [[ -e "$SANDBOX/home/$dir" ]]; then
     echo "::error::Protected-path side effect detected under isolated HOME: $dir" >&2
     find "$SANDBOX/home/$dir" -maxdepth 3 -type f | head -20 >&2
     exit 1

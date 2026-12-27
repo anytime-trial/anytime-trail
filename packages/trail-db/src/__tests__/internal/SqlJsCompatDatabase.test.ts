@@ -68,7 +68,7 @@ describe('SqlJsCompatDatabase', () => {
       const result = db.exec('PRAGMA table_info(t)');
       expect(result).toHaveLength(1);
       expect(result[0].columns).toContain('name');
-      expect(result[0].values.length).toBe(2);
+      expect(result[0].values).toHaveLength(2);
       db.close();
     });
 

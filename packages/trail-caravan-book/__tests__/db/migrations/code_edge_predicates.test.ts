@@ -45,7 +45,7 @@ function readStatements(): string[] {
 /** 取り出せなかったら「0 件で成功」に化けるので、必ず 1 件であることを確かめる。 */
 function singleStatement(prefix: string): string {
   const statements = readStatements().filter((s) => s.startsWith(prefix));
-  expect(statements.length).toBe(1);
+  expect(statements).toHaveLength(1);
   return statements[0];
 }
 

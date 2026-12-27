@@ -13,10 +13,13 @@ import type {
 } from '@anytime-markdown/trail-activity/c4';
 
 import {
+  fetchC4InitialPayloads,
   isComplexityPayload,
   isDsmMatrixPayload,
   isModelPayload,
-  readJson,
+  parseCoveragePayload,
+  parseDocsPayload,
+  parseReleasesPayload,
 } from './c4WsMessages';
 
 /**
@@ -52,29 +55,8 @@ export function useRemoteInitialFetch(
     const signal = controller.signal;
 
     async function fetchInitial(): Promise<void> {
-      const repoQuery = selectedRepo ? `&repo=${encodeURIComponent(selectedRepo)}` : '';
-      const modelUrl = `${serverUrl}/api/c4/model?release=${encodeURIComponent(selectedRelease)}${repoQuery}`;
-      const dsmUrl = `${serverUrl}/api/c4/dsm?release=${encodeURIComponent(selectedRelease)}${repoQuery}`;
-      // Complexity は累積指標のため release パラメータは送らない
-      const complexityUrl = selectedRepo
-        ? `${serverUrl}/api/c4/complexity?repo=${encodeURIComponent(selectedRepo)}`
-        : `${serverUrl}/api/c4/complexity`;
-      const [modelRes, dsmRes, covRes, complexityRes, releasesRes, docsRes] = await Promise.all([
-        fetch(modelUrl, { signal }).catch(() => null),
-        fetch(dsmUrl, { signal }).catch(() => null),
-        fetch(`${serverUrl}/api/c4/coverage?release=${encodeURIComponent(selectedRelease)}${repoQuery}`, { signal }).catch(() => null),
-        fetch(complexityUrl, { signal }).catch(() => null),
-        fetch(`${serverUrl}/api/c4/releases`, { signal }).catch(() => null),
-        fetch(`${serverUrl}/api/docs-index${selectedRepo ? `?repo=${encodeURIComponent(selectedRepo)}` : ''}`, { signal }).catch(() => null),
-      ]);
-
-      const [modelJson, dsmJson, covJson, complexityJson, docsJson] = await Promise.all([
-        readJson(modelRes),
-        readJson(dsmRes),
-        readJson(covRes),
-        readJson(complexityRes),
-        readJson(docsRes),
-      ]);
+      const { modelJson, dsmJson, covJson, complexityJson, docsJson, releasesRes } =
+        await fetchC4InitialPayloads(serverUrl ?? '', selectedRelease, selectedRepo, signal);
       if (cancelled) return;
 
       if (isModelPayload(modelJson)) {
@@ -93,39 +75,18 @@ export function useRemoteInitialFetch(
         setDsmMatrix(null);
       }
 
-      if (covJson && typeof covJson === 'object') {
-        const cov = covJson as { coverageMatrix?: CoverageMatrix | null; coverageDiff?: CoverageDiffMatrix | null };
-        setCoverageMatrix(cov.coverageMatrix ?? null);
-        setCoverageDiff(cov.coverageDiff ?? null);
-      } else {
-        setCoverageMatrix(null);
-        setCoverageDiff(null);
-      }
+      const coverage = parseCoveragePayload(covJson);
+      setCoverageMatrix(coverage.coverageMatrix);
+      setCoverageDiff(coverage.coverageDiff);
 
       setComplexityMatrix(isComplexityPayload(complexityJson) ? complexityJson.complexityMatrix : null);
 
-      if (docsJson && typeof docsJson === 'object' && 'docs' in docsJson && Array.isArray((docsJson as { docs: unknown }).docs)) {
-        setDocLinks((docsJson as { docs: DocLink[] }).docs);
-      }
+      const docs = parseDocsPayload(docsJson);
+      if (docs) setDocLinks(docs);
 
       if (releasesRes?.status === 200) {
-        const json: unknown = await releasesRes.json();
-        if (!cancelled && Array.isArray(json)) {
-          const normalized: C4ReleaseEntry[] = (json as unknown[]).map((item) => {
-            if (typeof item === 'string') {
-              return { tag: item, repoName: null };
-            }
-            if (item && typeof item === 'object' && 'tag' in item) {
-              const obj = item as { tag: unknown; repoName?: unknown };
-              return {
-                tag: String(obj.tag),
-                repoName: typeof obj.repoName === 'string' ? obj.repoName : null,
-              };
-            }
-            return null;
-          }).filter((e): e is C4ReleaseEntry => e !== null);
-          setReleases(normalized);
-        }
+        const entries = parseReleasesPayload(await releasesRes.json());
+        if (!cancelled && entries) setReleases(entries);
       }
     }
 

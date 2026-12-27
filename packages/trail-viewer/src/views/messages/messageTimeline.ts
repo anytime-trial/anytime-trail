@@ -46,42 +46,38 @@ export interface MessageTimelineViewProps {
 // Pure data computation (mirroring MessageTimeline.tsx useMemo blocks)
 // ---------------------------------------------------------------------------
 
+function toTimelineEntry(msg: TrailMessage, role: 'user' | 'assistant' | 'system'): TimelineEntry {
+  const hasAgentId = typeof msg.agentId === 'string' && msg.agentId.length > 0;
+  const agentCall = extractAgentCallMeta(
+    msg.toolCalls as readonly { name: string; input: Record<string, unknown> }[] | undefined,
+  );
+  const isDelegatedAgentCall = role === 'assistant' && agentCall.delegated;
+  const laneKind: LaneKind = hasAgentId || isDelegatedAgentCall ? 'subagent' : role;
+  const syntheticAgentId = isDelegatedAgentCall
+    ? `delegated:${agentCall.subagentType ?? 'unknown'}`
+    : undefined;
+  return {
+    uuid: msg.uuid,
+    timestamp: msg.timestamp,
+    ms: Date.parse(msg.timestamp),
+    laneKind,
+    agentId: hasAgentId ? msg.agentId : syntheticAgentId,
+    agentDescription: msg.agentDescription ?? agentCall.description,
+    toolNames: (msg.toolCalls ?? []).map((tc) => tc.name),
+    hasCommit: (msg.triggerCommitHashes?.length ?? 0) > 0,
+    role,
+  };
+}
+
 function buildTimelineMessages(nodes: readonly TrailTreeNode[]): readonly TimelineEntry[] {
   const result: TimelineEntry[] = [];
   function traverse(n: TrailTreeNode): void {
     const msg = n.message as TrailMessage;
-    const t = msg.type;
-    if (t === 'user' || t === 'assistant' || t === 'system') {
-      if (t === 'user') {
-        const hasUserContent =
-          typeof msg.userContent === 'string' && msg.userContent.length > 0;
-        if (!hasUserContent) {
-          for (const child of n.children) traverse(child);
-          return;
-        }
-      }
-      const hasAgentId = typeof msg.agentId === 'string' && msg.agentId.length > 0;
-      const agentCall = extractAgentCallMeta(
-        msg.toolCalls as readonly { name: string; input: Record<string, unknown> }[] | undefined,
-      );
-      const isDelegatedAgentCall = t === 'assistant' && agentCall.delegated;
-      const laneKind: LaneKind =
-        hasAgentId || isDelegatedAgentCall ? 'subagent' : t;
-      const syntheticAgentId = isDelegatedAgentCall
-        ? `delegated:${agentCall.subagentType ?? 'unknown'}`
-        : undefined;
-      const ms = Date.parse(msg.timestamp);
-      result.push({
-        uuid: msg.uuid,
-        timestamp: msg.timestamp,
-        ms,
-        laneKind,
-        agentId: hasAgentId ? msg.agentId : syntheticAgentId,
-        agentDescription: msg.agentDescription ?? agentCall.description,
-        toolNames: (msg.toolCalls ?? []).map((tc) => tc.name),
-        hasCommit: (msg.triggerCommitHashes?.length ?? 0) > 0,
-        role: t,
-      });
+    const role = msg.type;
+    // 本文の無い user メッセージ（ツール結果など）は時系列に出さず、子だけをたどる
+    const isEmptyUser = role === 'user' && !(typeof msg.userContent === 'string' && msg.userContent.length > 0);
+    if ((role === 'user' || role === 'assistant' || role === 'system') && !isEmptyUser) {
+      result.push(toTimelineEntry(msg, role));
     }
     for (const child of n.children) traverse(child);
   }
@@ -101,9 +97,7 @@ function buildTurns(timelineMessages: readonly TimelineEntry[]): readonly Turn[]
       cur = { userMsg: msg, aiMsgs: [], subagentMsgs: [], systemMsgs: [] };
       continue;
     }
-    if (!cur) {
-      cur = { userMsg: null, aiMsgs: [], subagentMsgs: [], systemMsgs: [] };
-    }
+    cur ??= { userMsg: null, aiMsgs: [], subagentMsgs: [], systemMsgs: [] };
     if (msg.laneKind === 'assistant') cur.aiMsgs.push(msg);
     else if (msg.laneKind === 'subagent') cur.subagentMsgs.push(msg);
     else if (msg.laneKind === 'system') cur.systemMsgs.push(msg);
@@ -133,11 +127,11 @@ function buildRange(
   timelineMessages: readonly TimelineEntry[],
   session: TrailSession | undefined,
 ): RangeResult {
-  const sStart = session?.startTime ? Date.parse(session.startTime) : NaN;
-  const sEnd = session?.endTime ? Date.parse(session.endTime) : NaN;
-  const msgFirst = timelineMessages.length > 0 ? timelineMessages[0].ms : NaN;
+  const sStart = session?.startTime ? Date.parse(session.startTime) : Number.NaN;
+  const sEnd = session?.endTime ? Date.parse(session.endTime) : Number.NaN;
+  const msgFirst = timelineMessages.length > 0 ? timelineMessages[0].ms : Number.NaN;
   const msgLast =
-    timelineMessages.length > 0 ? timelineMessages[timelineMessages.length - 1].ms : NaN;
+    timelineMessages.length > 0 ? timelineMessages.at(-1)!.ms : Number.NaN;
   const candidates: number[] = [];
   if (Number.isFinite(sStart)) candidates.push(sStart);
   if (Number.isFinite(msgFirst)) candidates.push(msgFirst);
@@ -217,7 +211,7 @@ export function mountMessageTimeline(
 
   // Root element
   const root = document.createElement('div');
-  root.setAttribute('data-testid', 'message-timeline');
+  root.dataset.testid = 'message-timeline';
   root.setAttribute('role', 'region');
   root.setAttribute('aria-label', 'Trace timeline');
   root.style.cssText =
@@ -441,7 +435,7 @@ export function mountMessageTimeline(
       if (turn.aiMsgs.length === 0) continue;
 
       const startMs = turn.aiMsgs[0].ms;
-      const lastAiMs = turn.aiMsgs[turn.aiMsgs.length - 1].ms;
+      const lastAiMs = turn.aiMsgs.at(-1)!.ms;
       const nextUserMs =
         i + 1 < turns.length && turns[i + 1].userMsg
           ? (turns[i + 1].userMsg as TimelineEntry).ms

@@ -228,6 +228,14 @@ export function mountC4ElementTree(
     props.onCheckedChange?.(checkedIds);
   }
 
+  function isPartiallyChecked(descIds: ReadonlySet<string>): boolean {
+    let count = 0;
+    for (const id of descIds) {
+      if (checkedIds.has(id)) count++;
+    }
+    return count > 0 && count < descIds.size;
+  }
+
   function buildTreeNode(node: C4TreeNode, depth: number, useExpanded: Set<string>, hideCheckbox: boolean): HTMLElement {
     const wrapper = document.createElement('div');
 
@@ -270,7 +278,7 @@ export function mountC4ElementTree(
     if (isCheckable && !hideCheckbox) {
       const descIds = isChecked && hasChildren ? collectDescendantCheckableIds(node) : null;
       const isIndeterminate = isChecked && descIds && descIds.size > 0
-        ? (() => { let cnt = 0; for (const cid of descIds) if (checkedIds.has(cid)) cnt++; return cnt > 0 && cnt < descIds.size; })()
+        ? isPartiallyChecked(descIds)
         : false;
 
       const { el: cbEl } = createCheckbox({
@@ -307,7 +315,8 @@ export function mountC4ElementTree(
 
     // Name
     const nameSpan = document.createElement('span');
-    nameSpan.style.cssText = `flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${node.external ? `color:${props.colors.textSecondary};` : ''}${node.deleted ? 'text-decoration:line-through;' : ''}`;
+    const externalColor = node.external ? `color:${props.colors.textSecondary};` : '';
+    nameSpan.style.cssText = `flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${externalColor}${node.deleted ? 'text-decoration:line-through;' : ''}`;
     nameSpan.textContent = node.name;
     rowEl.appendChild(nameSpan);
 
@@ -388,24 +397,22 @@ export function mountC4ElementTree(
       for (const node of filtered) {
         tabContent.appendChild(buildTreeNode(node, 0, expanded, false));
       }
-    } else {
-      if (props.communityLoading) {
-        const { el: spinnerEl } = createSpinner({ size: 24 });
-        const spinnerWrap = document.createElement('div');
-        spinnerWrap.style.cssText = 'display:flex;align-items:center;justify-content:center;padding:16px;';
-        spinnerWrap.appendChild(spinnerEl);
-        tabContent.appendChild(spinnerWrap);
-      } else if ((props.communityTree?.length ?? 0) > 0) {
-        const filtered = filterTreeBySearch(props.communityTree!, searchText);
-        for (const node of filtered) {
-          tabContent.appendChild(buildTreeNode(node, 0, communityExpanded, true));
-        }
-      } else {
-        const emptyMsg = document.createElement('div');
-        emptyMsg.style.cssText = `display:flex;align-items:center;justify-content:center;padding:16px;font-size:0.75rem;color:${props.colors.textMuted};text-align:center;`;
-        emptyMsg.textContent = props.t('c4.elementPanel.communityUnavailable');
-        tabContent.appendChild(emptyMsg);
+    } else if (props.communityLoading) {
+      const { el: spinnerEl } = createSpinner({ size: 24 });
+      const spinnerWrap = document.createElement('div');
+      spinnerWrap.style.cssText = 'display:flex;align-items:center;justify-content:center;padding:16px;';
+      spinnerWrap.appendChild(spinnerEl);
+      tabContent.appendChild(spinnerWrap);
+    } else if ((props.communityTree?.length ?? 0) > 0) {
+      const filtered = filterTreeBySearch(props.communityTree!, searchText);
+      for (const node of filtered) {
+        tabContent.appendChild(buildTreeNode(node, 0, communityExpanded, true));
       }
+    } else {
+      const emptyMsg = document.createElement('div');
+      emptyMsg.style.cssText = `display:flex;align-items:center;justify-content:center;padding:16px;font-size:0.75rem;color:${props.colors.textMuted};text-align:center;`;
+      emptyMsg.textContent = props.t('c4.elementPanel.communityUnavailable');
+      tabContent.appendChild(emptyMsg);
     }
   }
 

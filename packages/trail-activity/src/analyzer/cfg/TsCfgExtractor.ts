@@ -19,11 +19,14 @@ export function extractCfg(sf: ts.SourceFile, funcNode: FuncLike): CfgFunction {
     ts.isFunctionDeclaration(funcNode) ||
     ts.isMethodDeclaration(funcNode) ||
     ts.isFunctionExpression(funcNode);
-  const body = hasDeclaredBody
-    ? funcNode.body
-    : ts.isBlock(funcNode.body)
-      ? funcNode.body
-      : undefined;
+  let body: ts.Block | undefined;
+  if (hasDeclaredBody) {
+    body = funcNode.body;
+  } else if (ts.isBlock(funcNode.body)) {
+    body = funcNode.body;
+  } else {
+    body = undefined;
+  }
   if (!body) return { hasBody: false, body: { stmts: [] } };
   return { hasBody: true, body: extractBlock(body, sf) };
 }
@@ -41,7 +44,9 @@ function blockOf(stmt: ts.Statement, sf: ts.SourceFile): CfgBlock {
   return { stmts: [extractStmt(stmt, sf)] };
 }
 
-function isLoopStatement(stmt: ts.Statement): stmt is ts.ForStatement | ts.ForInStatement | ts.ForOfStatement | ts.WhileStatement | ts.DoStatement {
+type LoopStatement = ts.ForStatement | ts.ForInStatement | ts.ForOfStatement | ts.WhileStatement | ts.DoStatement;
+
+function isLoopStatement(stmt: ts.Statement): stmt is LoopStatement {
   return (
     ts.isForStatement(stmt) ||
     ts.isForInStatement(stmt) ||

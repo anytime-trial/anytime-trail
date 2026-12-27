@@ -67,8 +67,10 @@ describe('BehaviorAnalyzer', () => {
   });
 
   it('continues on per-session analysis failure', async () => {
+    const attempted: string[] = [];
     const trailDb = {
       runBehaviorAnalysis: (sid: string) => {
+        attempted.push(sid);
         if (sid === 'bad') throw new Error('analysis failed');
       },
     } as unknown as TrailDatabase;
@@ -81,7 +83,8 @@ describe('BehaviorAnalyzer', () => {
     await analyzer.onEvent({ kind: 'session_imported', sessionId: 'bad', messageCount: 1, repoName: 'r' }, ctx);
     await analyzer.onEvent({ kind: 'session_imported', sessionId: 'good2', messageCount: 1, repoName: 'r' }, ctx);
     await analyzer.onRunEnd(ctx);
-    // 失敗してもセッション 3 件全て onEvent が呼ばれる (throw が再 throw されない)
+    // 1 件が失敗しても再 throw せず、残りのセッションも解析する
+    expect(attempted).toEqual(['good', 'bad', 'good2']);
   });
 
   it('exposes tier=2 with correct subscribes/emits', () => {

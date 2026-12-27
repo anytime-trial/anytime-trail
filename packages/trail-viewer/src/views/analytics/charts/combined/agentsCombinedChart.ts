@@ -41,7 +41,10 @@ export function buildAgentSeries(
     return `${agent} (${p.t('analytics.combined.missingRate')} ${fmtPercent(rate)})`;
   };
   const getValue = (r: { tokens: number; costUsd: number; loc: number }): number =>
-    p.agentMetric === 'tokens' ? r.tokens : p.agentMetric === 'cost' ? r.costUsd : r.loc;
+    {
+      if (p.agentMetric === 'tokens') return r.tokens;
+      return p.agentMetric === 'cost' ? r.costUsd : r.loc;
+    };
   const valMap = new Map<string, number>();
   for (const r of agentRows) {
     const displayKey = agentMap.get(r.agent) ?? r.agent;

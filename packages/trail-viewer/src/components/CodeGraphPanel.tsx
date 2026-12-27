@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CodeGraphNode } from '@anytime-markdown/trail-activity/codeGraph';
+import type { CodeGraphNode, CodeGraph } from '@anytime-markdown/trail-activity/codeGraph';
 import { type CodeGraphGhostEdge } from './CodeGraphCanvas';
 import { toCodeGraphNodeId } from '@anytime-markdown/trail-activity/codeGraphNodeId';
 import { useCodeGraph } from '../hooks/useCodeGraph';
@@ -14,8 +14,8 @@ import {
   type CodeGraphGenerateState,
   type CodeGraphPanelProps as VanillaProps,
   type CodeGraphScrubberGranularity,
+  type CodeGraphPlaybackResult,
 } from '../views/codeGraphPanel';
-import type { CodeGraph } from '@anytime-markdown/trail-activity/codeGraph';
 import {
   buildPlaybackList,
   canPlay,
@@ -26,7 +26,6 @@ import {
   PLAYBACK_MIN_DWELL_MS,
   type CodeGraphPlaybackSpeed,
 } from '../views/codeGraphPlayback';
-import type { CodeGraphPlaybackResult } from '../views/codeGraphPanel';
 import { useCodeGraphReleases } from '../hooks/useCodeGraphReleases';
 import { useCodeGraphCommits } from '../hooks/useCodeGraphCommits';
 import { diffCodeGraphs } from '@anytime-markdown/trail-activity/codeGraphDiff';
@@ -125,7 +124,7 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
   useEffect(() => {
     if (!isCommitGranularity || commits.length === 0) return;
     if (selectedCommit && commits.some((c) => c.sha === selectedCommit)) return;
-    setSelectedCommit(commits[commits.length - 1]?.sha ?? null);
+    setSelectedCommit(commits.at(-1)?.sha ?? null);
   }, [isCommitGranularity, commits, selectedCommit]);
 
   const activeCommit = isCommitGranularity ? selectedCommit : null;

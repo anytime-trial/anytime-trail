@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
@@ -176,5 +177,5 @@ export class AnytimeDatabaseEditorProvider
 }
 
 function makeNonce(): string {
-  return Array.from({ length: 32 }, () => Math.floor(Math.random() * 36).toString(36)).join("");
+  return randomBytes(16).toString("hex");
 }

@@ -25,7 +25,7 @@ function resolveDbDir() {
   for (const c of candidates) {
     if (fs.existsSync(path.join(c, 'activity.db'))) return c;
   }
-  return candidates[candidates.length - 1];
+  return candidates.at(-1);
 }
 
 const DB_DIR = resolveDbDir();
@@ -52,11 +52,11 @@ function q(db, sql, params = []) {
     return { error: e.message };
   }
 }
-const rows = (r) => (r && r.rows ? r.rows : []);
+const rows = (r) => (r?.rows ? r.rows : []);
 const one = (r) => (rows(r)[0] ?? null);
 const num = (r, key, def = 0) => {
   const o = one(r);
-  return o && o[key] != null ? o[key] : def;
+  return o?.[key] ?? def;
 };
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : null);
 
@@ -419,10 +419,30 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
   // 読み先は flight record と同じく**行数**で選ぶ（空テーブルが常に作られるため実在判定では選べない）
   const memoCount = countRows(memo.db, 'caravan_doctrine_judgments');
   const trailCount = countRows(trailOpened.db, 'caravan_doctrine_judgments');
-  const djDb = memoCount > 0 ? memo.db : trailCount > 0 ? trailOpened.db : hasTable(memo.db, 'caravan_doctrine_judgments') ? memo.db : null;
-  const djSource = memoCount > 0 ? (trailCount > 0 ? 'both(migration incomplete)' : 'trail-caravan-book')
-    : trailCount > 0 ? 'trail(pre-migration)'
-      : djDb != null ? 'trail-caravan-book(empty)' : null;
+  let djDb;
+  if (memoCount > 0) {
+    djDb = memo.db;
+  } else if (trailCount > 0) {
+    djDb = trailOpened.db;
+  } else if (hasTable(memo.db, 'caravan_doctrine_judgments')) {
+    djDb = memo.db;
+  } else {
+    djDb = null;
+  }
+  let djSource;
+  if (memoCount > 0) {
+    if (trailCount > 0) {
+      djSource = 'both(migration incomplete)';
+    } else {
+      djSource = 'trail-caravan-book';
+    }
+  } else if (trailCount > 0) {
+    djSource = 'trail(pre-migration)';
+  } else if (djDb != null) {
+    djSource = 'trail-caravan-book(empty)';
+  } else {
+    djSource = null;
+  }
 
   if (djDb === null) {
     // 測定不能を健全な 0 件と誤読させないため、null / 空へ倒す経路は必ず理由を errors に残す。
@@ -580,7 +600,10 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
       return;
     }
     // 名前順で走査し marker/サンプル順を決定的にする(プラットフォーム間のスナップショット差分ノイズ防止)。
-    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    entries.sort((a, b) => {
+      if (a.name < b.name) return -1;
+      return a.name > b.name ? 1 : 0;
+    });
     for (const ent of entries) {
       if (scanned >= MAX_FILES) { truncated = true; return; }
       const full = path.join(dir, ent.name);
@@ -788,7 +811,8 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
           const est = ESTIMATE_RE.exec(line);
           if (est) {
             estRecorded += 1;
-            (pendingByModel[est[1]] = pendingByModel[est[1]] ?? []).push({
+            pendingByModel[est[1]] ??= [];
+            pendingByModel[est[1]].push({
               model: est[1], estOutK: Number(est[2]), estWallM: Number(est[3]), category: est[4],
             });
             continue;
@@ -801,7 +825,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
             cost.actuals += 1;
             cost.sumActualOutK += Number(act[2]);
             const stack = pendingByModel[act[1]];
-            const e = stack && stack.length ? stack.pop() : null;
+            const e = stack?.length ? stack.pop() : null;
             if (e) {
               pairs.push({ ...e, actOutK: Number(act[2]), actWallM: Number(act[3]) });
             }
@@ -821,7 +845,8 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
         // 可逆な複合キー。単純連結だと区切り文字を含む値同士で別組が同一キーへ衝突する
         // （かつ NUL 区切りはファイル全体を grep のバイナリ判定に落とす前科がある）
         const k = JSON.stringify([p.category, p.model]);
-        (groups[k] = groups[k] ?? []).push(p);
+        groups[k] ??= [];
+        groups[k].push(p);
       }
       const referenceClass = Object.values(groups)
         .map((g) => ({
@@ -903,7 +928,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
           memoryCount: memories.length,
           feedbackMemoryCount: memories.filter((m) => m.type === 'feedback').length,
           danglingClusters: detectDanglingClusters(memories).slice(0, 8),
-          uncoveredBugFiles: findUncoveredBugFiles((snapshot.quality ?? {}).topBugFiles, memories).slice(0, 8),
+          uncoveredBugFiles: findUncoveredBugFiles(snapshot.quality?.topBugFiles, memories).slice(0, 8),
         }
       : { memoryDir, memoryCount: null, feedbackMemoryCount: null, danglingClusters: null, uncoveredBugFiles: null };
   } catch (e) {

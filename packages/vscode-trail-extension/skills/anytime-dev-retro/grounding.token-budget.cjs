@@ -63,10 +63,10 @@ function q(db, sql, params = []) {
     return { error: e.message };
   }
 }
-const rows = (r) => (r && r.rows ? r.rows : []);
+const rows = (r) => (r?.rows ? r.rows : []);
 const num = (r, key, def = 0) => {
   const o = rows(r)[0] ?? null;
-  return o && o[key] != null ? o[key] : def;
+  return o?.[key] ?? def;
 };
 const round2 = (n) => Math.round((n || 0) * 100) / 100;
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : null);

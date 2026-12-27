@@ -355,8 +355,8 @@ function buildActiveEdgesCte(params: {
             AND EXISTS (
               SELECT 1 FROM caravan_entity_layout lo
                WHERE lo.entity_id = eo.id AND lo.x BETWEEN ? AND ? AND lo.y BETWEEN ? AND ?)`;
-    binds.push(bbox.minX, bbox.maxX, bbox.minY, bbox.maxY);
-    binds.push(bbox.minX, bbox.maxX, bbox.minY, bbox.maxY);
+    const box = [bbox.minX, bbox.maxX, bbox.minY, bbox.maxY];
+    binds.push(...box, ...box);
   }
   let typeFilter = '';
   if (types.length > 0) {
@@ -389,11 +389,11 @@ function toBindParams(arr: unknown[]): SqlValue[] {
 }
 
 function toStr(v: unknown): string {
-  return typeof v === 'string' ? v : String(v ?? '');
+  return String((v ?? '') as string | number);
 }
 
 function toNullStr(v: unknown): string | null {
-  return v == null ? null : String(v);
+  return v == null ? null : String(v as string | number);
 }
 
 function toKnowledgeGraphNodeRow(row: ReadonlyArray<unknown>): {
@@ -1528,6 +1528,13 @@ export class CaravanApiHandler {
 
   // ---- knowledge graph (共起ネットワーク表示用) ----
 
+  private warnIfPairScanExhausted(selected: number, limit: number, scanned: number): void {
+    if (selected >= limit || scanned < limit * KNOWLEDGE_GRAPH_PAIR_SCAN_MULTIPLIER) return;
+    this.logger.warn(
+      `[CaravanApiHandler.getKnowledgeGraph] pair scan exhausted: selected=${selected} limit=${limit} scanned=${scanned}`,
+    );
+  }
+
   /**
    * 知識グラフ（caravan_entities / caravan_edges）を共起ネットワーク描画用に集約して返す。
    * 画面設計書: spec/31.trail/02.trail-viewer/trail-viewer-screen/trail-viewer-screen-knowledge-graph.ja.md §2.2
@@ -1554,7 +1561,7 @@ export class CaravanApiHandler {
         return this.getKnowledgeGraphEgo(db, { seed: params.seed, limit });
       }
       // 種別はバインドで渡すが、識別子形式に絞って未知の値（空文字・記号）を先に落とす
-      const types = (params.types ?? []).filter((t) => /^[A-Za-z][A-Za-z0-9_]*$/.test(t));
+      const types = (params.types ?? []).filter((t) => /^[A-Za-z]\w*$/.test(t));
       // 座標が 1 件も無い DB では視野で絞れない。無視した事実は応答の bboxApplied で返す
       // （黙って全体を返すと、クライアントは「この視野には何も無い」と読んでしまう）。
       const bbox = params.bbox !== undefined && this.hasStoredLayout(db) ? params.bbox : null;
@@ -1605,11 +1612,7 @@ export class CaravanApiHandler {
       const selectedIds = selectEdgeInducedNodeIds(pairRows, limit);
       // 走査を使い切ってなお枠が埋まらなかった＝ペア走査の打ち切りが効いた可能性がある。
       // 応答からは「繋がっているノードがそれしか無い」と区別できないのでログへ残す。
-      if (selectedIds.size < limit && pairRows.length >= limit * KNOWLEDGE_GRAPH_PAIR_SCAN_MULTIPLIER) {
-        this.logger.warn(
-          `[CaravanApiHandler.getKnowledgeGraph] pair scan exhausted: selected=${selectedIds.size} limit=${limit} scanned=${pairRows.length}`,
-        );
-      }
+      this.warnIfPairScanExhausted(selectedIds.size, limit, pairRows.length);
 
       // ペアが 1 つも収まらない場合（limit = 1・有効エッジ 0 本）だけ次数上位 N へ退避する。
       // 空集合を IN 句へ渡すと 0 件になり「データが無い」と区別できなくなる。
@@ -1980,8 +1983,8 @@ export class CaravanApiHandler {
     if (!/^[A-Za-z0-9_./\\-]+$/.test(q)) return [];
     const escaped = q.replace(/[\\%_]/g, (m) => `\\${m}`);
     const rows = db.exec(
-      `SELECT id FROM caravan_entities
-        WHERE display_name LIKE ? ESCAPE '\\' AND valid_until IS NULL
+      String.raw`SELECT id FROM caravan_entities
+        WHERE display_name LIKE ? ESCAPE '\' AND valid_until IS NULL
         ORDER BY INSTR(LOWER(display_name), LOWER(?)) ASC, LENGTH(display_name) ASC, id
         LIMIT ?`,
       [`%${escaped}%`, q, limit],

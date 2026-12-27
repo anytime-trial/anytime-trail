@@ -1,5 +1,5 @@
 import type { CaravanDbConnection } from '../db/connection/types';
-import { describeError, PipelineRunLedger } from './PipelineRunLedger';
+import { PipelineRunLedger } from './PipelineRunLedger';
 import { parseFixCommit } from '../ingest/bug-history/parseFixCommit';
 import { buildBugEntity } from '../ingest/bug-history/buildBugEntity';
 import { linkAffectedFiles } from '../ingest/bug-history/linkAffectedFiles';

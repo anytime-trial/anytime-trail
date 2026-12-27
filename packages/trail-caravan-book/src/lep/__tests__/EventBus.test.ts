@@ -130,9 +130,8 @@ describe('EventBus', () => {
     it('returns immediately when no publish is in-flight', async () => {
       const bus = new EventBus();
       bus.beginRun(noopCtx(bus));
-      await bus.drain();
+      await expect(bus.drain()).resolves.toBeUndefined();
       bus.endRun();
-      // 例外が起きなければ OK
     });
 
     it('waits for an in-flight publish to finish', async () => {
@@ -218,7 +217,7 @@ describe('EventBus', () => {
       bus.endRun();
       bus.beginRun(noopCtx(bus));
       // 2 回目 beginRun 後に drain しても固まらない
-      await bus.drain();
+      await expect(bus.drain()).resolves.toBeUndefined();
       bus.endRun();
     });
   });

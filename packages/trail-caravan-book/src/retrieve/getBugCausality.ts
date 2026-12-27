@@ -77,15 +77,15 @@ function buildSearchConditions(input: GetBugCausalityInput): { conditions: strin
     // JSON 配列への LIKE 部分一致は auth.ts が auth.tsx にも当たる。json_each で
     // 「完全一致 or ディレクトリ prefix」に限定する（getBugHistory / listRecurringBugs と同流儀）
     conditions.push(
-      `EXISTS (SELECT 1 FROM json_each(bf.affected_file_paths_json) je
-                WHERE je.value = ? OR je.value LIKE ? ESCAPE '\\')`,
+      String.raw`EXISTS (SELECT 1 FROM json_each(bf.affected_file_paths_json) je
+                WHERE je.value = ? OR je.value LIKE ? ESCAPE '\')`,
     );
     params.push(input.file_path, `${escapeLike(input.file_path)}/%`);
   }
   if (input.query) {
     // 空白区切りトークンの AND（subject_summary か Bug 表示名のどちらかに現れること）
     for (const token of input.query.split(/\s+/).filter((t) => t.length > 0)) {
-      conditions.push(`(bf.subject_summary LIKE ? ESCAPE '\\' OR bug.display_name LIKE ? ESCAPE '\\')`);
+      conditions.push(String.raw`(bf.subject_summary LIKE ? ESCAPE '\' OR bug.display_name LIKE ? ESCAPE '\')`);
       params.push(`%${escapeLike(token)}%`, `%${escapeLike(token)}%`);
     }
   }

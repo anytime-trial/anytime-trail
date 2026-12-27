@@ -37,7 +37,7 @@ function findGitRoot(dir: string, exists: (p: string) => boolean): string | null
  */
 function toPosixSeparators(cwd: string): string {
   const isWindowsPath = /^[A-Za-z]:[\\/]/.test(cwd) || cwd.startsWith('\\\\');
-  return isWindowsPath ? cwd.replace(/\\/g, '/') : cwd;
+  return isWindowsPath ? cwd.replaceAll('\\', '/') : cwd;
 }
 
 export function deriveRepoNameFromCwd(

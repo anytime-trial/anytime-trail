@@ -86,7 +86,7 @@ export function mountDriftDetailDialog(
 
   // 解決の書き方の案内（未解決のときだけ出す）。書式は判断ログ定義書 §4 の `drift 解決`
   const resolveHint = document.createElement('div');
-  resolveHint.setAttribute('data-am-drift-resolve-hint', '');
+  resolveHint.dataset.amDriftResolveHint = '';
   resolveHint.style.cssText =
     'margin-top:12px;padding:8px;border-radius:4px;border:1px dashed var(--am-color-divider);' +
     'font-size:0.75rem;color:var(--am-color-text-secondary);';

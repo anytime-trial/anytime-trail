@@ -93,11 +93,11 @@ describe('shapeSearchResponse', () => {
 
     const shaped = shapeSearchResponse(result, 'compact');
     expect(shaped.detail).toBe('compact');
-    expect(shaped.entities[0].summary.length).toBe(COMPACT_SUMMARY_MAX_CHARS + 1); // 80 + '…'
+    expect(shaped.entities[0].summary).toHaveLength(COMPACT_SUMMARY_MAX_CHARS + 1); // 80 + '…'
     expect(shaped.entities[0].raw_scores).toEqual({ bm25_rank: 0 });
     expect(shaped.edges.length).toBeLessThanOrEqual(COMPACT_EDGES_MAX);
     expect(shaped.episodes).toHaveLength(3);
-    expect(shaped.episodes[0].raw_excerpt.length).toBe(COMPACT_EPISODE_EXCERPT_MAX_CHARS + 1);
+    expect(shaped.episodes[0].raw_excerpt).toHaveLength(COMPACT_EPISODE_EXCERPT_MAX_CHARS + 1);
   });
 
   test('normal passes entities and edges through unaggregated', () => {
@@ -108,7 +108,7 @@ describe('shapeSearchResponse', () => {
       edges: [makeEdge({}), makeEdge({ id: 'e2' })],
     });
     const shaped = shapeSearchResponse(result, 'normal');
-    expect(shaped.entities[0].summary.length).toBe(200);
+    expect(shaped.entities[0].summary).toHaveLength(200);
     expect(shaped.edges).toHaveLength(2);
     expect((shaped.edges[0] as SearchEdge).id).toBe('e1');
   });

@@ -14,6 +14,7 @@
  * フィルタリングはローカル状態で保持する。
  * selectedBugEntityId は presentational な選択状態としてここで保持する。
  */
+import { compareCodeUnits } from '@anytime-markdown/trail-activity/compareCodeUnits';
 import { createChip, createSelect, createTooltip } from '@anytime-trial/ui-core';
 import type { CaravanBugHistoryRow, CaravanRecurringBugRow } from '../../data/types';
 import type { CaravanReader } from '../../data/readers/CaravanReader';
@@ -277,7 +278,7 @@ export function mountBugHistoryPanel(
       tr.style.cssText =
         'cursor:pointer;transition:background-color 0.1s;';
       tr.setAttribute('aria-selected', String(selectedBugEntityId === row.bugEntityId));
-      tr.setAttribute('data-bug-id', row.bugEntityId);
+      tr.dataset.bugId = row.bugEntityId;
 
       if (selectedBugEntityId === row.bugEntityId) {
         tr.style.backgroundColor = 'var(--am-color-action-selected)';
@@ -360,8 +361,8 @@ export function mountBugHistoryPanel(
   }
 
   function updateFilterOptions(): void {
-    const packages = [...new Set(history.map((r) => r.package))].sort();
-    const categories = [...new Set(history.map((r) => r.category))].sort();
+    const packages = [...new Set(history.map((r) => r.package))].sort(compareCodeUnits);
+    const categories = [...new Set(history.map((r) => r.category))].sort(compareCodeUnits);
 
     pkgSelect.update({
       options: [{ value: '', label: 'All' }, ...packages.map((p) => ({ value: p, label: p }))],

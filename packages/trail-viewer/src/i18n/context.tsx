@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext } from 'react';
+import { createContext, useCallback, useContext, useMemo } from 'react';
 
 import { en } from './en';
 import { ja } from './ja';
@@ -18,8 +18,9 @@ export function TrailLocaleProvider({
 }: Readonly<{ locale?: TrailLocale; children: React.ReactNode }>) {
   const translations = TRANSLATION_MAP[locale];
   const t = useCallback((key: keyof TrailI18n) => translations[key], [translations]);
+  const value = useMemo(() => ({ t }), [t]);
   return (
-    <TrailLocaleContext.Provider value={{ t }}>
+    <TrailLocaleContext.Provider value={value}>
       {children}
     </TrailLocaleContext.Provider>
   );

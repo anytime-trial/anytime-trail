@@ -62,13 +62,13 @@ function loadWorkspacePackages() {
       log(`WARN: ${pkgPath} の読み込みに失敗: ${err.message}`);
       continue;
     }
-    if (!json.name || !json.name.startsWith(SCOPE)) continue;
+    if (!json.name?.startsWith(SCOPE)) continue;
     const deps = Object.keys(json.dependencies || {}).filter((d) => d.startsWith(SCOPE));
     byName.set(json.name, {
       name: json.name,
       dir: path.join(PACKAGES_DIR, entry),
       deps,
-      hasBuild: Boolean(json.scripts && json.scripts.build),
+      hasBuild: Boolean(json.scripts?.build),
       compiled: pointsToCompiledOutput(json),
     });
   }

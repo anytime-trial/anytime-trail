@@ -224,7 +224,6 @@ export class SupabaseTrailStore implements IRemoteTrailStore {
     nextPage: (limit: number) => Promise<readonly (string | number)[]>,
     onDeleted: (count: number) => void = () => {},
   ): Promise<void> {
-    const client = this.ensureClient();
     let deleted = 0;
     let size = pageSize;
     let successStreak = 0;
@@ -233,21 +232,11 @@ export class SupabaseTrailStore implements IRemoteTrailStore {
       while (true) {
         const ids = await nextPage(size);
         if (ids.length === 0) break;
-        const deleteIds = (): PromiseLike<RemoteWriteResponse> => client.from(table).delete().in(pk, [...ids]);
-        if (ids.length === 1) {
-          await this.runWithRetry(`delete ${table}`, deleteIds);
-        } else {
-          const { error: delError } = await deleteIds();
-          if (delError && isStatementTimeout(delError)) {
-            size = Math.ceil(ids.length / 2);
-            successStreak = 0;
-            this.logger.warn(`  ${table}: statement timeout, retrying with page size ${size}`);
-            continue;
-          }
-          if (delError && !isRetryableRemoteError(delError)) {
-            throw new Error(`Supabase delete ${table} failed: ${summarizeRemoteError(delError)}`);
-          }
-          if (delError) await this.runWithRetry(`delete ${table}`, deleteIds);
+        if ((await this.deletePage(table, pk, ids)) === 'timeout') {
+          size = Math.ceil(ids.length / 2);
+          successStreak = 0;
+          this.logger.warn(`  ${table}: statement timeout, retrying with page size ${size}`);
+          continue;
         }
         deleted += ids.length;
         onDeleted(ids.length);
@@ -263,6 +252,29 @@ export class SupabaseTrailStore implements IRemoteTrailStore {
       this.logger.error(`Failed to clear ${table} (deleted ${deleted} rows before failure)`, e);
       throw e;
     }
+  }
+
+  /**
+   * 1 ページ分の行を消す。2 行以上で statement timeout に当たったら、消さずに 'timeout' を返す
+   * （呼び出し側がページを縮めて消し直す）。
+   */
+  private async deletePage(
+    table: string,
+    pk: string,
+    ids: readonly (string | number)[],
+  ): Promise<'deleted' | 'timeout'> {
+    const client = this.ensureClient();
+    const deleteIds = (): PromiseLike<RemoteWriteResponse> => client.from(table).delete().in(pk, [...ids]);
+    if (ids.length > 1) {
+      const { error } = await deleteIds();
+      if (!error) return 'deleted';
+      if (isStatementTimeout(error)) return 'timeout';
+      if (!isRetryableRemoteError(error)) {
+        throw new Error(`Supabase delete ${table} failed: ${summarizeRemoteError(error)}`);
+      }
+    }
+    await this.runWithRetry(`delete ${table}`, deleteIds);
+    return 'deleted';
   }
 
   async getExistingSessionIds(): Promise<readonly string[]> {

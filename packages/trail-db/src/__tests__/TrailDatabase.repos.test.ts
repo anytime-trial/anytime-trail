@@ -120,7 +120,7 @@ describe('TrailDatabase repos (Phase A: repo 正規化基盤)', () => {
       db.syncReposFromLegacyRepoNames();
       const res = inner(db).exec('SELECT tag, release_id FROM activity_releases ORDER BY tag');
       const rows = res[0]?.values ?? [];
-      expect(rows.length).toBe(2);
+      expect(rows).toHaveLength(2);
       for (const r of rows) {
         expect(r[1]).not.toBeNull();
         expect(Number(r[1])).toBeGreaterThan(0);

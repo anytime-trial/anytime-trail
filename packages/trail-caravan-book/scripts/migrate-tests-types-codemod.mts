@@ -11,8 +11,8 @@
  *   - __tests__/db/attach.test.ts (attach.ts は sql.js 専用、Database 型のまま残す)
  *   - __tests__/db/connection/ 配下 (新規 connection テスト、SqlJsMemoryDb 直接利用)
  */
-import * as fs from 'fs';
-import * as path from 'path';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
 const TESTS_ROOT = path.join(PROJECT_ROOT, '__tests__');
@@ -33,7 +33,7 @@ function* walk(dir: string): IterableIterator<string> {
 
 function relativeImport(fromFile: string): string {
   const dir = path.dirname(fromFile);
-  const rel = path.relative(dir, TYPES_PATH).replace(/\\/g, '/').replace(/\.ts$/, '');
+  const rel = path.relative(dir, TYPES_PATH).replaceAll('\\', '/').replace(/\.ts$/, '');
   return rel.startsWith('.') ? rel : `./${rel}`;
 }
 

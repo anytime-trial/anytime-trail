@@ -9,7 +9,7 @@ import Graph from 'graphology';
 import type { ArchitectureLayer, CodeGraph } from '@anytime-markdown/trail-activity/codeGraph';
 import type { CouplingDirection } from '@anytime-markdown/trail-activity';
 import type { CodeGraphDiff } from '@anytime-markdown/trail-activity/codeGraphDiff';
-import { COMMUNITY_COLORS, communityColor, layerColor } from '../components/communityColors';
+import { communityColor, layerColor } from '../components/communityColors';
 import { DIFF_LABEL_PREFIX, diffEdgeColor, diffNodeColor } from './stateReplayColors';
 import {
   GHOST_EDGE_COMMIT_DARK,
@@ -20,7 +20,7 @@ import {
   GHOST_EDGE_SUBAGENT_LIGHT,
 } from '../c4/ghostEdgeColors';
 
-export { COMMUNITY_COLORS };
+export { COMMUNITY_COLORS } from '../components/communityColors';
 
 // ---------------------------------------------------------------------------
 // Re-export types (CodeGraphCanvas.tsx re-exports for back-compat)
@@ -144,6 +144,27 @@ export const DEFAULT_NEUTRAL_COLOR_LIGHT = '#D5D1C8';
 // Graph builder helper
 // ---------------------------------------------------------------------------
 
+/** 削除されたノードと辺を、ベースラインの座標のまま足す。 */
+function addRemovedElements(g: InstanceType<typeof Graph>, diff: CodeGraphDiff, isDark: boolean): void {
+  for (const node of diff.removedNodes) {
+    if (g.hasNode(node.id)) continue;
+    g.addNode(node.id, {
+      label: node.label,
+      x: Number.isFinite(node.x) ? node.x : 0,
+      y: Number.isFinite(node.y) ? node.y : 0,
+      size: Math.max(3, Math.min((node.size ?? 0) + 4, 20)),
+      color: diffNodeColor('removed', isDark),
+      community: Number.isFinite(node.community) ? node.community : 0,
+      layer: node.layer,
+    });
+  }
+  for (const edge of diff.removedEdges) {
+    if (!g.hasNode(edge.source) || !g.hasNode(edge.target)) continue;
+    if (g.hasEdge(edge.source, edge.target)) continue;
+    g.addEdge(edge.source, edge.target, { color: diffEdgeColor('removed', isDark) });
+  }
+}
+
 /**
  * State Replay の差分をグラフへ反映する。
  *
@@ -157,25 +178,7 @@ function applyDiff(
   isDark: boolean,
   showRemovedNodes: boolean,
 ): void {
-  if (showRemovedNodes) {
-    for (const node of diff.removedNodes) {
-      if (g.hasNode(node.id)) continue;
-      g.addNode(node.id, {
-        label: node.label,
-        x: Number.isFinite(node.x) ? node.x : 0,
-        y: Number.isFinite(node.y) ? node.y : 0,
-        size: Math.max(3, Math.min((node.size ?? 0) + 4, 20)),
-        color: diffNodeColor('removed', isDark),
-        community: Number.isFinite(node.community) ? node.community : 0,
-        layer: node.layer,
-      });
-    }
-    for (const edge of diff.removedEdges) {
-      if (!g.hasNode(edge.source) || !g.hasNode(edge.target)) continue;
-      if (g.hasEdge(edge.source, edge.target)) continue;
-      g.addEdge(edge.source, edge.target, { color: diffEdgeColor('removed', isDark) });
-    }
-  }
+  if (showRemovedNodes) addRemovedElements(g, diff, isDark);
 
   for (const edge of diff.addedEdges) {
     if (!g.hasEdge(edge.source, edge.target)) continue;
@@ -194,6 +197,105 @@ function applyDiff(
     // 色以外の手掛かり: 依存が変わったノードだけ輪郭を出す（仕様 §4.4）。
     if (status === 'changed') g.setNodeAttribute(nodeId, 'highlighted', true);
   });
+}
+
+interface GhostEdgeStyle {
+  readonly dark: string;
+  readonly light: string;
+  readonly jaccardLabel: string;
+  readonly confidenceLabel: string;
+}
+
+const GHOST_EDGE_STYLES: Readonly<Record<CodeGraphGhostEdgeGranularity, GhostEdgeStyle>> = {
+  commit: {
+    dark: GHOST_EDGE_COMMIT_DARK,
+    light: GHOST_EDGE_COMMIT_LIGHT,
+    jaccardLabel: 'Temporal J',
+    confidenceLabel: 'Conf',
+  },
+  session: {
+    dark: GHOST_EDGE_SESSION_DARK,
+    light: GHOST_EDGE_SESSION_LIGHT,
+    jaccardLabel: 'Session J',
+    confidenceLabel: 'Session',
+  },
+  subagentType: {
+    dark: GHOST_EDGE_SUBAGENT_DARK,
+    light: GHOST_EDGE_SUBAGENT_LIGHT,
+    jaccardLabel: 'Subagent J',
+    confidenceLabel: 'Subagent',
+  },
+};
+
+/** 一緒に変わりやすい組を破線の辺として足し、足した本数を返す。両端が無い組と、辺が既にある組は飛ばす。 */
+function addGhostEdges(
+  g: InstanceType<typeof Graph>,
+  ghostEdges: readonly CodeGraphGhostEdge[],
+  granularity: CodeGraphGhostEdgeGranularity,
+  isDark: boolean,
+): number {
+  const style = GHOST_EDGE_STYLES[granularity];
+  let added = 0;
+  for (const ge of ghostEdges) {
+    if (!g.hasNode(ge.source) || !g.hasNode(ge.target)) continue;
+    if (g.hasEdge(ge.source, ge.target) || g.hasEdge(ge.target, ge.source)) continue;
+    addGhostEdge(g, ge, style, isDark ? style.dark : style.light);
+    added++;
+  }
+  return added;
+}
+
+function addGhostEdge(
+  g: InstanceType<typeof Graph>,
+  ge: CodeGraphGhostEdge,
+  style: GhostEdgeStyle,
+  color: string,
+): void {
+  const conf = ge.confidenceForward;
+  const attrs = { color, size: 1 + (conf ?? ge.jaccard) * 3, forceLabel: true, temporal: true };
+  if (ge.direction === 'A→B' && conf !== undefined) {
+    const label = `${style.confidenceLabel} ${conf.toFixed(2)} →`;
+    g.addDirectedEdge(ge.source, ge.target, { ...attrs, type: 'arrow', label });
+  } else if (ge.direction === 'undirected' && conf !== undefined) {
+    g.addEdge(ge.source, ge.target, { ...attrs, label: `${style.confidenceLabel} ${conf.toFixed(2)} ↔` });
+  } else {
+    g.addEdge(ge.source, ge.target, {
+      ...attrs,
+      size: 1 + ge.jaccard * 3,
+      label: `${style.jaccardLabel}=${ge.jaccard.toFixed(2)}`,
+    });
+  }
+}
+
+/** ノードを足す。座標が読めないノードは円周上に置き、件数を警告する。 */
+function addNodes(
+  g: InstanceType<typeof Graph>,
+  graph: CodeGraph,
+  colorOf: (community: number, layer: ArchitectureLayer | undefined) => string,
+): void {
+  let invalidCoordCount = 0;
+  for (const node of graph.nodes) {
+    const hasValidXY = Number.isFinite(node.x) && Number.isFinite(node.y);
+    if (!hasValidXY) invalidCoordCount++;
+    const fallbackAngle = (g.order / Math.max(graph.nodes.length, 1)) * Math.PI * 2;
+    const community = Number.isFinite(node.community) ? node.community : 0;
+    g.addNode(node.id, {
+      label: node.label,
+      x: hasValidXY ? node.x : Math.cos(fallbackAngle),
+      y: hasValidXY ? node.y : Math.sin(fallbackAngle),
+      size: Math.max(3, Math.min((node.size ?? 0) + 4, 20)),
+      color: colorOf(community, node.layer),
+      community,
+      layer: node.layer,
+    });
+  }
+
+  if (invalidCoordCount > 0) {
+    console.warn(
+      `[CodeGraphCanvas] ${invalidCoordCount} / ${graph.nodes.length} nodes had invalid x/y; ` +
+        `placed on a fallback circle. Run "Anytime Trail: Generate Code Graph" to fix.`,
+    );
+  }
 }
 
 /**
@@ -217,33 +319,7 @@ export function buildSigmaGraph(props: CodeGraphCanvasViewProps): { g: InstanceT
     props.neutralColor ?? (isDark ? DEFAULT_NEUTRAL_COLOR_DARK : DEFAULT_NEUTRAL_COLOR_LIGHT);
   const g = new Graph();
 
-  let invalidCoordCount = 0;
-  for (const node of graph.nodes) {
-    const hasValidXY =
-      typeof node.x === 'number' && Number.isFinite(node.x) &&
-      typeof node.y === 'number' && Number.isFinite(node.y);
-    if (!hasValidXY) invalidCoordCount++;
-    const fallbackAngle = (g.order / Math.max(graph.nodes.length, 1)) * Math.PI * 2;
-    const x = hasValidXY ? node.x : Math.cos(fallbackAngle);
-    const y = hasValidXY ? node.y : Math.sin(fallbackAngle);
-    const community = Number.isFinite(node.community) ? node.community : 0;
-    g.addNode(node.id, {
-      label: node.label,
-      x,
-      y,
-      size: Math.max(3, Math.min((node.size ?? 0) + 4, 20)),
-      color: nodeColor(colorBy, community, node.layer, isDark ?? false, neutralColor),
-      community,
-      layer: node.layer,
-    });
-  }
-
-  if (invalidCoordCount > 0) {
-    console.warn(
-      `[CodeGraphCanvas] ${invalidCoordCount} / ${graph.nodes.length} nodes had invalid x/y; ` +
-        `placed on a fallback circle. Run "Anytime Trail: Generate Code Graph" to fix.`,
-    );
-  }
+  addNodes(g, graph, (community, layer) => nodeColor(colorBy, community, layer, isDark ?? false, neutralColor));
 
   for (const edge of graph.edges) {
     if (g.hasNode(edge.source) && g.hasNode(edge.target) && !g.hasEdge(edge.source, edge.target)) {
@@ -251,53 +327,7 @@ export function buildSigmaGraph(props: CodeGraphCanvasViewProps): { g: InstanceT
     }
   }
 
-  const isSubagent = ghostEdgeGranularity === 'subagentType';
-  const isSession = ghostEdgeGranularity === 'session';
-  const ghostColor = isSubagent
-    ? (isDark ? GHOST_EDGE_SUBAGENT_DARK : GHOST_EDGE_SUBAGENT_LIGHT)
-    : isSession
-      ? (isDark ? GHOST_EDGE_SESSION_DARK : GHOST_EDGE_SESSION_LIGHT)
-      : (isDark ? GHOST_EDGE_COMMIT_DARK : GHOST_EDGE_COMMIT_LIGHT);
-  const jaccardLabelPrefix = isSubagent ? 'Subagent J' : isSession ? 'Session J' : 'Temporal J';
-  const confLabelPrefix = isSubagent ? 'Subagent' : isSession ? 'Session' : 'Conf';
-
-  let ghostRendered = 0;
-  for (const ge of ghostEdges ?? []) {
-    if (
-      !g.hasNode(ge.source) ||
-      !g.hasNode(ge.target) ||
-      g.hasEdge(ge.source, ge.target) ||
-      g.hasEdge(ge.target, ge.source)
-    ) continue;
-
-    const conf = ge.confidenceForward;
-    const sizeBase = conf ?? ge.jaccard;
-    const baseAttrs = {
-      color: ghostColor,
-      size: 1 + sizeBase * 3,
-      forceLabel: true,
-      temporal: true,
-    };
-    if (ge.direction === 'A→B' && conf !== undefined) {
-      g.addDirectedEdge(ge.source, ge.target, {
-        ...baseAttrs,
-        type: 'arrow',
-        label: `${confLabelPrefix} ${conf.toFixed(2)} →`,
-      });
-    } else if (ge.direction === 'undirected' && conf !== undefined) {
-      g.addEdge(ge.source, ge.target, {
-        ...baseAttrs,
-        label: `${confLabelPrefix} ${conf.toFixed(2)} ↔`,
-      });
-    } else {
-      g.addEdge(ge.source, ge.target, {
-        ...baseAttrs,
-        size: 1 + ge.jaccard * 3,
-        label: `${jaccardLabelPrefix}=${ge.jaccard.toFixed(2)}`,
-      });
-    }
-    ghostRendered++;
-  }
+  const ghostRendered = addGhostEdges(g, ghostEdges ?? [], ghostEdgeGranularity, isDark ?? false);
 
   if (riskMap) {
     g.forEachNode((nodeId) => {

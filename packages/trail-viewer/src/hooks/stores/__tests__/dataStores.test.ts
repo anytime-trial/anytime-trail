@@ -293,6 +293,19 @@ describe('createC4DataStore', () => {
     store.dispose();
   });
 
+  it('sendCommand is a no-op without a connection, even where WebSocket does not exist', () => {
+    setupFetch();
+    const original = globalThis.WebSocket;
+    Reflect.deleteProperty(globalThis, 'WebSocket');
+    try {
+      const store = createC4DataStore('http://localhost:3000', true, false);
+      expect(() => store.getState().sendCommand('refresh')).not.toThrow();
+      store.dispose();
+    } finally {
+      globalThis.WebSocket = original;
+    }
+  });
+
   it('getState shape contains all expected fields', () => {
     setupFetch();
     const store = createC4DataStore('http://localhost:3000', true, false);

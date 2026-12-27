@@ -205,7 +205,14 @@ export function mountBubbleCanvas(
       if (cx + r < 0 || cx - r > w || cy + r < 0 || cy - r > h) continue;
 
       const isFocusTarget = focused != null && pt === focused;
-      const alpha = focused == null ? 0.85 : isFocusTarget ? 1.0 : 0.18;
+      let alpha: number;
+      if (focused == null) {
+        alpha = 0.85;
+      } else if (isFocusTarget) {
+        alpha = 1.0;
+      } else {
+        alpha = 0.18;
+      }
 
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);

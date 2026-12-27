@@ -37,7 +37,7 @@ export interface ResolveTargetRepoInput {
  * 守った意図が同じ述語の中で別方向から破られるので、必ずここを通す。
  */
 export function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, '\\$&');
+  return value.replace(/[\\%_]/g, String.raw`\$&`);
 }
 
 /**
@@ -59,10 +59,10 @@ function reposContaining(
       WHERE cf.file_path = ?`;
   // ディレクトリは前方一致。`|| '/'` を挟むのは、`packages/markdown-viewer` が
   // `packages/markdown-viewer-extra/...` に一致しないようにするため（セグメント境界を守る）。
-  const prefixSql = `SELECT DISTINCT r.repo_name
+  const prefixSql = String.raw`SELECT DISTINCT r.repo_name
        FROM trail.activity_commit_files cf
        JOIN trail.activity_repos r ON r.repo_id = cf.repo_id
-      WHERE cf.file_path LIKE ? || '/%' ESCAPE '\\'`;
+      WHERE cf.file_path LIKE ? || '/%' ESCAPE '\'`;
 
   const names = new Set<string>();
   const run = (sql: string, param: string): void => {
@@ -140,13 +140,13 @@ export function resolveByBasename(input: ResolveByBasenameInput): ResolvedTarget
   if (workspaceRepo === '' || basename === '' || basename.includes('/')) return null;
 
   const result = db.exec(
-    `SELECT DISTINCT cf.file_path
+    String.raw`SELECT DISTINCT cf.file_path
        FROM trail.activity_commit_files cf
        JOIN trail.activity_repos r ON r.repo_id = cf.repo_id
       WHERE r.repo_name = ?
-        AND (cf.file_path = ? OR cf.file_path LIKE '%/' || ? ESCAPE '\\')
-        AND cf.file_path NOT LIKE '%=>%' ESCAPE '\\'
-        AND cf.file_path NOT LIKE '"%' ESCAPE '\\'`,
+        AND (cf.file_path = ? OR cf.file_path LIKE '%/' || ? ESCAPE '\')
+        AND cf.file_path NOT LIKE '%=>%' ESCAPE '\'
+        AND cf.file_path NOT LIKE '"%' ESCAPE '\'`,
     [workspaceRepo, basename, escapeLike(basename)],
   );
 

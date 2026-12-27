@@ -33,12 +33,12 @@ function getIconForType(type: string): string {
 }
 
 /** frontmatter からメタデータを抽出 */
-function parseFrontmatter(content: string): { name: string; type: string } {
-	const match = content.match(/^---\n([\s\S]*?)\n---/);
+export function parseFrontmatter(content: string): { name: string; type: string } {
+	const match = /^---\n([\s\S]*?)\n---/.exec(content);
 	if (!match) { return { name: '', type: '' }; }
 	const fm = match[1];
-	const nameMatch = fm.match(/^name:\s*(.+)$/m);
-	const typeMatch = fm.match(/^type:\s*(.+)$/m);
+	const nameMatch = /^name:(.*)$/m.exec(fm);
+	const typeMatch = /^type:(.*)$/m.exec(fm);
 	return {
 		name: nameMatch?.[1]?.trim() || '',
 		type: typeMatch?.[1]?.trim() || '',
@@ -47,7 +47,7 @@ function parseFrontmatter(content: string): { name: string; type: string } {
 
 /** メモリ一覧を提供する TreeDataProvider */
 export class AiMemoryProvider implements vscode.TreeDataProvider<AiMemoryItem> {
-	private _onDidChangeTreeData = new vscode.EventEmitter<void>();
+	private readonly _onDidChangeTreeData = new vscode.EventEmitter<void>();
 	readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
 
 	constructor(private readonly memoryDir: string) {}

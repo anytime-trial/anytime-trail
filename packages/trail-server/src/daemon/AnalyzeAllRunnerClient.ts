@@ -64,7 +64,7 @@ export class AnalyzeAllRunnerClient {
    * ローカル型 `ImportAllResult = Awaited<ReturnType<TrailDatabase['importAll']>>`
    * に対応するが、export されていないため client では unknown で pass-through する。
    */
-  async getLastImportResult(): Promise<unknown | null> {
+  async getLastImportResult(): Promise<unknown> {
     return await this.host.call('getLastImportResult');
   }
 

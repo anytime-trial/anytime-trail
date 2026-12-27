@@ -27,7 +27,7 @@ export function emptyMaterials(): MaterialsAccumulator {
 }
 
 export function isApprovalMaterialKey(key: string): key is ApprovalMaterialKey {
-  return APPROVAL_MATERIAL_KEYS.some((k) => k === key);
+  return (APPROVAL_MATERIAL_KEYS as readonly string[]).includes(key);
 }
 
 /**

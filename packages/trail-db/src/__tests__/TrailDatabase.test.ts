@@ -110,8 +110,7 @@ describe('INSERT_MESSAGE statement', () => {
 
     // If the column list and placeholder count disagree, prepare() throws.
     // This guards against "N values for M columns" regressions.
-    const stmt = inCaravanDb.prepare(INSERT_MESSAGE);
-    stmt.free();
+    expect(() => inCaravanDb.prepare(INSERT_MESSAGE).free()).not.toThrow();
     db.close();
   });
 });

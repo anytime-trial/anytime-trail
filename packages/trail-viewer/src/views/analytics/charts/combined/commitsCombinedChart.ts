@@ -63,6 +63,17 @@ export interface CommitsCombinedChartProps {
   categoryKeys: readonly number[];
 }
 
+/** 表示期間より前のコミット数を、区分ごとに数える（累積表示の起点）。 */
+function buildBaselinePerCategory(p: CommitsCombinedChartProps): Map<number, number> {
+  const { commitBaseline, commitRowsPreWindow } = p.axisInfo;
+  const baseline = new Map<number, number>(p.categoryKeys.map((cat) => [cat, 0]));
+  for (const r of [...(commitBaseline?.perPrefix ?? []), ...commitRowsPreWindow]) {
+    const cat = p.getCategory(r.prefix);
+    baseline.set(cat, (baseline.get(cat) ?? 0) + r.count);
+  }
+  return baseline;
+}
+
 function buildSpec(p: CommitsCombinedChartProps): ChartSpec {
   const {
     commitRows, commitRowsPreWindow, commitPeriods, commitLabels,
@@ -71,19 +82,7 @@ function buildSpec(p: CommitsCombinedChartProps): ChartSpec {
   const { commitMetric, getCategory, getCategoryLabel, getCategoryColorByIndex, categoryKeys } = p;
   const isCumulative = commitMetric === 'cumulative';
 
-  // Build baseline per category
-  const baselinePerCategory = new Map<number, number>();
-  for (const cat of categoryKeys) baselinePerCategory.set(cat, 0);
-  if (commitBaseline) {
-    for (const e of commitBaseline.perPrefix) {
-      const cat = getCategory(e.prefix);
-      baselinePerCategory.set(cat, (baselinePerCategory.get(cat) ?? 0) + e.count);
-    }
-  }
-  for (const r of commitRowsPreWindow) {
-    const cat = getCategory(r.prefix);
-    baselinePerCategory.set(cat, (baselinePerCategory.get(cat) ?? 0) + r.count);
-  }
+  const baselinePerCategory = buildBaselinePerCategory(p);
 
   const baselineFix =
     (commitBaseline?.perPrefix.find((e) => e.prefix === 'fix')?.count ?? 0) +

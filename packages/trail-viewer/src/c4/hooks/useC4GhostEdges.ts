@@ -1,9 +1,5 @@
 import { useMemo } from 'react';
-import type { C4Model } from '@anytime-markdown/trail-activity';
-import type {
-  ConfidenceCouplingEdge,
-  TemporalCouplingEdge,
-} from '@anytime-markdown/trail-activity';
+import type { C4Model, ConfidenceCouplingEdge, TemporalCouplingEdge } from '@anytime-markdown/trail-activity';
 import {
   aggregateGhostEdgesToC4,
   type C4GhostEdge,

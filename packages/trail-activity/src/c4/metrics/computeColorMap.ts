@@ -156,8 +156,14 @@ function computeCoverageColorMap(
   overlay: 'coverage-lines' | 'coverage-branches' | 'coverage-functions',
   coverageMatrix: CoverageMatrix,
 ): Map<string, string> {
-  const field: 'lines' | 'branches' | 'functions' =
-    overlay === 'coverage-lines' ? 'lines' : overlay === 'coverage-branches' ? 'branches' : 'functions';
+  let field: 'lines' | 'branches' | 'functions';
+  if (overlay === 'coverage-lines') {
+    field = 'lines';
+  } else if (overlay === 'coverage-branches') {
+    field = 'branches';
+  } else {
+    field = 'functions';
+  }
   const map = new Map<string, string>();
   for (const entry of coverageMatrix.entries) {
     const metric = entry[field];
@@ -204,10 +210,22 @@ function computeSizeColorMap(
   overlay: 'size-loc' | 'size-files' | 'size-functions',
   sizeMatrix: SizeMatrix,
 ): Map<string, string> {
-  const colorFn =
-    overlay === 'size-loc' ? sizeLocColor : overlay === 'size-files' ? sizeFilesColor : sizeFunctionsColor;
-  const field: keyof SizeMatrix[string] =
-    overlay === 'size-loc' ? 'locMax' : overlay === 'size-files' ? 'files' : 'functions';
+  let colorFn: (value: number) => string;
+  if (overlay === 'size-loc') {
+    colorFn = sizeLocColor;
+  } else if (overlay === 'size-files') {
+    colorFn = sizeFilesColor;
+  } else {
+    colorFn = sizeFunctionsColor;
+  }
+  let field: keyof SizeMatrix[string];
+  if (overlay === 'size-loc') {
+    field = 'locMax';
+  } else if (overlay === 'size-files') {
+    field = 'files';
+  } else {
+    field = 'functions';
+  }
   const map = new Map<string, string>();
   for (const [elementId, entry] of Object.entries(sizeMatrix)) {
     map.set(elementId, colorFn(entry[field]));

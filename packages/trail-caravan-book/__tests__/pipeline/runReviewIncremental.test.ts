@@ -230,7 +230,7 @@ describe('runReviewIncremental', () => {
         `SELECT source_ref, summary, body_excerpt, workspace FROM caravan_reviews
           WHERE source_kind='review_doc' ORDER BY source_ref`,
       )[0]?.values ?? [];
-      expect(rows.length).toBe(2);
+      expect(rows).toHaveLength(2);
       for (const row of rows) {
         // 本文と workspace は両方埋まる（workspace が空だと target_repo 解決が効かない）
         expect(String(row[2] ?? '').length).toBeGreaterThan(0);

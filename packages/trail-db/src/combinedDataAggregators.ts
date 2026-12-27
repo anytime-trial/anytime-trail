@@ -11,6 +11,11 @@ export interface QualityRateRow {
   readonly testFailRate: number | null;
 }
 
+/** SQL のセル値（TEXT か NULL）を文字列にする。NULL は空文字。 */
+function textOrEmpty(v: unknown): string {
+  return v == null ? '' : String(v as string | number);
+}
+
 type QualityEntry = {
   buildRuns: number;
   buildFails: number;
@@ -42,7 +47,7 @@ export function aggregateQualityRates(
 
   for (const r of buildTestRows) {
     const p = r['period'];
-    const e = getEntry(p == null ? '' : String(p));
+    const e = getEntry(textOrEmpty(p));
     e.buildRuns += Number(r['build_runs'] ?? 0);
     e.buildFails += Number(r['build_fails'] ?? 0);
     e.testRuns += Number(r['test_runs'] ?? 0);
@@ -50,11 +55,11 @@ export function aggregateQualityRates(
   }
   for (const r of editRows) {
     const p = r['period'];
-    getEntry(p == null ? '' : String(p)).edits += Number(r['total_edits'] ?? 0);
+    getEntry(textOrEmpty(p)).edits += Number(r['total_edits'] ?? 0);
   }
   for (const r of retryRows) {
     const p = r['period'];
-    getEntry(p == null ? '' : String(p)).retries += Number(r['total_retries'] ?? 0);
+    getEntry(textOrEmpty(p)).retries += Number(r['total_retries'] ?? 0);
   }
 
   return [...qualityMap.entries()]

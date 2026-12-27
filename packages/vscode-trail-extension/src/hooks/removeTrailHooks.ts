@@ -48,7 +48,7 @@ function isManagedCommand(command: string, script: string): boolean {
   const home = ['~', '$HOME', '${HOME}', os.homedir()].map(escapeRegExp).join('|');
   const tail = ['', '.claude', 'scripts', script].map(escapeRegExp).join(String.raw`[\\/]`);
   const env = String.raw`(?:(?:AGENT|TRAIL)_HOME='[^'\n]*'[ \t]+)?`;
-  const target = String.raw`["']?(?:${home})["']?${tail}["']?`;
+  const target = `["']?(?:${home})["']?${tail}["']?`;
   return new RegExp(String.raw`^${env}(?:(?:bash|node)[ \t]+)?${target}(?:[ \t]+[\w-]+)*$`).test(command);
 }
 
@@ -88,7 +88,7 @@ const removeScript = (name: string): void => fs.rmSync(path.join(SCRIPTS_DIR, na
 
 /** 後始末のあとも、利用者のフックが script を呼んでいるか（`safe-point.sh && own.sh` など、拡張の形でない登録）。 */
 function isStillReferenced(settings: ClaudeSettings, script: string): boolean {
-  const name = script.replace(/[.]/g, String.raw`\.`);
+  const name = script.replaceAll('.', String.raw`\.`);
   const pattern = new RegExp(String.raw`(?:^|[\\/\s"'])${name}(?![\w.-])`);
   return Object.values(settings.hooks ?? {}).some((entries) =>
     entries?.some((e) => e.hooks?.some((h) => !!h.command && pattern.test(h.command))),
@@ -115,13 +115,19 @@ export function removeTrailHooks(onKept?: (script: string) => void): boolean {
   // 外すものが無ければ書かない（起動のたびに利用者の settings.json の整形を変えない）
   if (JSON.stringify(settings) !== before) writeClaudeSettings(settings);
 
+  removeRetiredScripts(settings, onKept);
+  return true;
+}
+
+/** 引退したスクリプトを消す。利用者のフックがまだ呼んでいるものは残す。 */
+function removeRetiredScripts(settings: ClaudeSettings, onKept?: (script: string) => void): void {
   const kept = RETIRED_HOOKS.map((h) => h.script).filter((script) => isStillReferenced(settings, script));
   for (const { script } of RETIRED_HOOKS) {
     if (kept.includes(script)) onKept?.(script);
     else removeScript(script);
   }
-  if (kept.length === 0) {
-    for (const lib of RETIRED_LIBS) if (!isStillReferenced(settings, lib)) removeScript(lib);
+  if (kept.length > 0) return;
+  for (const lib of RETIRED_LIBS) {
+    if (!isStillReferenced(settings, lib)) removeScript(lib);
   }
-  return true;
 }

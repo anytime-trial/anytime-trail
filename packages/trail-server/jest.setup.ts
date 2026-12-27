@@ -53,7 +53,7 @@ function pathFromArg(arg: unknown): string {
   if (arg instanceof URL) return arg.pathname;
   if (Buffer.isBuffer(arg)) return arg.toString('utf-8');
   if (typeof arg === 'number') return '';
-  return String(arg ?? '');
+  return String((arg ?? '') as string);
 }
 
 // CommonJS の fs モジュールはプロパティが writable=true なため require 経由なら再代入可能。

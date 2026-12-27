@@ -1,3 +1,4 @@
+import { describeUnknown } from "@anytime-markdown/trail-activity/describeUnknown";
 import * as vscode from "vscode";
 
 let channel: vscode.OutputChannel | undefined;
@@ -19,12 +20,14 @@ export const DbLogger = {
     getChannel().appendLine(`[${ts()}] [WARN] ${msg}`);
   },
   error(msg: string, err?: unknown): void {
-    const detail =
-      err instanceof Error
-        ? `\n${err.stack ?? err.message}`
-        : err !== undefined
-          ? `: ${String(err)}`
-          : "";
+    let detail: string;
+    if (err instanceof Error) {
+      detail = `\n${err.stack ?? err.message}`;
+    } else if (err !== undefined) {
+      detail = `: ${describeUnknown(err)}`;
+    } else {
+      detail = "";
+    }
     getChannel().appendLine(`[${ts()}] [ERROR] ${msg}${detail}`);
   },
   debugSql(_meta: unknown): void {

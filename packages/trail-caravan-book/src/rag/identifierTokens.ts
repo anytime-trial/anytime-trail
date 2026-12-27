@@ -16,8 +16,8 @@ function splitCamelAndDigits(segment: string): string[] {
     // ([A-Z]+) は後続の [A-Z] と重なり super-linear になる（Sonar S8786）。
     // 貪欲 + バックトラックの結果は「大文字 1 個ぶん残す」なので、1 文字に固定しても同値。
     .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
-    .replace(/([A-Za-z])([0-9])/g, '$1 $2')
-    .replace(/([0-9])([A-Za-z])/g, '$1 $2')
+    .replace(/([A-Za-z])(\d)/g, '$1 $2')
+    .replace(/(\d)([A-Za-z])/g, '$1 $2')
     .split(' ')
     .filter((p) => p.length > 0);
 }

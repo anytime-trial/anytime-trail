@@ -19,7 +19,7 @@ export function niceTicks(max: number): number[] {
   const rough = max / 4;
   const magnitude = 10 ** Math.floor(Math.log10(rough));
   const normalized = rough / magnitude;
-  const rawStep = (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude;
+  const rawStep = ([1, 2, 5].find((s) => normalized <= s) ?? 10) * magnitude;
   const step = Math.max(1, rawStep);
   const values: number[] = [];
   const end = Math.ceil(max / step) * step;
@@ -44,10 +44,12 @@ export function countCompactDrops(msgs: readonly TrailMessage[]): number {
 }
 
 export function parseCommitSubject(cmd: string): string {
-  const heredocMatch = /<<'?EOF'?\n([\s\S]+?)\n\s*EOF/.exec(cmd);
-  if (heredocMatch) return heredocMatch[1].trim().split('\n')[0].trim();
+  const heredocBody = /<<'?EOF'?\n([\s\S]+)/.exec(cmd)?.[1];
+  // 閉じの EOF は行の先頭（字下げ可）にあるもの。本文が 1 文字以上あることを要求するため 1 文字目から探す。
+  const heredocEnd = heredocBody?.slice(1).search(/\n[^\S\n]*EOF/) ?? -1;
+  if (heredocBody && heredocEnd >= 0) return heredocBody.slice(0, heredocEnd + 1).trim().split('\n')[0].trim();
   const simpleMatch = /-m\s+"((?:[^"\\]|\\.)*)"/.exec(cmd);
-  if (simpleMatch) return simpleMatch[1].replace(/\\n/g, '\n').split('\n')[0].trim();
+  if (simpleMatch) return simpleMatch[1].replaceAll(String.raw`\n`, '\n').split('\n')[0].trim();
   return '';
 }
 

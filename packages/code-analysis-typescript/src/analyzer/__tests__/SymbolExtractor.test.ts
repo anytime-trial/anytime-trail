@@ -89,7 +89,7 @@ describe('SymbolExtractor', () => {
     expect(barExt?.exported).toBe(false);
 
     const addAttrs = nodes.filter(n => n.label === 'addAttributes');
-    expect(addAttrs.length).toBe(2);
+    expect(addAttrs).toHaveLength(2);
 
     const ids = addAttrs.map(n => n.id);
     expect(new Set(ids).size).toBe(2);
@@ -107,7 +107,7 @@ describe('SymbolExtractor', () => {
   it('should dedupe TypeScript function overloads to the implementation declaration', () => {
     const nodes = extractor.extract();
     const computeNodes = nodes.filter(n => n.label === 'compute');
-    expect(computeNodes.length).toBe(1);
+    expect(computeNodes).toHaveLength(1);
     expect(computeNodes[0].line).toBe(3);
   });
 });

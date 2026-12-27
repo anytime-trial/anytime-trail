@@ -32,7 +32,7 @@ const NON_RUNTIME_CONDITIONS = new Set(['types']);
 
 /** 正規表現のメタ文字を打ち消す。 */
 function escapeRegExp(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 }
 
 /**
@@ -61,7 +61,7 @@ function toSubpath(key) {
 function splitWildcard(text, label) {
   const first = text.indexOf('*');
   if (first === -1) return null;
-  if (text.indexOf('*', first + 1) !== -1) {
+  if (text.includes('*', first + 1)) {
     throw new Error(`[jest-exports-mapper] "*" は 1 つまでしか扱えない: ${label} (${text})`);
   }
   return { prefix: text.slice(0, first), suffix: text.slice(first + 1) };
@@ -111,8 +111,9 @@ function buildModuleNameMapperFromExports({ packageName, exports, rootToken, con
         sortKey: keyParts.prefix,
       });
     } else {
+      const specifier = subpath ? `${packageName}/${subpath}` : packageName;
       entries.push({
-        pattern: `^${escapeRegExp(packageName)}${subpath ? `/${escapeRegExp(subpath)}` : ''}$`,
+        pattern: `^${escapeRegExp(specifier)}$`,
         replacement: `${rootToken}/${targetPath}`,
         hasWildcard: false,
         sortKey: subpath,

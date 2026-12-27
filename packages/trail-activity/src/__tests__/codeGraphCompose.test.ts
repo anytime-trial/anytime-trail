@@ -151,7 +151,7 @@ describe('splitCodeGraph / composeCodeGraph round-trip', () => {
     it('空配列で固定値を返す（バージョン prefix のハッシュ）', () => {
       // 空でもクラッシュせず決定論的に同じ値
       expect(computeStableKey([])).toBe(computeStableKey([]));
-      expect(computeStableKey([]).length).toBe(16);
+      expect(computeStableKey([])).toHaveLength(16);
     });
 
     it('16 hex 文字列を返す', () => {

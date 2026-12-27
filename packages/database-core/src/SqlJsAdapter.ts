@@ -184,5 +184,5 @@ export class SqlJsAdapter implements DatabaseAdapter {
 function formatCell(v: unknown): string {
   if (v === null || v === undefined) return '';
   if (typeof v === 'object') return v instanceof Uint8Array ? `<BLOB:${v.byteLength}b>` : JSON.stringify(v);
-  return String(v);
+  return String(v as string | number | bigint | boolean);
 }

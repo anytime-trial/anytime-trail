@@ -49,7 +49,7 @@ describe('CaravanDbConnection contract (BetterSqlite3)', () => {
     conn.run(`INSERT INTO t(name) VALUES (?), (?)`, ['a', 'b']);
     const stmt = conn.prepare(`SELECT id, name FROM t ORDER BY id`);
     const rows = stmt.all();
-    expect(rows.length).toBe(2);
+    expect(rows).toHaveLength(2);
     expect(rows[0].name).toBe('a');
     expect(rows[1].name).toBe('b');
   });

@@ -1,8 +1,6 @@
 import {
-  buildPrReviewSourceRef,
   parsePrReviewSourceRef,
   type CaravanDbConnection,
-  type ParsedPrReviewSourceRef,
 } from '@anytime-markdown/trail-caravan-book';
 import type { PrReviewFindingRow, PrReviewRow } from '@anytime-markdown/trail-db';
 
@@ -16,8 +14,11 @@ import type { PrReviewFindingRow, PrReviewRow } from '@anytime-markdown/trail-db
  * 2 か所に持つと、ずれたときに「冪等判定が常に新規・逆引きが常に 0 件」という
  * エラーの出ない壊れ方をするため、正は書き込み側 1 か所に置く。
  */
-export { buildPrReviewSourceRef, parsePrReviewSourceRef };
-export type { ParsedPrReviewSourceRef };
+export {
+  buildPrReviewSourceRef,
+  parsePrReviewSourceRef,
+  type ParsedPrReviewSourceRef,
+} from '@anytime-markdown/trail-caravan-book';
 
 /**
  * `PrReviewImporter` 用: caravan_reviews.source_hash を読む
@@ -34,12 +35,12 @@ export function readPrReviewSourceHash(caravanDb: CaravanDbConnection, sourceRef
 
 /** sql.js のセル値を文字列へ正規化する（NULL / undefined は空文字）。 */
 function asText(v: unknown): string {
-  return v == null ? '' : String(v);
+  return v == null ? '' : String(v as string | number);
 }
 
 /** sql.js のセル値を文字列へ正規化する（NULL / undefined は null のまま残す）。 */
 function asTextOrNull(v: unknown): string | null {
-  return v == null ? null : String(v);
+  return v == null ? null : String(v as string | number);
 }
 
 /** `CrossSourceCorrelator` が必要とする最小データソース (テストで fake 注入)。 */

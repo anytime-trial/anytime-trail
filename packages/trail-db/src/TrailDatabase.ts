@@ -14,8 +14,108 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
-  AI_FIRST_TRY_FIX_WINDOW_MS, buildReleaseFromGitData, calculateCost, computeConfidenceCoupling, computeSessionConfidenceCoupling, computeSessionCoupling, computeSubagentTypeConfidenceCoupling, computeSubagentTypeCoupling, computeTemporalCoupling, CREATE_ACCEPTANCE_INDEXES, CREATE_ACCEPTANCE_RECORDS, boundaryDriftTargetKey, type BoundaryDriftBreakdownEntry, type BoundaryDriftKind, type BoundaryDriftWarning, CREATE_BOUNDARY_DRIFT_INDEXES, CREATE_BOUNDARY_DRIFT_RUNS, CREATE_BOUNDARY_DRIFT_WARNINGS, CREATE_DOCTRINE_JUDGMENTS, CREATE_DOCTRINE_JUDGMENT_INDEXES, CREATE_CODE_DECISION_COMMENTS, CREATE_COMMIT_FILES, CREATE_CROSS_SOURCE_CORRELATIONS, CREATE_CROSS_SOURCE_CORRELATIONS_INDEXES, CREATE_CURRENT_CODE_GRAPH_COMMUNITIES, CREATE_CURRENT_CODE_GRAPHS, CREATE_CURRENT_COVERAGE, CREATE_CURRENT_COVERAGE_INDEXES, CREATE_CURRENT_FILE_ANALYSIS, CREATE_CURRENT_FUNCTION_ANALYSIS, CREATE_CURRENT_GRAPHS, CREATE_DAILY_COUNTS, CREATE_DORA_METRICS, CREATE_EMERGENCY_INDEXES, CREATE_EMERGENCY_LOG, CREATE_FILE_ANALYSIS_INDEXES, CREATE_INDEXES, CREATE_USER_FEEDBACK_ENTRIES, CREATE_USER_FEEDBACK_INDEXES, CREATE_MESSAGE_COMMITS, CREATE_MESSAGE_TOOL_CALLS, CREATE_MESSAGE_TOOL_CALLS_INDEXES, CREATE_MESSAGES, CREATE_PR_REVIEW_COMMENTS, CREATE_PR_REVIEW_FINDINGS, CREATE_PR_REVIEW_FINDINGS_INDEXES, CREATE_PR_REVIEW_INDEXES, CREATE_PR_REVIEWS, CREATE_RELEASE_CODE_GRAPH_COMMUNITIES, CREATE_COMMIT_CODE_GRAPHS, CREATE_RELEASE_CODE_GRAPHS, CREATE_RELEASE_COVERAGE, CREATE_RELEASE_FILES, CREATE_RELEASE_GRAPHS, CREATE_RELEASE_INDEXES, CREATE_RELEASES, CREATE_REPOS, CREATE_SAFE_POINTS, CREATE_SESSION_COMMIT_RESOLUTIONS, CREATE_SESSION_COMMITS, CREATE_SESSION_COSTS, CREATE_SESSIONS, CREATE_SKILL_MODELS as CREATE_SKILL_MODELS_TABLE, CREATE_SKILL_MODELS_RESOLVED_VIEW, DEFAULT_SKILL_MODELS, ACTIVITY_TABLE_RENAMES, RETIRED_ACTIVITY_TABLES, planTableRenames, extractSkillName, findDuplicateUsageRows, tokensPerToolCall, isAiFirstTryFailureCommit, isCodeFile, isCountableModel, isKnownPricingModel, resolvePricingModelName, trailToC4, } from '@anytime-markdown/trail-activity';
-import { type AcceptanceMissRate, type AcceptanceRecord, type AcceptanceRecordFilter, type AcceptanceRecordInput, type AcceptanceRoute, type C4ModelEntry, type C4ModelResult, type CommitFileRow, type CommitRiskRow, computeDefectRisk, type ConfidenceCouplingEdge, type CurrentCoverageRow, type DefectRiskEntry, type EmergencyEvent, type EmergencyEventInput, type FileAuthorCommitRow, type IC4ModelStore, type UserFeedbackEntry, type UserFeedbackFilter, type UserFeedbackInput, type IKnowledgeBaseSnapshotter, type KbShrinkAlert, type KnowledgeBaseSnapshotEntry, type KnowledgeBaseWriteTrigger, matchCommitsToMessages, type MessageCommitInput, type PricingSource, type ReleaseCoverageRow, type ReleaseFileRow, type ReleaseRow, type SafePoint, type SafePointInput, type SessionFileRow, type SubagentTypeFileRow, type TemporalCouplingEdge, type TrailGraph, type TrailMessageCommit } from '@anytime-markdown/trail-activity';
+  AI_FIRST_TRY_FIX_WINDOW_MS,
+  buildReleaseFromGitData,
+  calculateCost,
+  computeConfidenceCoupling,
+  computeSessionConfidenceCoupling,
+  computeSessionCoupling,
+  computeSubagentTypeConfidenceCoupling,
+  computeSubagentTypeCoupling,
+  computeTemporalCoupling,
+  boundaryDriftTargetKey,
+  type BoundaryDriftBreakdownEntry,
+  type BoundaryDriftKind,
+  type BoundaryDriftWarning,
+  CREATE_BOUNDARY_DRIFT_INDEXES,
+  CREATE_BOUNDARY_DRIFT_RUNS,
+  CREATE_BOUNDARY_DRIFT_WARNINGS,
+  CREATE_CODE_DECISION_COMMENTS,
+  CREATE_COMMIT_FILES,
+  CREATE_CROSS_SOURCE_CORRELATIONS,
+  CREATE_CROSS_SOURCE_CORRELATIONS_INDEXES,
+  CREATE_CURRENT_CODE_GRAPH_COMMUNITIES,
+  CREATE_CURRENT_CODE_GRAPHS,
+  CREATE_CURRENT_COVERAGE,
+  CREATE_CURRENT_COVERAGE_INDEXES,
+  CREATE_CURRENT_FILE_ANALYSIS,
+  CREATE_CURRENT_FUNCTION_ANALYSIS,
+  CREATE_CURRENT_GRAPHS,
+  CREATE_DAILY_COUNTS,
+  CREATE_DORA_METRICS,
+  CREATE_EMERGENCY_INDEXES,
+  CREATE_EMERGENCY_LOG,
+  CREATE_FILE_ANALYSIS_INDEXES,
+  CREATE_INDEXES,
+  CREATE_USER_FEEDBACK_ENTRIES,
+  CREATE_USER_FEEDBACK_INDEXES,
+  CREATE_MESSAGE_COMMITS,
+  CREATE_MESSAGE_TOOL_CALLS,
+  CREATE_MESSAGE_TOOL_CALLS_INDEXES,
+  CREATE_MESSAGES,
+  CREATE_PR_REVIEWS,
+  CREATE_RELEASE_CODE_GRAPH_COMMUNITIES,
+  CREATE_COMMIT_CODE_GRAPHS,
+  CREATE_RELEASE_CODE_GRAPHS,
+  CREATE_RELEASE_COVERAGE,
+  CREATE_RELEASE_FILES,
+  CREATE_RELEASE_GRAPHS,
+  CREATE_RELEASE_INDEXES,
+  CREATE_RELEASES,
+  CREATE_REPOS,
+  CREATE_SAFE_POINTS,
+  CREATE_SESSION_COMMIT_RESOLUTIONS,
+  CREATE_SESSION_COMMITS,
+  CREATE_SESSION_COSTS,
+  CREATE_SESSIONS,
+  CREATE_SKILL_MODELS as CREATE_SKILL_MODELS_TABLE,
+  CREATE_SKILL_MODELS_RESOLVED_VIEW,
+  DEFAULT_SKILL_MODELS,
+  ACTIVITY_TABLE_RENAMES,
+  RETIRED_ACTIVITY_TABLES,
+  planTableRenames,
+  extractSkillName,
+  findDuplicateUsageRows,
+  tokensPerToolCall,
+  isAiFirstTryFailureCommit,
+  isCodeFile,
+  isCountableModel,
+  isKnownPricingModel,
+  resolvePricingModelName,
+  trailToC4,
+  type C4ModelEntry,
+  type C4ModelResult,
+  type CommitFileRow,
+  type CommitRiskRow,
+  computeDefectRisk,
+  type ConfidenceCouplingEdge,
+  type CurrentCoverageRow,
+  type DefectRiskEntry,
+  type EmergencyEvent,
+  type EmergencyEventInput,
+  type FileAuthorCommitRow,
+  type IC4ModelStore,
+  type UserFeedbackEntry,
+  type UserFeedbackFilter,
+  type UserFeedbackInput,
+  type IKnowledgeBaseSnapshotter,
+  type KbShrinkAlert,
+  type KnowledgeBaseSnapshotEntry,
+  type KnowledgeBaseWriteTrigger,
+  matchCommitsToMessages,
+  type MessageCommitInput,
+  type PricingSource,
+  type ReleaseCoverageRow,
+  type ReleaseFileRow,
+  type ReleaseRow,
+  type SafePoint,
+  type SafePointInput,
+  type SessionFileRow,
+  type SubagentTypeFileRow,
+  type TemporalCouplingEdge,
+  type TrailGraph,
+  type TrailMessageCommit,
+} from '@anytime-markdown/trail-activity';
 import type { AnalyzeOptions } from '@anytime-markdown/trail-activity/analyze';
 import ignore from 'ignore';
 
@@ -1200,7 +1300,6 @@ export class TrailDatabase {
         const TURN_KEY_SEP = '\x1f';
         const toolsInTurn = new Map<string, number>();
         for (const row of tcRows) {
-          const messageUuid = row[1] as string;
           const turnKey = `${row[0]}${TURN_KEY_SEP}${row[2]}`;
           toolsInTurn.set(turnKey, (toolsInTurn.get(turnKey) ?? 0) + 1);
         }
@@ -1298,14 +1397,12 @@ export class TrailDatabase {
 
     // Phase 2: 出現する message_uuid 集合
     // Phase 3: messages を uuid IN (?) でバッチ取得して msg_tokens Map 構築
-    const SQLITE_VAR_LIMIT = 999;
     const tokensByToolMessage = this.loadTokensPerToolCall(tcRows.map((r) => r[0] as string));
 
     // Phase 4: tools_in_response / tools_in_turn を CTE 後集合に対して算出
     // session_id 部分は単一 session なので turnKey は turn_index のみで十分
     const toolsInTurn = new Map<number | string, number>();
     for (const row of tcRows) {
-      const messageUuid = row[0] as string;
       const turnIndex = row[1] as number | string;
       toolsInTurn.set(turnIndex, (toolsInTurn.get(turnIndex) ?? 0) + 1);
     }
@@ -1369,13 +1466,11 @@ export class TrailDatabase {
     const tcRows = tcResult[0]?.values ?? [];
     if (tcRows.length === 0) return [];
 
-    const SQLITE_VAR_LIMIT = 999;
     const tokensByToolMessage = this.loadTokensPerToolCall(tcRows.map((r) => r[0] as string));
 
     const TURN_KEY_SEP = '\x1f';
     const toolsInTurn = new Map<string, number>();
     for (const row of tcRows) {
-      const messageUuid = row[0] as string;
       const turnKey = `${row[2]}${TURN_KEY_SEP}${row[1]}`;
       toolsInTurn.set(turnKey, (toolsInTurn.get(turnKey) ?? 0) + 1);
     }
@@ -1547,7 +1642,6 @@ export class TrailDatabase {
         const TURN_KEY_SEP = '\x1f';
         const toolsInTurn = new Map<string, number>();
         for (const row of tcRows) {
-          const messageUuid = row[1] as string;
           const turnKey = `${row[0]}${TURN_KEY_SEP}${row[2]}`;
           toolsInTurn.set(turnKey, (toolsInTurn.get(turnKey) ?? 0) + 1);
         }

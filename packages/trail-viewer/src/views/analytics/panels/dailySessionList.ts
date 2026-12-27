@@ -118,7 +118,7 @@ export function mountDailySessionList(
   ): void {
     const tr = document.createElement('tr');
     tr.style.cssText = `cursor:pointer;${isSelected ? 'background-color:rgba(77,208,225,0.1);' : ''}`;
-    tr.setAttribute('data-session-id', s.id);
+    tr.dataset.sessionId = s.id;
 
     // Hover effect
     tr.addEventListener('mouseenter', () => {
@@ -494,7 +494,7 @@ export function mountDailySessionList(
       'flex:1',
       'min-width:0',
       'overflow-y:auto',
-      daySessions.length > 0 || p.sessionsLoading ? 'max-height:726px' : 'max-height:726px',
+      'max-height:726px',
     ].join(';');
     applyThinScrollbar(leftBox);
     contentRow.appendChild(leftBox);

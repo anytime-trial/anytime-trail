@@ -29,6 +29,18 @@ import {
 // webpack の CopyPlugin により dist/node_modules/ 以下に配置されるため、
 // extension.js (dist/extension.js) からの標準 require 解決で hit する。
 
+/**
+ * 復元の対象 DB と世代を決める。ツリーの項目ならその DB と世代、数値なら activity.db のその世代
+ * （旧 API の互換）、引数なしなら activity.db（世代は後で選ぶ）。
+ */
+function resolveRestoreTarget(
+  arg: BackupTreeItem | number | undefined,
+  trailDbPath: string | null,
+): { dbPath: string | null; generation: number | undefined } {
+  if (arg instanceof BackupTreeItem) return { dbPath: arg.dbPath, generation: arg.generation };
+  return { dbPath: trailDbPath, generation: typeof arg === "number" ? arg : undefined };
+}
+
 export function activate(context: vscode.ExtensionContext): void {
   const logger = new AnytimeDatabaseLogger("Anytime Database");
   const provider = new AnytimeDatabaseEditorProvider(context, logger);
@@ -55,9 +67,14 @@ export function activate(context: vscode.ExtensionContext): void {
   const dbStorageConfig = vscode.workspace.getConfiguration("anytimeDatabase");
   const dbStoragePathSetting = dbStorageConfig.get<string>("storagePath", ".anytime/trail/db") || ".anytime/trail/db";
   const wsRootForDb = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  const dbStorageDir = path.isAbsolute(dbStoragePathSetting)
-    ? dbStoragePathSetting
-    : wsRootForDb ? path.join(wsRootForDb, dbStoragePathSetting) : undefined;
+  let dbStorageDir: string | undefined;
+  if (path.isAbsolute(dbStoragePathSetting)) {
+    dbStorageDir = dbStoragePathSetting;
+  } else if (wsRootForDb) {
+    dbStorageDir = path.join(wsRootForDb, dbStoragePathSetting);
+  } else {
+    dbStorageDir = undefined;
+  }
 
   // バックアップ設定は本拡張が所有する (anytimeDatabase.backup.*)。
   // ただし FileTrailStorage 内蔵のバックアップトリガは trail 拡張のみに集約するため、
@@ -234,19 +251,9 @@ export function activate(context: vscode.ExtensionContext): void {
       "anytimeDatabase.restoreBackup",
       async (arg?: BackupTreeItem | number) => {
         // 対象 DB パスと世代を決定する
-        let targetDbPath: string | null = null;
-        let generation: number | undefined;
-        if (arg instanceof BackupTreeItem) {
-          targetDbPath = arg.dbPath;
-          generation = arg.generation;
-        } else if (typeof arg === "number") {
-          // 後方互換: 旧 API の generation のみ指定 = activity.db
-          targetDbPath = trailDbPath;
-          generation = arg;
-        } else {
-          // 引数なし: activity.db を QuickPick
-          targetDbPath = trailDbPath;
-        }
+        const target = resolveRestoreTarget(arg, trailDbPath);
+        const targetDbPath = target.dbPath;
+        let generation = target.generation;
 
         if (!targetDbPath) {
           vscode.window.showErrorMessage(vscode.l10n.t("Trail DB is not initialized."));
@@ -334,9 +341,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   let s3Uploader: S3BackupUploader | null = null;
   function getS3Uploader(): S3BackupUploader {
-    if (!s3Uploader) {
-      s3Uploader = new S3BackupUploader(readS3Config(), DbLogger);
-    }
+    s3Uploader ??= new S3BackupUploader(readS3Config(), DbLogger);
     return s3Uploader;
   }
 

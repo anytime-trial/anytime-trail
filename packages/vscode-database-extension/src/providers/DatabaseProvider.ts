@@ -98,12 +98,13 @@ class BackupsRootTreeItem extends vscode.TreeItem {
     );
     this.contextValue = 'backupsRoot';
     this.iconPath = new vscode.ThemeIcon('archive');
-    this.description =
-      count === 0
-        ? vscode.l10n.t('None')
-        : count === 1
-          ? vscode.l10n.t('1 generation')
-          : vscode.l10n.t('{0} generations', count);
+    if (count === 0) {
+      this.description = vscode.l10n.t('None');
+    } else if (count === 1) {
+      this.description = vscode.l10n.t('1 generation');
+    } else {
+      this.description = vscode.l10n.t('{0} generations', count);
+    }
   }
 }
 
@@ -151,8 +152,12 @@ type AnyTreeItem =
   | BackupTreeItem
   | ImportingTreeItem;
 
+function formatLastRun(iso: string | null | undefined): string {
+  return iso ? formatLocalDateTime(iso) : vscode.l10n.t('Not run');
+}
+
 export class DatabaseProvider implements vscode.TreeDataProvider<AnyTreeItem> {
-  private _onDidChangeTreeData = new vscode.EventEmitter<AnyTreeItem | undefined | null | void>();
+  private readonly _onDidChangeTreeData = new vscode.EventEmitter<AnyTreeItem | undefined | null | void>();
   readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
 
   private sqliteStatus = 'Not initialized';
@@ -211,69 +216,57 @@ export class DatabaseProvider implements vscode.TreeDataProvider<AnyTreeItem> {
   }
 
   getChildren(element?: AnyTreeItem): AnyTreeItem[] {
-    if (!element) {
-      const items: AnyTreeItem[] = [new SqliteRootTreeItem()];
-      if (this.remoteProvider === 'supabase') {
-        items.push(new RemoteRootTreeItem('supabase', 'Supabase'));
-      } else if (this.remoteProvider === 'postgres') {
-        items.push(new RemoteRootTreeItem('postgres', 'PostgreSQL'));
-      }
-      if (this.syncing) items.push(new ImportingTreeItem());
-      return items;
-    }
-
-    if (element instanceof SqliteRootTreeItem) {
-      if (this.dbFiles.length === 0) {
-        return [new EmptyTreeItem(vscode.l10n.t('No database files found'))];
-      }
-      const managed = this.dbFiles.filter((f) => f.isManaged);
-      const flat = this.dbFiles.filter((f) => !f.isManaged);
-      return [
-        ...managed.map((f) => new ManagedDbTreeItem(f)),
-        ...flat.map((f) => new FlatDbTreeItem(f)),
-      ];
-    }
-
-    if (element instanceof ManagedDbTreeItem) {
-      const { db } = element;
-      const backupManager = this.getBackupManager(db.fsPath);
-      const backups = backupManager.listBackups();
-      const details: AnyTreeItem[] = [];
-      if (db.isTrailDb) {
-        details.push(
-          new DbDetailTreeItem(vscode.l10n.t('Status'), this.sqliteStatus),
-          new DbDetailTreeItem(
-            vscode.l10n.t('Last imported'),
-            this.sqliteLastImported
-              ? formatLocalDateTime(this.sqliteLastImported)
-              : vscode.l10n.t('Not run'),
-          ),
-        );
-      }
-      details.push(new BackupsRootTreeItem(db.fsPath, backups.length));
-      return details;
-    }
-
+    if (!element) return this.getRootItems();
+    if (element instanceof SqliteRootTreeItem) return this.getSqliteItems();
+    if (element instanceof ManagedDbTreeItem) return this.getManagedDbItems(element.db);
     if (element instanceof RemoteRootTreeItem) {
       return [
         new DbDetailTreeItem(vscode.l10n.t('Status'), this.remoteStatus),
-        new DbDetailTreeItem(
-          vscode.l10n.t('Last synced'),
-          this.remoteLastSynced
-            ? formatLocalDateTime(this.remoteLastSynced)
-            : vscode.l10n.t('Not run'),
-        ),
+        new DbDetailTreeItem(vscode.l10n.t('Last synced'), formatLastRun(this.remoteLastSynced)),
       ];
     }
-
     if (element instanceof BackupsRootTreeItem) {
-      const backupManager = this.getBackupManager(element.dbPath);
-      return backupManager
+      return this.getBackupManager(element.dbPath)
         .listBackups()
         .map((b) => new BackupTreeItem(element.dbPath, b.generation, b.mtime, b.compressedSize));
     }
-
     return [];
+  }
+
+  private getRootItems(): AnyTreeItem[] {
+    const items: AnyTreeItem[] = [new SqliteRootTreeItem()];
+    if (this.remoteProvider === 'supabase') {
+      items.push(new RemoteRootTreeItem('supabase', 'Supabase'));
+    } else if (this.remoteProvider === 'postgres') {
+      items.push(new RemoteRootTreeItem('postgres', 'PostgreSQL'));
+    }
+    if (this.syncing) items.push(new ImportingTreeItem());
+    return items;
+  }
+
+  private getSqliteItems(): AnyTreeItem[] {
+    if (this.dbFiles.length === 0) {
+      return [new EmptyTreeItem(vscode.l10n.t('No database files found'))];
+    }
+    const managed = this.dbFiles.filter((f) => f.isManaged);
+    const flat = this.dbFiles.filter((f) => !f.isManaged);
+    return [
+      ...managed.map((f) => new ManagedDbTreeItem(f)),
+      ...flat.map((f) => new FlatDbTreeItem(f)),
+    ];
+  }
+
+  private getManagedDbItems(db: ManagedDbTreeItem['db']): AnyTreeItem[] {
+    const backups = this.getBackupManager(db.fsPath).listBackups();
+    const details: AnyTreeItem[] = [];
+    if (db.isTrailDb) {
+      details.push(
+        new DbDetailTreeItem(vscode.l10n.t('Status'), this.sqliteStatus),
+        new DbDetailTreeItem(vscode.l10n.t('Last imported'), formatLastRun(this.sqliteLastImported)),
+      );
+    }
+    details.push(new BackupsRootTreeItem(db.fsPath, backups.length));
+    return details;
   }
 
   /**

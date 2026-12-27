@@ -104,7 +104,7 @@ describe('SqlJsCompatDatabase.export — file-backed path (line 106)', () => {
 
       // The exported bytes should be the same as the raw file
       const fileBytes = fs.readFileSync(filePath);
-      expect(bytes.length).toBe(fileBytes.length);
+      expect(bytes).toHaveLength(fileBytes.length);
     } finally {
       cleanup();
     }

@@ -6,17 +6,17 @@ FROM node:24-slim AS local
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl git openssh-client sudo tmux sqlite3 jq unzip && \
+    ca-certificates curl git jq openssh-client sqlite3 sudo tmux unzip && \
     groupmod -n user node && \
     usermod -l user -d /home/user -m node && \
     echo "user ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers && \
     rm -rf /var/lib/apt/lists/* && \
-    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+    curl --proto '=https' -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
       -o /usr/share/keyrings/githubcli-archive-keyring.gpg && \
     chmod go+r /usr/share/keyrings/githubcli-archive-keyring.gpg && \
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
       > /etc/apt/sources.list.d/github-cli.list && \
-    apt-get update -qq && apt-get install -y -qq gh && \
+    apt-get update -qq && apt-get install -y -qq --no-install-recommends gh && \
     rm -rf /var/lib/apt/lists/*
 
 # npm の global を user のホームに置く（sudo なしで入り、Claude Code が自動更新できる）

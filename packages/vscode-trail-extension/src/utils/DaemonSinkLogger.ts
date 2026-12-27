@@ -5,13 +5,14 @@ interface LogEntryPayload {
   level: LogLevel;
   component: string;
   message: string;
-  metadata?: unknown | null;
+  metadata?: unknown;
   stack?: string | null;
 }
 
-export interface FetchLike {
-  (url: string, init: { method: string; headers: Record<string, string>; body: string }): Promise<{ ok: boolean; status: number }>;
-}
+export type FetchLike = (
+  url: string,
+  init: { method: string; headers: Record<string, string>; body: string },
+) => Promise<{ ok: boolean; status: number }>;
 
 export interface DaemonSinkLoggerOptions {
   /** undefined は未接続。setBaseUrl で接続先が決まるまで、ログをバッファに溜める。 */
@@ -134,12 +135,10 @@ export class DaemonSinkLogger implements Logger {
       this.scheduleImmediate();
       return;
     }
-    if (this.timer == null) {
-      this.timer = setTimeout(() => {
+    this.timer ??= setTimeout(() => {
         this.timer = null;
         void this.flush();
       }, this.opts.debounceMs);
-    }
   }
 
   private scheduleImmediate(): void {

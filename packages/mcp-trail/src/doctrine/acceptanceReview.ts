@@ -146,7 +146,7 @@ function singleLine(text: string): string {
  * ため、パイプをエスケープしないと以降の列がずれる。
  */
 function escapeTableCell(text: string): string {
-  return singleLine(text).replaceAll('|', '\\|');
+  return singleLine(text).replaceAll('|', String.raw`\|`);
 }
 
 /**
@@ -259,12 +259,14 @@ function renderJudgmentTable(judgments: readonly DoctrineJudgmentView[]): string
     return ['代行判断なし（本セッションでドクトリン接地判断は記録されていない）。', ''];
   }
   const rows = judgments.map((judgment) => {
-    const gate =
-      judgment.gateVerdict === null
-        ? '未評価'
-        : judgment.gateVerdict === 'delegable'
-          ? '代行可'
-          : 'エスカレーション';
+    let gate: '未評価' | '代行可' | 'エスカレーション';
+    if (judgment.gateVerdict === null) {
+      gate = '未評価';
+    } else if (judgment.gateVerdict === 'delegable') {
+      gate = '代行可';
+    } else {
+      gate = 'エスカレーション';
+    }
     const decision = renderDecisionCell(judgment);
     return `| ${judgment.id} | ${escapeTableCell(judgment.subject)} | ${JUDGMENT_LABELS[judgment.agentJudgment]} | ${judgment.coverage} | ${gate} | ${decision} |`;
   });
@@ -322,14 +324,15 @@ function renderDiff(diff: GitDiffSummary): string[] {
   if (diff.files.length === 0) {
     lines.push('変更ファイルなし。', '');
   } else {
-    lines.push('| ファイル | 追加 | 削除 |', '| --- | --- | --- |');
     lines.push(
+      '| ファイル | 追加 | 削除 |',
+      '| --- | --- | --- |',
       ...diff.files.map(
         (file) =>
           `| \`${escapeTableCell(file.path)}\` | ${file.insertions ?? '-'} | ${file.deletions ?? '-'} |`,
       ),
+      '',
     );
-    lines.push('');
   }
   return lines;
 }
@@ -452,8 +455,8 @@ function renderDoctrine(doctrine: DoctrineCatalog): string[] {
   const canon = doctrine.clauses.filter((clause) => clause.approval === 'canon').length;
   lines.push(`canon ${canon} 件 / draft ${doctrine.clauses.length - canon} 件。条項は適用範囲を持たないため、対象で絞らず全件を出す。`, '');
   for (const clause of doctrine.clauses) {
-    const cited =
-      clause.citedBy.length === 0 ? '' : `（判断 ${clause.citedBy.map((id) => `#${id}`).join(', ')} が引用）`;
+    const citedIds = clause.citedBy.map((id) => `#${id}`).join(', ');
+    const cited = citedIds === '' ? '' : `（判断 ${citedIds} が引用）`;
     lines.push(
       `- [${clause.approval}] ${singleLine(clause.section)}${cited} — \`${path.basename(clause.docPath)}\``,
     );

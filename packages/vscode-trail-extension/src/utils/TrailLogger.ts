@@ -1,3 +1,4 @@
+import { describeUnknown } from '@anytime-markdown/trail-activity/describeUnknown';
 import * as vscode from 'vscode';
 import type { Logger, LogLevel } from '@anytime-markdown/trail-server';
 import { combineLoggers } from '@anytime-markdown/trail-server/services';
@@ -33,7 +34,7 @@ export class OutputChannelLogger implements Logger {
       : '';
     this.channel.appendLine(`[${ts}] [${LEVEL_LABEL[level]}]${scopeStr} ${msg}${metaStr}`);
     if (err instanceof Error && err.stack) this.channel.appendLine(err.stack);
-    else if (err !== undefined) this.channel.appendLine(String(err));
+    else if (err !== undefined) this.channel.appendLine(describeUnknown(err));
   }
 
   debug(msg: string, meta?: Record<string, unknown>): void { this.write('debug', msg, meta); }
@@ -70,7 +71,7 @@ function formatMeta(meta: unknown): string {
   try {
     return ` ${JSON.stringify(meta)}`;
   } catch {
-    return ` ${String(meta)}`;
+    return ` ${describeUnknown(meta)}`;
   }
 }
 
@@ -128,7 +129,14 @@ export const TrailLogger = {
     }
   },
   error(msg: string, err?: unknown): void {
-    const detail = err instanceof Error ? `: ${err.message}` : err ? `: ${String(err)}` : '';
+    let detail: string;
+    if (err instanceof Error) {
+      detail = `: ${err.message}`;
+    } else if (err) {
+      detail = `: ${describeUnknown(err)}`;
+    } else {
+      detail = '';
+    }
     getChannel().appendLine(`[${ts()}] [ERROR] ${msg}${detail}`);
     if (err instanceof Error && err.stack) {
       getChannel().appendLine(err.stack);

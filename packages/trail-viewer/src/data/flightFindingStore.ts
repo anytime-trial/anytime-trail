@@ -70,7 +70,7 @@ function errorMessage(err: unknown): string {
  * エラー HTML・サーバー側集計失敗の null）は null へ倒す（誤った率を出すより出さない）。
  */
 async function parseSummary(res: Response | null): Promise<CaravanFlightReviewFindingSummary | null> {
-  if (res === null || !res.ok) return null;
+  if (!res?.ok) return null;
   try {
     const body = (await res.json()) as unknown;
     if (body === null || typeof body !== 'object') return null;

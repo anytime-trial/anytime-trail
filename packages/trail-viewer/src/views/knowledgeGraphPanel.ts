@@ -591,7 +591,8 @@ export function mountKnowledgeGraphPanel(
     };
     const key = statusKey[loadState];
     // design.md 11.3: root の aria-busy / data-state を loadState と同期する
-    setBusyState(root, loadState === 'loading' ? 'loading' : loadState === 'failed' ? 'error' : 'idle');
+    if (loadState === 'loading') setBusyState(root, 'loading');
+    else setBusyState(root, loadState === 'failed' ? 'error' : 'idle');
     if (entityNotFound && loadState === 'ready') {
       // 実体不在の告知は図を維持したまま出す（設計書 §3.6。0 件表示と区別する）
       statusEl.hidden = false;
