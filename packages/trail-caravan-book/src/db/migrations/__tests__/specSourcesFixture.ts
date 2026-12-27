@@ -63,7 +63,7 @@ export function seedSpecSources(db: BetterSqlite3CaravanDb): void {
   edge('e-scope', 'sd-ent', 'c4-only', 'spec', 'sd1');
   edge('e-scope-shared', 'c4-shared', 'sd-ent', 'spec', 'sd1');
   edge('e-claim', 'claim', 'file', 'spec', 'spec_doc#sd1');
-  edge('e-code', 'file', 'c4-shared', 'code', 'ast_node:x');
+  edge('e-code', 'file', 'c4-shared', 'code', 'activity_current_code_graphs#r');
   db.run(
     `INSERT INTO caravan_edge_invalidations (id, edge_id, invalidated_at, reason, superseding_edge_id, detail)
      VALUES ('inv-spec', 'e-scope', ?, 'spec_updated', NULL, 'spec doc removed: a.md'),

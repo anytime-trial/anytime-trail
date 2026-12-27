@@ -140,11 +140,11 @@ describe('explainDrift', () => {
     insertFinding('rf1', 'packages/web-app/src/a.ts');
     db.run(`UPDATE caravan_review_findings SET finding_entity_id = 'subject' WHERE id = 'rf1'`);
 
-    const result = explainDrift({ db: failingOn(db, /caravan_code_facts/), event_id: 'd1', logger });
+    const result = explainDrift({ db: failingOn(db, /caravan_bug_fixes/), event_id: 'd1', logger });
 
     expect(result?.sources.map((s) => s.source)).toContain('review');
     expect(result?.incomplete).toEqual([
-      expect.objectContaining({ kind: 'section_failed', sections: ['code'] }),
+      expect.objectContaining({ kind: 'section_failed', sections: ['bug_history'] }),
     ]);
   });
 
@@ -201,17 +201,17 @@ describe('listReviewTargetHintsPage', () => {
   test('読めなかった経路を section_failed で申告し、読めた経路の候補は返す', () => {
     insertDrift('d1', 'subject');
 
-    const page = listReviewTargetHintsPage({ db: failingOn(db, /caravan_code_facts/), logger });
+    const page = listReviewTargetHintsPage({ db: failingOn(db, /caravan_bug_fixes/), logger });
 
     expect(page.items.map((h) => h.target_ref)).toEqual(['packages/web-app/src/drift.ts']);
     expect(page.incomplete).toEqual([
-      expect.objectContaining({ kind: 'section_failed', sections: ['recent_code_changes', 'unreviewed_files'] }),
+      expect.objectContaining({ kind: 'section_failed', sections: ['regression_fixes'] }),
     ]);
   });
 
   test('経路が失敗したら total は下限として扱う（読めなかった経路の候補数は分からない）', () => {
     insertDrift('d1', 'subject');
-    const page = listReviewTargetHintsPage({ db: failingOn(db, /caravan_code_facts/), logger });
+    const page = listReviewTargetHintsPage({ db: failingOn(db, /caravan_bug_fixes/), logger });
     expect(page.total_is_lower_bound).toBe(true);
   });
 

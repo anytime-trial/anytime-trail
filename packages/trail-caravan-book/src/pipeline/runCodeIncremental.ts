@@ -1,14 +1,10 @@
-import { execFileSync } from 'node:child_process';
-import { resolveGitExecutable } from '@anytime-trial/process-core';
 import type { CaravanDbConnection } from '../db/connection/types';
 import { describeError, PipelineRunLedger } from './PipelineRunLedger';
 import { fromTrailGraph } from '../ingest/code/fromTrailGraph';
-import { ingestAstFacts, type AstFactInput } from '../ingest/code/astFunctionLevel';
 import { ingestDecisionComments, type DecisionCommentItem } from '../ingest/code/extractComments';
-import { pruneStaleCodeFacts } from '../ingest/code/pruneStaleCodeFacts';
 import { extractCommitRationale } from '../ingest/code/extractCommitRationale';
 import { noopLogger, type CaravanLogger } from '../logger';
-// typescript / analyzeWithProgram への依存は撤去。code graph は trail-db の activity_current_graphs、
+// typescript には依存しない。code graph は trail-db の activity_current_code_graphs、
 // decision comment は trail-db の activity_code_decision_comments（analyze-child が永続化）から読む。
 
 const SCOPE = 'code_incremental';
@@ -20,8 +16,6 @@ export interface CodeIncrementalResult {
   entities_inserted: number;
   edges_inserted: number;
   duration_ms: number;
-  /** ingestAstFacts が抽出した Function / File entity ID 集合。reconciliation で使用 */
-  current_entity_ids: Set<string>;
 }
 
 function readPipelineState(db: CaravanDbConnection): { last_processed_at: string } {
@@ -83,96 +77,6 @@ function readGraphUpdatedAt(db: CaravanDbConnection, repoName: string): string |
   }
 }
 
-/** HEAD のコミット SHA。解決できなければ null（取込自体は続行する）。 */
-function resolveHeadCommitSha(gitRoot: string, logger: CaravanLogger): string | null {
-  try {
-    return execFileSync(resolveGitExecutable(), ['rev-parse', 'HEAD'], { cwd: gitRoot, encoding: 'utf8' }).trim();
-  } catch (err) {
-    logger.error(`[anytime-memory] runCodeIncremental: failed to resolve HEAD commit`, err);
-    return null;
-  }
-}
-
-/**
- * 生 TrailGraph を trail.activity_current_graphs から読む。
- *
- * 旧版は analyzeWithProgram で TS 再解析していたが、同じ graph は analyze-child が
- * activity_current_graphs に保存済み。typescript 依存を断つため DB から読む。
- */
-function readTrailGraph(
-  db: CaravanDbConnection,
-  repoName: string,
-  logger: CaravanLogger,
-): AstFactInput['graph'] | null {
-  const graphStmt = db.prepare(
-    `SELECT g.graph_json FROM trail.activity_current_graphs g
-       JOIN trail.activity_repos r ON r.repo_id = g.repo_id
-      WHERE r.repo_name = ?`
-  );
-  try {
-    const row = graphStmt.get(repoName);
-    if (row) return JSON.parse(row['graph_json'] as string) as AstFactInput['graph'];
-    return null;
-  } catch (err) {
-    logger.error(
-      `[anytime-memory] runCodeIncremental: failed to read/parse activity_current_graphs (repo="${repoName}")`,
-      err
-    );
-    return null;
-  } finally {
-    graphStmt.free?.();
-  }
-}
-
-/**
- * ステップ 7: ingestAstFacts。
- *
- * 完走したかを `astFactsRan` で返す。ウォーターマークの前進条件がこれに依存する:
- * ここが走らない run で前進させると、migration 025 / 029 のようにウォーターマークの
- * 巻き戻しを再取込のトリガとして使うバックフィルが、再取込されないまま焼き切れる。
- */
-function runAstFactsStep(args: {
-  db: CaravanDbConnection;
-  repoName: string;
-  graph: AstFactInput['graph'] | null;
-  commit: { sha: string | null; recordedAt: string };
-  totals: CodeIngestTotals;
-  currentEntityIds: Set<string>;
-  failureDetails: string[];
-  logger: CaravanLogger;
-}): { astFactsRan: boolean; ok: boolean; factsFailed: number } {
-  const { db, repoName, graph, commit, totals, currentEntityIds, failureDetails, logger } = args;
-
-  if (graph) {
-    try {
-      const stats = ingestAstFacts({
-        db, repoName, graph, commitSha: commit.sha, recordedAt: commit.recordedAt, logger,
-      });
-      totals.items_processed += stats.facts_inserted;
-      totals.entities_inserted += stats.facts_inserted + stats.function_entities_upserted;
-      totals.edges_inserted += stats.edges_inserted;
-      for (const id of stats.current_entity_ids) currentEntityIds.add(id);
-      return { astFactsRan: true, ok: true, factsFailed: stats.facts_failed };
-    } catch (err) {
-      logger.error(`[anytime-memory] runCodeIncremental: ingestAstFacts failed`, err);
-      failureDetails.push(`ingestAstFacts: ${describeError(err)}`);
-      return { astFactsRan: false, ok: false, factsFailed: 0 };
-    }
-  }
-
-  // スキップではなく失敗として扱う。スキップ判定（3.）が読む activity_current_code_graphs と
-  // 実データの activity_current_graphs は別テーブルで、前者に行があり後者が空・破損という
-  // ズレが起こり得る。warn で流すと「取込ゼロなのに success」になり、ウォーターマークだけが
-  // 進む。
-  logger.error(
-    `[anytime-memory] runCodeIncremental: activity_current_graphs に TrailGraph が無い ` +
-      `(repo="${repoName}") — ingestAstFacts を実行できずウォーターマークを進めない`,
-    new Error('missing TrailGraph in activity_current_graphs')
-  );
-  failureDetails.push('ingestAstFacts: activity_current_graphs に TrailGraph が無い');
-  return { astFactsRan: false, ok: false, factsFailed: 0 };
-}
-
 /** trail.activity_code_decision_comments から抽出済み decision comment を読む。 */
 function readDecisionComments(db: CaravanDbConnection, repoName: string): DecisionCommentItem[] {
   const cStmt = db.prepare(
@@ -200,7 +104,7 @@ function readDecisionComments(db: CaravanDbConnection, repoName: string): Decisi
 }
 
 /**
- * ステップ 8: ingestDecisionComments（trail.activity_code_decision_comments を読む）。
+ * ステップ 5: ingestDecisionComments（trail.activity_code_decision_comments を読む）。
  * decision comment の AST 走査は analyze-child へ移設済み。ここでは抽出済みデータを
  * trail-db から読み caravan-book DB へ ingest するのみ（typescript 非依存）。
  */
@@ -224,7 +128,7 @@ function runDecisionCommentsStep(args: {
   }
 }
 
-/** ステップ 9: extractCommitRationale。 */
+/** ステップ 6: extractCommitRationale。 */
 function runCommitRationaleStep(args: {
   db: CaravanDbConnection;
   repoName: string;
@@ -252,23 +156,19 @@ function runCommitRationaleStep(args: {
 
 /**
  * Incremental pipeline that reads `trail.activity_current_code_graphs` and runs the
- * code ingest pipeline (fromTrailGraph, ingestAstFacts, ingestDecisionComments,
+ * code ingest pipeline (fromTrailGraph, ingestDecisionComments,
  * extractCommitRationale) when the graph has been updated since the last run.
  *
- * typescript には依存しない。生 TrailGraph は `trail.activity_current_graphs` から、decision
- * comment は `trail.activity_code_decision_comments`（analyze-child が永続化）から読む。
+ * typescript には依存しない。decision comment は `trail.activity_code_decision_comments`（analyze-child が永続化）から読む。
  *
  * The trail DB must already be ATTACHed as "trail" on `db`.
  */
 export async function runCodeIncremental(opts: {
   db: CaravanDbConnection;
   repoName: string;
-  tsconfigPath: string;
-  gitRoot: string;
   logger?: CaravanLogger;
 }): Promise<CodeIncrementalResult> {
-  // tsconfigPath は opts に残すが本処理では未使用（TS 再解析を撤去したため）。
-  const { db, repoName, gitRoot } = opts;
+  const { db, repoName } = opts;
   const logger = opts.logger ?? noopLogger;
   const startedAt = new Date().toISOString();
   const startMs = Date.now();
@@ -283,14 +183,14 @@ export async function runCodeIncremental(opts: {
     logger.info(
       `[anytime-memory] runCodeIncremental: no code graph found for repo "${repoName}" — skipping`
     );
-    return { status: 'skipped', items_processed: 0, entities_inserted: 0, edges_inserted: 0, duration_ms: 0, current_entity_ids: new Set() };
+    return { status: 'skipped', items_processed: 0, entities_inserted: 0, edges_inserted: 0, duration_ms: 0 };
   }
 
   if (graphUpdatedAt <= last_processed_at) {
     logger.info(
       `[anytime-memory] runCodeIncremental: graph not updated (updated_at=${graphUpdatedAt}, last_processed_at=${last_processed_at}) — skipping`
     );
-    return { status: 'skipped', items_processed: 0, entities_inserted: 0, edges_inserted: 0, duration_ms: 0, current_entity_ids: new Set() };
+    return { status: 'skipped', items_processed: 0, entities_inserted: 0, edges_inserted: 0, duration_ms: 0 };
   }
 
   // ── 3. Insert pipeline_run (running) ─────────────────────────────────────
@@ -304,19 +204,13 @@ export async function runCodeIncremental(opts: {
   // 持っており、partial の理由がどこにも残らなかった。
   const failureDetails: string[] = [];
 
-  // ── 4. git rev-parse HEAD ────────────────────────────────────────────────
-  const commitSha = resolveHeadCommitSha(gitRoot, logger);
-
   const recordedAt = new Date().toISOString();
 
-  // ── 5. 生 TrailGraph を trail.activity_current_graphs から読む ───────────────────────
-  const graph = readTrailGraph(db, repoName, logger);
-
-  // ── 6. ingestFromTrailGraph ──────────────────────────────────────────────
+  // ── 4. fromTrailGraph ────────────────────────────────────────────────────
   //
   // `graphIngestOk` は「この graph をコードグラフ由来の取込が消化しきったか」を表し、
-  // ウォーターマークの前進条件（10.）を決める。6. と 7. だけがコードグラフを消費するため、
-  // 8. / 9.（decision comment・commit rationale）の失敗はここに含めない。
+  // ウォーターマークの前進条件（7.）を決める。コードグラフを消費するのは 4. だけなので、
+  // 5. / 6.（decision comment・commit rationale）の失敗はここに含めない。
   let graphIngestOk = true;
   try {
     const stats = fromTrailGraph({ db, repoName, recordedAt, logger });
@@ -330,49 +224,12 @@ export async function runCodeIncremental(opts: {
     graphIngestOk = false;
   }
 
-  // ── 7. ingestAstFacts ────────────────────────────────────────────────────
-  // 失敗は `graphIngestOk` へも落とす（`hasIngestFailure` は run の status 判定専用）。
-  const currentEntityIds = new Set<string>();
-  const astResult = runAstFactsStep({
-    db,
-    repoName,
-    graph,
-    commit: { sha: commitSha, recordedAt },
-    totals,
-    currentEntityIds,
-    failureDetails,
-    logger,
-  });
-  const astFactsRan = astResult.astFactsRan;
-  if (!astResult.ok) {
-    hasIngestFailure = true;
-    graphIngestOk = false;
-  }
-
-  // ── 7b. 古い断面の整理 ───────────────────────────────────────────────────
-  // HEAD を解決できない run では最新断面を特定できず、fact の INSERT が 1 件でも失敗した run では
-  // 最新断面が欠けているので、どちらも消さない。整理の失敗は取込の
-  // 完走とは無関係なので、ウォーターマーク（graphIngestOk）には影響させない。
-  if (astResult.ok && astResult.factsFailed === 0 && commitSha !== null) {
-    try {
-      const pruned = pruneStaleCodeFacts(db, repoName, commitSha);
-      logger.info(
-        `[anytime-memory] runCodeIncremental: 古い断面を整理 (repo="${repoName}", ` +
-          `facts=${pruned.facts_deleted}, edges=${pruned.edges_repointed})`
-      );
-    } catch (err) {
-      logger.error(`[anytime-memory] runCodeIncremental: pruneStaleCodeFacts failed`, err);
-      failureDetails.push(`pruneStaleCodeFacts: ${describeError(err)}`);
-      hasIngestFailure = true;
-    }
-  }
-
-  // ── 8. ingestDecisionComments（trail.activity_code_decision_comments を読む）─────────
+  // ── 5. ingestDecisionComments（trail.activity_code_decision_comments を読む）─────────
   if (!runDecisionCommentsStep({ db, repoName, recordedAt, totals, logger })) {
     hasIngestFailure = true;
   }
 
-  // ── 9. extractCommitRationale ────────────────────────────────────────────
+  // ── 6. extractCommitRationale ────────────────────────────────────────────
   if (
     !runCommitRationaleStep({
       db,
@@ -387,36 +244,33 @@ export async function runCodeIncremental(opts: {
 
   const finalStatus = hasIngestFailure ? 'partial' : 'success';
 
-  // ── 10. UPDATE pipeline_state ────────────────────────────────────────────
+  // ── 7. UPDATE pipeline_state ────────────────────────────────────────────
   //
-  // ウォーターマークは、この graph をコードグラフ由来の取込（6. / 7.）が消化しきった run で
+  // ウォーターマークは、この graph をコードグラフ由来の取込（4.）が消化しきった run で
   // のみ前進させる。`last_processed_at` を省くと upsertPipelineState は既存値を据え置くので、
   // 次サイクルが同じ graph を再取込する。
   //
-  // 判定に `hasIngestFailure` を混ぜないのは、8. / 9.（decision comment・commit rationale）の
+  // 判定に `hasIngestFailure` を混ぜないのは、5. / 6.（decision comment・commit rationale）の
   // 失敗がウォーターマークの意味（＝どの graph まで取り込んだか）と無関係だからである。混ぜると
   // それらが恒久的に失敗する状態に入った時点でウォーターマークが永久に固まり、全量取込が毎
-  // サイクル回り続ける（9. は据え置き中 sinceCommittedAt=null で git 全履歴を走る）。
-  const advanceWatermark = astFactsRan && graphIngestOk;
-  if (!advanceWatermark) {
+  // サイクル回り続ける（6. は据え置き中 sinceCommittedAt=null で git 全履歴を走る）。
+  if (!graphIngestOk) {
     logger.warn?.(
       `[anytime-memory] runCodeIncremental: コードグラフ取込が完走しなかったため ` +
-        `ウォーターマークを据え置く (repo="${repoName}", astFactsRan=${astFactsRan}, ` +
-        `graphIngestOk=${graphIngestOk})`
+        `ウォーターマークを据え置く (repo="${repoName}")`
     );
   }
   upsertPipelineState(db, {
     status: 'idle',
-    last_processed_at: advanceWatermark ? graphUpdatedAt : undefined,
+    last_processed_at: graphIngestOk ? graphUpdatedAt : undefined,
   });
 
-  // ── 11. finalize pipeline_run ────────────────────────────────────────────
+  // ── 8. finalize pipeline_run ────────────────────────────────────────────
   ledger.finish(finalStatus, totals, failureDetails.join('\n'));
 
   return {
     status: finalStatus,
     ...totals,
     duration_ms: Date.now() - startMs,
-    current_entity_ids: currentEntityIds,
   };
 }

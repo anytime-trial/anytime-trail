@@ -59,8 +59,6 @@ export type { PipelineWatchdogResult } from './pipeline/pipelineWatchdog';
 export type { CodeIncrementalResult } from './pipeline/runCodeIncremental';
 export { runBugHistoryIncremental } from './pipeline/runBugHistoryIncremental';
 export type { BugHistoryIncrementalResult } from './pipeline/runBugHistoryIncremental';
-export { ingestAstFacts } from './ingest/code/astFunctionLevel';
-export type { AstFactInput, AstFactStats } from './ingest/code/astFunctionLevel';
 export type { IngestDecisionCommentsInput, ExtractCommentsStats, DecisionCommentItem } from './ingest/code/extractComments';
 export { extractCommitRationale } from './ingest/code/extractCommitRationale';
 export type { ExtractRationaleInput, ExtractRationaleStats } from './ingest/code/extractCommitRationale';
@@ -103,9 +101,6 @@ export type { ExplainDriftResult, DriftSourceEvidence } from './retrieve/explain
 
 export { runDriftDetection } from './pipeline/runDriftDetection';
 export type { DriftDetectionResult } from './pipeline/runDriftDetection';
-
-export { runCodeReconciliation } from './pipeline/runCodeReconciliation';
-export type { CodeReconciliationResult } from './pipeline/runCodeReconciliation';
 
 export { PipelineStatusWriter } from './status/PipelineStatusWriter';
 export type {

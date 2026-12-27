@@ -160,7 +160,7 @@ describe('migration 023/024 (table prefix)', () => {
     // seed（relation_types 24 件。025 の defines と 029 の calls / extends を含む）が
     // 新名テーブルに引き継がれている
     const count = db.exec('SELECT COUNT(*) FROM caravan_relation_types')[0]?.values[0][0];
-    expect(count).toBe(24);
+    expect(count).toBe(21);
 
     close();
   }, 30000);
