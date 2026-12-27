@@ -66,6 +66,8 @@ export interface AstFactInput {
 
 export interface AstFactStats {
   facts_inserted: number;
+  /** INSERT に失敗して取り込めなかった fact の数。0 でなければ断面は欠けている。 */
+  facts_failed: number;
   edges_inserted: number;
   function_entities_upserted: number;
 }
@@ -438,6 +440,7 @@ function ingestAstEdge(args: {
     );
     if (db.getRowsModified() > 0) stats.facts_inserted += 1;
   } catch (err) {
+    stats.facts_failed += 1;
     logger.error(
       `[anytime-memory] astFunctionLevel: failed to insert fact type="${factType}" ` +
         `file="${filePath}" value="${factValue}"`,
@@ -511,7 +514,7 @@ function ingestAstEdge(args: {
 export function ingestAstFacts(input: AstFactInput): AstFactStats & { current_entity_ids: Set<string> } {
   const { db, repoName, graph, commitSha, recordedAt, logger } = input;
 
-  const stats: AstFactStats = { facts_inserted: 0, edges_inserted: 0, function_entities_upserted: 0 };
+  const stats: AstFactStats = { facts_inserted: 0, facts_failed: 0, edges_inserted: 0, function_entities_upserted: 0 };
   const currentEntityIds = new Set<string>();
 
   // ── Build internal file path set ─────────────────────────────────────────

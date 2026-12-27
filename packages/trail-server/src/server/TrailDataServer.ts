@@ -579,8 +579,8 @@ export class TrailDataServer {
   }
 
   /**
-   * live ログの刈り込みタイマー。刈るのは system run（daemon / 拡張の垂れ流し）に
-   * 限られ、analyzer の run に紐づく調査用ログは対象外（LogService.cleanup 参照）。
+   * live ログと run 行の刈り込みタイマー。ログは system run（daemon / 拡張の垂れ流し）の分だけを、
+   * run 行は全 wave を期限で刈る。ログが残る run は消さない（LogService.cleanup 参照）。
    */
   private startLogCleanupTimer(): void {
     if (this.logCleanupTimer) return;

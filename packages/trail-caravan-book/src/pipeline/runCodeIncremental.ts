@@ -5,6 +5,7 @@ import { describeError, PipelineRunLedger } from './PipelineRunLedger';
 import { fromTrailGraph } from '../ingest/code/fromTrailGraph';
 import { ingestAstFacts, type AstFactInput } from '../ingest/code/astFunctionLevel';
 import { ingestDecisionComments, type DecisionCommentItem } from '../ingest/code/extractComments';
+import { pruneStaleCodeFacts } from '../ingest/code/pruneStaleCodeFacts';
 import { extractCommitRationale } from '../ingest/code/extractCommitRationale';
 import { noopLogger, type CaravanLogger } from '../logger';
 // typescript / analyzeWithProgram への依存は撤去。code graph は trail-db の activity_current_graphs、
@@ -139,7 +140,7 @@ function runAstFactsStep(args: {
   currentEntityIds: Set<string>;
   failureDetails: string[];
   logger: CaravanLogger;
-}): { astFactsRan: boolean; ok: boolean } {
+}): { astFactsRan: boolean; ok: boolean; factsFailed: number } {
   const { db, repoName, graph, commit, totals, currentEntityIds, failureDetails, logger } = args;
 
   if (graph) {
@@ -151,11 +152,11 @@ function runAstFactsStep(args: {
       totals.entities_inserted += stats.facts_inserted + stats.function_entities_upserted;
       totals.edges_inserted += stats.edges_inserted;
       for (const id of stats.current_entity_ids) currentEntityIds.add(id);
-      return { astFactsRan: true, ok: true };
+      return { astFactsRan: true, ok: true, factsFailed: stats.facts_failed };
     } catch (err) {
       logger.error(`[anytime-memory] runCodeIncremental: ingestAstFacts failed`, err);
       failureDetails.push(`ingestAstFacts: ${describeError(err)}`);
-      return { astFactsRan: false, ok: false };
+      return { astFactsRan: false, ok: false, factsFailed: 0 };
     }
   }
 
@@ -169,7 +170,7 @@ function runAstFactsStep(args: {
     new Error('missing TrailGraph in activity_current_graphs')
   );
   failureDetails.push('ingestAstFacts: activity_current_graphs に TrailGraph が無い');
-  return { astFactsRan: false, ok: false };
+  return { astFactsRan: false, ok: false, factsFailed: 0 };
 }
 
 /** trail.activity_code_decision_comments から抽出済み decision comment を読む。 */
@@ -346,6 +347,24 @@ export async function runCodeIncremental(opts: {
   if (!astResult.ok) {
     hasIngestFailure = true;
     graphIngestOk = false;
+  }
+
+  // ── 7b. 古い断面の整理 ───────────────────────────────────────────────────
+  // HEAD を解決できない run では最新断面を特定できず、fact の INSERT が 1 件でも失敗した run では
+  // 最新断面が欠けているので、どちらも消さない。整理の失敗は取込の
+  // 完走とは無関係なので、ウォーターマーク（graphIngestOk）には影響させない。
+  if (astResult.ok && astResult.factsFailed === 0 && commitSha !== null) {
+    try {
+      const pruned = pruneStaleCodeFacts(db, repoName, commitSha);
+      logger.info(
+        `[anytime-memory] runCodeIncremental: 古い断面を整理 (repo="${repoName}", ` +
+          `facts=${pruned.facts_deleted}, edges=${pruned.edges_repointed})`
+      );
+    } catch (err) {
+      logger.error(`[anytime-memory] runCodeIncremental: pruneStaleCodeFacts failed`, err);
+      failureDetails.push(`pruneStaleCodeFacts: ${describeError(err)}`);
+      hasIngestFailure = true;
+    }
   }
 
   // ── 8. ingestDecisionComments（trail.activity_code_decision_comments を読む）─────────

@@ -279,6 +279,62 @@ describe('runCodeIncremental', () => {
     });
   });
 
+  describe('古い断面の整理', () => {
+    const insertOldFact = (db: BetterSqlite3CaravanDb): void => {
+      db.run(
+        `INSERT INTO caravan_code_facts (id, repo_name, file_path, fact_type, fact_value, commit_sha, recorded_at)
+         VALUES ('old-fact', ?, 'src/removed.ts', 'imports', 'x', 'old-sha', '2026-01-01T00:00:00.000Z')`,
+        [REPO],
+      );
+    };
+    const oldFactCount = (db: BetterSqlite3CaravanDb): unknown =>
+      db.exec(`SELECT COUNT(*) FROM caravan_code_facts WHERE id = 'old-fact'`)[0]?.values[0]?.[0];
+
+    it.each([
+      ['HEAD を解決できれば前のコミットの断面を消す', process.cwd(), 0],
+      ['HEAD を解決できなければ最新断面を特定できないので残す', '/fake/root', 1],
+    ])('%s', async (_name, gitRoot, expected) => {
+      const memDb = makeCaravanDb();
+      const trailDb = makeTrailDb();
+      insertCodeGraph(trailDb, REPO, GRAPH_UPDATED_AT);
+      attachTrailDbFromHandle(memDb, trailDb);
+      insertOldFact(memDb);
+
+      const result = await runCodeIncremental({
+        db: memDb, repoName: REPO, tsconfigPath: '/fake/tsconfig.json', gitRoot, logger: silentLogger,
+      });
+
+      expect(result.status).toBe('success');
+      expect(oldFactCount(memDb)).toBe(expected);
+    });
+
+    it('fact の一部を取り込めなかった run では古い断面を残す', async () => {
+      const memDb = makeCaravanDb();
+      const trailDb = makeTrailDb();
+      insertCodeGraph(trailDb, REPO, GRAPH_UPDATED_AT);
+      const twoCalls = {
+        ...RAW_TRAIL_GRAPH,
+        edges: [
+          ...RAW_TRAIL_GRAPH.edges,
+          { source: 'src/index.ts#myFunc', target: 'src/index.ts', type: 'call' as const },
+        ],
+      };
+      trailDb.run('UPDATE activity_current_graphs SET graph_json = ?', [JSON.stringify(twoCalls)]);
+      attachTrailDbFromHandle(memDb, trailDb);
+      insertOldFact(memDb);
+      memDb.run(`
+        CREATE TRIGGER fail_one BEFORE INSERT ON caravan_code_facts WHEN NEW.symbol_path IS NOT NULL
+        BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+
+      await runCodeIncremental({
+        db: memDb, repoName: REPO, tsconfigPath: '/fake/tsconfig.json', gitRoot: process.cwd(), logger: silentLogger,
+      });
+
+      expect(memDb.exec('SELECT COUNT(*) FROM caravan_code_facts')[0]?.values[0]?.[0]).toBe(2);
+      expect(oldFactCount(memDb)).toBe(1);
+    });
+  });
+
   describe('status=skipped on 2nd run when graph unchanged', () => {
     it('skips if updated_at has not changed since last run', async () => {
       const memDb = makeCaravanDb();

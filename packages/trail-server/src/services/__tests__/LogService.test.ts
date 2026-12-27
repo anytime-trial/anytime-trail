@@ -48,7 +48,7 @@ describe('LogService', () => {
     // リグレッション: 保持期限を廃止すると caravan_pipeline_run_logs が無制限に増える
     // （daemon が全ログを system run へ集約し続けるため）。一方 analyzer の run に
     // 紐づく調査用ログは「あとから失敗理由を追う」本機能の目的そのものなので
-    // 消してはいけない。刈り込みは run_id = systemRunId に限定する。
+    // 消してはいけない。刈り込みは wave = 'system' の run に限定する。
     const db = makeLogDb();
     const svc = new LogService(db, SYSTEM_RUN_ID);
 
@@ -79,5 +79,59 @@ describe('LogService', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.[0]).toBe('analyzer-run');
     expect(rows[0]?.[1]).toBe('analyzer log');
+  });
+
+  const daysAgo = (days: number): string => new Date(Date.now() - days * 24 * 3600 * 1000).toISOString();
+
+  function insertRun(
+    db: ReturnType<typeof makeLogDb>,
+    run: { id: string; wave: string; status: string; startedAt: string },
+  ): void {
+    db.run(
+      `INSERT INTO caravan_pipeline_runs (id, scope, wave, tier, started_at, status)
+       VALUES (?, 'scope', ?, 0, ?, ?)`,
+      [run.id, run.wave, run.startedAt, run.status],
+    );
+  }
+
+  function insertLog(db: ReturnType<typeof makeLogDb>, runId: string, level: string, timestamp: string): void {
+    db.run(
+      `INSERT INTO caravan_pipeline_run_logs (run_id, timestamp, level, source, component, message)
+       VALUES (?, ?, ?, 'daemon', 'X', 'm')`,
+      [runId, timestamp, level],
+    );
+  }
+
+  it('cleanup() は再起動前の system run に残った live ログも刈る', () => {
+    // リグレッション: 対象を現在の systemRunId に限っていたため、daemon を再起動するたびに
+    // 前のセッションのログが保持期限の対象から外れ、無期限に残っていた。
+    const db = makeLogDb();
+    insertRun(db, { id: 'prev-system', wave: 'system', status: 'success', startedAt: daysAgo(100) });
+    insertLog(db, 'prev-system', 'info', daysAgo(60));
+    insertLog(db, 'prev-system', 'info', daysAgo(10));
+    insertLog(db, 'prev-system', 'error', daysAgo(60));
+    insertLog(db, 'prev-system', 'error', daysAgo(95));
+
+    new LogService(db, SYSTEM_RUN_ID).cleanup();
+
+    const rows = db.exec('SELECT level, timestamp > ? FROM caravan_pipeline_run_logs ORDER BY id', [daysAgo(30)]);
+    expect(rows[0]?.values).toEqual([['info', 1], ['error', 0]]);
+  });
+
+  it('cleanup() は期限切れの run を消し、実行中・期限内・ログが残る run は残す', () => {
+    const db = makeLogDb();
+    insertRun(db, { id: 'ok-old', wave: 'primary', status: 'success', startedAt: daysAgo(31) });
+    insertRun(db, { id: 'ok-new', wave: 'primary', status: 'success', startedAt: daysAgo(29) });
+    insertRun(db, { id: 'err-60', wave: 'primary', status: 'error', startedAt: daysAgo(60) });
+    insertRun(db, { id: 'err-91', wave: 'primary', status: 'error', startedAt: daysAgo(91) });
+    insertRun(db, { id: 'running-old', wave: 'primary', status: 'running', startedAt: daysAgo(200) });
+    insertRun(db, { id: 'with-log', wave: 'memory', status: 'success', startedAt: daysAgo(200) });
+    insertLog(db, 'with-log', 'info', daysAgo(200));
+
+    new LogService(db, SYSTEM_RUN_ID).cleanup();
+
+    const rows = db.exec('SELECT id FROM caravan_pipeline_runs WHERE id <> ? ORDER BY id', [SYSTEM_RUN_ID]);
+    expect(rows[0]?.values.map((r) => r[0])).toEqual(['err-60', 'ok-new', 'running-old', 'with-log']);
+    expect(db.exec('SELECT COUNT(*) FROM caravan_pipeline_run_logs')[0]?.values[0]?.[0]).toBe(1);
   });
 });
