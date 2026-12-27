@@ -1,6 +1,6 @@
 /** 値をログに出してはいけない項目名（認証ヘッダーや鍵）。`inputTokens` のような集計値は含めない。 */
 const SECRET_KEY =
-  /^(?:(?:proxy-)?authorization|(?:set-)?cookie|token|jwt|credentials?|.*(?:password|passwd|secret|api[-_]?key|private[-_]?key|role[-_]?key|(?:access|refresh|auth|id|bearer)[-_]?token))$/i;
+  /^(?:(?:proxy-)?authorization|(?:set-)?cookie|jwt|credentials?|.*(?:password|passwd|secret|token|(?:api|access|private|role|service)[-_]?key))$/i;
 
 function redactSecret(key: string, value: unknown): unknown {
   return SECRET_KEY.test(key) ? '[REDACTED]' : value;

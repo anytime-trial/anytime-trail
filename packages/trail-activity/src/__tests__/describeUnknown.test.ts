@@ -33,13 +33,21 @@ describe('describeUnknown の機密項目', () => {
       status: 401,
       tokens: 12,
       config: { headers: { Authorization: 'Bearer abc', 'x-api-key': 'k1' }, service_role_key: 'k2' },
-      items: [{ password: 'p', accessToken: 'a' }],
+      items: [{ password: 'p', accessToken: 'a', secretAccessKey: 's', GITHUB_TOKEN: 'g', inputTokens: 5 }],
     });
     expect(JSON.parse(text)).toEqual({
       status: 401,
       tokens: 12,
       config: { headers: { Authorization: '[REDACTED]', 'x-api-key': '[REDACTED]' }, service_role_key: '[REDACTED]' },
-      items: [{ password: '[REDACTED]', accessToken: '[REDACTED]' }],
+      items: [
+        {
+          password: '[REDACTED]',
+          accessToken: '[REDACTED]',
+          secretAccessKey: '[REDACTED]',
+          GITHUB_TOKEN: '[REDACTED]',
+          inputTokens: 5,
+        },
+      ],
     });
   });
 });

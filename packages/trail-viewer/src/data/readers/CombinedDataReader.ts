@@ -234,19 +234,15 @@ interface CommitChartRow {
   lines_deleted: number | null;
 }
 
-/** 同じリポジトリの同じコミットを 1 件にまとめる（最初の行を残す）。 */
-function uniqueCommits<T extends { readonly repoName: string; readonly commitHash: string }>(rows: readonly T[]): T[] {
-  const byId = new Map<string, T>();
-  for (const r of rows) {
-    const id = `${r.repoName}:${r.commitHash}`;
-    if (!byId.has(id)) byId.set(id, r);
+/** 同じリポジトリの同じコミットを飛ばしながら返す（最初の行を残す）。 */
+function* uniqueCommits<T>(rows: readonly T[], repoAndHash: (row: T) => readonly [string, string]): Generator<T> {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const id = repoAndHash(row).join(':');
+    if (seen.has(id)) continue;
+    seen.add(id);
+    yield row;
   }
-  return [...byId.values()];
-}
-
-function extractPrefix(subject: string): string {
-  const m = /^([a-z]+)(?:\([^)]*\))?!?:\s/i.exec(subject);
-  return m ? m[1].toLowerCase() : 'other';
 }
 
 /** コミットを、期間と種別（feat / fix など）ごとに数える。 */
@@ -256,11 +252,10 @@ function aggregateCommitPrefixes(rows: readonly CommitChartRow[], periodKey: (da
 } {
   const prefixMap = new Map<string, { count: number; linesAdded: number; linesDeleted: number }>();
   const regressionByPeriodMap = new Map<string, number>();
-  const commits = uniqueCommits(rows.map((row) => ({ row, repoName: row.repo_name ?? '', commitHash: row.commit_hash })));
-  for (const { row } of commits) {
+  for (const row of uniqueCommits(rows, (r) => [r.repo_name ?? '', r.commit_hash])) {
     const subject = (row.commit_message ?? row.subject ?? '').split('\n')[0];
     const p = periodKey(toJstDate(row.committed_at));
-    const key = `${p}::${extractPrefix(subject)}`;
+    const key = `${p}::${extractCommitPrefix(subject)}`;
     const e = prefixMap.get(key) ?? { count: 0, linesAdded: 0, linesDeleted: 0 };
     e.count++;
     e.linesAdded += row.lines_added ?? 0;
@@ -528,7 +523,7 @@ export class CombinedDataReader {
         fetchBaselineCommits(),
       ]);
 
-      const commitBaseline = aggregateCommitBaseline(uniqueCommits(baselineRowsRaw));
+      const commitBaseline = aggregateCommitBaseline([...uniqueCommits(baselineRowsRaw, (r) => [r.repoName, r.commitHash])]);
 
       const errorRate = [...errByPeriodTool.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
