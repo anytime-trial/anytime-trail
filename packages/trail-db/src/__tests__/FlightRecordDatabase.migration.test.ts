@@ -233,7 +233,7 @@ describe('FlightRecordDatabase.destructiveMigrateFromTrailDb', () => {
     }
   });
 
-  describe('acceptance_records / pr_reviews 系（2026-08-07 追加移設）', () => {
+  describe('pr_reviews 系（2026-08-07 追加移設）', () => {
     function withLegacyTables(
       setup: (trail: import('better-sqlite3').Database) => void,
       run: (db: FlightRecordDatabase, trailDbPath: string) => void,
@@ -253,80 +253,6 @@ describe('FlightRecordDatabase.destructiveMigrateFromTrailDb', () => {
         fs.rmSync(tempDir, { recursive: true, force: true });
       }
     }
-
-    const ACCEPTANCE_DDL = `CREATE TABLE acceptance_records (
-      commit_sha TEXT NOT NULL, route TEXT NOT NULL, repo_name TEXT NOT NULL DEFAULT '',
-      verdict TEXT NOT NULL, decided_by TEXT NOT NULL, decided_at TEXT,
-      farm_run_ref TEXT NOT NULL DEFAULT '', failed_tests TEXT NOT NULL DEFAULT '[]',
-      vrt_diff INTEGER NOT NULL DEFAULT 0, quarantined_count INTEGER NOT NULL DEFAULT 0,
-      notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-      PRIMARY KEY (commit_sha, route))`;
-
-    it('acceptance_records は (commit_sha, route) キーでコピー・検証後に退避 → DROP される', () => {
-      withLegacyTables(
-        (trail) => {
-          trail.exec(ACCEPTANCE_DDL);
-          trail
-            .prepare(
-              `INSERT INTO acceptance_records (commit_sha, route, verdict, decided_by, decided_at, created_at, updated_at)
-               VALUES ('abc', 'machine', 'pass', 'farm', ?, ?, ?)`,
-            )
-            .run(TS, TS, TS);
-        },
-        (db, trailDbPath) => {
-          const result = db.destructiveMigrateFromTrailDb();
-          expect(result?.status).toBe('migrated');
-          expect(result?.copiedRows['acceptance_records']).toBe(1);
-          expect(db.listAcceptanceRecords()).toHaveLength(1);
-          expect(trailTables(trailDbPath)).toEqual([]);
-          // 退避テーブルの実在（trailTables は 3 プレフィクス限定のため直接確認）
-          const trail = openBetterSqlite3(trailDbPath, { readonly: true });
-          try {
-            const backup = trail
-              .prepare(`SELECT COUNT(*) c FROM acceptance_records__pre_move_backup`)
-              .get() as { c: number };
-            expect(backup.c).toBe(1);
-          } finally {
-            trail.close();
-          }
-        },
-      );
-    });
-
-    it('acceptance_records の衝突キーで列が不一致なら DROP せず verification_failed（機械マージしない）', () => {
-      withLegacyTables(
-        (trail) => {
-          trail.exec(ACCEPTANCE_DDL);
-          trail
-            .prepare(
-              `INSERT INTO acceptance_records (commit_sha, route, verdict, decided_by, decided_at, created_at, updated_at)
-               VALUES ('abc', 'machine', 'fail', 'farm', ?, ?, ?)`,
-            )
-            .run(TS, TS, TS);
-        },
-        (db, trailDbPath) => {
-          // memory 側に同一キーで verdict の異なる行を先に作る
-          db.upsertAcceptanceRecord({
-            commitSha: 'abc',
-            route: 'machine',
-            verdict: 'pass',
-            decidedBy: 'farm',
-            decidedAt: TS,
-          });
-          const result = db.destructiveMigrateFromTrailDb();
-          expect(result?.status).toBe('verification_failed');
-          expect(result?.missingRows['acceptance_records']).toBe(1);
-          // 非破壊: trail 側テーブルが残る（memory 側の行も上書きされない）
-          const trail = openBetterSqlite3(trailDbPath, { readonly: true });
-          try {
-            expect((trail.prepare(`SELECT COUNT(*) c FROM acceptance_records`).get() as { c: number }).c).toBe(1);
-          } finally {
-            trail.close();
-          }
-          expect(db.listAcceptanceRecords()[0]?.verdict).toBe('pass');
-        },
-      );
-    });
 
     it('pr_reviews 系は 0 行のときだけ回収され、行が在ると DROP されず verification_failed になる', () => {
       withLegacyTables(

@@ -38,7 +38,6 @@ describe('リネーム対応表', () => {
       expect(to).toBe(`caravan_${from}`);
     }
     expect(CARAVAN_FLIGHT_RECORD_RENAMES.map((r) => r.from).sort()).toEqual([
-      'acceptance_records',
       'doctrine_judgments',
       'flight_reviews',
       'instruction_sessions',

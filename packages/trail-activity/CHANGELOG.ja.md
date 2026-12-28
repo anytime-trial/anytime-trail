@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+
+### 削除
+
+- 受入台帳の型（`AcceptanceRecord` など）、`IAcceptanceRepository`、`caravan_acceptance_records` の DDL を削除しました。`activity.db` に旧テーブル `acceptance_records` が残っていれば、DB の初期化時に消します。
 ## [2.4.2] - 2026-12-27
 
 ### 追加

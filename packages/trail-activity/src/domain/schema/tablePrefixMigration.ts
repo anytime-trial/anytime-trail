@@ -64,7 +64,6 @@ export const ACTIVITY_TABLE_RENAMES: readonly TableRename[] = withPrefix('activi
 /** caravan-book.db 所在の Flight Record 系（runner の _migrations 管理外のため、
  *  023 マイグレーションでなく owner / サイドカーの open 経路で改名する）。 */
 export const CARAVAN_FLIGHT_RECORD_RENAMES: readonly TableRename[] = withPrefix('caravan_', [
-  'acceptance_records',
   'doctrine_judgments',
   'flight_reviews',
   'instruction_sessions',

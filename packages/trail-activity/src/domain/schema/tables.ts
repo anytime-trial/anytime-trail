@@ -636,32 +636,6 @@ export const CREATE_USER_FEEDBACK_INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_user_feedback_entries_occurred_at ON activity_user_feedback_entries(occurred_at)`,
 ];
 
-// 自律受入基盤 S5 (受入台帳): develop マージコミット単位の受入記録。
-// FK を張らない: farm（受入ファーム）の書き込みは Trail のコミット取込（activity_session_commits）より
-// 先に届くため（caravan_flight_reviews / activity_safe_points と同方針）。
-// 冪等性: (commit_sha, route) を PK とし UPSERT（farm の再実行・多重記録を吸収）。
-// verdict='not_run' はファーム自体の実行失敗（環境要因）で、合格でも不合格でもない（要件書 §9）。
-export const CREATE_ACCEPTANCE_RECORDS = `CREATE TABLE IF NOT EXISTS caravan_acceptance_records (
-  commit_sha TEXT NOT NULL,
-  route TEXT NOT NULL CHECK (route IN ('auto', 'machine', 'human')),
-  repo_name TEXT NOT NULL DEFAULT '',
-  verdict TEXT NOT NULL DEFAULT 'pending' CHECK (verdict IN ('pass', 'fail', 'pending', 'not_run')),
-  decided_by TEXT NOT NULL DEFAULT 'farm' CHECK (decided_by IN ('farm', 'human')),
-  decided_at TEXT CHECK (decided_at IS NULL OR decided_at GLOB ${TS_GLOB_MS} OR decided_at GLOB ${TS_GLOB_NO_MS}),
-  farm_run_ref TEXT NOT NULL DEFAULT '',
-  failed_tests TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(failed_tests)),
-  vrt_diff INTEGER NOT NULL DEFAULT 0 CHECK (vrt_diff IN (0, 1)),
-  quarantined_count INTEGER NOT NULL DEFAULT 0,
-  notes TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL CHECK (created_at GLOB ${TS_GLOB_MS} OR created_at GLOB ${TS_GLOB_NO_MS}),
-  updated_at TEXT NOT NULL CHECK (updated_at GLOB ${TS_GLOB_MS} OR updated_at GLOB ${TS_GLOB_NO_MS}),
-  PRIMARY KEY (commit_sha, route)
-) STRICT`;
-
-export const CREATE_ACCEPTANCE_INDEXES = [
-  `CREATE INDEX IF NOT EXISTS idx_acceptance_records_decided_at ON caravan_acceptance_records(decided_at)`,
-];
-
 // ドクトリン接地判断の並走記録 (D1)。中間承認の直前のエージェント判断と人の判断を
 // 突合し一致率を計測する。session_id は sessions(id) への FK を張らない
 // (セッション取込は import ラグで数十分遅延し、判断記録が先行するため)。
@@ -892,7 +866,7 @@ export const CREATE_BOUNDARY_DRIFT_INDEXES = [
 // 自動判定する方式は「進めて」で始まる新規指示と継続を原理的に区別できないため採らない。
 //
 // sessions への FK を張らない: log.md の取り込みはセッション取込（import ラグ数十分）より先行し得る
-// （caravan_flight_reviews / activity_user_feedback_entries / caravan_acceptance_records と同方針）。表示側は欠損に耐える。
+// （caravan_flight_reviews / activity_user_feedback_entries と同方針）。表示側は欠損に耐える。
 export const CREATE_INSTRUCTIONS = `CREATE TABLE IF NOT EXISTS caravan_instructions (
   id TEXT PRIMARY KEY,
   workspace_path TEXT NOT NULL DEFAULT '',
