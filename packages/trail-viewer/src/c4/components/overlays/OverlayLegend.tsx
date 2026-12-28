@@ -15,7 +15,6 @@ interface OverlayLegendProps {
   readonly overlay: MetricOverlay;
   readonly isDark: boolean;
   readonly dsmMax?: number;
-  readonly sizeMax?: number;
   readonly communityLegend?: readonly CommunityLegendItem[];
   readonly communityTitle?: string;
   readonly inline?: boolean;
@@ -29,7 +28,6 @@ export function OverlayLegend(props: Readonly<OverlayLegendProps>): React.ReactE
     overlay: props.overlay,
     isDark: props.isDark,
     dsmMax: props.dsmMax,
-    sizeMax: props.sizeMax,
     communityLegend: props.communityLegend,
     communityTitle: props.communityTitle,
     inline: props.inline,

@@ -1,0 +1,150 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+
+import { openCaravanBookDb, type CaravanBookDb } from '../../src/db/connection';
+import { runJudgmentLogIncremental } from '../../src/pipeline/runJudgmentLogIncremental';
+import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
+
+// log.md のレビュー指摘を DB へ入れる（spec 31.trail/24 §8、受け入れ基準 §8.5）
+
+const S = '11111111-1111-4111-8111-111111111111';
+const SHA = 'abcdef1234567890abcdef1234567890abcdef12';
+const noop = { info: () => {}, error: () => {} };
+
+const BASE = [
+  '## 2026-12-28 01:00 レビュー記録', '', `セッション ID: ${S}（時刻は UTC）`, '',
+  '- 指摘: #1 null 参照（warn、logic、`packages/a/src/foo.ts:12`、合意: Codex が挙げ、Claude が confirm）',
+  '  - 問題: 落ちる',
+  '- 指摘: #2 関数分割（warn、design、`packages/a/src/bar.ts:4`、係争: 1 か所）',
+  '- 指摘: #3 命名（info、naming、`packages/a/src/baz.ts`、未検証: Claude）', '',
+].join('\n');
+const block = (...items: string[]): string =>
+  ['', '## 2026-12-28 02:00 判断ログ', '', `セッション ID: ${S}（時刻は UTC）`, '', ...items, ''].join('\n');
+
+let dir: string;
+let file: string;
+let book: CaravanBookDb;
+
+const query = (sql: string): readonly (readonly unknown[])[] => book.db.exec(sql)[0]?.values ?? [];
+const findings = (): readonly (readonly unknown[])[] =>
+  query(`SELECT finding_text, disposition, addressed_commit_sha, addressed_at IS NOT NULL FROM caravan_review_findings ORDER BY finding_index`);
+
+async function ingest(text: string): Promise<void> {
+  fs.writeFileSync(file, text);
+  const result = await runJudgmentLogIncremental({ db: book.db, tasksDir: dir, workspacePath: dir, logger: noop });
+  expect(result.items_failed).toBe(0);
+}
+
+beforeEach(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jl-reviews-'));
+  const task = path.join(dir, 'TASK-20261228-x');
+  fs.mkdirSync(task);
+  file = path.join(task, 'log.md');
+  book = await openCaravanBookDb(':memory:');
+});
+afterEach(() => {
+  book.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+it('ブロックをレビュー 1 件、項目を指摘 1 件にし、対象・信頼区分を入れる', async () => {
+  await ingest(BASE);
+  expect(query(`SELECT source_kind, source_ref, source_path, reviewer, trust, severity_overall, reviewed_at FROM caravan_reviews`)).toEqual([
+    ['judgment_log', `${S}#TASK-20261228-x:L1`, file, 'claude+codex', 'external', 'warn', '2026-12-28T01:00:00.000Z'],
+  ]);
+  expect(query(`SELECT severity, category, target_file_path, target_line_start, extracted_by FROM caravan_review_findings ORDER BY finding_index`)).toEqual([
+    ['warn', 'logic', 'packages/a/src/foo.ts', 12, 'parser:judgment_log'],
+    ['warn', 'design', 'packages/a/src/bar.ts', 4, 'parser:judgment_log'],
+    ['info', 'naming', 'packages/a/src/baz.ts', null, 'parser:judgment_log'],
+  ]);
+  expect(query(`SELECT COUNT(*) FROM caravan_review_findings f JOIN caravan_reviews r ON r.id = f.review_id`)).toEqual([[3]]);
+});
+
+it('指摘の無いブロックからはレビューを作らない', async () => {
+  await ingest(block('- 決定: マージ前レビューの指摘なし（code-reviewer）'));
+  expect(query(`SELECT COUNT(*) FROM caravan_reviews`)).toEqual([[0]]);
+});
+
+it('追記して読み直しても ID が変わらず、自動照合のリンクと最初に見た時刻を保つ', async () => {
+  await ingest(BASE);
+  const ids = query(`SELECT id, recorded_at FROM caravan_review_findings ORDER BY id`);
+  book.db.run(`UPDATE caravan_review_findings SET addressed_commit_sha = 'auto', addressed_at = '2026-12-28T03:00:00.000Z' WHERE finding_index = 5`);
+  await ingest(BASE + block('- 却下: レビュー指摘 #2。理由: 1 か所だけ'));
+  expect(query(`SELECT id, recorded_at FROM caravan_review_findings ORDER BY id`)).toEqual(ids);
+  expect(findings()).toEqual([
+    ['null 参照\n\n落ちる', null, 'auto', 1],
+    ['関数分割', 'dismissed', null, 1],
+    ['命名', null, null, 0],
+  ]);
+});
+
+it('レビュー対処の番号が、同じ log.md の指摘を対処済みにし、根拠と出所を残す', async () => {
+  await ingest(BASE + block(`- レビュー対処: #1 → ${SHA}`));
+  expect(findings()[0]).toEqual(['null 参照\n\n落ちる', 'fixed', SHA, 1]);
+  expect(query(`SELECT addressed_signals_json, addressed_source_path FROM caravan_review_findings WHERE finding_index = 5`)).toEqual([
+    ['["judgment_log"]', file],
+  ]);
+});
+
+it('直した・却下した指摘は未対処の一覧に出ず、残りは出る', async () => {
+  await ingest(BASE + block('- 決定: 指摘 #1 を直した', '- 却下: 指摘 #2。理由: 1 か所', '- 残り: 指摘 #3 は次回'));
+  expect(listUnaddressedReviewFindings({ db: book.db }).map((f) => f.target_file_path)).toEqual(['packages/a/src/baz.ts']);
+});
+
+it('対処の行が消えたら未対処へ戻し、指摘の行が消えたらレビューごと消す', async () => {
+  await ingest(BASE + block(`- レビュー対処: #1 → ${SHA}`));
+  await ingest(BASE);
+  expect(findings()[0]).toEqual(['null 参照\n\n落ちる', null, null, 0]);
+  expect(query(`SELECT addressed_signals_json, addressed_source_path FROM caravan_review_findings WHERE finding_index = 5`)).toEqual([[null, null]]);
+  await ingest(block('- 決定: 何か'));
+  for (const sql of [
+    `SELECT COUNT(*) FROM caravan_reviews`,
+    `SELECT COUNT(*) FROM caravan_review_findings`,
+  ]) expect(query(sql)).toEqual([[0]]);
+});
+
+it('log.md が消えたら、そこから作ったレビューも消す', async () => {
+  await ingest(BASE);
+  const other = path.join(dir, 'TASK-20261228-y');
+  fs.mkdirSync(other);
+  fs.writeFileSync(path.join(other, 'log.md'), block('- 決定: 何か'));
+  fs.rmSync(path.dirname(file), { recursive: true });
+  await runJudgmentLogIncremental({ db: book.db, tasksDir: dir, workspacePath: dir, logger: noop });
+  expect(query(`SELECT COUNT(*) FROM caravan_reviews`)).toEqual([[0]]);
+});
+
+it('同じ行に別の指摘が来たら、前の指摘の対処を引き継がない', async () => {
+  await ingest(BASE + block(`- レビュー対処: #1 → ${SHA}`));
+  const [[first]] = query(`SELECT id FROM caravan_review_findings WHERE finding_index = 5`);
+  book.db.run(`UPDATE caravan_review_findings SET addressed_commit_sha = 'auto', addressed_at = '2026-12-28T03:00:00.000Z' WHERE finding_index = 7`);
+  // 先頭の指摘（2 行）を消すと、#2 が #1 の行へ、#3 が次の行へずれる
+  await ingest(BASE.replace(/- 指摘: #1.*\n.*\n/, ''));
+  expect(findings()).toEqual([
+    ['関数分割', null, null, 0],
+    ['命名', null, null, 0],
+  ]);
+  expect(query(`SELECT finding_index FROM caravan_review_findings WHERE id = '${String(first)}'`)).toEqual([[5]]);
+  expect(query(`SELECT COUNT(*) FROM caravan_review_findings WHERE addressed_signals_json IS NOT NULL OR addressed_source_path IS NOT NULL`)).toEqual([[0]]);
+});
+
+it('別の log.md が付けた対処は、元の log.md を読み直しても残る', async () => {
+  await ingest(BASE);
+  const [[id]] = query(`SELECT id FROM caravan_review_findings WHERE finding_index = 5`);
+  const other = path.join(dir, 'TASK-20261228-y');
+  fs.mkdirSync(other);
+  fs.writeFileSync(path.join(other, 'log.md'), block(`- レビュー対処: #${String(id)} → ${SHA}`));
+  await ingest(BASE);
+  expect(findings()[0]).toEqual(['null 参照\n\n落ちる', 'fixed', SHA, 1]);
+  await ingest(BASE + block('- 残り: 指摘 #1 の実機での確認'));
+  expect(findings()[0]).toEqual(['null 参照\n\n落ちる', 'fixed', SHA, 1]);
+});
+
+it('コミット・バグとの結び付けに失敗したら、取り込みの結果を partial にする', async () => {
+  // activity.db の代わりに、必要な表の無い空の DB をつなぐ
+  book.db.run(`ATTACH DATABASE ':memory:' AS trail`);
+  book.db.run(`CREATE TABLE trail.activity_session_commits (commit_hash TEXT)`);
+  fs.writeFileSync(file, BASE);
+  const result = await runJudgmentLogIncremental({ db: book.db, tasksDir: dir, workspacePath: dir, logger: noop });
+  expect(result).toMatchObject({ status: 'partial', items_processed: 1, items_failed: 0 });
+});

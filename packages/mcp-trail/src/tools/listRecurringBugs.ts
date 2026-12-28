@@ -14,9 +14,8 @@ import type { LimitedResponse } from './limitedResponse';
 export const ListRecurringBugsInputSchema = z.object({
   workspacePath: workspacePathParam,
   exclude_trust: excludeTrustParam,
-  package: z.string().min(1).optional().describe('Filter by package name. One of package, file_path or caused_by_entity_id is required'),
+  package: z.string().min(1).optional().describe('Filter by package name. Either package or file_path is required'),
   file_path: z.string().min(1).optional().describe('Filter by file path'),
-  caused_by_entity_id: z.string().min(1).optional().describe('Filter by root cause entity ID'),
   windowDays: z.number().optional().describe('Time window in days (default 90)'),
   minCount: z.number().optional().describe('Minimum occurrence count (default 2)'),
   limit: z
@@ -34,8 +33,8 @@ export type ListRecurringBugsInput = z.infer<typeof ListRecurringBugsInputSchema
  * 条件なしの呼び出しは例外（以前は黙って空を返し「再発なし」と区別できなかった）
  */
 export async function handleListRecurringBugs(input: ListRecurringBugsInput): Promise<LimitedResponse<RecurringBugGroup>> {
-  if (input.package == null && input.file_path == null && input.caused_by_entity_id == null) {
-    throw new Error('list_recurring_bugs requires one of package, file_path or caused_by_entity_id');
+  if (input.package == null && input.file_path == null) {
+    throw new Error('list_recurring_bugs requires package or file_path');
   }
   const memHandle = await openCaravanBookDb(resolveCaravanDbPath({ workspacePath: input.workspacePath }));
   try {

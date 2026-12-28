@@ -113,34 +113,25 @@ const STATUS_TYPE_MAP: Record<string, string> = {
 function applyNameStatusLine(
   parts: string[],
   fileMap: FileStatMap,
-  requireExisting: boolean,
 ): void {
   const status = parts[0].charAt(0);
   const filePath = status === 'R' && parts[2] ? parts[2] : parts[1];
   if (!filePath) return;
   const changeType = STATUS_TYPE_MAP[status] ?? 'modified';
-  if (requireExisting) {
-    const existing = fileMap.get(filePath);
-    if (!existing) return;
-    existing.changeType = changeType;
-    return;
-  }
-  const existing = fileMap.get(filePath) ?? { added: 0, deleted: 0, changeType };
-  existing.changeType = changeType;
-  fileMap.set(filePath, existing);
+  const existing = fileMap.get(filePath);
+  if (existing) existing.changeType = changeType;
 }
 
 function applyNameStatusToMap(
   nameStatus: string,
   fileMap: FileStatMap,
-  requireExisting: boolean,
 ): void {
   for (const line of nameStatus.split('\n')) {
     const trimmed = line.trim();
     if (!trimmed) continue;
     const parts = trimmed.split('\t');
     if (parts.length < 2) continue;
-    applyNameStatusLine(parts, fileMap, requireExisting);
+    applyNameStatusLine(parts, fileMap);
   }
 }
 
@@ -284,33 +275,6 @@ export class ExecFileGitService implements IGitService {
     }
   }
 
-  getFileStatsByRange(fromTag: string, toTag: string): readonly FileStatEntry[] {
-    const execOpts = { encoding: 'utf-8' as const, timeout: 30_000 };
-    const fileMap = new Map<string, { added: number; deleted: number; changeType: string }>();
-
-    // 行数集計
-    try {
-      const numstat = execFileSync(resolveGitExecutable(), [
-        'diff', '--numstat', fromTag, toTag,
-      ], { ...execOpts, cwd: this.gitRoot });
-      applyNumstatToMap(numstat, fileMap);
-    } catch {
-      return [];
-    }
-
-    // 変更種別（A/M/D/R）
-    try {
-      const nameStatus = execFileSync(resolveGitExecutable(), [
-        'diff', '--name-status', fromTag, toTag,
-      ], { ...execOpts, cwd: this.gitRoot });
-      applyNameStatusToMap(nameStatus, fileMap, false);
-    } catch {
-      // use defaults
-    }
-
-    return fileMapToEntries(fileMap);
-  }
-
   getSnapshotLineCount(tag: string): number {
     const commitHash = this.getTagCommitHash(tag);
     if (!commitHash) return 0;
@@ -389,7 +353,7 @@ export class ExecFileGitService implements IGitService {
         const nameStatus = execFileSync(resolveGitExecutable(), [
           'diff', '--name-status', `${hash}^..${hash}`,
         ], { ...execOpts, cwd: this.gitRoot });
-        applyNameStatusToMap(nameStatus, fileMap, true);
+        applyNameStatusToMap(nameStatus, fileMap);
       } catch {
         // Skip — change types remain as default 'modified'
       }

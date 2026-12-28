@@ -81,7 +81,7 @@ describe('resolveRepoName', () => {
 });
 
 // HTTP 経路（TrailDataServer 経由）は DB を開かないため、DB 非依存の既定値解決を使う。
-// 2026-11-29: repoName 省略時に空文字が送られ get_important_files が 400 で失敗した不具合の回帰テスト。
+// 2026-11-29: repoName 省略時に空文字が送られ、当時の get_important_files（廃止済み）が 400 で失敗した不具合の回帰テスト。
 describe('resolveDefaultRepoName', () => {
   let savedRepoName: string | undefined;
 

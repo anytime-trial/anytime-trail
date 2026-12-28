@@ -12,19 +12,10 @@
  * どちらの関数も「解決できたものだけ埋める」。推測で埋めない。
  */
 import type { CaravanDbConnection } from '../../db/connection/types';
-import type { CaravanLogger } from '../../logger';
+import { type CaravanLogger, warnOrInfo as warn } from '../../logger';
 import { extractBasenameCandidates } from './findingHelpers';
 import { normalizeTargetPath } from './normalizeTargetPath';
 import { resolveByBasename, resolveTargetRepo } from './resolveTargetRepo';
-
-/**
- * CaravanLogger の `warn` は optional なので、未実装なら `info` へ落とす。
- * `logger.warn?.(...)` だと未実装環境で警告が黙って消える（silent catch と同じ害）。
- */
-function warn(logger: CaravanLogger, message: string): void {
-  if (logger.warn) logger.warn(message);
-  else logger.info(message);
-}
 
 export interface ResolveReviewTargetsResult {
   /** workspace を新たに埋めた caravan_reviews の行数。 */
@@ -55,7 +46,7 @@ export interface ResolveReviewTargetsResult {
 }
 
 /**
- * `source_kind='session'` のレビューについて、source_ref 先頭の session_id から
+ * `source_kind='judgment_log'` のレビューについて、source_ref 先頭の session_id から
  * trail.activity_sessions → trail.activity_repos を辿って実際のワークスペースを引く。
  *
  * **既定値による一括フォールバックは持たない**。`WHERE workspace = ''` だけで絞ると
@@ -63,8 +54,7 @@ export interface ResolveReviewTargetsResult {
  * caravan-book.db では他ワークスペース由来の行まで取込側のワークスペースとして
  * 刻印される。その値は resolveFindingTargets が同名ファイルの優先先として使うため、
  * 本変更が塞ごうとしている誤リンクを別経路から再導入することになる。
- * 取込側のワークスペースが自明な経路（review_doc / agent）は、その経路の
- * 取込処理が自分の書いた行に対してだけ workspace を設定する。
+ * 書いたセッションの repo 名を引けた行にだけ workspace を設定する。
  */
 export function resolveReviewWorkspaces(
   db: CaravanDbConnection,
@@ -86,7 +76,7 @@ export function resolveReviewWorkspaces(
            ON s.id = substr(r.source_ref, 1, instr(r.source_ref, '#') - 1)
          JOIN trail.activity_repos rp ON rp.repo_id = s.repo_id
         WHERE r.workspace = ''
-          AND r.source_kind = 'session'
+          AND r.source_kind = 'judgment_log'
           AND instr(r.source_ref, '#') > 1`,
     );
     sessionRows = (result[0]?.values ?? []).map((row) => ({
@@ -127,8 +117,8 @@ interface PendingFinding {
  * `target_repo` が未解決の findings について、パスを正規化しリポジトリを解決する。
  *
  * 正規化できなかったパス（コマンド行・URL・散文の誤抽出）は NULL へ落とす。
- * 残しておくと `target_file_path IS NOT NULL` を条件にする下流（linkAddresses /
- * linkPrecedesBugs / review_unfixed 検知）が永久に空振りし続けるため。
+ * 残しておくと `target_file_path IS NOT NULL` を条件にする下流（linkAddresses）が
+ * 永久に空振りし続けるため。
  */
 export function resolveFindingTargets(
   db: CaravanDbConnection,
@@ -224,7 +214,6 @@ interface PathlessFinding {
  *
  * 実データでは非 info の指摘の 6 割が対象パスを持たず、その大半は本文に
  * `` `cli.ts` `` `` `pipelineWatchdog.ts:33-38` `` のようにファイル名だけを書いている。
- * ディレクトリ接頭辞を必須にする `extractTargetFromFinding` は 1 件も拾えない。
  *
  * `resolveFindingTargets` と同じく**独立した 1 パス**にして、増分取込とバックフィルを
  * 同じ実装に乗せる。埋めた行は `target_inferred_by='basename'` を刻む — 推測由来は

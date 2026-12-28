@@ -1,14 +1,14 @@
 import type { CaravanDbConnection } from '../db/connection/types';
-import { isTrailDbAttached, readIngestErrors, toIncompleteField, truncateDetail, type IncompleteReason } from './incomplete';
+import { isTrailDbAttached, toIncompleteField, truncateDetail, type IncompleteReason } from './incomplete';
 import { capSources, sourceRef, type CappedSources, type SourceRef } from './sourceRef';
-import { isTrustExcluded, TRUSTS, type Trust } from './trust';
-import { edgeTrustSql, findingTrustSql, toTrust, trustExclusionSql } from './trustSql';
+import { isTrustExcluded, type Trust } from './trust';
+import { findingTrustSql, toTrust, trustExclusionSql } from './trustSql';
 
 /**
  * 計画コンテキストパック（spec memory-core §7.7・proposal 20260809 U2b）。
  *
  * 設計・実装計画の着手時に「対象ファイル群に関わる過去の文脈」（未対処指摘・
- * 再発バグ・決定・制約・共変更）を 1 呼び出し・トークン予算内で返す。
+ * 再発バグ・共変更）を 1 呼び出し・トークン予算内で返す。
  * 個別ツールの横断呼び出しと応答の往復を 1 回に束ね、予算超過・取得上限で
  * 落とした件数は `truncated` で必ず報告する（silent cap 禁止）。
  */
@@ -44,29 +44,6 @@ interface PlanRecurringBugBase {
 }
 export type PlanRecurringBug = PlanRecurringBugBase & CappedSources;
 
-export interface PlanDecision {
-  id: string;
-  display_name: string;
-  summary: string;
-  /** 出典（FR-20）: Decision エンティティ */
-  source: SourceRef;
-  /**
-   * 信頼区分（FR-22）: 対象ファイルと結ぶ edge のうち最も強い区分。Decision という entity 全体の区分ではなく、
-   * 「このファイルに関わる決定」という結び付けの区分なので、同じ Decision でも search や get_bug_causality と値が違い得る
-   */
-  trust: Trust;
-}
-
-export interface PlanConstraint {
-  subject: string;
-  predicate: 'must';
-  object: string;
-  /** 出典（FR-20）: must の辺 */
-  source: SourceRef;
-  /** 信頼区分（FR-22）: must の辺の区分 */
-  trust: Trust;
-}
-
 /** 出典（FR-20）: 一緒に変わったコミット。commit_files に時刻が無いため並びは新しい順でない */
 export type PlanCochangePartner = {
   file_path: string;
@@ -78,8 +55,6 @@ export type PlanCochangePartner = {
 export interface PlanContextSections {
   unaddressed_findings: PlanFinding[];
   recurring_bugs: PlanRecurringBug[];
-  decisions: PlanDecision[];
-  constraints: PlanConstraint[];
   cochange_partners: PlanCochangePartner[];
 }
 
@@ -94,19 +69,12 @@ const EXCERPT_MAX_CHARS = 200;
 const SECTION_CAPS = {
   unaddressed_findings: 20,
   recurring_bugs: 20,
-  decisions: 10,
-  constraints: 10,
   cochange_partners: 15,
 } as const;
 
 /** §7.8 と同一定義のトークン概算（JSON 文字数 / 3） */
 export function estimateTokens(value: unknown): number {
   return Math.ceil(JSON.stringify(value).length / 3);
-}
-
-/** 区分を強い順の順位（primary = 0）にする SQL 式。TRUSTS の並びと一致させる */
-function trustRankSql(trustExpr: string): string {
-  return `CASE (${trustExpr}) WHEN 'primary' THEN 0 WHEN 'agent' THEN 1 ELSE 2 END`;
 }
 
 function truncate(text: string, max: number): string {
@@ -122,7 +90,7 @@ function escapeLike(text: string): string {
 export type SectionCapDrops = Partial<Record<keyof PlanContextSections, number>>;
 
 /**
- * 重要度順（未対処指摘 → 再発バグ → 決定 → 制約 → 共変更）に予算へ詰める。
+ * 重要度順（未対処指摘 → 再発バグ → 共変更）に予算へ詰める。
  * 純粋関数 — 収集結果と予算だけで出力が決まる。
  * `capDrops` は収集段の件数上限で既に落ちた分で、予算超過分と合算して報告する。
  */
@@ -134,15 +102,11 @@ export function packPlanContext(
   const order: Array<keyof PlanContextSections> = [
     'unaddressed_findings',
     'recurring_bugs',
-    'decisions',
-    'constraints',
     'cochange_partners',
   ];
   const result: PlanContextResult = {
     unaddressed_findings: [],
     recurring_bugs: [],
-    decisions: [],
-    constraints: [],
     cochange_partners: [],
     truncated: {},
   };
@@ -180,7 +144,7 @@ function scalarPathMatch(column: string, count: number): string {
   return Array.from({ length: count }, () => one).join(' OR ');
 }
 
-/** 部分一致（エンティティ名・指摘 target のような表記ゆれのある列に使う。エスケープ済み） */
+/** 部分一致（指摘 target のような表記ゆれのある列に使う。エスケープ済み） */
 function containsMatch(column: string, count: number): string {
   return Array.from({ length: count }, () => String.raw`${column} LIKE ? ESCAPE '\'`).join(' OR ');
 }
@@ -192,18 +156,6 @@ function containsParams(targetPaths: string[]): string[] {
 function countScalar(db: CaravanDbConnection, sql: string, params: string[]): number {
   const rows = db.exec(sql, params);
   return Number(rows[0]?.values?.[0]?.[0] ?? 0);
-}
-
-/** 対象パスに一致する File エンティティ id を集める（決定・制約の起点） */
-function collectFileEntityIds(db: CaravanDbConnection, targetPaths: string[]): string[] {
-  const rows = db.exec(
-    `SELECT id FROM caravan_entities
-      WHERE type = 'File' AND valid_until IS NULL
-        AND (${containsMatch('display_name', targetPaths.length)} OR ${containsMatch('canonical_name', targetPaths.length)})
-      LIMIT 50`,
-    [...containsParams(targetPaths), ...containsParams(targetPaths)],
-  );
-  return (rows[0]?.values ?? []).map((r) => r[0] as string);
 }
 
 /** 共変更の相手を引く（attach 済み trail スキーマ前提）。SQL の失敗は投げ、呼び出し側が section_failed にする */
@@ -375,91 +327,15 @@ export function collectPlanContext(
     recurringBugs.length,
   );
 
-  // 3-4. 決定・制約（対象 File エンティティに接続されたもの）
-  const fileIds = collectFileEntityIds(db, targetPaths);
-  let decisions: PlanDecision[] = [];
-  let constraints: PlanConstraint[] = [];
-  if (fileIds.length > 0) {
-    const ph = fileIds.map(() => '?').join(', ');
-    const edgeTrustExpr = edgeTrustSql('e');
-    const edgeExclusion = trustExclusionSql(edgeTrustExpr, excludeTrust);
-    const decisionParams = [...fileIds, ...fileIds, ...fileIds, ...edgeExclusion.params];
-    // 除外した区分の edge を先に落とし、残った edge のうち最も強い区分を Decision の区分にする
-    const decisionRows = db.exec(
-      `SELECT DISTINCT d.id, d.display_name, d.summary, MAX(e.valid_from) AS latest,
-              MIN(${trustRankSql(edgeTrustExpr)}) AS trust_rank
-         FROM caravan_edges e
-         JOIN caravan_entities d
-           ON d.id = CASE WHEN e.subject_entity_id IN (${ph}) THEN e.object_entity_id ELSE e.subject_entity_id END
-        WHERE (e.subject_entity_id IN (${ph}) OR e.object_entity_id IN (${ph}))
-          AND e.valid_to IS NULL AND d.type = 'Decision'${edgeExclusion.sql}
-        GROUP BY d.id
-        ORDER BY latest DESC
-        LIMIT ${SECTION_CAPS.decisions}`,
-      decisionParams,
-    );
-    decisions = (decisionRows[0]?.values ?? []).map((r) => ({
-      id: r[0] as string,
-      display_name: r[1] as string,
-      summary: truncate((r[2] as string | null) ?? '', EXCERPT_MAX_CHARS),
-      source: sourceRef('entity', r[0] as string),
-      trust: TRUSTS[Number(r[4])] ?? 'external',
-    }));
-    noteCapDrop(
-      'decisions',
-      countScalar(
-        db,
-        `SELECT COUNT(DISTINCT d.id)
-           FROM caravan_edges e
-           JOIN caravan_entities d
-             ON d.id = CASE WHEN e.subject_entity_id IN (${ph}) THEN e.object_entity_id ELSE e.subject_entity_id END
-          WHERE (e.subject_entity_id IN (${ph}) OR e.object_entity_id IN (${ph}))
-            AND e.valid_to IS NULL AND d.type = 'Decision'${edgeExclusion.sql}`,
-        decisionParams,
-      ),
-      decisions.length,
-    );
-
-    const constraintWhere = `e.predicate = 'must' AND e.valid_to IS NULL
-          AND (e.subject_entity_id IN (${ph}) OR e.object_entity_id IN (${ph}))${edgeExclusion.sql}`;
-    const constraintParams = [...fileIds, ...fileIds, ...edgeExclusion.params];
-    const constraintRows = db.exec(
-      `SELECT sub.display_name, COALESCE(obj.display_name, e.object_literal, '') AS object_name, e.id,
-              ${edgeTrustExpr}
-         FROM caravan_edges e
-         LEFT JOIN caravan_entities sub ON sub.id = e.subject_entity_id
-         LEFT JOIN caravan_entities obj ON obj.id = e.object_entity_id
-        WHERE ${constraintWhere}
-        ORDER BY e.valid_from DESC
-        LIMIT ${SECTION_CAPS.constraints}`,
-      constraintParams,
-    );
-    constraints = (constraintRows[0]?.values ?? []).map((r) => ({
-      subject: (r[0] as string | null) ?? '',
-      predicate: 'must' as const,
-      object: (r[1] as string | null) ?? '',
-      source: sourceRef('edge', r[2] as string),
-      trust: toTrust(r[3]),
-    }));
-    noteCapDrop(
-      'constraints',
-      countScalar(db, `SELECT COUNT(*) FROM caravan_edges e WHERE ${constraintWhere}`, constraintParams),
-      constraints.length,
-    );
-  }
-
-  // 5. 共変更（縮退時の申告は collectCochangeSection）
+  // 3. 共変更（縮退時の申告は collectCochangeSection）
   const incomplete: IncompleteReason[] = [];
   // 共変更はコミットの記録だけで決まる primary。除外したら照会せず、未接続の申告も要らない
   const cochangePartners = primaryExcluded ? [] : collectCochangeSection(db, targetPaths, { noteCapDrop, incomplete });
-  incomplete.push(...readIngestErrors(db));
 
   return {
     sections: {
       unaddressed_findings: unaddressedFindings,
       recurring_bugs: recurringBugs,
-      decisions,
-      constraints,
       cochange_partners: cochangePartners,
     },
     capDrops,
@@ -472,8 +348,6 @@ export function getPlanContext(db: CaravanDbConnection, input: GetPlanContextInp
     return {
       unaddressed_findings: [],
       recurring_bugs: [],
-      decisions: [],
-      constraints: [],
       cochange_partners: [],
       truncated: {},
     };

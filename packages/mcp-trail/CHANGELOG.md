@@ -9,7 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Removed
 
+- Removed `asOf`, `asOfSource`, and the `ingest_error` entry of `incomplete` from the `meta` of `get_bug_history`, `list_recurring_bugs`, `get_bug_causality`, `list_review_target_hints`, `get_review_history`, `list_unaddressed_review_findings`, and `get_plan_context`, because the tables `caravan_pipeline_state` and `caravan_pipeline_runs` were retired. The `meta` of these tools now carries only `incomplete`, and is an empty object when there is nothing to report. The `meta` of the code graph tools is unchanged.
+- Removed `underspecifiedResolved`, `judgmentLogWarnings`, and `missingMaterials` from `get_doctrine_agreement`, because the tables `caravan_doctrine_point_resolutions` and `caravan_failed_items` were retired. A judgment that declared points stays out of the agreement-rate denominator even after the points are answered. `unreadableDeclarations` now counts only unreadable declaration columns.
+- Removed `pointResolutions` from the judgments of `get_acceptance_review`. The Markdown no longer splits the points the instruction did not determine into resolved and unresolved, and no longer shows the answers.
+- Removed the `medium` (code changed in last 7 days) and `low` (no review in last 90 days) candidates from `list_review_target_hints`. `priority` is now always `high`.
+- Removed the `detect_drift` and `explain_drift` tools, as drift detection was discontinued.
+- Removed the `list_boundary_drift` tool, as boundary drift detection was discontinued.
+- Removed the `get_important_files` tool, as the analysis results it read were discontinued.
+- Removed candidates based on unaddressed review findings from `list_review_target_hints`. It returns only files touched by regression fixes in the last 30 days.
 - Removed the `check_alignment` tool (spec alignment check).
+- Removed `episodes` from the `search_caravan_book` response and `root_cause_episode` from `get_bug_causality`. Both were always empty after conversation ingestion was removed.
 - Dropped vector search and the `OLLAMA_BASE_URL` variable from `search_caravan_book`, which is now keyword search only.
 
 ### Fixed

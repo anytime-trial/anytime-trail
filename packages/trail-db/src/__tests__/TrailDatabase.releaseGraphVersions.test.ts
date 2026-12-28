@@ -1,14 +1,6 @@
 import type { TrailDatabase } from '../TrailDatabase';
 import { createTestTrailDatabase } from './support/createTestDb';
-
-type RawDb = { run(sql: string, params?: unknown[]): void };
-const rawDb = (db: TrailDatabase): RawDb => (db as unknown as { ensureDb(): RawDb }).ensureDb();
-
-const graph = (analyzedAt: string) => ({
-  metadata: { projectRoot: '/r', analyzedAt, version: '1', tsconfig: '', tsconfigPath: '' },
-  nodes: [],
-  edges: [],
-}) as unknown as Parameters<TrailDatabase['saveReleaseGraph']>[0];
+import { emptyGraph as graph, rawDb } from './support/releaseGraphFixture';
 
 describe('TrailDatabase.getReleaseGraphVersions', () => {
   let db: TrailDatabase;

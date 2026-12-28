@@ -20,22 +20,11 @@ export const LEP_CONFIG_VERSION = 1;
 
 /** Layer 3 (memory) analyzer の ID。 */
 export const MEMORY_ANALYZER_IDS = [
-  'CodeCaravanAnalyzer',
   'BugHistoryCaravanAnalyzer',
-  'ReviewFindingCaravanAnalyzer',
-  'DriftCaravanAnalyzer',
   'JudgmentLogCaravanAnalyzer',
 ] as const;
 
 export type CaravanAnalyzerId = (typeof MEMORY_ANALYZER_IDS)[number];
-
-/**
- * Step 4 で扱う Layer 4 (aggregator) analyzer の ID。
- * tier=4 は `stage='all'` でのみ実行される (opt-in)。`CrossSourceCorrelator` は Step 4d で追加。
- */
-export const AGGREGATOR_ANALYZER_IDS = ['DoraMetricsAggregator', 'CrossSourceCorrelator'] as const;
-
-export type AggregatorAnalyzerId = (typeof AGGREGATOR_ANALYZER_IDS)[number];
 
 /**
  * lep.json `analyzers` で toggle 可能な Layer 2 (primary) analyzer の ID。
@@ -47,7 +36,6 @@ export type AggregatorAnalyzerId = (typeof AGGREGATOR_ANALYZER_IDS)[number];
  */
 export const PRIMARY_TOGGLEABLE_ANALYZER_IDS = [
   'ReleaseResolver',
-  'CoverageImporter',
   'BehaviorAnalyzer',
   'CommitFilesBackfiller',
   'SubagentTypeBackfiller',
@@ -59,16 +47,13 @@ export type PrimaryToggleableAnalyzerId = (typeof PRIMARY_TOGGLEABLE_ANALYZER_ID
 /**
  * lep.json `analyzers` で toggle 可能な全 analyzer ID。
  *
- * 並びは実行 (Wave) 順に揃える: Layer 2 primary → Layer 3 memory → Layer 4 derived。
+ * 並びは実行 (Wave) 順に揃える: Layer 2 primary → Layer 3 memory。
  * DEFAULT_LEP_CONFIG.analyzers / 生成テンプレの出力順がこの順になる (toggle 機能には無影響)。
  */
 export const KNOWN_ANALYZER_IDS: readonly string[] = [
   ...PRIMARY_TOGGLEABLE_ANALYZER_IDS,
   ...MEMORY_ANALYZER_IDS,
-  ...AGGREGATOR_ANALYZER_IDS,
 ];
-
-export type LepLogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 export interface LepScheduleConfig {
   intervalSec: number;
@@ -76,49 +61,11 @@ export interface LepScheduleConfig {
   startupDelaySec: number;
 }
 
-/** FTS5 インデックス再構築スケジュール。 */
-export interface LepFtsConfig {
-  rebuildIntervalMinutes: number;
-}
-
-/**
- * 記憶（caravan-book）へ昇格させる対象ワークスペース。
- *
- * `import_sessions` は `~/.claude/projects/` 配下の全プロジェクトを activity.db へ
- * 取り込むため、activity.db には他ワークスペースのセッションも入っている。
- * - `'own'`: gitRoot のリポジトリ名に一致するセッションだけを記憶へ入れる（既定）
- * - `'all'`: activity.db の全ワークスペースを記憶へ入れる（限定前の従来挙動）
- */
-export type LepWorkspaceScope = 'own' | 'all';
-
-/** 既定は自ワークスペース限定（2026-08-17 のユーザー判断）。 */
-export const DEFAULT_MEMORY_WORKSPACE_SCOPE: LepWorkspaceScope = 'own';
-
-/** trail-caravan-book 取込・検索のパラメータ群 (旧 config.json `caravan.*` から統合)。 */
-export interface LepCaravanConfig {
-  fts: LepFtsConfig;
-  workspaceScope: LepWorkspaceScope;
-}
-
 export interface LepAnalyzerToggle {
   enabled: boolean;
 }
 
 export type LepAnalyzersConfig = Record<string, LepAnalyzerToggle>;
-
-/**
- * GitHub PR review source 設定 (Step 4b)。opt-in (デフォルト無効)。
- * token は `tokenEnv` で指定した環境変数から読む (lep.json への直書き禁止)。
- */
-export interface LepGitHubSourceConfig {
-  enabled: boolean;
-  /** token を読む環境変数名。 */
-  tokenEnv: string;
-  /** 1 repo あたり走査する PR 数上限。 */
-  maxPrs: number;
-  /** 取込下限の submitted_at (ISO 8601 + Z)。空文字 = 制限なし。 */
-  since: string;
-}
 
 /**
  * Claude Code セッションログ (JSONL) の探索元。`projectsDir` 空文字は「未指定」とし、
@@ -139,7 +86,7 @@ export interface LepCodexSourceConfig {
 /**
  * 設計書リポジトリの所在。`root` はドキュメントリポジトリのルート
  * （例 `/Shared/anytime-markdown-docs`）。空文字は未設定（既定オフ）。
- * レビュー文書（`<root>/review`）と判断ログ（`<root>/records/tasks`）の取込元の解決に使う。
+ * 判断ログ（`<root>/records/tasks`。レビュー指摘を含む）の取込元の解決に使う。
  * git リポジトリなら、コミットの取込対象（AnalyzeAllRunner）にもなる。レビュー指摘の対処判定が使う。
  */
 export interface LepDocsSourceConfig {
@@ -147,7 +94,6 @@ export interface LepDocsSourceConfig {
 }
 
 export interface LepSourcesConfig {
-  github: LepGitHubSourceConfig;
   claude: LepClaudeSourceConfig;
   codex: LepCodexSourceConfig;
   docs: LepDocsSourceConfig;
@@ -202,40 +148,10 @@ export interface LepConfig {
   version: number;
   stage: LepStage;
   schedule: LepScheduleConfig;
-  memory: LepCaravanConfig;
   analyzers: LepAnalyzersConfig;
   sources: LepSourcesConfig;
   database: LepDatabaseConfig;
   workspace: LepWorkspaceConfig;
-  logs: { minLevel: LepLogLevel };
-}
-
-/** 解決済み GitHub source。token は env から解決後の実値 (無ければ null)。 */
-export interface ResolvedGitHubSource {
-  enabled: boolean;
-  /** env から解決した token。enabled でも env 未設定なら null (Ingester は skip)。 */
-  token: string | null;
-  maxPrs: number;
-  /** 空文字は undefined に正規化 (since 制限なし)。 */
-  since?: string;
-}
-
-/**
- * `lep.json` の `sources.github` と環境変数から実行時の GitHub source 設定を解決する。
- * `enabled:false` または token 未設定なら `token:null` を返し、Ingester は skip する。
- */
-export function resolveGitHubSource(
-  config: LepConfig,
-  env: NodeJS.ProcessEnv = process.env,
-): ResolvedGitHubSource {
-  const gh = config.sources.github;
-  const token = gh.enabled ? (env[gh.tokenEnv]?.trim() || null) : null;
-  return {
-    enabled: gh.enabled,
-    token,
-    maxPrs: gh.maxPrs,
-    since: gh.since ? gh.since : undefined,
-  };
 }
 
 /**
@@ -305,9 +221,9 @@ export function resolveWorkspaceConfigPath(
 
 /**
  * `lep.json` の `analyzers.<id>.enabled === false` な analyzer id 一覧を返す
- * (primary / memory / aggregator を区別せず全 disabled id)。AnalyzeAllRunner の
- * `disabledPrimaryAnalyzers` / `disabledCaravanAnalyzers` / `disabledAggregators` の
- * いずれにもそのまま渡してよい (各 layer で自分の id のみ照合される)。
+ * (primary / memory を区別せず全 disabled id)。AnalyzeAllRunner の
+ * `disabledPrimaryAnalyzers` / `disabledCaravanAnalyzers` の
+ * どちらにもそのまま渡してよい (各 layer で自分の id のみ照合される)。
  */
 export function disabledAnalyzerIds(config: LepConfig): string[] {
   return Object.entries(config.analyzers)
@@ -323,13 +239,8 @@ export interface PartialLepConfig {
   version?: number;
   stage?: LepStage;
   schedule?: Partial<LepScheduleConfig>;
-  memory?: {
-    fts?: Partial<LepFtsConfig>;
-    workspaceScope?: LepWorkspaceScope;
-  };
   analyzers?: LepAnalyzersConfig;
   sources?: {
-    github?: Partial<LepGitHubSourceConfig>;
     claude?: Partial<LepClaudeSourceConfig>;
     codex?: Partial<LepCodexSourceConfig>;
     docs?: Partial<LepDocsSourceConfig>;
@@ -341,7 +252,6 @@ export interface PartialLepConfig {
     excludeRoot?: string;
     configPaths?: Partial<LepWorkspaceConfigPaths>;
   };
-  logs?: { minLevel?: LepLogLevel };
 }
 
 /** 内蔵 default schema (tier 4)。stage は安全側に `disabled` (設計書 9 章)。 */
@@ -349,15 +259,10 @@ export const DEFAULT_LEP_CONFIG: LepConfig = {
   version: LEP_CONFIG_VERSION,
   stage: 'disabled',
   schedule: { intervalSec: 1800, runOnStart: false, startupDelaySec: 30 },
-  memory: {
-    fts: { rebuildIntervalMinutes: 60 },
-    workspaceScope: DEFAULT_MEMORY_WORKSPACE_SCOPE,
-  },
   analyzers: Object.fromEntries(
     KNOWN_ANALYZER_IDS.map((id) => [id, { enabled: true }]),
   ) as LepAnalyzersConfig,
   sources: {
-    github: { enabled: false, tokenEnv: 'GITHUB_TOKEN', maxPrs: 30, since: '' },
     claude: { projectsDir: '' },
     codex: { sessionsDir: '' },
     docs: { root: '' },
@@ -374,7 +279,6 @@ export const DEFAULT_LEP_CONFIG: LepConfig = {
       metricsThresholds: '',
     },
   },
-  logs: { minLevel: 'info' },
 };
 
 /** lep.json の version / stage 等の致命的バリデーション違反。起動を中止する。 */
@@ -394,62 +298,45 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   'sources',
   'database',
   'workspace',
-  'logs',
   '$schema',
 ]);
 
 /**
- * 廃止した機能（ローカル LLM・設計書の取り込み）のキー。既存の lep.json に残っていても起動を止めず、
+ * 廃止した機能（ローカル LLM・設計書の取り込み・横断集計・知識グラフ・ログの DB 保存）のキー。既存の lep.json に残っていても起動を止めず、
  * 綴り違いの「未知のキー」とは区別して、消してよいことを伝える。
  */
-const RETIRED_TOP_LEVEL_KEYS = new Set(['llm', 'throttle']);
-const RETIRED_MEMORY_KEYS = ['rag', 'conversation'] as const;
+const RETIRED_TOP_LEVEL_KEYS = new Set(['llm', 'throttle', 'logs']);
+const RETIRED_MEMORY_KEYS = ['rag', 'conversation', 'workspaceScope', 'fts'] as const;
 const RETIRED_ANALYZER_IDS = new Set([
   'ConversationCaravanAnalyzer',
   'EmbeddingBackfillAnalyzer',
   'SpecCaravanAnalyzer',
+  'DoraMetricsAggregator',
+  'CrossSourceCorrelator',
+  'ReviewFindingCaravanAnalyzer',
+  'DriftCaravanAnalyzer',
+  'CodeCaravanAnalyzer',
+  'CoverageImporter',
 ]);
 
 function retiredKeyWarning(sourceLabel: string, key: string): string {
   return `${sourceLabel}: "${key}" は廃止された設定のため使われません (削除して構いません)`;
 }
 
-const VALID_LOG_LEVELS = new Set<LepLogLevel>(['debug', 'info', 'warn', 'error']);
-
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-function validateCaravanSection(
-  raw: unknown,
-  sourceLabel: string,
-  warnings: string[],
-): NonNullable<PartialLepConfig['memory']> | undefined {
-  if (raw === undefined) return undefined;
+/** memory 節に残る設定は全部廃止済み。残っていれば、消してよいことだけ伝える。 */
+function warnRetiredMemoryKeys(raw: unknown, sourceLabel: string, warnings: string[]): void {
+  if (raw === undefined) return;
   if (!isPlainObject(raw)) {
     warnings.push(`${sourceLabel}: memory はオブジェクトである必要があります (無視)`);
-    return undefined;
+    return;
   }
-  const memory: NonNullable<PartialLepConfig['memory']> = {};
   for (const key of RETIRED_MEMORY_KEYS) {
     if (raw[key] !== undefined) warnings.push(retiredKeyWarning(sourceLabel, `memory.${key}`));
   }
-  if (isPlainObject(raw['fts']) && typeof raw['fts']['rebuildIntervalMinutes'] === 'number') {
-    memory.fts = { rebuildIntervalMinutes: raw['fts']['rebuildIntervalMinutes'] };
-  }
-  const scope = raw['workspaceScope'];
-  if (scope !== undefined) {
-    if (scope === 'own' || scope === 'all') {
-      memory.workspaceScope = scope;
-    } else {
-      // 不正値を既定へ黙って倒さない。'all' のつもりの打ち間違いが警告なしで
-      // 'own' として通ると、取り込まれないことに気づく手がかりが 1 つも残らない。
-      warnings.push(
-        `${sourceLabel}: memory.workspaceScope は 'own' | 'all' である必要があります (無視して既定 '${DEFAULT_MEMORY_WORKSPACE_SCOPE}' を使用)`,
-      );
-    }
-  }
-  return memory;
 }
 
 function validateAnalyzersSection(
@@ -488,21 +375,6 @@ interface SourceSectionCtx {
 }
 
 type PartialLepSources = NonNullable<PartialLepConfig['sources']>;
-
-/** `sources.github` を射影して代入する。未指定なら何もせず、非オブジェクトなら警告のみ残す。 */
-function applyGitHubSource(raw: unknown, sources: PartialLepSources, ctx: SourceSectionCtx): void {
-  if (raw === undefined) return;
-  if (!isPlainObject(raw)) {
-    ctx.warnings.push(`${ctx.sourceLabel}: sources.github はオブジェクトである必要があります (無視)`);
-    return;
-  }
-  const github: Partial<LepGitHubSourceConfig> = {};
-  if (typeof raw['enabled'] === 'boolean') github.enabled = raw['enabled'];
-  if (typeof raw['tokenEnv'] === 'string') github.tokenEnv = raw['tokenEnv'];
-  if (typeof raw['maxPrs'] === 'number' && Number.isFinite(raw['maxPrs'])) github.maxPrs = raw['maxPrs'];
-  if (typeof raw['since'] === 'string') github.since = raw['since'];
-  sources.github = github;
-}
 
 /** `sources.claude` を射影して代入する。未指定なら何もせず、非オブジェクトなら警告のみ残す。 */
 function applyClaudeSource(raw: unknown, sources: PartialLepSources, ctx: SourceSectionCtx): void {
@@ -563,7 +435,10 @@ function validateSourcesSection(
   const sources: PartialLepSources = {};
   const ctx: SourceSectionCtx = { sourceLabel, warnings };
 
-  applyGitHubSource(raw['github'], sources, ctx);
+  // 既定で書き出していた `github: { enabled: false }` には警告しない（使っていた設定だけを知らせる）
+  if (isPlainObject(raw['github']) && raw['github']['enabled'] === true) {
+    warnings.push(retiredKeyWarning(sourceLabel, 'sources.github'));
+  }
   applyClaudeSource(raw['claude'], sources, ctx);
   applyCodexSource(raw['codex'], sources, ctx);
   applyDocsSource(raw['docs'], sources, ctx);
@@ -628,22 +503,6 @@ function validateWorkspaceSection(
   return workspace;
 }
 
-function validateLogsSection(
-  raw: unknown,
-  sourceLabel: string,
-  warnings: string[],
-): NonNullable<PartialLepConfig['logs']> | undefined {
-  if (raw === undefined || !isPlainObject(raw)) return undefined;
-  const level = raw['minLevel'];
-  if (typeof level === 'string' && VALID_LOG_LEVELS.has(level as LepLogLevel)) {
-    return { minLevel: level as LepLogLevel };
-  }
-  if (level !== undefined) {
-    warnings.push(`${sourceLabel}: logs.minLevel="${describeUnknown(level)}" は不正です (無視)`);
-  }
-  return undefined;
-}
-
 /** Validates top-level keys and returns any unknown-key warnings. */
 function collectUnknownKeyWarnings(raw: Record<string, unknown>, sourceLabel: string): string[] {
   const warnings: string[] = [];
@@ -703,8 +562,7 @@ export function validateLepConfigInput(
   const scheduleResult = validateScheduleSection(raw['schedule'], sourceLabel, warnings);
   if (scheduleResult !== undefined) value.schedule = scheduleResult;
 
-  const memResult = validateCaravanSection(raw['memory'], sourceLabel, warnings);
-  if (memResult !== undefined) value.memory = memResult;
+  warnRetiredMemoryKeys(raw['memory'], sourceLabel, warnings);
 
   const analyzersResult = validateAnalyzersSection(raw['analyzers'], sourceLabel, warnings);
   if (analyzersResult !== undefined) value.analyzers = analyzersResult;
@@ -717,9 +575,6 @@ export function validateLepConfigInput(
 
   const workspaceResult = validateWorkspaceSection(raw['workspace'], sourceLabel, warnings);
   if (workspaceResult !== undefined) value.workspace = workspaceResult;
-
-  const logsResult = validateLogsSection(raw['logs'], sourceLabel, warnings);
-  if (logsResult !== undefined) value.logs = logsResult;
 
   return { value, warnings };
 }
@@ -734,22 +589,9 @@ export function mergeLepConfig(base: LepConfig, override: PartialLepConfig): Lep
       runOnStart: override.schedule?.runOnStart ?? base.schedule.runOnStart,
       startupDelaySec: override.schedule?.startupDelaySec ?? base.schedule.startupDelaySec,
     },
-    memory: {
-      fts: {
-        rebuildIntervalMinutes:
-          override.memory?.fts?.rebuildIntervalMinutes ?? base.memory.fts.rebuildIntervalMinutes,
-      },
-      workspaceScope: override.memory?.workspaceScope ?? base.memory.workspaceScope,
-    },
     // analyzers は id 単位で上書き (未指定 id は base を維持)
     analyzers: override.analyzers ? { ...base.analyzers, ...override.analyzers } : { ...base.analyzers },
     sources: {
-      github: {
-        enabled: override.sources?.github?.enabled ?? base.sources.github.enabled,
-        tokenEnv: override.sources?.github?.tokenEnv ?? base.sources.github.tokenEnv,
-        maxPrs: override.sources?.github?.maxPrs ?? base.sources.github.maxPrs,
-        since: override.sources?.github?.since ?? base.sources.github.since,
-      },
       claude: {
         projectsDir: override.sources?.claude?.projectsDir ?? base.sources.claude.projectsDir,
       },
@@ -769,7 +611,6 @@ export function mergeLepConfig(base: LepConfig, override: PartialLepConfig): Lep
       excludeRoot: override.workspace?.excludeRoot ?? base.workspace.excludeRoot,
       configPaths: mergeWorkspaceConfigPaths(base.workspace.configPaths, override.workspace?.configPaths),
     },
-    logs: { minLevel: override.logs?.minLevel ?? base.logs.minLevel },
   };
 }
 
@@ -781,8 +622,6 @@ export interface LegacyLepConfigInput {
   analyzeAll?: Partial<LepScheduleConfig>;
   /** `TrailServerConfig.gitRoots` */
   gitRoots?: string[];
-  /** `TrailServerConfig.memory.fts` */
-  fts?: Partial<LepFtsConfig>;
 }
 
 /**
@@ -804,9 +643,6 @@ export function migrateLegacyToLepConfig(legacy: LegacyLepConfigInput): PartialL
 
   if (legacy.gitRoots && legacy.gitRoots.length > 0) out.sources = { gitRoots: legacy.gitRoots };
 
-  const memory = migrateLegacyCaravan(legacy);
-  if (memory) out.memory = memory;
-
   return out;
 }
 
@@ -819,14 +655,6 @@ function migrateLegacySchedule(
   if (typeof analyzeAll.runOnStart === 'boolean') schedule.runOnStart = analyzeAll.runOnStart;
   if (typeof analyzeAll.startupDelaySec === 'number') schedule.startupDelaySec = analyzeAll.startupDelaySec;
   return Object.keys(schedule).length > 0 ? schedule : null;
-}
-
-function migrateLegacyCaravan(
-  legacy: LegacyLepConfigInput,
-): NonNullable<PartialLepConfig['memory']> | null {
-  const memory: NonNullable<PartialLepConfig['memory']> = {};
-  if (legacy.fts && typeof legacy.fts.rebuildIntervalMinutes === 'number') memory.fts = legacy.fts;
-  return Object.keys(memory).length > 0 ? memory : null;
 }
 
 /**
@@ -843,9 +671,6 @@ export function legacyFromConfigJson(raw: unknown): LegacyLepConfigInput {
 
   const gitRoots = legacyGitRoots(raw['gitRoots']);
   if (gitRoots) out.gitRoots = gitRoots;
-
-  const mem = isPlainObject(raw['memory']) ? raw['memory'] : undefined;
-  if (mem) applyLegacyMemorySection(mem, out);
 
   return out;
 }
@@ -866,12 +691,6 @@ function legacyGitRoots(raw: unknown): string[] | undefined {
   return undefined;
 }
 
-/** 旧 config.json の `memory` セクションを LegacyLepConfigInput へ写像する（型不一致は黙って無視）。 */
-function applyLegacyMemorySection(mem: Record<string, unknown>, out: LegacyLepConfigInput): void {
-  if (isPlainObject(mem['fts']) && typeof mem['fts']['rebuildIntervalMinutes'] === 'number') {
-    out.fts = { rebuildIntervalMinutes: mem['fts']['rebuildIntervalMinutes'] };
-  }
-}
 
 export interface LoadLepConfigOptions {
   /** workspace ルート (tier 1/2 の lep.json / lep.local.json 探索に使用) */
@@ -979,26 +798,19 @@ const LEP_TOP_COMMENT = {
     '// や /* */ コメントは JSON.parse(LepConfig.ts) が壊れるため使用不可。注釈は _comment キーで代用する。この top-level _comment は起動時に \'lep.json: 未知のキー "_comment" は無視されます\' という info 警告を1行出すが動作には影響しない。各セクション内のネスト _comment は警告なし。',
   version: 'lep.json スキーマ版数。現行は 1 固定 (不一致は起動中止)。',
   stage:
-    '実行する Wave (Layer) 範囲。disabled=何もしない / sources=Wave1のみ / primary=Wave1+2 / memory=Wave3のみ / primary+memory=Wave1+2+3 / all=Wave1+2+3+4(全実行)。Wave1=sources取込, Wave2=primary解析, Wave3=memory(記憶), Wave4=derived(横断集計)。',
+    '実行する Wave (Layer) 範囲。disabled=何もしない / sources=Wave1のみ / primary=Wave1+2 / memory=Wave3のみ / primary+memory=Wave1+2+3 / all=全Wave(現在は primary+memory と同じ)。Wave1=sources取込, Wave2=primary解析, Wave3=memory(記憶)。',
   schedule: 'パイプラインの定期実行設定。',
   analyzers:
-    '各 analyzer の有効/無効。Layer2(primary)=Release/Coverage/Behavior/CommitFiles/SubagentType/MessageCommit(取込・解析を個別抑止可), Layer3(memory)=4個, Layer4(derived)=Dora/CrossSource(stage=all時のみ実行)。SessionImporter 等の核 analyzer は toggle 不可。enabled以外のキーは無視される。',
+    '各 analyzer の有効/無効。Layer2(primary)=Release/Behavior/CommitFiles/SubagentType/MessageCommit(取込・解析を個別抑止可), Layer3(memory)=2個。SessionImporter 等の核 analyzer は toggle 不可。enabled以外のキーは無視される。',
   sources:
-    '外部ソース取込設定 (Layer1)。gitRoots=解析対象 git リポジトリのルート群(拡張・daemon 共通。拡張は anytimeTrail.workspace.path も追加) / github=PR取込 / claude=セッションログ探索元 / codex=Codexセッション探索元。',
-  memory: 'memory pipeline のパラメータ。stage が memory を含む(memory/primary+memory/all)時のみ効く。',
+    '外部ソース取込設定 (Layer1)。gitRoots=解析対象 git リポジトリのルート群(拡張・daemon 共通。拡張は anytimeTrail.workspace.path も追加) / claude=セッションログ探索元 / codex=Codexセッション探索元。',
 } as const;
 
 /** analyzer ごとの注釈。`analyzers.<id>._comment` として埋め込む。 */
 const LEP_ANALYZER_COMMENTS: Record<string, string> = {
-  CodeCaravanAnalyzer: 'Layer3 memory。コードグラフ→記憶。',
   BugHistoryCaravanAnalyzer: 'Layer3 memory。バグ履歴→記憶。',
-  ReviewFindingCaravanAnalyzer: 'Layer3 memory。レビュー指摘→記憶。',
-  DriftCaravanAnalyzer: 'Layer3 memory。drift→記憶。',
-  JudgmentLogCaravanAnalyzer: 'Layer3 memory。判断ログ(log.md)→判断・指示・drift の解決・レビュー対処・振り返りの訂正。',
-  DoraMetricsAggregator: "Layer4 derived。DORA 指標集計。stage='all' の時のみ実行(opt-in)。",
-  CrossSourceCorrelator: "Layer4 derived。クロスソース相関(PR↔commit等)。stage='all' の時のみ実行(opt-in)。",
+  JudgmentLogCaravanAnalyzer: 'Layer3 memory。判断ログ(log.md)→判断・指示・レビュー指摘・レビュー対処。',
   ReleaseResolver: 'Layer2 primary。git tag→releases 解決 + release codegraph 連動。無効化でリリース取込を停止。',
-  CoverageImporter: 'Layer2 primary。カバレッジレポート取込。無効化でカバレッジ取込を停止。',
   BehaviorAnalyzer: 'Layer2 primary。ツール使用挙動の集計。無効化で behavior 解析を停止。',
   CommitFilesBackfiller: 'Layer2 primary。commit のファイル一覧補完。無効化で activity_commit_files 補完を停止。',
   SubagentTypeBackfiller: 'Layer2 primary。subagent 種別の補完。無効化で subagent 種別補完を停止。',
@@ -1021,12 +833,6 @@ export function serializeLepConfigWithComments(config: LepConfig): string {
         'intervalSec=実行間隔(秒, 1800=30分) / runOnStart=拡張起動時に1回実行 / startupDelaySec=起動後この秒数待ってから初回実行',
       ...config.schedule,
     },
-    memory: {
-      _comment:
-        'stage が memory を含む(memory/primary+memory/all)時のみ有効。fts=全文索引再構築間隔(分) / workspaceScope=記憶へ入れる対象ワークスペース(own=このリポジトリのセッションのみ・既定 / all=activity.db の全ワークスペース)。',
-      fts: { ...config.memory.fts },
-      workspaceScope: config.memory.workspaceScope,
-    },
     analyzers: Object.fromEntries(
       Object.entries(config.analyzers).map(([id, a]) => [
         id,
@@ -1034,11 +840,6 @@ export function serializeLepConfigWithComments(config: LepConfig): string {
       ]),
     ),
     sources: {
-      github: {
-        _comment:
-          'GitHub PR 取込。enabled=true にし tokenEnv が指す環境変数に PAT を設定すると Layer1 で PR を取り込む。maxPrs=最大取得数 / since=取得開始日(空=全期間)。',
-        ...config.sources.github,
-      },
       claude: {
         _comment:
           'Claude Code セッションログ(JSONL)の探索元。空文字=未指定で os.homedir()/.claude/projects を使う。WSL 等でホームと実ログ位置が異なる場合に絶対パスを指定する。',
@@ -1051,7 +852,7 @@ export function serializeLepConfigWithComments(config: LepConfig): string {
       },
       docs: {
         _comment:
-          '設計書リポジトリのルート。例 /Shared/anytime-markdown-docs。空文字=未設定(既定オフ)。レビュー文書(<root>/review)と判断ログ(<root>/records/tasks)の取込元の解決に使う。git リポジトリなら、レビュー指摘の対処判定が使うコミットの取込対象にもなる(gitRoots へ二重に書かない)。',
+          '設計書リポジトリのルート。例 /Shared/anytime-markdown-docs。空文字=未設定(既定オフ)。判断ログ(<root>/records/tasks。レビュー指摘を含む)の取込元の解決に使う。git リポジトリなら、レビュー指摘の対処判定が使うコミットの取込対象にもなる(gitRoots へ二重に書かない)。',
         ...config.sources.docs,
       },
       gitRoots: [...config.sources.gitRoots],
@@ -1066,7 +867,6 @@ export function serializeLepConfigWithComments(config: LepConfig): string {
         'docsPath=C4 ドキュメントリンク用ディレクトリ。空文字=未設定。変更は Reload Window で反映。excludeRoot=code graph/C4 解析の analyze-exclude を読むディレクトリ。空文字=解析対象リポ自身にフォールバック。configPaths=commit/tool/skill カテゴリ・metrics 閾値の定義ファイルパス(空文字=内蔵デフォルト)。',
       ...config.workspace,
     },
-    logs: { ...config.logs },
   };
   return JSON.stringify(obj, null, 2) + '\n';
 }
@@ -1246,7 +1046,7 @@ function applyMigratedGapsToLepJson(
   const lepObj = lepRaw as Record<string, unknown>;
   const migratedRecord = migrated as unknown as Record<string, unknown>;
   let injected = false;
-  for (const key of ['stage', 'sources', 'schedule', 'memory'] as const) {
+  for (const key of ['stage', 'sources', 'schedule'] as const) {
     if (!(key in lepObj) && migratedRecord[key] !== undefined) {
       lepObj[key] = migratedRecord[key];
       injected = true;

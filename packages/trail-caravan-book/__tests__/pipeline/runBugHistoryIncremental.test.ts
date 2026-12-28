@@ -31,7 +31,7 @@ async function openTestDb(commits: TrailCommit[], files: TrailFile[]) {
 
   const trailHandle = BetterSqlite3CaravanDb.openInCaravan();
   // Phase H-4: trail.activity_session_commits / activity_commit_files から repo_name 列を撤去した。repo 帰属は repo_id で
-  // 表現し、消費側 (runBugHistoryIncremental / linkAffectedFiles) は trail.activity_repos を JOIN して解決する。
+  // 表現し、消費側 (runBugHistoryIncremental / readAffectedFilePaths) は trail.activity_repos を JOIN して解決する。
   trailHandle.run(`CREATE TABLE activity_repos (
     repo_id INTEGER PRIMARY KEY,
     repo_name TEXT NOT NULL UNIQUE,
@@ -92,7 +92,7 @@ const REPO = 'test-repo';
 const REPOROOT = '/tmp';
 
 describe('runBugHistoryIncremental', () => {
-  test('3 fix commits + 2 non-fix → bugs_inserted=3, edges>=6', async () => {
+  test('3 fix commits + 2 non-fix → bugs_inserted=3, affected files recorded', async () => {
     const commits: TrailCommit[] = [
       { commit_hash: 'fix001aabbccdd1122', commit_message: 'fix(web-app/regression): login broken', committed_at: '2026-01-01T00:00:00.000Z', repo_name: REPO },
       { commit_hash: 'fix002aabbccdd1122', commit_message: 'fix(web-app/logic): wrong calc', committed_at: '2026-01-02T00:00:00.000Z', repo_name: REPO },
@@ -114,14 +114,18 @@ describe('runBugHistoryIncremental', () => {
     expect(result.status).toBe('success');
     expect(result.items_processed).toBe(3);
     expect(result.bugs_inserted).toBe(3);
-    // fixes edges = 3, affects edges = 2+1+0 = 3 → minimum 6
-    expect(result.edges_inserted).toBeGreaterThanOrEqual(6);
-
-    const bugFixes = db.exec('SELECT COUNT(*) FROM caravan_bug_fixes');
-    expect(bugFixes[0].values[0][0]).toBe(3);
-
-    const bugEntities = db.exec(`SELECT COUNT(*) FROM caravan_entities WHERE type='Bug'`);
-    expect(bugEntities[0].values[0][0]).toBe(3);
+    const bugFixes = db.exec(
+      'SELECT commit_sha, affected_file_paths_json FROM caravan_bug_fixes ORDER BY commit_sha'
+    );
+    const stored = (bugFixes[0]?.values ?? []).map(([sha, json]) => [
+      sha,
+      (JSON.parse(String(json)) as string[]).sort(),
+    ]);
+    expect(stored).toEqual([
+      ['fix001aabbccdd1122', ['packages/web-app/src/auth.ts', 'packages/web-app/src/login.ts']],
+      ['fix002aabbccdd1122', ['packages/web-app/src/calc.ts']],
+      ['fix003aabbccdd1122', []],
+    ]);
 
     close();
   }, 30000);
@@ -143,7 +147,7 @@ describe('runBugHistoryIncremental', () => {
     close();
   }, 30000);
 
-  test('fix commit with no files → Bug entity created, affects=0', async () => {
+  test('fix commit with no files → bug fix row created with empty affected files', async () => {
     const commits: TrailCommit[] = [
       { commit_hash: 'fix_nofiles_aabb1122', commit_message: 'fix: docs only', committed_at: '2026-03-01T00:00:00.000Z', repo_name: REPO },
     ];
@@ -154,11 +158,8 @@ describe('runBugHistoryIncremental', () => {
 
     expect(result.bugs_inserted).toBe(1);
 
-    const bugCount = db.exec(`SELECT COUNT(*) FROM caravan_entities WHERE type='Bug'`);
-    expect(bugCount[0].values[0][0]).toBe(1);
-
-    const affectCount = db.exec(`SELECT COUNT(*) FROM caravan_edges WHERE predicate='affects'`);
-    expect(affectCount[0].values[0][0]).toBe(0);
+    const rows = db.exec('SELECT commit_sha, affected_file_paths_json FROM caravan_bug_fixes');
+    expect(rows[0]?.values).toEqual([['fix_nofiles_aabb1122', '[]']]);
 
     close();
   }, 30000);

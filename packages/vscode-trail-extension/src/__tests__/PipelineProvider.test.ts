@@ -19,9 +19,7 @@ import {
   WAVE1_GROUP_LABEL,
   WAVE2_GROUP_LABEL,
   WAVE3_GROUP_LABEL,
-  WAVE4_GROUP_LABEL,
   WAVE1_SOURCE_IDS,
-  WAVE4_DERIVED_IDS,
 } from '../providers/PipelineProvider';
 
 // バックアップ mtime はローカル TZ で表示する。WSL の system TZ は UTC のため、
@@ -86,7 +84,7 @@ describe('PipelineProvider.getChildren() — trail-caravan-book pipelines (Wave 
       pipelines: [
         { scope: 'review_incremental', state: 'running', started_at: '2026-05-11T22:00:00.000Z', items_processed: 150, items_total: 2484, items_failed: 0 },
         { scope: 'review_incremental', state: 'success', started_at: '2026-05-11T21:55:00.000Z', finished_at: '2026-05-11T21:56:30.000Z', items_processed: 12, items_failed: 0 },
-        { scope: 'drift_detection', state: 'pending' },
+        { scope: 'judgment_log_incremental', state: 'pending' },
       ],
     }));
 
@@ -136,7 +134,7 @@ describe('PipelineProvider.getChildren() — Wave グルーピング', () => {
     provider?.dispose();
   });
 
-  it('トップレベルは Wave 1 → Wave 2 → Wave 3 → Wave 4 の折りたたみ可能な親ノード', async () => {
+  it('トップレベルは Wave 1 → Wave 2 → Wave 3 の折りたたみ可能な親ノード', async () => {
     const statusPath = '/fake/pipeline-status.json';
     mockExistsSync.mockImplementation((p: string) => p === statusPath);
     mockReadFileSync.mockReturnValue(JSON.stringify({
@@ -152,7 +150,6 @@ describe('PipelineProvider.getChildren() — Wave グルーピング', () => {
       WAVE1_GROUP_LABEL,
       WAVE2_GROUP_LABEL,
       WAVE3_GROUP_LABEL,
-      WAVE4_GROUP_LABEL,
     ]);
     // 親ノードは kind='group' / Expanded で折りたためる。
     for (const g of groups) {
@@ -175,19 +172,7 @@ describe('PipelineProvider.getChildren() — Wave グルーピング', () => {
     }
   });
 
-  it('Wave 4 グループは aggregator 群を状態「—」の静的エントリで並べる', async () => {
-    mockExistsSync.mockReturnValue(false);
-    provider = new PipelineProvider({ dbFilePath });
-
-    const wave4 = await getGroupChildren(provider, WAVE4_GROUP_LABEL);
-    expect(wave4.map((c) => c.label)).toEqual([...WAVE4_DERIVED_IDS]);
-    for (const item of wave4) {
-      expect(item.description).toBe('—');
-      expect(item.contextValue).toBe('trailPipelineStatic');
-    }
-  });
-
-  it('Wave 1 / Wave 4 は dbFilePath なしでは表示しない', async () => {
+  it('Wave 1 は dbFilePath なしでは表示しない', async () => {
     const statusPath = '/fake/pipeline-status.json';
     mockExistsSync.mockImplementation((p: string) => p === statusPath);
     mockReadFileSync.mockReturnValue(JSON.stringify({
@@ -267,7 +252,7 @@ describe('PipelineProvider.getChildren() — backup pipeline entry', () => {
     expect(wave2[0].description).toBe('12.3 MB · 2026/5/16 19:23');
   });
 
-  it('表示順: Wave 1 → Wave 2[activity.db backup + 8 phases] → Wave 3 → Wave 4', async () => {
+  it('表示順: Wave 1 → Wave 2[activity.db backup + 8 phases] → Wave 3', async () => {
     const statusPath = '/fake/pipeline-status.json';
     mockExistsSync.mockImplementation((p: string) => p === statusPath || p === bakPath);
     mockStatSync.mockReturnValue({ size: 1024, mtime: new Date() });
@@ -286,12 +271,10 @@ describe('PipelineProvider.getChildren() — backup pipeline entry', () => {
       WAVE1_GROUP_LABEL,
       WAVE2_GROUP_LABEL,
       WAVE3_GROUP_LABEL,
-      WAVE4_GROUP_LABEL,
     ]);
     expect((await getGroupChildren(provider, WAVE1_GROUP_LABEL)).map((c) => c.label)).toEqual([...WAVE1_SOURCE_IDS]);
     expect((await getGroupChildren(provider, WAVE2_GROUP_LABEL)).map((c) => c.label)).toEqual(['activity.db backup', ...IMPORT_ALL_PHASE_ORDER]);
     expect((await getGroupChildren(provider, WAVE3_GROUP_LABEL)).map((c) => c.label)).toEqual(['review_incremental']);
-    expect((await getGroupChildren(provider, WAVE4_GROUP_LABEL)).map((c) => c.label)).toEqual([...WAVE4_DERIVED_IDS]);
   });
 
   it('caravanDbFilePath あり / .bak.1.gz 不在: memory backup を Wave 3 配下に pending 表示', async () => {

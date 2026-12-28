@@ -6,7 +6,6 @@ import * as fs from 'fs';
 import { openCaravanBookDb } from '../../../src/db/connection';
 import { attachTrailDbFromHandle } from '../../../src/db/attach';
 import { linkAddresses, hasReviewFixMarker, scoreCandidate } from '../../../src/ingest/review/linkAddresses';
-import { entityId } from '../../../src/canonical/entityId';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -33,8 +32,6 @@ function makeLogger() {
 type SetupResult = {
   db: CaravanDbConnection;
   findingId: string;
-  findingEntityId: string;
-  reviewEntityId: string;
   trailHandle: BetterSqlite3CaravanDb;
   close: () => void;
 };
@@ -54,9 +51,7 @@ async function buildSetup(opts: {
   targetRepo?: string | null;
   /** コミットを記録したセッション。既定は 'sess-other'（レビュー元と別セッション）。 */
   commitSessionId?: string;
-  /** レビューの取込経路。'session' のとき source_ref が '<sessionId>#<msg>' になる。 */
-  reviewSourceKind?: 'review_doc' | 'session';
-  /** reviewSourceKind='session' のときのレビュー元セッション。 */
+  /** レビューを書いたセッション。source_ref は '<sessionId>#<task>:L<行>' になる。 */
   reviewSessionId?: string;
 }): Promise<SetupResult> {
   const {
@@ -72,7 +67,6 @@ async function buildSetup(opts: {
     findingRecordedAt = TS_BASE,
     targetRepo = repoName ?? REPO_NAME,
     commitSessionId = 'sess-other',
-    reviewSourceKind = 'review_doc',
     reviewSessionId = 'sess-review',
   } = opts;
 
@@ -125,60 +119,39 @@ async function buildSetup(opts: {
 
   attachTrailDbFromHandle(db, trailHandle);
 
-  // 3. Insert prerequisite caravan_entities for review entity
-  const reviewEntityId = entityId('Concept', 'test-review-entity');
-  db.run(
-    `INSERT OR IGNORE INTO caravan_entities
-       (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
-     VALUES (?, 'Concept', ?, 'Test Review', ?, ?, ?)`,
-    [reviewEntityId, 'test-review-entity', TS_BASE, TS_BASE, TS_BASE]
-  );
-
-  // 4. Insert caravan_reviews
+  // 3. Insert caravan_reviews
   const reviewId = 'rv-test-1';
-  const sourceRef = reviewSourceKind === 'session' ? `${reviewSessionId}#msg-1` : 'review/test.md';
+  const sourceRef = `${reviewSessionId}#TASK-1:L1`;
   db.run(
     `INSERT OR IGNORE INTO caravan_reviews
-       (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-     VALUES (?, ?, ?, ?, 'code', 'Test Review', ?, ?)`,
-    [reviewId, reviewSourceKind, sourceRef, reviewEntityId, reviewedAt, TS_BASE]
+       (source_path, id, source_kind, source_ref, target_kind, title, reviewed_at, recorded_at)
+     VALUES ('log.md', ?, ?, ?, 'code', 'Test Review', ?, ?)`,
+    [reviewId, 'judgment_log', sourceRef, reviewedAt, TS_BASE]
   );
 
-  // 5. Insert caravan_entities for finding entity (using Concept as allowed type)
-  const findingCanonicalName = `test-finding-${Date.now()}`;
-  const findingEntityId = entityId('Concept', findingCanonicalName);
-  db.run(
-    `INSERT OR IGNORE INTO caravan_entities
-       (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
-     VALUES (?, 'Concept', ?, 'Test Finding', ?, ?, ?)`,
-    [findingEntityId, findingCanonicalName, TS_BASE, TS_BASE, TS_BASE]
-  );
-
-  // 6. Insert caravan_review_findings
+  // 4. Insert caravan_review_findings
   const findingId = 'rf-test-1';
   if (addressedAt !== null) {
     db.run(
       `INSERT OR IGNORE INTO caravan_review_findings
-         (id, review_id, finding_entity_id, finding_index,
+         (id, review_id, finding_index,
           target_file_path, target_repo, severity, finding_text, recorded_at, addressed_at, addressed_commit_sha)
-       VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, 'already-addressed-sha')`,
-      [findingId, reviewId, findingEntityId, targetFilePath, targetRepo, severity, findingText, TS_BASE, addressedAt]
+       VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, 'already-addressed-sha')`,
+      [findingId, reviewId, targetFilePath, targetRepo, severity, findingText, TS_BASE, addressedAt]
     );
   } else {
     db.run(
       `INSERT OR IGNORE INTO caravan_review_findings
-         (id, review_id, finding_entity_id, finding_index,
+         (id, review_id, finding_index,
           target_file_path, target_repo, severity, finding_text, recorded_at)
-       VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)`,
-      [findingId, reviewId, findingEntityId, targetFilePath, targetRepo, severity, findingText, findingRecordedAt]
+       VALUES (?, ?, 0, ?, ?, ?, ?, ?)`,
+      [findingId, reviewId, targetFilePath, targetRepo, severity, findingText, findingRecordedAt]
     );
   }
 
   return {
     db,
     findingId,
-    findingEntityId,
-    reviewEntityId,
     trailHandle,
     close: () => {
       trailHandle.close();
@@ -191,9 +164,38 @@ async function buildSetup(opts: {
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe('linkAddresses', () => {
+  test('log.md に「直した」とだけ書かれた指摘は、書かれた時刻を残してコミットを補う。「対応しない」は対象にしない', async () => {
+    for (const [disposition, linked] of [['fixed', 1], ['dismissed', 0]] as const) {
+      const { db, findingId, close } = await buildSetup({
+        findingText: 'border 1px fix needed for the button element',
+        severity: 'warn',
+        targetFilePath: 'src/foo.ts',
+        commitFile: 'src/foo.ts',
+        commitMessage: 'fix(css): border 1px に変更',
+        commitAt: TS_PLUS_1,
+      });
+      db.run(
+        `UPDATE caravan_review_findings SET disposition = ?, addressed_at = '2026-04-30T00:00:00.000Z', addressed_source_path = 'log.md' WHERE id = ?`,
+        [disposition, findingId],
+      );
+      const result = linkAddresses({ db, logger: makeLogger() });
+      expect([result.findings_linked, result.failures]).toEqual([linked, 0]);
+      const row = db.exec(`SELECT addressed_at, addressed_source_path, disposition, addressed_commit_sha IS NOT NULL FROM caravan_review_findings`);
+      expect(row[0].values).toEqual([['2026-04-30T00:00:00.000Z', 'log.md', disposition, linked]]);
+      close();
+    }
+  }, 30000);
+
+  test('母集合を読めなければ失敗として数える', async () => {
+    const { db, close } = await buildSetup({ findingText: 'x', severity: 'warn', targetFilePath: 'src/foo.ts' });
+    db.run('ALTER TABLE caravan_review_findings RENAME TO moved');
+    expect(linkAddresses({ db, logger: makeLogger() }).failures).toBe(1);
+    close();
+  }, 30000);
+
   // Test 1: Happy path
-  test('happy path — matching commit sets addressed fields and inserts edge', async () => {
-    const { db, findingId, findingEntityId, close } = await buildSetup({
+  test('happy path — matching commit sets addressed fields', async () => {
+    const { db, findingId, close } = await buildSetup({
       findingText: 'border 1px fix needed for the button element',
       severity: 'warn',
       targetFilePath: 'src/foo.ts',
@@ -206,7 +208,6 @@ describe('linkAddresses', () => {
     const result = linkAddresses({ db, logger });
 
     expect(result.findings_linked).toBe(1);
-    expect(result.edges_inserted).toBe(1);
 
     // Check addressed_commit_sha and addressed_at are set
     const rows = db.exec(
@@ -218,29 +219,13 @@ describe('linkAddresses', () => {
     expect(values?.[1]).not.toBeNull();
     expect(typeof values?.[1]).toBe('string');
 
-    // Check edge exists
-    const commitEntityId = entityId('Commit', 'abc123def456');
-    const edges = db.exec(
-      `SELECT COUNT(*) FROM caravan_edges WHERE predicate='addresses' AND subject_entity_id=? AND object_entity_id=?`,
-      [commitEntityId, findingEntityId]
+    // 成立根拠（テキスト一致）も残る。log.md 由来ではないので addressed_source_path は空
+    const signals = db.exec(
+      `SELECT addressed_signals_json, addressed_source_path FROM caravan_review_findings WHERE id = ?`,
+      [findingId]
     );
-    expect(edges[0]?.values[0][0]).toBe(1);
-
-    // Verify edge metadata
-    const edgeRows = db.exec(
-      `SELECT subject_entity_id, predicate, object_entity_id,
-              confidence, confidence_label, modality, source_type, source_ref
-       FROM caravan_edges WHERE predicate = 'addresses'`
-    );
-    expect(edgeRows[0]?.values?.length).toBe(1);
-    const [subjectId, predicate, objectId, confidence, confidenceLabel, modality, sourceType, sourceRef] = edgeRows[0]!.values[0]!;
-    expect(predicate).toBe('addresses');
-    expect(objectId).toBe(findingEntityId);
-    expect(confidence).toBeCloseTo(0.7, 5);
-    expect(confidenceLabel).toBe('INFERRED');
-    expect(modality).toBe('asserted');
-    expect(sourceType).toBe('review');
-    expect(sourceRef).toBe(`review_finding#${findingId}`);
+    expect(JSON.parse(String(signals[0]?.values[0][0]))).toEqual(['text']);
+    expect(signals[0]?.values[0][1]).toBeNull();
 
     close();
   }, 30000);
@@ -260,7 +245,6 @@ describe('linkAddresses', () => {
     const result = linkAddresses({ db, logger });
 
     expect(result.findings_linked).toBe(0);
-    expect(result.edges_inserted).toBe(0);
 
     // addressed_commit_sha should remain NULL
     const rows = db.exec(
@@ -287,7 +271,6 @@ describe('linkAddresses', () => {
     const result = linkAddresses({ db, windowDays: 30, logger });
 
     expect(result.findings_linked).toBe(0);
-    expect(result.edges_inserted).toBe(0);
 
     // addressed_commit_sha should remain NULL
     const rows = db.exec(
@@ -319,7 +302,6 @@ describe('linkAddresses', () => {
 
     // recorded_at アンカーのバグでは window=[02-01, 03-03] となり 01-02 のコミットを取りこぼし 0 になる。
     expect(result.findings_linked).toBe(1);
-    expect(result.edges_inserted).toBe(1);
     const rows = db.exec(
       `SELECT addressed_commit_sha FROM caravan_review_findings WHERE id = ?`,
       [findingId]
@@ -344,7 +326,6 @@ describe('linkAddresses', () => {
     const result = linkAddresses({ db, logger });
 
     expect(result.findings_linked).toBe(0);
-    expect(result.edges_inserted).toBe(0);
 
     close();
   }, 30000);
@@ -364,7 +345,6 @@ describe('linkAddresses', () => {
     const result = linkAddresses({ db, logger });
 
     expect(result.findings_linked).toBe(0);
-    expect(result.edges_inserted).toBe(0);
 
     close();
   }, 30000);
@@ -385,7 +365,6 @@ describe('linkAddresses', () => {
     const result = linkAddresses({ db, logger });
 
     expect(result.findings_linked).toBe(0);
-    expect(result.edges_inserted).toBe(0);
 
     // addressed_commit_sha should remain the original value
     const rows = db.exec(
@@ -450,7 +429,6 @@ describe('linkAddresses', () => {
 
     const result = linkAddresses({ db, logger: makeLogger() });
     expect(result.findings_linked).toBe(0);
-    expect(result.edges_inserted).toBe(0);
 
     const rows = db.exec(
       `SELECT addressed_commit_sha FROM caravan_review_findings WHERE id = ?`,
@@ -647,17 +625,16 @@ describe('linkAddresses', () => {
         ['rf-extra-nopath', 'error', null, null],
         ['rf-extra-norepo', 'error', 'src/bar.ts', null],
       ];
-      const base = db.exec(`SELECT review_id, finding_entity_id FROM caravan_review_findings WHERE id = ?`, [findingId]);
+      const base = db.exec(`SELECT review_id FROM caravan_review_findings WHERE id = ?`, [findingId]);
       const reviewId = String(base[0].values[0][0]);
-      const entityId = String(base[0].values[0][1]);
       let index = 1;
       for (const [id, severity, path, repo] of extras) {
         db.run(
           `INSERT INTO caravan_review_findings
-             (id, review_id, finding_entity_id, finding_index,
+             (id, review_id, finding_index,
               target_file_path, target_repo, severity, finding_text, recorded_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'x', '2026-04-20T00:00:00.000Z')`,
-          [id, reviewId, entityId, index++, path, repo, severity],
+           VALUES (?, ?, ?, ?, ?, ?, 'x', '2026-04-20T00:00:00.000Z')`,
+          [id, reviewId, index++, path, repo, severity],
         );
       }
 
@@ -769,7 +746,6 @@ describe('linkAddresses: セッションとマーカーのシグナル', () => {
       commitMessage: 'fix(x): レビュー指摘対応',
       commitAt: TS_PLUS_1,
       commitSessionId: 'sess-review',
-      reviewSourceKind: 'session',
       reviewSessionId: 'sess-review',
     });
 
@@ -795,7 +771,6 @@ describe('linkAddresses: セッションとマーカーのシグナル', () => {
       commitMessage: 'fix(x): レビュー指摘対応',
       commitAt: TS_PLUS_1,
       commitSessionId: 'sess-other',
-      reviewSourceKind: 'session',
       reviewSessionId: 'sess-review',
     });
 
@@ -806,23 +781,6 @@ describe('linkAddresses: セッションとマーカーのシグナル', () => {
 
   // レビュー文書経由の指摘にはセッションが無い。シグナルが取れないだけで、
   // 例外にも「全部同一セッション扱い」にもしてはならない。
-  it('セッションを持たない経路（review_doc）では同一セッション加点をしない', async () => {
-    setup = await buildSetup({
-      findingText: '握りつぶしている箇所がある',
-      severity: 'warn',
-      targetFilePath: 'src/foo.ts',
-      commitFile: 'src/foo.ts',
-      commitMessage: 'fix(x): レビュー指摘対応',
-      commitAt: TS_PLUS_1,
-      commitSessionId: 'sess-other',
-      reviewSourceKind: 'review_doc',
-    });
-
-    const result = linkAddresses({ db: setup.db, logger: makeLogger() });
-
-    expect(result.findings_linked).toBe(0);
-  });
-
   it('テキスト一致だけで成立したリンクの根拠は text になる', async () => {
     setup = await buildSetup({
       findingText: 'silent catch が握りつぶしている',
@@ -832,7 +790,6 @@ describe('linkAddresses: セッションとマーカーのシグナル', () => {
       commitMessage: 'fix: silent catch を握りつぶしている箇所を直す',
       commitAt: TS_PLUS_1,
       commitSessionId: 'sess-other',
-      reviewSourceKind: 'review_doc',
     });
 
     const result = linkAddresses({ db: setup.db, logger: makeLogger() });
@@ -857,7 +814,6 @@ describe('linkAddresses: セッションとマーカーのシグナル', () => {
       commitMessage: 'fix(x): レビュー指摘対応',
       commitAt: TS_PLUS_1,
       commitSessionId: 'sess-review',
-      reviewSourceKind: 'session',
       reviewSessionId: 'sess-review',
     });
 
@@ -877,7 +833,6 @@ describe('linkAddresses: セッションとマーカーのシグナル', () => {
       commitMessage: 'fix(x): レビュー指摘対応',
       commitAt: TS_PLUS_31,
       commitSessionId: 'sess-review',
-      reviewSourceKind: 'session',
       reviewSessionId: 'sess-review',
     });
 
@@ -895,7 +850,6 @@ describe('linkAddresses: セッションとマーカーのシグナル', () => {
       commitMessage: 'fix(x): レビュー指摘対応',
       commitAt: TS_PLUS_1,
       commitSessionId: 'sess-review',
-      reviewSourceKind: 'session',
       reviewSessionId: 'sess-review',
     });
 

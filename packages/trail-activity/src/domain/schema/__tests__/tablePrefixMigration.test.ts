@@ -1,6 +1,6 @@
 import {
   ACTIVITY_TABLE_RENAMES,
-  CARAVAN_FLIGHT_RECORD_RENAMES,
+  CARAVAN_INSTRUCTION_RENAMES,
   planTableRenames,
 } from '../tablePrefixMigration';
 
@@ -33,22 +33,20 @@ describe('リネーム対応表', () => {
     }
   });
 
-  it('caravan Flight Record 側は全エントリが caravan_ 接頭辞へ向かう', () => {
-    for (const { from, to } of CARAVAN_FLIGHT_RECORD_RENAMES) {
+  it('caravan 側は全エントリが caravan_ 接頭辞へ向かう', () => {
+    for (const { from, to } of CARAVAN_INSTRUCTION_RENAMES) {
       expect(to).toBe(`caravan_${from}`);
     }
-    expect(CARAVAN_FLIGHT_RECORD_RENAMES.map((r) => r.from).sort()).toEqual([
-      'acceptance_records',
+    expect(CARAVAN_INSTRUCTION_RENAMES.map((r) => r.from).sort()).toEqual([
       'doctrine_judgments',
-      'flight_reviews',
       'instruction_sessions',
       'instructions',
     ]);
   });
 
-  it('activity 側の対応表に Flight Record 系（caravan 所在）を含まない', () => {
+  it('activity 側の対応表に 指示と判断の表（caravan 所在）を含まない', () => {
     const activityFroms = new Set(ACTIVITY_TABLE_RENAMES.map((r) => r.from));
-    for (const { from } of CARAVAN_FLIGHT_RECORD_RENAMES) {
+    for (const { from } of CARAVAN_INSTRUCTION_RENAMES) {
       expect(activityFroms.has(from)).toBe(false);
     }
   });

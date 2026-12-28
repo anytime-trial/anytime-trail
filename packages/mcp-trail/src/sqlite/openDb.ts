@@ -53,7 +53,7 @@ export async function openTrailDb(
 /**
  * caravan-book.db を better-sqlite3 で開く。
  *
- * Flight Record（instructions / caravan_instruction_sessions / caravan_flight_reviews）の移設
+ * 指示台帳（caravan_instructions / caravan_instruction_sessions）の移設
  * （2026-08-07）に伴い、指示台帳の直書きはこちらを使う。
  *
  * ファイル不在は原則 throw（fail-closed。場所違いの空 DB を黙って作ると以降の

@@ -8,15 +8,11 @@ import { ExecFileGitService } from '@anytime-markdown/trail-db';
 import type { TrailDatabase } from '@anytime-markdown/trail-db';
 import type { TrailGraph } from '@anytime-markdown/trail-activity';
 import type { CodeGraph } from '@anytime-markdown/trail-activity/codeGraph';
-import type { ScoredFunction } from '@anytime-markdown/trail-activity/importance';
-import type { FileCategory } from '@anytime-markdown/trail-activity/classify';
 
 import { loadAnalyzeExclude, seedAnalyzeExclude } from '@anytime-markdown/trail-activity/analyzeExclude';
-import { classifyPythonFiles } from '@anytime-markdown/code-analysis-python';
 
 import type { Logger } from '../runtime/Logger';
 import type { CodeGraphService } from './CodeGraphService';
-import { recordBoundaryDrift } from './recordBoundaryDrift';
 import { isTestDirectoryExcluded } from './isTestDirectoryExcluded';
 export { findTsconfigCandidates, hasPythonFiles } from './analyzeUtils';
 export type { TsconfigCandidate } from './analyzeUtils';
@@ -58,7 +54,7 @@ const NOOP_LOGGER: Logger = {
 };
 
 /**
- * TS 解析（program 構築・抽出・importance・classify）の実行方式。
+ * TS 解析（program 構築・抽出）の実行方式。
  *
  * Why not 省略可能な `analyzeChildPath?: string`: 省略時に「ホスト内計算へ黙って縮退する」
  * 設計だったため、渡し忘れが型でも実行時でも検出できず、webpack バンドル済みの daemon では
@@ -102,7 +98,7 @@ export interface AnalyzeCurrentResult {
   edgeCount: number;
   commitId: string;
   durationMs: number;
-  /** 非致命的な警告（importance / code graph / coverage 失敗時） */
+  /** 非致命的な警告（code graph 失敗時） */
   warnings: string[];
 }
 
@@ -112,14 +108,11 @@ interface AnalyzeBranchResult {
   readonly graph: TrailGraph | null;
   /** コードグラフ生成にのみ追加するテストグラフ。 */
   readonly testGraph?: TrailGraph;
-  readonly scored: readonly ScoredFunction[];
-  readonly lineCountByFile: ReadonlyMap<string, number>;
-  readonly categoryByFile?: ReadonlyMap<string, FileCategory>;
 }
 
 /**
- * TS 経路: tsconfig から ts.Program を構築し、C4 TrailGraph 保存・importance 計算・
- * classify を行う。混在リポ（+.py）では Python importance を結合する（Phase 2 方針 A）。
+ * TS 経路: tsconfig から ts.Program を構築し、C4 TrailGraph を保存する。
+ * 混在リポ（+.py）では Python のグラフも結合する。
  */
 async function analyzeTypeScriptBranch(
   opts: AnalyzeCurrentOpts,
@@ -144,13 +137,10 @@ async function analyzeTypeScriptBranch(
     excludeRoot: opts.excludeRoot,
     tsconfigPath,
     pythonWasmPath: codeGraphService.getPythonWasmPath(),
-    // current 解析では decision comment を抽出して trail-db に永続化する
-    // （trail-caravan-book が typescript を持たず trail-db 経由で読むため）。
-    includeDecisionComments: true,
     collectTestGraph: true,
   };
 
-  // 重い TS 解析（program 構築・抽出・importance・classify）は child_process に隔離する。
+  // 重い TS 解析（program 構築・抽出）は child_process に隔離する。
   // 子が SIGSEGV してもホストは生存し、AnalyzeChildRunner が 1 回リトライする。
   // in-host は呼び出し側が明示的に選んだ時だけ通る（非バンドル環境専用）。
   let computed: import('./analyzeChildProtocol').AnalyzeComputeResult;
@@ -177,38 +167,15 @@ async function analyzeTypeScriptBranch(
     `C4 analysis [${repoName}]: TrailGraph saved to activity_current_graphs (repo=${repoName}, commit=${commitId || 'unknown'})`,
   );
 
-  // decision comment を trail-db へ洗い替え永続化（trail-caravan-book が読む中継）。
-  try {
-    trailDb.saveDecisionComments(repoName, computed.decisionComments ?? [], {
-      commitSha: commitId || null,
-      recordedAt: new Date().toISOString(),
-    });
-    logger.info(
-      `C4 analysis [${repoName}]: saved ${computed.decisionComments?.length ?? 0} decision comments`,
-    );
-  } catch (err) {
-    const msg = `saveDecisionComments failed: ${err instanceof Error ? err.message : String(err)}`;
-    logger.warn(`C4 analysis [${repoName}]: ${msg}`);
-    warnings.push(msg);
-  }
-  logger.info(
-    `C4 analysis [${repoName}]: classified ${computed.categoryByFile?.length ?? 0} files, scored ${computed.scored.length} functions`,
-  );
-
   return {
     graph: computed.graph,
     testGraph: computed.testGraph,
-    scored: computed.scored,
-    lineCountByFile: new Map(computed.lineCountByFile),
-    categoryByFile: computed.categoryByFile ? new Map(computed.categoryByFile) : undefined,
   };
 }
 
 /**
  * Python-only 経路（tsconfig 無し）: 言語レジストリで TrailGraph を生成して
- * activity_current_graphs に保存（C4 モデルは getCurrentC4Model=trailToC4 で都度導出）し、
- * PythonAdapter ベースの importance と PythonFileClassifier による ui/logic/excluded
- * 分類（categoryByFile）を算出する。
+ * activity_current_graphs に保存する（C4 モデルは getCurrentC4Model=trailToC4 で都度導出）。
  */
 async function analyzePythonOnlyBranch(
   opts: AnalyzeCurrentOpts,
@@ -231,49 +198,11 @@ async function analyzePythonOnlyBranch(
     warnings.push('python TrailGraph analysis returned no graph');
   }
 
-  let scored: readonly ScoredFunction[] = [];
-  let lineCountByFile: ReadonlyMap<string, number> = new Map();
-  try {
-    onProgress?.('Computing importance scores...');
-    const { computePythonImportance } = await import('./computePythonImportance.js');
-    const py = await computePythonImportance({
-      repoRoot: analysisRoot,
-      exclude,
-      pythonWasmPath: codeGraphService.getPythonWasmPath(),
-      logger,
-    });
-    scored = py.scored;
-    lineCountByFile = py.lineCountByFile;
-    logger.info(`C4 analysis [${repoName}]: python importance computed (${py.scored.length} functions)`);
-  } catch (err) {
-    const msg = `python importance failed: ${err instanceof Error ? err.message : String(err)}`;
-    logger.warn(`C4 analysis [${repoName}]: ${msg}`);
-    warnings.push(msg);
-  }
-
-  // Python ファイルを ui/logic/excluded に分類して category に反映する。
-  let categoryByFile: ReadonlyMap<string, FileCategory> | undefined;
-  try {
-    categoryByFile = await classifyPythonFiles({
-      repoRoot: analysisRoot,
-      exclude,
-      pythonWasmPath: codeGraphService.getPythonWasmPath(),
-    });
-  } catch (err) {
-    const msg = `python classify failed: ${err instanceof Error ? err.message : String(err)}`;
-    logger.warn(`C4 analysis [${repoName}]: ${msg}`);
-    warnings.push(msg);
-  }
-
-  return { graph, scored, lineCountByFile, categoryByFile };
+  return { graph };
 }
 
 /**
  * コードグラフを生成し、in-memory cache を DB と join 済みの内容で再構築する。
- *
- * @returns 生成が成功したか。`getGraph()` は cache を返すだけで失敗時に invalidate されず、
- * 長寿命の daemon では前回グラフがそのまま残るため、後段が「今回のグラフ」を要求する
- * 処理（境界ドリフト判定）は本戻り値で成否を判別する。
  */
 async function generateCodeGraph(args: {
   codeGraphService: CodeGraphService;
@@ -284,7 +213,7 @@ async function generateCodeGraph(args: {
   onProgress: AnalyzeCurrentOpts['onProgress'];
   logger: Logger;
   warnings: string[];
-}): Promise<boolean> {
+}): Promise<void> {
   const { codeGraphService, repoName, analysisRoot, trailGraph, callbacks, onProgress, logger, warnings } = args;
   // per-call の analysisRoot を activity_current_code_graphs / communities 生成へ貫通させる。
   // codeGraphService は activate 時に固定した repositories を持つため、上書きしないと
@@ -309,46 +238,9 @@ async function generateCodeGraph(args: {
       logger.warn(`C4 analysis [${repoName}]: cache compose failed (loadFromDb): ${err instanceof Error ? err.message : String(err)}`);
     }
     callbacks.notifyCodeGraphUpdated();
-    return true;
   } catch (err) {
     const msg = `code graph generation failed: ${err instanceof Error ? err.message : String(err)}`;
     logger.error(`C4 analysis [${repoName}]: ${msg}`, err);
-    warnings.push(msg);
-    return false;
-  }
-}
-
-async function computeFileAnalysisStep(args: {
-  analysisRoot: string;
-  repoName: string;
-  trailDb: TrailDatabase;
-  branch: AnalyzeBranchResult;
-  onProgress: AnalyzeCurrentOpts['onProgress'];
-  logger: Logger;
-  warnings: string[];
-}): Promise<void> {
-  const { analysisRoot, repoName, trailDb, branch, onProgress, logger, warnings } = args;
-  try {
-    onProgress?.('Computing file analysis...');
-    if (branch.scored.length > 0) {
-      const { computeAndPersistFileAnalysis } = await import('./computeAndPersistFileAnalysis.js');
-      const { fileRows, functionRows } = await computeAndPersistFileAnalysis({
-        analysisRoot,
-        repoName,
-        trailDb,
-        scored: branch.scored,
-        lineCountByFile: branch.lineCountByFile,
-        categoryByFile: branch.categoryByFile,
-      });
-      logger.info(
-        `C4 analysis [${repoName}]: file_analysis=${fileRows} function_analysis=${functionRows}`,
-      );
-    } else {
-      logger.warn(`C4 analysis [${repoName}]: skipping file analysis (no scored functions)`);
-    }
-  } catch (err) {
-    const msg = `file analysis failed: ${err instanceof Error ? err.message : String(err)}`;
-    logger.warn(`C4 analysis [${repoName}]: ${msg}`);
     warnings.push(msg);
   }
 }
@@ -387,40 +279,6 @@ function resolveHeadCommit(analysisRoot: string, ctx: AnalyzeStepCtx): string {
       `C4 analysis [${ctx.repoName}]: getHeadCommit failed (not a git repo?): ${formatFailure(err)}`,
     );
     return '';
-  }
-}
-
-/** activity_current_coverage の更新。失敗は warn + warnings で継続する。 */
-function importCurrentCoverageStep(
-  trailDb: TrailDatabase,
-  analysisRoot: string,
-  ctx: AnalyzeStepCtx,
-): void {
-  try {
-    const count = trailDb.importCurrentCoverage(analysisRoot, ctx.repoName);
-    ctx.logger.info(`C4 analysis [${ctx.repoName}]: activity_current_coverage updated (${count} entries)`);
-  } catch (err) {
-    const msg = `importCurrentCoverage failed: ${formatFailure(err)}`;
-    ctx.logger.warn(`C4 analysis [${ctx.repoName}]: ${msg}`);
-    ctx.warnings.push(msg);
-  }
-}
-
-/** `.anytime/dead-code-ignore` をシードする（初回のみ作成）。 */
-async function seedDeadCodeIgnoreStep(
-  analysisRoot: string,
-  ctx: AnalyzeStepCtx,
-  onProgress: AnalyzeCurrentOpts['onProgress'],
-): Promise<void> {
-  try {
-    onProgress?.('Seeding dead-code-ignore...');
-    const { seedDeadCodeIgnore } = await import('@anytime-markdown/trail-activity/deadCode');
-    const seeded = seedDeadCodeIgnore(analysisRoot);
-    if (seeded) {
-      ctx.logger.info(`C4 analysis [${ctx.repoName}]: .anytime/dead-code-ignore created`);
-    }
-  } catch (err) {
-    ctx.warnings.push(`seedDeadCodeIgnore failed: ${formatFailure(err)}`);
   }
 }
 
@@ -466,7 +324,7 @@ export async function runAnalyzeCurrentCodePipeline(
   const commitId = resolveHeadCommit(analysisRoot, stepCtx);
 
   // tsconfig があれば TS 経路、無ければ Python-only 経路。両者とも activity_current_graphs へ
-  // TrailGraph を保存し、scored / lineCountByFile / categoryByFile を共通末尾へ渡す。
+  // TrailGraph を保存する。
   const branch = opts.tsconfigPath
     ? await analyzeTypeScriptBranch(opts, opts.tsconfigPath, exclude, commitId, repoName, logger, warnings)
     : await analyzePythonOnlyBranch(opts, exclude, commitId, repoName, logger, warnings);
@@ -487,39 +345,7 @@ export async function runAnalyzeCurrentCodePipeline(
       metadata: { ...graph.metadata, fileCount: nodes.filter(node => node.type === 'file').length },
     };
   }
-  const codeGraphGenerated = await generateCodeGraph({ codeGraphService, repoName, analysisRoot, trailGraph: codeGraphInput, callbacks, onProgress, logger, warnings });
-
-  // コードグラフ保存後にのみ意味を持つ（community 付与済みノードが要る）ため、
-  // generateCodeGraph の直後に置く。fail-open は recordBoundaryDrift 側が担う。
-  // 生成失敗回は判定しない。getGraph() は cache を返すだけなので、呼ぶと前回グラフに
-  // 対する判定が「今回の検出回」として記録されてしまう。
-  if (codeGraphGenerated) {
-    recordBoundaryDrift({
-      repoName,
-      graph: codeGraphService.getGraph(repoName),
-      trailDb,
-      logger,
-      warnings,
-    });
-  } else {
-    logger.warn(`C4 analysis [${repoName}]: boundary drift skipped (code graph generation failed)`);
-  }
-
-  importCurrentCoverageStep(trailDb, analysisRoot, stepCtx);
-
-  await seedDeadCodeIgnoreStep(analysisRoot, stepCtx, onProgress);
-
-  // ファイル別・関数別デッドコード解析を activity_current_file_analysis / activity_current_function_analysis に保存。
-  // scored / lineCountByFile / categoryByFile は実行したブランチ（TS / Python-only）の結果を使う。
-  await computeFileAnalysisStep({
-    analysisRoot,
-    repoName,
-    trailDb,
-    branch,
-    onProgress,
-    logger,
-    warnings,
-  });
+  await generateCodeGraph({ codeGraphService, repoName, analysisRoot, trailGraph: codeGraphInput, callbacks, onProgress, logger, warnings });
 
   callbacks.notifyProgress('', 100);
   onProgress?.('', 100);
@@ -603,9 +429,6 @@ async function analyzeReleaseWorktree(args: {
     excludeRoot: args.worktreeRoot,
     tsconfigPath,
     pythonWasmPath: args.pythonWasmPath,
-    // decision comment の永続化は current 解析だけの責務（trail-caravan-book への中継）。
-    // 過去タグの抽出結果で現在のテーブルを上書きしない。
-    includeDecisionComments: false,
   };
 
   if (args.compute.kind === 'child') {
@@ -640,9 +463,6 @@ function cleanupWorktree(gitRoot: string, worktreeRoot: string, logger: Logger):
 
 /**
  * 指定コミットの worktree を切って、その時点のコードグラフを 1 本作る。
- *
- * release 遡及生成とコミット単位のオンデマンド生成が共有する本体。**振る舞いは
- * release 経路から動かしていない**（ref を tag から解決するか sha を直接使うかだけが違う）。
  *
  * `persist: false` により `activity_current_code_graphs` は汚さない。保存は呼び出し元が行う。
  * `trailGraphByRepoId` に空オブジェクトを明示するのは、undefined だと `trailGraphProvider`
@@ -790,107 +610,4 @@ export async function runAnalyzeReleaseCodePipeline(
     releaseCount,
     durationMs: Date.now() - startedAt,
   };
-}
-
-/** リポジトリあたりのコミットスナップショット保持本数の既定。約 60 MB 相当。 */
-export const DEFAULT_COMMIT_CODE_GRAPH_RETENTION = 30;
-
-/** 要求された `repo` に対応する git root が構成に無いことを表す。呼び元は 400 で断る。 */
-export class UnknownRepoError extends Error {
-  constructor(readonly repoName: string) {
-    super(`unknown repo: ${repoName}`);
-    this.name = 'UnknownRepoError';
-  }
-}
-
-/**
- * `repo` 名から解析対象の git root を選ぶ。
- *
- * リポジトリ ID は git root の basename で作られている（`CodeGraphService` の
- * `repositories`）。**渡された `repo` を検証せず primary の git root で解析すると、
- * 別リポジトリ名で primary の断面が `activity_commit_code_graphs` に残る**（保存先は `repo` が
- * 決めるのに、解析対象は gitRoot が決めるため）。一致が無ければ null を返し、
- * 呼び元が要求を拒否する。
- */
-export function resolveGitRootForRepo(
-  gitRoots: readonly string[],
-  repoName: string,
-): string | null {
-  for (const root of gitRoots) {
-    if (path.basename(root) === repoName) return root;
-  }
-  return null;
-}
-
-export interface AnalyzeCommitOpts {
-  trailDb: TrailDatabase;
-  codeGraphService: CodeGraphService;
-  gitRoot: string;
-  /** 対象コミット。省略可能にしない（渡し忘れが「現在の断面を過去として保存」に化ける）。 */
-  sha: string;
-  /** 保存先リポジトリ名。`activity_commit_code_graphs` の PK 構成列で、省略すると別リポへ書き得る。 */
-  repoName: string;
-  /** TS 解析の実行方式。release 経路と同じく省略不可。 */
-  compute: AnalyzeComputeMode;
-  /** グラフ内のリポジトリ名。省略時は gitRoot の basename を使う。 */
-  repoLabel?: string;
-  /** リポジトリあたりの保持本数。既定 30。 */
-  retentionPerRepo?: number;
-  logger?: Logger;
-  onProgress?: (msg: string) => void;
-}
-
-export interface AnalyzeCommitResult {
-  sha: string;
-  nodeCount: number;
-  edgeCount: number;
-  durationMs: number;
-}
-
-/**
- * 指定コミット 1 本のコードグラフを生成して保存する（Snapshot per Commit）。
- *
- * **1 コミットのみ。** 複数指定も全量遡及も受けない（実測 5,102 コミット × 約 2 MB ≒ 10 GB）。
- * 指定 sha 以外のスナップショットは消さない。保持上限の超過分だけが古い順に落ちる。
- *
- * 失敗（tsconfig 欠如・当時の依存構成・不正な sha）は握りつぶさず throw する。release 経路は
- * 全量ループなので 1 タグの失敗を warn で流して続行するが、こちらは 1 件の要求に対する
- * 1 件の応答であり、失敗を成功と区別できないと UI が「生成したのに出ない」状態になる。
- */
-export async function runAnalyzeCommitCodePipeline(
-  opts: AnalyzeCommitOpts,
-): Promise<AnalyzeCommitResult> {
-  const { trailDb, codeGraphService, gitRoot, sha, repoName, compute, onProgress } = opts;
-  const logger = opts.logger ?? NOOP_LOGGER;
-  const repoLabel = opts.repoLabel || path.basename(gitRoot);
-  const retentionPerRepo = opts.retentionPerRepo ?? DEFAULT_COMMIT_CODE_GRAPH_RETENTION;
-  const startedAt = Date.now();
-  // sha はそのままパスへ入るため、worktree 名に使う前にパス区切りを潰す。
-  const worktreeRoot = path.join(os.tmpdir(), `trail-cg-commit-${sha.replaceAll('/', '-')}`);
-
-  onProgress?.(`Generating code graph for commit ${sha.slice(0, 8)}...`);
-  try {
-    const graph = await generateCodeGraphAtCommit({
-      codeGraphService,
-      gitRoot,
-      commitHash: sha,
-      worktreeRoot,
-      compute,
-      repoLabel,
-      logger,
-    });
-    if (!graph) {
-      throw new Error(`no code graph generated for commit ${sha}`);
-    }
-    trailDb.saveCommitCodeGraph(sha, repoName, graph, retentionPerRepo);
-    onProgress?.(`Commit ${sha.slice(0, 8)}: code graph saved`);
-    return {
-      sha,
-      nodeCount: graph.nodes.length,
-      edgeCount: graph.edges.length,
-      durationMs: Date.now() - startedAt,
-    };
-  } finally {
-    cleanupWorktree(gitRoot, worktreeRoot, logger);
-  }
 }

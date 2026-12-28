@@ -18,7 +18,6 @@ const nextConfig: NextConfig = {
   // @anytime-trial/* は dist の JS を配る。外したときの実行時の動作を確かめていないので、一覧に残している。
   transpilePackages: [
     '@anytime-trial/chart-core',
-    '@anytime-trial/cooccurrence-viewer',
     '@anytime-trial/graph-core',
     '@anytime-trial/spreadsheet-core',
     '@anytime-trial/spreadsheet-viewer',

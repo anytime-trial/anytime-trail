@@ -10,9 +10,8 @@ import {
   ALTER_DOCTRINE_JUDGMENTS_ADD_UNDERSPECIFIED_POINTS,
   CREATE_DOCTRINE_JUDGMENTS,
   CREATE_DOCTRINE_JUDGMENT_INDEXES,
-  CREATE_DOCTRINE_POINT_RESOLUTIONS,
 } from '@anytime-markdown/trail-activity';
-import { renameLegacyFlightRecordTables } from './instructions';
+import { renameLegacyInstructionTables } from './instructions';
 import type { ResolvedCitation } from '../doctrine/resolveCitations';
 import type { OddResolution } from '@anytime-markdown/trail-activity';
 
@@ -92,14 +91,8 @@ export interface DoctrineAgreementMetrics {
    * 理由に D1 へ戻すことになる。指示の不足側は `instructionGapRate` が測る。
    */
   readonly agreementRate: number | null;
-  /** 未確定論点を申告した件数 (DCT-14)。解消済み (DCT-19) も含む — 申告の事実は消えない */
+  /** 未確定論点を申告した件数 (DCT-14)。人が回答した論点も含む — 申告の事実は消えない */
   readonly underspecified: number;
-  /**
-   * 申告した論点が**すべて解消済み**の判断件数 (DCT-19)。これらは `agreementRate` の
-   * 分母へ戻る（解消後の不一致は指示の不足ではなく較正の失敗であり、解消経由の代行を
-   * 抜き取り監査の対象に含めるため）。
-   */
-  readonly underspecifiedResolved: number;
   /**
    * 申告列を配列として読めなかった件数 (DCT-14)。0 でない間は `agreementRate` /
    * `instructionGapRate` の解釈を保留する。破損行は「申告あり」に畳まず分母に残す
@@ -170,7 +163,7 @@ const ADDED_COLUMNS: ReadonlyArray<{ readonly name: string; readonly ddl: string
 
 export function ensureDoctrineJudgmentsTable(db: Database): void {
   // 旧名（doctrine_judgments）が残る DB の改名を IF NOT EXISTS より先に済ませる（split-brain 防止）
-  renameLegacyFlightRecordTables(db);
+  renameLegacyInstructionTables(db);
   db.exec(CREATE_DOCTRINE_JUDGMENTS);
   for (const idx of CREATE_DOCTRINE_JUDGMENT_INDEXES) {
     db.exec(idx);
@@ -184,8 +177,6 @@ export function ensureDoctrineJudgmentsTable(db: Database): void {
       db.exec(column.ddl);
     }
   }
-  // DCT-19: 解消記録テーブル。judgments 本体の後に作る（FK が judgments を参照する）
-  db.exec(CREATE_DOCTRINE_POINT_RESOLUTIONS);
 }
 
 /**
@@ -212,12 +203,6 @@ export interface DoctrineJudgmentView {
   readonly delegatedAt: string | null;
   /** 指示から一意に定まらないと事前申告した論点 (DCT-14)。空 = 一意に定まると宣言した */
   readonly underspecifiedPoints: readonly string[];
-  /** 申告済み論点への人の回答 (DCT-19)。未解消の論点はここに現れない */
-  readonly pointResolutions: ReadonlyArray<{
-    readonly point: string;
-    readonly answer: string;
-    readonly resolvedAt: string;
-  }>;
   /** K5: ゲートへ渡した申告。K5 より前の記録は null */
   readonly gateInputs: GateInputs | null;
   /** K5: 判定したモデル。申告が無ければ null */
@@ -387,14 +372,6 @@ function listDoctrineJudgments(
     underspecified_points_json: string | null;
   }>;
 
-  // 解消記録 (DCT-19)。読み取り専用経路のためテーブル不在は「解消なし」に倒す
-  const hasResolutions = tableColumns(db, 'caravan_doctrine_point_resolutions').size > 0;
-  const selectResolutions = hasResolutions
-    ? db.prepare(
-        `SELECT point_text, answer_text, resolved_at FROM caravan_doctrine_point_resolutions WHERE judgment_id = ? ORDER BY id ASC`,
-      )
-    : null;
-
   return rows.map((row) => {
     const citations = parseJsonArrayColumn<ResolvedCitation>('citations_json', row.citations_json);
     const reasons = parseJsonArrayColumn<string>('gate_reasons_json', row.gate_reasons_json);
@@ -402,16 +379,6 @@ function listDoctrineJudgments(
       'underspecified_points_json',
       row.underspecified_points_json,
     );
-    const pointResolutions =
-      selectResolutions === null
-        ? []
-        : (
-            selectResolutions.all(row.id) as Array<{
-              point_text: string;
-              answer_text: string;
-              resolved_at: string;
-            }>
-          ).map((r) => ({ point: r.point_text, answer: r.answer_text, resolvedAt: r.resolved_at }));
     const gateInputs = parseNullableJsonColumn<GateInputs>(
       'gate_inputs_json',
       row.gate_inputs_json,
@@ -471,7 +438,6 @@ function listDoctrineJudgments(
       decidedAt: row.decided_at,
       delegatedAt: row.delegated_at,
       underspecifiedPoints: underspecified.value,
-      pointResolutions,
       gateInputs: gateInputs.value,
       modelId: row.model_id,
       doctrineVersions: doctrineVersions.value,
@@ -507,8 +473,6 @@ export interface DoctrineAgreementRow {
   readonly gate_verdict: 'delegable' | 'escalate' | null;
   readonly delegated_at: string | null;
   readonly underspecified_points_json: string;
-  /** 解消済み論点の JSON 配列 (DCT-19)。テーブルを持たない旧 DB は '[]' */
-  readonly resolved_points_json: string;
 }
 
 /**
@@ -529,12 +493,6 @@ export function fetchDoctrineAgreementRows(
   const underspecifiedExpr = columns.has('underspecified_points_json')
     ? 'underspecified_points_json'
     : `'[]' AS underspecified_points_json`;
-  // DCT-19: 解消済み論点。テーブルを持たない DB（移行過渡期の activity.db 側等）は
-  // 「解消なし」に倒す（解消を勝手に補って分母を動かさない）
-  const resolvedExpr =
-    tableColumns(db, 'caravan_doctrine_point_resolutions').size > 0
-      ? `COALESCE((SELECT json_group_array(r.point_text) FROM caravan_doctrine_point_resolutions r WHERE r.judgment_id = caravan_doctrine_judgments.id), '[]') AS resolved_points_json`
-      : `'[]' AS resolved_points_json`;
   const conditions: string[] = [];
   const params: string[] = [];
   if (range.since !== undefined) {
@@ -548,7 +506,7 @@ export function fetchDoctrineAgreementRows(
   const where = conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '';
   return db
     .prepare(
-      `SELECT session_id, subject, agent_judgment, coverage, human_decision, citation_count, resolved_count, citations_json, ${gateVerdictExpr}, ${delegatedAtExpr}, ${underspecifiedExpr}, ${resolvedExpr} FROM caravan_doctrine_judgments${where}`,
+      `SELECT session_id, subject, agent_judgment, coverage, human_decision, citation_count, resolved_count, citations_json, ${gateVerdictExpr}, ${delegatedAtExpr}, ${underspecifiedExpr} FROM caravan_doctrine_judgments${where}`,
     )
     .all(...params) as DoctrineAgreementRow[];
 }
@@ -561,10 +519,10 @@ export function mergeDoctrineAgreementRows(
   caravanRows: readonly DoctrineAgreementRow[],
   trailRows: readonly DoctrineAgreementRow[],
 ): DoctrineAgreementRow[] {
-  const seen = new Set(caravanRows.map((r) => `${r.session_id} ${r.subject}`));
+  const seen = new Set(caravanRows.map((r) => `${r.session_id}\u0000${r.subject}`));
   const merged = [...caravanRows];
   for (const row of trailRows) {
-    if (!seen.has(`${row.session_id} ${row.subject}`)) merged.push(row);
+    if (!seen.has(`${row.session_id}\u0000${row.subject}`)) merged.push(row);
   }
   return merged;
 }
@@ -578,7 +536,7 @@ export function mergeDoctrineAgreementRows(
  * どちらにも倒さず、分母には残しつつ (= 一致率は下がる方向にしか動かない)
  * 別カウントで可視化する。
  */
-type DeclarationState = 'empty' | 'declared' | 'resolved' | 'unreadable';
+type DeclarationState = 'empty' | 'declared' | 'unreadable';
 
 function readDeclaration(row: DoctrineAgreementRow): DeclarationState {
   const parsed = parseJsonArrayColumn<string>(
@@ -588,27 +546,14 @@ function readDeclaration(row: DoctrineAgreementRow): DeclarationState {
   if (parsed.error !== null) {
     return 'unreadable';
   }
-  if (parsed.value.length === 0) {
-    return 'empty';
-  }
-  // DCT-19: 全論点に人の回答が記録済みなら `resolved`。解消記録の破損は「未解消」に倒す
-  // （解消を勝手に補うと一致率の分母が自分に有利に動く）
-  const resolved = parseJsonArrayColumn<string>('resolved_points_json', row.resolved_points_json);
-  if (resolved.error !== null) {
-    return 'declared';
-  }
-  const resolvedSet = new Set(resolved.value);
-  return parsed.value.every((point) => resolvedSet.has(point)) ? 'resolved' : 'declared';
+  // 論点への回答は DB に持たない（2026-12-28 廃止）。回答済みでも申告ありのまま扱い、一致率の分母へ戻さない
+  return parsed.value.length === 0 ? 'empty' : 'declared';
 }
 
 export function aggregateDoctrineAgreement(rows: readonly DoctrineAgreementRow[]): DoctrineAgreementMetrics {
   const total = rows.length;
   const declarations = new Map(rows.map((r) => [r, readDeclaration(r)] as const));
-  // 申告件数は解消済みを含む（申告の事実は解消では消えない。instructionGapRate も同じ分子）
-  const underspecifiedRows = rows.filter(
-    (r) => declarations.get(r) === 'declared' || declarations.get(r) === 'resolved',
-  );
-  const underspecifiedResolved = rows.filter((r) => declarations.get(r) === 'resolved').length;
+  const underspecifiedRows = rows.filter((r) => declarations.get(r) === 'declared');
   const unreadableDeclarations = rows.filter((r) => declarations.get(r) === 'unreadable').length;
   const decided = rows.filter((r) => r.human_decision !== null).length;
   const delegatedRows = rows.filter((r) => r.delegated_at !== null);
@@ -646,7 +591,6 @@ export function aggregateDoctrineAgreement(rows: readonly DoctrineAgreementRow[]
     delegatedAudited,
     agreementRate: agreementTargets.length > 0 ? matched / agreementTargets.length : null,
     underspecified: underspecifiedRows.length,
-    underspecifiedResolved,
     unreadableDeclarations,
     instructionGapRate: total > 0 ? underspecifiedRows.length / total : null,
     escalationRate: total > 0 ? escalations / total : null,
@@ -654,37 +598,6 @@ export function aggregateDoctrineAgreement(rows: readonly DoctrineAgreementRow[]
     canonGroundedRate: coveredRows.length > 0 ? canonGrounded / coveredRows.length : null,
     delegableRate: gatedRows.length > 0 ? delegable / gatedRows.length : null,
   };
-}
-
-/**
- * 材料の欠けた人の承認の警告の reason（trail-caravan-book の JudgmentLogWarningKind 'missing_materials'）。
- * 取り込みは caravan_failed_items.reason に警告の種類をそのまま入れる。
- */
-export const MISSING_MATERIALS_REASON = 'missing_materials';
-
-/**
- * 判断ログの取り込み警告（caravan_failed_items の指定 scope）のうち、読めない申告に数えるものの件数。
- * **読み取り専用**。テーブルが無い DB（取り込み前・旧 DB）は 0。
- *
- * 材料の欠けた人の承認（missing_materials）は除く。承認自体は読めており、材料の規則より前の承認が
- * すべて該当するため、数えると unreadableDeclarations が恒常的に 0 にならず一致率の解釈が永久に保留になる。
- * その件数は {@link countJudgmentLogMissingMaterials} が別に返す。
- */
-export function countJudgmentLogIngestWarnings(db: Database, scope: string): number {
-  if (tableColumns(db, 'caravan_failed_items').size === 0) return 0;
-  const row = db
-    .prepare(`SELECT COUNT(*) AS n FROM caravan_failed_items WHERE scope = ? AND reason IS NOT ?`)
-    .get(scope, MISSING_MATERIALS_REASON) as { n: number };
-  return row.n;
-}
-
-/** 判断の材料か成果物版の欠けた人の承認の件数（caravan_failed_items の指定 scope）。**読み取り専用**。 */
-export function countJudgmentLogMissingMaterials(db: Database, scope: string): number {
-  if (tableColumns(db, 'caravan_failed_items').size === 0) return 0;
-  const row = db
-    .prepare(`SELECT COUNT(*) AS n FROM caravan_failed_items WHERE scope = ? AND reason = ?`)
-    .get(scope, MISSING_MATERIALS_REASON) as { n: number };
-  return row.n;
 }
 
 /** 互換 API: 単一 DB の読み + 集計。**読み取り専用**（ensure・移行を行わない）。 */

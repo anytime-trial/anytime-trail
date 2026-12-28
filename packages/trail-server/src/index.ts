@@ -2,7 +2,6 @@ export const TRAIL_SERVER_VERSION = '0.18.0';
 
 export { TrailDataServer } from './server/TrailDataServer';
 export type { AnalyzeAllPipelineResult } from './server/TrailDataServer';
-export { CaravanApiHandler } from './server/CaravanApiHandler';
 export type * from './server/types';
 
 export { CodeGraphService } from './analyze/CodeGraphService';
@@ -14,16 +13,12 @@ export {
   runAnalyzeReleaseCodePipeline,
 } from './analyze/AnalyzePipeline';
 export type { AnalyzeComputeMode } from './analyze/AnalyzePipeline';
-export { computeAndPersistFileAnalysis } from './analyze/computeAndPersistFileAnalysis';
 export type * from './analyze/CodeGraph.types';
 
 export type { Disposable } from './runtime/Disposable';
 export { DisposableStore } from './runtime/Disposable';
 
-export { RebuildScheduler } from './caravan-chat/rebuildScheduler';
-export type { RebuildSchedulerLogger, RebuildSchedulerOptions } from './caravan-chat/rebuildScheduler';
 
-export type { CaravanChatLogger } from './caravan-chat/types';
 
 // createCaravanBookRunner 値は CaravanBookService 経由で ts を引き込むため
 // `@anytime-markdown/trail-server/pipeline` subpath へ分離した (root は ts-free)。
@@ -51,19 +46,12 @@ export type {
 export type { Logger, LogLevel } from './runtime/Logger';
 export { ConsoleLogger, FileLogger } from './runtime/Logger';
 
-export { LogService } from './services/LogService';
-export type {
-  LogEntry,
-  LogSource,
-} from './services/LogService';
-export { LogSink, combineLoggers } from './services/LogSink';
 
 export {
   DEFAULT_LEP_CONFIG,
   LEP_CONFIG_VERSION,
   LepConfigError,
   MEMORY_ANALYZER_IDS,
-  AGGREGATOR_ANALYZER_IDS,
   KNOWN_ANALYZER_IDS,
   disabledAnalyzerIds,
   disabledCaravanAnalyzerIds,
@@ -77,7 +65,6 @@ export {
   validateLepConfigInput,
   workspaceLepConfigPath,
   workspaceConfigJsonPath,
-  resolveGitHubSource,
   resolveExcludeRoot,
 } from './runtime/LepConfig';
 export type {
@@ -85,19 +72,13 @@ export type {
   LepConfigLoadResult,
   LepAnalyzersConfig,
   LepAnalyzerToggle,
-  LepLogLevel,
   LepScheduleConfig,
-  LepFtsConfig,
-  LepCaravanConfig,
-  LepGitHubSourceConfig,
   LepSourcesConfig,
-  ResolvedGitHubSource,
   LegacyLepConfigInput,
   LoadLepConfigOptions,
   MigrateConfigJsonOptions,
   MigrateConfigJsonResult,
   CaravanAnalyzerId,
-  AggregatorAnalyzerId,
   PartialLepConfig,
 } from './runtime/LepConfig';
 
@@ -110,26 +91,6 @@ export type { DaemonInfo, DaemonLifecycleOptions } from './runtime/DaemonLifecyc
 
 export { AnalyzeAllRunner, defaultAnalyzeAllStatePath } from './runner/AnalyzeAllRunner';
 export type { AnalyzeAllRunnerOptions } from './runner/AnalyzeAllRunner';
-
-// LEP 新ソース参照実装 (Step 4b): GitHub PR review Ingester + REST クライアント
-export {
-  GitHubPrReviewIngester,
-  defaultGitRemoteReader,
-} from './lep/ingesters/GitHubPrReviewIngester';
-export type {
-  GitHubPrReviewIngesterOptions,
-  GitRemoteReader,
-} from './lep/ingesters/GitHubPrReviewIngester';
-export { createFetchGitHubReviewClient } from './lep/ingesters/github/GitHubReviewClient';
-export type {
-  GitHubReviewClient,
-  GitHubPullSummary,
-  GitHubReviewDto,
-  GitHubReviewCommentDto,
-  FetchGitHubReviewClientOptions,
-} from './lep/ingesters/github/GitHubReviewClient';
-export { parseGitHubRemote } from './lep/ingesters/github/parseGitHubRemote';
-export type { GitHubRepoRef } from './lep/ingesters/github/parseGitHubRemote';
 
 export {
   ImportAllPhaseStatusWriter,

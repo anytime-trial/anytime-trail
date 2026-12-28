@@ -41,30 +41,13 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "GET", kind: "pattern", path: "^\\/api\\/trail\\/sessions\\/([^/]+)$" },
   { method: "POST", kind: "exact", path: "/api/analyze/current" },
   { method: "POST", kind: "exact", path: "/api/analyze/release" },
-  { method: "POST", kind: "exact", path: "/api/analyze/commit" },
   { method: "POST", kind: "exact", path: "/api/analyze/all" },
   { method: "GET", kind: "exact", path: "/api/analyze/status" },
   { method: "POST", kind: "exact", path: "/api/analyze-all/pause" },
   { method: "POST", kind: "exact", path: "/api/analyze-all/resume" },
   { method: "GET", kind: "exact", path: "/api/analyze-all/status" },
   { method: "POST", kind: "exact", path: "/api/trail/token-budget" },
-  { method: "POST", kind: "exact", path: "/api/trail/safe-points" },
-  { method: "GET", kind: "exact", path: "/api/trail/safe-points" },
-  { method: "POST", kind: "exact", path: "/api/trail/emergency-log" },
-  { method: "GET", kind: "exact", path: "/api/trail/emergency-log" },
-  { method: "GET", kind: "exact", path: "/api/trail/flight-reviews" },
-  { method: "PATCH", kind: "pattern", path: "^\\/api\\/trail\\/flight-reviews\\/([^/]+)$" },
-  // Flight Record: /open は :id パターンより先（後だと 'open' が指示 ID として食われる）
-  { method: "GET", kind: "exact", path: "/api/trail/workspaces" },
-  { method: "GET", kind: "exact", path: "/api/trail/instructions/open" },
-  { method: "GET", kind: "exact", path: "/api/trail/instructions" },
-  { method: "GET", kind: "pattern", path: "^\\/api\\/trail\\/instructions\\/([^/]+)\\/sessions$" },
-  { method: "GET", kind: "exact", path: "/api/trail/user-feedback" },
-  { method: "POST", kind: "exact", path: "/api/trail/acceptance" },
-  { method: "GET", kind: "exact", path: "/api/trail/acceptance" },
-  { method: "GET", kind: "exact", path: "/api/trail/acceptance/miss-rate" },
   { method: "POST", kind: "exact", path: "/api/message-commits" },
-  { method: "POST", kind: "exact", path: "/api/logs" },
   { method: "GET", kind: "exact", path: "/api/config/commit-categories" },
   { method: "GET", kind: "exact", path: "/api/config/tool-categories" },
   { method: "GET", kind: "exact", path: "/api/config/skill-categories" },
@@ -75,9 +58,6 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "GET", kind: "exact", path: "/api/c4/tree" },
   { method: "GET", kind: "exact", path: "/api/c4/doc-links" },
   { method: "GET", kind: "exact", path: "/api/docs-index" },
-  { method: "GET", kind: "exact", path: "/api/c4/coverage" },
-  { method: "GET", kind: "exact", path: "/api/c4/file-analysis" },
-  { method: "GET", kind: "exact", path: "/api/c4/function-analysis" },
   { method: "GET", kind: "exact", path: "/api/c4/complexity" },
   { method: "GET", kind: "exact", path: "/api/c4/exports" },
   { method: "GET", kind: "exact", path: "/api/c4/functions" },
@@ -88,7 +68,6 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "POST", kind: "exact", path: "/api/c4/communities/upsert-mappings" },
   { method: "GET", kind: "exact", path: "/api/code-graph" },
   { method: "GET", kind: "exact", path: "/api/code-graph/releases" },
-  { method: "GET", kind: "exact", path: "/api/code-graph/commits" },
   { method: "GET", kind: "exact", path: "/api/code-graph/query" },
   { method: "GET", kind: "exact", path: "/api/code-graph/explain" },
   { method: "GET", kind: "exact", path: "/api/code-graph/path" },
@@ -99,22 +78,6 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "GET", kind: "exact", path: "/api/activity-heatmap" },
   { method: "GET", kind: "exact", path: "/api/activity-trend" },
   { method: "GET", kind: "exact", path: "/api/author-heatmap" },
-  { method: "GET", kind: "exact", path: "/api/caravan/rationale" },
-  { method: "GET", kind: "exact", path: "/api/caravan/knowledge-graph" },
-  { method: "GET", kind: "exact", path: "/api/caravan/knowledge-graph/search" },
-  { method: "GET", kind: "exact", path: "/api/caravan/drift/by-day" },
-  { method: "GET", kind: "exact", path: "/api/caravan/drift/events" },
-  { method: "GET", kind: "prefix", path: "/api/caravan/drift/events/" },
-  { method: "GET", kind: "exact", path: "/api/caravan/bugs/recurring" },
-  { method: "GET", kind: "exact", path: "/api/caravan/bugs/history" },
-  { method: "GET", kind: "exact", path: "/api/caravan/bugs/causal" },
-  { method: "GET", kind: "exact", path: "/api/caravan/reviews/unaddressed" },
-  { method: "GET", kind: "exact", path: "/api/caravan/reviews/history" },
-  { method: "GET", kind: "exact", path: "/api/caravan/reviews/flight-counts" },
-  { method: "GET", kind: "exact", path: "/api/caravan/reviews/flight-summary" },
-  { method: "GET", kind: "exact", path: "/api/caravan/reviews/flight-findings" },
-  // UI の消費者が無くても撤去しない経路。理由は CaravanApiHandler.listInvalidations のコメント参照
-  { method: "GET", kind: "exact", path: "/api/caravan/edges/invalidations" },
 ];
 
 describe('TrailDataServer route table', () => {
@@ -134,13 +97,6 @@ describe('TrailDataServer route table', () => {
   it('registers no duplicate method+path pair', () => {
     const keys = server.listRoutes().map((r) => `${r.method} ${r.kind} ${r.path}`);
     expect(new Set(keys).size).toBe(keys.length);
-  });
-
-  it('keeps prefix routes reachable behind their exact sibling', () => {
-    const table = server.listRoutes();
-    expect(table).toContainEqual({ method: 'GET', kind: 'exact', path: '/api/caravan/drift/events' });
-    expect(table).toContainEqual({ method: 'GET', kind: 'prefix', path: '/api/caravan/drift/events/' });
-    expect(table).not.toContainEqual({ method: 'POST', kind: 'prefix', path: '/api/caravan/drift/events/' });
   });
 });
 

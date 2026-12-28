@@ -1,7 +1,5 @@
 import {
   CREATE_DOCTRINE_JUDGMENTS,
-  CREATE_DOCTRINE_POINT_RESOLUTIONS,
-  CREATE_FLIGHT_REVIEWS,
   CREATE_INSTRUCTION_SESSIONS,
   CREATE_INSTRUCTIONS,
 } from '@anytime-markdown/trail-activity';
@@ -81,13 +79,12 @@ describe('migration 043: caravan_judgment_log_entries', () => {
     expect(() => insertEntry(db)).toThrow(/UNIQUE/);
   });
 
-  it('drift と レビュー指摘に出所の列を足す', () => {
-    expect(columns(db, 'caravan_drift_events')).toContain('resolution_source_path');
+  it('レビュー指摘に出所の列を足す', () => {
     expect(columns(db, 'caravan_review_findings')).toContain('addressed_source_path');
   });
 
   it('他所が作る導出先は、在るときだけ列を足し、無ければ作らない', () => {
-    for (const t of ['caravan_instructions', 'caravan_doctrine_judgments', 'caravan_flight_reviews']) {
+    for (const t of ['caravan_instructions', 'caravan_doctrine_judgments']) {
       expect(columns(db, t)).toEqual([]);
     }
   });
@@ -102,8 +99,8 @@ describe('ensureJudgmentLogSourceColumns: 他所が作るテーブル', () => {
       db.run(`CREATE TABLE caravan_instructions (id TEXT PRIMARY KEY) STRICT`);
       db.run(`CREATE TABLE caravan_instruction_sessions (session_id TEXT PRIMARY KEY) STRICT`);
       db.run(`CREATE TABLE caravan_doctrine_judgments (id INTEGER PRIMARY KEY) STRICT`);
+      // 059 で廃止した表。059 より前の DB に残るぶんを 044 が出所の列で消すので、列は足す
       db.run(`CREATE TABLE caravan_doctrine_point_resolutions (id INTEGER PRIMARY KEY) STRICT`);
-      db.run(`CREATE TABLE caravan_flight_reviews (id INTEGER PRIMARY KEY) STRICT`);
       ensureJudgmentLogSourceColumns(db);
       ensureJudgmentLogSourceColumns(db);
       for (const t of [
@@ -114,7 +111,6 @@ describe('ensureJudgmentLogSourceColumns: 他所が作るテーブル', () => {
       ]) {
         expect(columns(db, t)).toEqual([t === 'caravan_instruction_sessions' ? 'session_id' : 'id', 'source_path']);
       }
-      expect(columns(db, 'caravan_flight_reviews')).toEqual(['id', 'correction_source_path']);
       expect(() => db.run(`INSERT INTO caravan_instructions (id, source_path) VALUES ('a', '')`)).toThrow(/CHECK/);
     } finally {
       db.close();
@@ -128,15 +124,11 @@ describe('ensureJudgmentLogSourceColumns: 他所が作るテーブル', () => {
         CREATE_INSTRUCTIONS,
         CREATE_INSTRUCTION_SESSIONS,
         CREATE_DOCTRINE_JUDGMENTS,
-        CREATE_DOCTRINE_POINT_RESOLUTIONS,
-        CREATE_FLIGHT_REVIEWS,
       ]) {
         db.run(ddl);
       }
       runMigrations(db);
       expect(columns(db, 'caravan_instructions')).toContain('source_path');
-      expect(columns(db, 'caravan_doctrine_point_resolutions')).toContain('source_path');
-      expect(columns(db, 'caravan_flight_reviews')).toContain('correction_source_path');
       expect(() =>
         db.run(
           `INSERT INTO caravan_instructions (id, origin_session_id, started_at, created_at, updated_at, source_path)

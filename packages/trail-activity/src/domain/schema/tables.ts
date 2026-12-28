@@ -251,57 +251,6 @@ export const CREATE_RELEASES = `CREATE TABLE IF NOT EXISTS activity_releases (
   UNIQUE (repo_id, tag)
 ) STRICT`;
 
-export const CREATE_RELEASE_FILES = `CREATE TABLE IF NOT EXISTS activity_release_files (
-  release_id INTEGER NOT NULL REFERENCES activity_releases(release_id) ON DELETE CASCADE,
-  file_path TEXT NOT NULL,
-  lines_added INTEGER NOT NULL DEFAULT 0,
-  lines_deleted INTEGER NOT NULL DEFAULT 0,
-  change_type TEXT NOT NULL DEFAULT 'modified'
-    CHECK (change_type IN ('added', 'modified', 'deleted', 'renamed', 'copied')),
-  PRIMARY KEY (release_id, file_path)
-) STRICT`;
-
-export const CREATE_RELEASE_COVERAGE = `CREATE TABLE IF NOT EXISTS activity_release_coverage (
-  release_id         INTEGER NOT NULL REFERENCES activity_releases(release_id) ON DELETE CASCADE,
-  package            TEXT    NOT NULL,
-  file_path          TEXT    NOT NULL,
-  lines_total        INTEGER NOT NULL DEFAULT 0,
-  lines_covered      INTEGER NOT NULL DEFAULT 0,
-  lines_pct          REAL    NOT NULL DEFAULT 0,
-  statements_total   INTEGER NOT NULL DEFAULT 0,
-  statements_covered INTEGER NOT NULL DEFAULT 0,
-  statements_pct     REAL    NOT NULL DEFAULT 0,
-  functions_total    INTEGER NOT NULL DEFAULT 0,
-  functions_covered  INTEGER NOT NULL DEFAULT 0,
-  functions_pct      REAL    NOT NULL DEFAULT 0,
-  branches_total     INTEGER NOT NULL DEFAULT 0,
-  branches_covered   INTEGER NOT NULL DEFAULT 0,
-  branches_pct       REAL    NOT NULL DEFAULT 0,
-  PRIMARY KEY (release_id, package, file_path)
-) STRICT`;
-
-// Phase C-2 flip: PK の repo_name → repo_id へ置換。
-// Phase H-3: 非正規化キャッシュの repo_name 列を物理撤去。read で repo_name が要る箇所は JOIN activity_repos。
-export const CREATE_CURRENT_COVERAGE = `CREATE TABLE IF NOT EXISTS activity_current_coverage (
-  repo_id            INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-  package            TEXT    NOT NULL,
-  file_path          TEXT    NOT NULL,
-  lines_total        INTEGER NOT NULL DEFAULT 0,
-  lines_covered      INTEGER NOT NULL DEFAULT 0,
-  lines_pct          REAL    NOT NULL DEFAULT 0,
-  statements_total   INTEGER NOT NULL DEFAULT 0,
-  statements_covered INTEGER NOT NULL DEFAULT 0,
-  statements_pct     REAL    NOT NULL DEFAULT 0,
-  functions_total    INTEGER NOT NULL DEFAULT 0,
-  functions_covered  INTEGER NOT NULL DEFAULT 0,
-  functions_pct      REAL    NOT NULL DEFAULT 0,
-  branches_total     INTEGER NOT NULL DEFAULT 0,
-  branches_covered   INTEGER NOT NULL DEFAULT 0,
-  branches_pct       REAL    NOT NULL DEFAULT 0,
-  updated_at         TEXT CHECK (updated_at IS NULL OR updated_at = '' OR updated_at GLOB ${TS_GLOB_MS} OR updated_at GLOB ${TS_GLOB_NO_MS}),
-  PRIMARY KEY (repo_id, package, file_path)
-) STRICT`;
-
 // AUTOINCREMENT は撤去。INTEGER PRIMARY KEY は ROWID と同義で再利用される可能性があるが、
 // 別カラムで一意性が保たれているため実害はなく、書き込み性能が改善する。
 export const CREATE_MESSAGE_TOOL_CALLS = `CREATE TABLE IF NOT EXISTS activity_message_tool_calls (
@@ -340,40 +289,6 @@ export const CREATE_RELEASE_CODE_GRAPHS = `CREATE TABLE IF NOT EXISTS activity_r
   updated_at   TEXT CHECK (updated_at IS NULL OR updated_at = '' OR updated_at GLOB ${TS_GLOB_MS} OR updated_at GLOB ${TS_GLOB_NO_MS})
 ) STRICT`;
 
-// 任意コミット時点のコードグラフ（Snapshot per Commit）。State Replay をコミット粒度で
-// 動かすためのスナップショット置き場。
-//
-// activity_release_code_graphs と違い release_id を FK にできない。`releases` はタグを持つコミット
-// しか持たず、本テーブルの対象は「タグの付いていない任意のコミット」だからである。
-// repo_id だけを FK に持ち、commit_sha は文字列として保持する。
-//
-// 全量遡及はしない（2026-08-04 実測: repo_id=1 で 5,102 コミット × 約 2 MB ≒ 10 GB）。
-// 生成はオンデマンドのみで、リポジトリあたりの保持本数に上限を設けて generated_at の
-// 古い順に落とす。仕様は spec/31.trail/02.trail-viewer/state-replay/state-replay.ja.md §5.3。
-export const CREATE_COMMIT_CODE_GRAPHS = `CREATE TABLE IF NOT EXISTS activity_commit_code_graphs (
-  repo_id      INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-  commit_sha   TEXT NOT NULL,
-  graph_json   TEXT NOT NULL CHECK (json_valid(graph_json)),
-  generated_at TEXT NOT NULL CHECK (generated_at GLOB ${TS_GLOB_MS} OR generated_at GLOB ${TS_GLOB_NO_MS}),
-  updated_at   TEXT CHECK (updated_at IS NULL OR updated_at GLOB ${TS_GLOB_MS} OR updated_at GLOB ${TS_GLOB_NO_MS}),
-  PRIMARY KEY (repo_id, commit_sha)
-) STRICT`;
-
-// current code から抽出した意思決定コメント（WHY/RATIONALE/理由）。analyze-child が
-// ts.Program 走査で抽出し、trail-caravan-book が trail-db 経由で読んで Decision entity 化する
-// （trail-caravan-book から typescript を排除するための中継テーブル）。repo 単位 wash-away。
-export const CREATE_CODE_DECISION_COMMENTS = `CREATE TABLE IF NOT EXISTS activity_code_decision_comments (
-  repo_id      INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-  comment_hash TEXT NOT NULL,
-  file_path    TEXT NOT NULL,
-  line         INTEGER NOT NULL,
-  comment_text TEXT NOT NULL,
-  symbol_name  TEXT,
-  commit_sha   TEXT,
-  recorded_at  TEXT NOT NULL CHECK (recorded_at GLOB ${TS_GLOB_MS} OR recorded_at GLOB ${TS_GLOB_NO_MS}),
-  PRIMARY KEY (repo_id, comment_hash)
-) STRICT`;
-
 // Phase C-2 flip: PK の repo_name → repo_id へ置換。
 // Phase H-3: 非正規化キャッシュの repo_name 列を物理撤去。read で repo_name が要る箇所は JOIN activity_repos。
 // stable_key 列・部分索引 (idx_ccgc_stable_key) は引き継ぎ用途のため維持する。
@@ -399,100 +314,6 @@ export const CREATE_RELEASE_CODE_GRAPH_COMMUNITIES = `CREATE TABLE IF NOT EXISTS
   generated_at TEXT CHECK (generated_at IS NULL OR generated_at = '' OR generated_at GLOB ${TS_GLOB_MS} OR generated_at GLOB ${TS_GLOB_NO_MS}),
   updated_at   TEXT CHECK (updated_at IS NULL OR updated_at = '' OR updated_at GLOB ${TS_GLOB_MS} OR updated_at GLOB ${TS_GLOB_NO_MS}),
   PRIMARY KEY (release_id, community_id)
-) STRICT`;
-
-// ---------------------------------------------------------------------------
-//  File / Function Analysis (Dead Code Detection)
-// ---------------------------------------------------------------------------
-
-// Phase C-2 flip: PK の repo_name → repo_id へ置換。
-// Phase H-3: 非正規化キャッシュの repo_name 列を物理撤去。read で repo_name が要る箇所は JOIN activity_repos。
-export const CREATE_CURRENT_FILE_ANALYSIS = `CREATE TABLE IF NOT EXISTS activity_current_file_analysis (
-  repo_id                    INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-  file_path                  TEXT NOT NULL,
-  importance_score           REAL    NOT NULL DEFAULT 0,
-  fan_in_total               INTEGER NOT NULL DEFAULT 0,
-  cognitive_complexity_max   INTEGER NOT NULL DEFAULT 0,
-  line_count                 INTEGER NOT NULL DEFAULT 0,
-  cyclomatic_complexity_max  INTEGER NOT NULL DEFAULT 0,
-  function_count             INTEGER NOT NULL DEFAULT 0,
-  dead_code_score            INTEGER NOT NULL DEFAULT 0,
-  signal_orphan              INTEGER NOT NULL DEFAULT 0 CHECK (signal_orphan IN (0, 1)),
-  signal_fan_in_zero         INTEGER NOT NULL DEFAULT 0 CHECK (signal_fan_in_zero IN (0, 1)),
-  signal_no_recent_churn     INTEGER NOT NULL DEFAULT 0 CHECK (signal_no_recent_churn IN (0, 1)),
-  signal_zero_coverage       INTEGER NOT NULL DEFAULT 0 CHECK (signal_zero_coverage IN (0, 1)),
-  signal_isolated_community  INTEGER NOT NULL DEFAULT 0 CHECK (signal_isolated_community IN (0, 1)),
-  is_ignored                 INTEGER NOT NULL DEFAULT 0 CHECK (is_ignored IN (0, 1)),
-  ignore_reason              TEXT NOT NULL DEFAULT '',
-  cross_pkg_in_count     INTEGER NOT NULL DEFAULT 0,
-  external_consumer_pkgs INTEGER NOT NULL DEFAULT 0,
-  total_in_count         INTEGER NOT NULL DEFAULT 0,
-  is_barrel              INTEGER NOT NULL DEFAULT 0 CHECK (is_barrel IN (0, 1)),
-  centrality_score       REAL    NOT NULL DEFAULT 0,
-  category                   TEXT NOT NULL DEFAULT 'logic' CHECK (category IN ('ui', 'logic', 'excluded')),
-  newly_active               INTEGER NOT NULL DEFAULT 0 CHECK (newly_active IN (0, 1)),
-  analyzed_at                TEXT NOT NULL CHECK (analyzed_at GLOB ${TS_GLOB_MS} OR analyzed_at GLOB ${TS_GLOB_NO_MS}),
-  PRIMARY KEY (repo_id, file_path)
-) STRICT`;
-
-
-// Phase C-2 flip: PK の repo_name → repo_id へ置換。
-// Phase H-3: 非正規化キャッシュの repo_name 列を物理撤去。read で repo_name が要る箇所は JOIN activity_repos。
-export const CREATE_CURRENT_FUNCTION_ANALYSIS = `CREATE TABLE IF NOT EXISTS activity_current_function_analysis (
-  repo_id                INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-  file_path              TEXT NOT NULL,
-  function_name          TEXT NOT NULL,
-  start_line             INTEGER NOT NULL,
-  end_line               INTEGER NOT NULL DEFAULT 0,
-  language               TEXT NOT NULL DEFAULT '',
-  fan_in                 INTEGER NOT NULL DEFAULT 0,
-  cognitive_complexity   INTEGER NOT NULL DEFAULT 0,
-  cyclomatic_complexity  INTEGER NOT NULL DEFAULT 0,
-  data_mutation_score    INTEGER NOT NULL DEFAULT 0,
-  side_effect_score      INTEGER NOT NULL DEFAULT 0,
-  line_count             INTEGER NOT NULL DEFAULT 0,
-  importance_score       REAL    NOT NULL DEFAULT 0,
-  signal_fan_in_zero     INTEGER NOT NULL DEFAULT 0 CHECK (signal_fan_in_zero IN (0, 1)),
-  fan_out          INTEGER NOT NULL DEFAULT 0,
-  distinct_callees INTEGER NOT NULL DEFAULT 0,
-  function_role    TEXT NOT NULL DEFAULT 'peripheral' CHECK (function_role IN ('hub','leaf','orchestrator','peripheral')),
-  analyzed_at            TEXT NOT NULL CHECK (analyzed_at GLOB ${TS_GLOB_MS} OR analyzed_at GLOB ${TS_GLOB_NO_MS}),
-  PRIMARY KEY (repo_id, file_path, function_name, start_line)
-) STRICT`;
-
-
-// Phase C-2 flip: current_* の PK が repo_id 化されたため、先頭列を repo_id へ揃える。
-export const CREATE_FILE_ANALYSIS_INDEXES = [
-  `CREATE INDEX IF NOT EXISTS idx_current_file_analysis_dead_code
-    ON activity_current_file_analysis (repo_id, dead_code_score DESC)`,
-  `CREATE INDEX IF NOT EXISTS idx_current_file_analysis_importance
-    ON activity_current_file_analysis (repo_id, importance_score DESC)`,
-  `CREATE INDEX IF NOT EXISTS idx_current_function_analysis_fan_in
-    ON activity_current_function_analysis (repo_id, fan_in)`,
-  `CREATE INDEX IF NOT EXISTS idx_current_function_analysis_importance
-    ON activity_current_function_analysis (repo_id, importance_score DESC)`,
-  `CREATE INDEX IF NOT EXISTS idx_current_file_analysis_centrality
-    ON activity_current_file_analysis (repo_id, centrality_score DESC)`,
-];
-
-// LEP Layer 4 (Aggregator): DORA 指標の月次集計。`DoraMetricsAggregator` が
-// 既存 activity.db データ (releases / activity_session_commits) のみから算出して書き込む。
-// 本 Step で算出するのは deployment frequency (期間内 release 件数) と
-// lead time for changes (commit → 含有 release の中央値) の 2 指標のみ。
-// change_failure_rate / mttr は bug→release attribution リンクが実データに無いため
-// 列を設けず deferred とする (列追加は将来の additive migration で対応)。
-// Phase F flip: PK を (repo_name, period) → (repo_id, period) 代理キーへ。repo_id は
-// repos(repo_id) を FK 参照する (PK 構成列のため NOT NULL)。DEFAULT 0 は repos に未登録の
-// sentinel だが、書き込み経路 (replaceDoraMetrics) は repoIdForName で解決済みの値を供給する。
-// Phase H-1: 非正規化キャッシュの repo_name 列を物理撤去。repo_name が必要な read は
-// JOIN activity_repos USING(repo_id) で r.repo_name を射影する (下流契約は不変)。
-export const CREATE_DORA_METRICS = `CREATE TABLE IF NOT EXISTS activity_dora_metrics (
-  repo_id INTEGER NOT NULL DEFAULT 0 REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-  period TEXT NOT NULL CHECK (period GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]'),
-  deployment_frequency REAL NOT NULL DEFAULT 0,
-  lead_time_hours REAL,
-  computed_at TEXT NOT NULL CHECK (computed_at GLOB ${TS_GLOB_MS} OR computed_at GLOB ${TS_GLOB_NO_MS}),
-  PRIMARY KEY (repo_id, period)
 ) STRICT`;
 
 // LEP 新ソース参照実装 (Step 4b): GitHub PR review の生データ。
@@ -551,68 +372,6 @@ export const CREATE_PR_REVIEW_FINDINGS_INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_pr_review_findings_review_id ON pr_review_findings(review_id)`,
 ];
 
-// LEP Layer 4 (Aggregator): 複数ソース横断の相関 (Step 4d)。
-// CrossSourceCorrelator が既存 activity.db データ (pr_reviews / pr_review_findings /
-// activity_session_commits / releases / activity_commit_files) のみを突合して書き込む。新規テーブルのみ。
-// Phase F flip: repo_id を additive 追加 (PK は (correlation_type, source_a_id, source_b_id) の
-// まま不変)。repo は確定しないこともある (source_b が release tag 等で別 repo を指す可能性) ため
-// repo_id は NULL-able + ON DELETE SET NULL とする。書き込み経路 (replaceCrossSourceCorrelations) は
-// repoIdForName で解決済みの値を供給し、source_b_id に release tag を保存している箇所でも repo_id 列で
-// リポを区別できるようにする。
-// Phase H-1: 非正規化キャッシュの repo_name 列を物理撤去。repo_name が必要な read は
-// LEFT JOIN activity_repos USING(repo_id) で r.repo_name を射影する (repo_id NULL 行は repo_name='' とする)。
-export const CREATE_CROSS_SOURCE_CORRELATIONS = `CREATE TABLE IF NOT EXISTS activity_cross_source_correlations (
-  correlation_type TEXT NOT NULL
-    CHECK (correlation_type IN ('pr_review_session', 'pr_review_release', 'pr_finding_commit')),
-  repo_id INTEGER REFERENCES activity_repos(repo_id) ON DELETE SET NULL,
-  source_a_kind TEXT NOT NULL CHECK (source_a_kind IN ('pr_review', 'pr_finding')),
-  source_a_id TEXT NOT NULL,
-  source_b_kind TEXT NOT NULL CHECK (source_b_kind IN ('session', 'release', 'commit')),
-  source_b_id TEXT NOT NULL,
-  confidence TEXT NOT NULL DEFAULT 'low' CHECK (confidence IN ('high', 'medium', 'low')),
-  computed_at TEXT NOT NULL CHECK (computed_at GLOB ${TS_GLOB_MS} OR computed_at GLOB ${TS_GLOB_NO_MS}),
-  PRIMARY KEY (correlation_type, source_a_id, source_b_id)
-) STRICT`;
-
-export const CREATE_CROSS_SOURCE_CORRELATIONS_INDEXES = [
-  // Phase F flip: repo フィルタ索引を repo_name → repo_id へ移行する。
-  `CREATE INDEX IF NOT EXISTS idx_cross_source_correlations_repo_id ON activity_cross_source_correlations(repo_id)`,
-];
-
-// Phase 5 S1 (Emergency Protocol): セーフポイント。Stop フック（セッション終了）と
-// 手動コマンドが記録し、Emergency Rollback（recover ブランチ作成）の起点候補になる。
-// session_id へ FK を張らない: Stop フック経由の記録は sessions 行の取込（インポートラグ
-// 数十分〜）より先に届くのが通常で、FK を張ると正当な記録が恒常的に拒否される。
-export const CREATE_SAFE_POINTS = `CREATE TABLE IF NOT EXISTS activity_safe_points (
-  id INTEGER PRIMARY KEY,
-  created_at TEXT NOT NULL CHECK (created_at GLOB ${TS_GLOB_MS} OR created_at GLOB ${TS_GLOB_NO_MS}),
-  commit_hash TEXT NOT NULL,
-  branch TEXT NOT NULL DEFAULT '',
-  worktree TEXT NOT NULL DEFAULT '',
-  label TEXT NOT NULL DEFAULT '',
-  source TEXT NOT NULL DEFAULT 'stop_hook' CHECK (source IN ('stop_hook', 'manual')),
-  session_id TEXT
-) STRICT`;
-
-// Phase 5 S1: Kill Switch / Rollback / 異常検知の監査ログ。
-// anomaly_detected は S2（自動検知）で書き込みが始まる（値域は先行定義しておく）。
-export const CREATE_EMERGENCY_LOG = `CREATE TABLE IF NOT EXISTS activity_emergency_log (
-  id INTEGER PRIMARY KEY,
-  occurred_at TEXT NOT NULL CHECK (occurred_at GLOB ${TS_GLOB_MS} OR occurred_at GLOB ${TS_GLOB_NO_MS}),
-  event TEXT NOT NULL
-    CHECK (event IN ('kill_switch_on', 'kill_switch_off', 'rollback_executed', 'anomaly_detected',
-                     'section_lock_denied', 'section_lock_tamper')),
-  reason TEXT NOT NULL DEFAULT '',
-  actor TEXT NOT NULL DEFAULT 'human' CHECK (actor IN ('human', 'claude', 'agent')),
-  session_id TEXT,
-  detail_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(detail_json))
-) STRICT`;
-
-export const CREATE_EMERGENCY_INDEXES = [
-  `CREATE INDEX IF NOT EXISTS idx_safe_points_created_at ON activity_safe_points(created_at)`,
-  `CREATE INDEX IF NOT EXISTS idx_emergency_log_occurred_at ON activity_emergency_log(occurred_at)`,
-];
-
 /**
  * 判断ログ（log.md）から導出した行の出所の列（spec 31.trail/24 FR-JL-2）。CREATE と ALTER の**両方**が
  * これを参照する（手書きで写すと新規 DB と移行 DB で CHECK が食い違う）。
@@ -621,94 +380,9 @@ export const CREATE_EMERGENCY_INDEXES = [
  * NULL は「log.md 由来でない」行（MCP の record_* ツールが書いた既存行）で、拡張のリリース後に
  * trail-caravan-book の破壊的 migration（applyDestructivePurgeLegacyJudgmentRecords）が消す。
  * 既存 DB へ列を足す ALTER は trail-caravan-book の migration 043 が caravan-book.db に当てる
- * （このテーブル群は caravan-book.db に在るが、作るのは FlightRecordDatabase / mcp-trail の遅延作成のため）。
+ * （このテーブル群は caravan-book.db に在るが、作るのは判断ログの取り込みのため）。
  */
 export const JUDGMENT_LOG_SOURCE_PATH_COLUMN = `source_path TEXT CHECK (source_path IS NULL OR length(source_path) > 0)`;
-
-/**
- * 振り返りの手動訂正を判断ログ（`振り返り訂正`）から入れたときの出所（spec 31.trail/24 §2.2）。
- * caravan_flight_reviews の行そのものは廃止した Stop フックの機械集計が作ったため、行の出所（source_path）では
- * なく「訂正の出所」として分ける。NULL は log.md 由来の訂正が無い行。
- */
-export const FLIGHT_REVIEW_CORRECTION_SOURCE_PATH_COLUMN = `correction_source_path TEXT CHECK (correction_source_path IS NULL OR length(correction_source_path) > 0)`;
-
-// Phase 6 S1 (Flight Review): フライト（セッション）単位の運航後レビュー。
-// 記録用の Stop フックは 2026-12-22 に廃止した。以後は行が増えず、既存行の閲覧と log.md からの訂正だけを行う。
-// session_id へ FK を張らない: activity_safe_points と同じく Stop フック経由の記録は
-// sessions 行の取込（インポートラグ数十分〜）より先に届くため。
-// outcome は S1 では 'unknown' 固定（機械集計で成否を断定しない）。self は S2、manual は S3 で使用開始。
-// rationale_audit_status は S4 で追加（既存 DB へは列ごと独立 columnExists の ALTER。Rationale Audit の記録粒度はセッション単位）。
-export const CREATE_FLIGHT_REVIEWS = `CREATE TABLE IF NOT EXISTS caravan_flight_reviews (
-  id INTEGER PRIMARY KEY,
-  session_id TEXT NOT NULL UNIQUE,
-  workspace_path TEXT NOT NULL DEFAULT '',
-  started_at TEXT CHECK (started_at IS NULL OR started_at GLOB ${TS_GLOB_MS} OR started_at GLOB ${TS_GLOB_NO_MS}),
-  ended_at TEXT NOT NULL CHECK (ended_at GLOB ${TS_GLOB_MS} OR ended_at GLOB ${TS_GLOB_NO_MS}),
-  duration_seconds INTEGER,
-  outcome TEXT NOT NULL DEFAULT 'unknown' CHECK (outcome IN ('achieved', 'partial', 'unachieved', 'unknown')),
-  outcome_source TEXT NOT NULL DEFAULT 'machine' CHECK (outcome_source IN ('machine', 'self', 'manual')),
-  tool_call_count INTEGER NOT NULL DEFAULT 0,
-  tool_failure_count INTEGER NOT NULL DEFAULT 0,
-  rework_count INTEGER NOT NULL DEFAULT 0,
-  unresolved_items TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(unresolved_items)),
-  next_concerns TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(next_concerns)),
-  lesson_candidates TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(lesson_candidates)),
-  tags TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tags)),
-  notes TEXT NOT NULL DEFAULT '',
-  rationale_audit_status TEXT NOT NULL DEFAULT 'unaudited' CHECK (rationale_audit_status IN ('unaudited', 'valid', 'needs_fix', 'rejected')),
-  created_at TEXT NOT NULL CHECK (created_at GLOB ${TS_GLOB_MS} OR created_at GLOB ${TS_GLOB_NO_MS}),
-  updated_at TEXT NOT NULL CHECK (updated_at GLOB ${TS_GLOB_MS} OR updated_at GLOB ${TS_GLOB_NO_MS}),
-  -- 後から追加した列は末尾に置く（既存 DB へは ALTER TABLE ADD COLUMN で足すため）
-  ${FLIGHT_REVIEW_CORRECTION_SOURCE_PATH_COLUMN}
-) STRICT`;
-
-export const CREATE_FLIGHT_REVIEW_INDEXES = [
-  `CREATE INDEX IF NOT EXISTS idx_flight_reviews_ended_at ON caravan_flight_reviews(ended_at)`,
-];
-
-// Phase 6 S2 (User Feedback Logging): ユーザーの事後修正指示の記録。
-// 記録用の UserPromptSubmit フックは 2026-12-22 に廃止した。以後は行が増えず、既存行の閲覧だけを行う。
-// session_id へ FK を張らない: フック記録が sessions 取込より先に届くため。
-// 再送（at-least-once）は内容キー冪等 INSERT で吸収する（activity_emergency_log と同型）。
-export const CREATE_USER_FEEDBACK_ENTRIES = `CREATE TABLE IF NOT EXISTS activity_user_feedback_entries (
-  id INTEGER PRIMARY KEY,
-  session_id TEXT NOT NULL,
-  occurred_at TEXT NOT NULL CHECK (occurred_at GLOB ${TS_GLOB_MS} OR occurred_at GLOB ${TS_GLOB_NO_MS}),
-  prompt_excerpt TEXT NOT NULL,
-  matched_pattern TEXT NOT NULL,
-  created_at TEXT NOT NULL CHECK (created_at GLOB ${TS_GLOB_MS} OR created_at GLOB ${TS_GLOB_NO_MS})
-) STRICT`;
-
-export const CREATE_USER_FEEDBACK_INDEXES = [
-  `CREATE INDEX IF NOT EXISTS idx_user_feedback_entries_session_id ON activity_user_feedback_entries(session_id)`,
-  `CREATE INDEX IF NOT EXISTS idx_user_feedback_entries_occurred_at ON activity_user_feedback_entries(occurred_at)`,
-];
-
-// 自律受入基盤 S5 (受入台帳): develop マージコミット単位の受入記録。
-// FK を張らない: farm（受入ファーム）の書き込みは Trail のコミット取込（activity_session_commits）より
-// 先に届くため（caravan_flight_reviews / activity_safe_points と同方針）。
-// 冪等性: (commit_sha, route) を PK とし UPSERT（farm の再実行・多重記録を吸収）。
-// verdict='not_run' はファーム自体の実行失敗（環境要因）で、合格でも不合格でもない（要件書 §9）。
-export const CREATE_ACCEPTANCE_RECORDS = `CREATE TABLE IF NOT EXISTS caravan_acceptance_records (
-  commit_sha TEXT NOT NULL,
-  route TEXT NOT NULL CHECK (route IN ('auto', 'machine', 'human')),
-  repo_name TEXT NOT NULL DEFAULT '',
-  verdict TEXT NOT NULL DEFAULT 'pending' CHECK (verdict IN ('pass', 'fail', 'pending', 'not_run')),
-  decided_by TEXT NOT NULL DEFAULT 'farm' CHECK (decided_by IN ('farm', 'human')),
-  decided_at TEXT CHECK (decided_at IS NULL OR decided_at GLOB ${TS_GLOB_MS} OR decided_at GLOB ${TS_GLOB_NO_MS}),
-  farm_run_ref TEXT NOT NULL DEFAULT '',
-  failed_tests TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(failed_tests)),
-  vrt_diff INTEGER NOT NULL DEFAULT 0 CHECK (vrt_diff IN (0, 1)),
-  quarantined_count INTEGER NOT NULL DEFAULT 0,
-  notes TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL CHECK (created_at GLOB ${TS_GLOB_MS} OR created_at GLOB ${TS_GLOB_NO_MS}),
-  updated_at TEXT NOT NULL CHECK (updated_at GLOB ${TS_GLOB_MS} OR updated_at GLOB ${TS_GLOB_NO_MS}),
-  PRIMARY KEY (commit_sha, route)
-) STRICT`;
-
-export const CREATE_ACCEPTANCE_INDEXES = [
-  `CREATE INDEX IF NOT EXISTS idx_acceptance_records_decided_at ON caravan_acceptance_records(decided_at)`,
-];
 
 // ドクトリン接地判断の並走記録 (D1)。中間承認の直前のエージェント判断と人の判断を
 // 突合し一致率を計測する。session_id は sessions(id) への FK を張らない
@@ -802,7 +476,7 @@ export const CREATE_DOCTRINE_JUDGMENTS = `CREATE TABLE IF NOT EXISTS caravan_doc
   -- 空 = 「この指示だけで結論は一意に定まる」と言い切った宣言。事後に原因を分類させると
   -- 測られる側が自分に有利な原因を選べるため、事前申告に倒して後から覆せなくする
   ${UNDERSPECIFIED_POINTS_COLUMN},
-  -- 行動範囲検証（共用 UI 優先 3・FR-04）: 判断が属する Flight Record の指示 ID（記録時に
+  -- 行動範囲検証（共用 UI 優先 3・FR-04）: 判断が属する指示 ID（記録時に
   -- caravan_instruction_sessions からセッション経由で解決。未宣言なら NULL）、承認対象の
   -- MCP ツール名（always 段階の操作で申告）、何をどこへ行うかの 1 行要約。
   -- いずれも NULL 許容: 指示未宣言はゲート側が instruction_unknown で escalate 済みで、
@@ -861,86 +535,15 @@ export const CREATE_DOCTRINE_JUDGMENT_INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_doctrine_judgments_judged_at ON caravan_doctrine_judgments(judged_at)`,
 ];
 
-// DCT-19: 未確定論点の解消記録（1 行 = 1 論点への人の回答）。申告列
-// (underspecified_points_json) は解消後も書き換えず、解消はこのテーブルへの加算のみで
-// 表現する（ラチェット維持・監査可能性）。point_text は申告配列の要素と逐語一致で突合する。
-// answer_text の空文字を CHECK で拒否するのは、回答の無い「解消」がラチェットの実質的な
-// 迂回になるため（coverage-gate 仕様 §9.2）。
-export const CREATE_DOCTRINE_POINT_RESOLUTIONS = `CREATE TABLE IF NOT EXISTS caravan_doctrine_point_resolutions (
-  id INTEGER PRIMARY KEY,
-  judgment_id INTEGER NOT NULL REFERENCES caravan_doctrine_judgments(id) ON DELETE CASCADE,
-  point_text TEXT NOT NULL CHECK (length(point_text) > 0),
-  answer_text TEXT NOT NULL CHECK (length(answer_text) > 0),
-  resolved_at TEXT NOT NULL CHECK (resolved_at GLOB ${TS_GLOB_MS} OR resolved_at GLOB ${TS_GLOB_NO_MS}),
-  ${JUDGMENT_LOG_SOURCE_PATH_COLUMN},
-  UNIQUE (judgment_id, point_text)
-) STRICT`;
-
-// Architectural Drift Detection (管制塔要件 §2.3): 宣言境界（パッケージ）と
-// 実装コミュニティのずれ。コードグラフ解析の完了後に 1 リポジトリ分をまとめて記録する。
-// 仕様は spec/31.trail/03.trail-activity/architectural-drift-detection.ja.md。
-//
-// 洗い替えず履歴として積む（境界の劣化・改善の推移を追うため）。コミュニティ id は
-// 再クラスタリングで変わり得るので、同一性の追跡は stable_key で行う
-// (activity_current_code_graph_communities が既に持つ値と揃える。空文字＝未解決)。
-//
-// 指標列を kind ごとに出し分けるのは、判定結果が discriminated union だからである。
-// CHECK で「その kind に無い指標は NULL」を強制し、DB 側でも union を崩さない。
-export const CREATE_BOUNDARY_DRIFT_WARNINGS = `CREATE TABLE IF NOT EXISTS activity_boundary_drift_warnings (
-  id INTEGER PRIMARY KEY,
-  repo_id INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-  detected_at TEXT NOT NULL CHECK (detected_at GLOB ${TS_GLOB_MS} OR detected_at GLOB ${TS_GLOB_NO_MS}),
-  kind TEXT NOT NULL CHECK (kind IN ('boundary_spanning', 'package_fragmentation')),
-  target_key TEXT NOT NULL,
-  stable_key TEXT NOT NULL DEFAULT '',
-  span_count INTEGER,
-  dominance REAL,
-  community_count INTEGER,
-  node_count INTEGER NOT NULL,
-  severity REAL NOT NULL,
-  breakdown_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(breakdown_json)),
-  CHECK (
-    (kind = 'boundary_spanning'
-      AND span_count IS NOT NULL AND dominance IS NOT NULL AND community_count IS NULL)
-    OR
-    (kind = 'package_fragmentation'
-      AND community_count IS NOT NULL AND span_count IS NULL AND dominance IS NULL)
-  )
-) STRICT`;
-
-/**
- * 検出回そのものの記録。警告 0 件でも 1 行積む。
- *
- * 警告行だけでは「解析して健全だった」と「まだ解析していない」を区別できず、
- * 警告が解消された回が記録されないため、最新回の特定を警告行の MAX(detected_at) で
- * 行うと解消済みの古い警告を最新として返し続ける。検出回を独立に持ってこれを断つ。
- */
-export const CREATE_BOUNDARY_DRIFT_RUNS = `CREATE TABLE IF NOT EXISTS activity_boundary_drift_runs (
-  id INTEGER PRIMARY KEY,
-  repo_id INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-  detected_at TEXT NOT NULL CHECK (detected_at GLOB ${TS_GLOB_MS} OR detected_at GLOB ${TS_GLOB_NO_MS}),
-  warning_count INTEGER NOT NULL CHECK (warning_count >= 0),
-  node_count INTEGER NOT NULL CHECK (node_count >= 0)
-) STRICT`;
-
-export const CREATE_BOUNDARY_DRIFT_INDEXES = [
-  `CREATE INDEX IF NOT EXISTS idx_boundary_drift_warnings_detected_at ON activity_boundary_drift_warnings(repo_id, detected_at)`,
-  `CREATE INDEX IF NOT EXISTS idx_boundary_drift_warnings_kind ON activity_boundary_drift_warnings(repo_id, kind, severity)`,
-  // 重複禁止をアプリ層の NOT EXISTS だけに置かず DB 側の不変条件にする
-  // (別経路の書き手・一括投入でも守られるように)。
-  `CREATE UNIQUE INDEX IF NOT EXISTS idx_boundary_drift_warnings_key ON activity_boundary_drift_warnings(repo_id, detected_at, kind, target_key)`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS idx_boundary_drift_runs_key ON activity_boundary_drift_runs(repo_id, detected_at)`,
-];
-
-// Flight Record: 「指示（instruction）」の台帳と、指示 : セッションの対応。
+// 「指示（instruction）」の台帳と、指示 : セッションの対応。
 //
 // 指示は人が出した 1 つの作業依頼で、1 指示は複数セッションにまたがりうる。対応付けは
 // エージェントがタスクの log.md に書く判断ログ（`目的` とセッション ID）からの取り込みだけが作る（spec 31.trail/24。
 // MCP の宣言 record_instruction は削除した） — 先頭プロンプトの継続表現から
 // 自動判定する方式は「進めて」で始まる新規指示と継続を原理的に区別できないため採らない。
 //
-// sessions への FK を張らない: log.md の取り込みはセッション取込（import ラグ数十分）より先行し得る
-// （caravan_flight_reviews / activity_user_feedback_entries / caravan_acceptance_records と同方針）。表示側は欠損に耐える。
+// sessions への FK を張らない: log.md の取り込みはセッション取込（import ラグ数十分）より先行し得るため。
+// 表示側は欠損に耐える。
 export const CREATE_INSTRUCTIONS = `CREATE TABLE IF NOT EXISTS caravan_instructions (
   id TEXT PRIMARY KEY,
   workspace_path TEXT NOT NULL DEFAULT '',
@@ -957,8 +560,8 @@ export const CREATE_INSTRUCTIONS = `CREATE TABLE IF NOT EXISTS caravan_instructi
 
 // session_id は PK 単独: 1 セッションは 1 指示にしか属さない。所属替えは UPSERT で上書きする
 // （2 つの指示へ同時に属せると、時間・トークンが二重計上され合計が実測と合わなくなる）。
-// instruction_id の FK は宣言のみで、参照整合は DB では強制されない — activity.db は
-// foreign_keys=OFF で開くため。指示を削除する経路を足す場合、caravan_instruction_sessions の
+// instruction_id の FK は宣言のみで、参照整合は DB では強制されない — foreign_keys=OFF で開く接続が
+// あるため。指示を削除する経路を足す場合、caravan_instruction_sessions の
 // 掃除はアプリ側の責務になる（DDL の ON DELETE CASCADE に頼れない）。
 export const CREATE_INSTRUCTION_SESSIONS = `CREATE TABLE IF NOT EXISTS caravan_instruction_sessions (
   session_id TEXT PRIMARY KEY,

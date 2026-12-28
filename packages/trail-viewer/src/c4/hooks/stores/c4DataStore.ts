@@ -13,21 +13,11 @@ import type {
   BoundaryInfo,
   C4Model,
   C4ReleaseEntry,
-  CentralityMatrix,
   ComplexityMatrix,
-  CoverageDiffMatrix,
-  CoverageMatrix,
   DocLink,
   DsmMatrix,
   FeatureMatrix,
-  ImportanceMatrix,
-  RoleMatrix,
 } from '@anytime-markdown/trail-activity/c4';
-
-import type { FileAnalysisApiEntry } from '../fetchFileAnalysisApi';
-import { fetchFileAnalysis } from '../fetchFileAnalysisApi';
-import type { FunctionAnalysisApiEntry } from '../fetchFunctionAnalysisApi';
-import { fetchFunctionAnalysis } from '../fetchFunctionAnalysisApi';
 
 import {
   buildWsUrl,
@@ -38,8 +28,6 @@ import {
   isWsAnalysisProgressMessage,
   isWsClaudeActivityMessage,
   isWsComplexityMessage,
-  isWsCoverageDiffMessage,
-  isWsCoverageMessage,
   isWsDocLinksMessage,
   isWsDsmMatrixMessage,
   isWsModelMessage,
@@ -47,7 +35,6 @@ import {
   isWsMultiAgentMessage,
   MAX_RETRIES,
   RECONNECT_DELAY_MS,
-  parseCoveragePayload,
   parseDocsPayload,
   parseReleasesPayload,
   readJson,
@@ -76,15 +63,7 @@ export interface C4DataSourceResult {
   c4Model: C4Model | null;
   boundaries: readonly BoundaryInfo[];
   featureMatrix: FeatureMatrix | null;
-  coverageMatrix: CoverageMatrix | null;
-  coverageDiff: CoverageDiffMatrix | null;
   complexityMatrix: ComplexityMatrix | null;
-  importanceMatrix: ImportanceMatrix | null;
-  deadCodeMatrix: Record<string, number> | null;
-  centralityMatrix: CentralityMatrix | null;
-  roleMatrix: RoleMatrix | null;
-  fileAnalysisEntries: readonly FileAnalysisApiEntry[];
-  functionAnalysisEntries: readonly FunctionAnalysisApiEntry[];
   docLinks: readonly DocLink[];
   dsmMatrix: DsmMatrix | null;
   connected: boolean;
@@ -130,15 +109,7 @@ export function createC4DataStore(
   let remoteModel: C4Model | null = null;
   let remoteBoundaries: readonly BoundaryInfo[] = [];
   let featureMatrix: FeatureMatrix | null = null;
-  let coverageMatrix: CoverageMatrix | null = null;
-  let coverageDiff: CoverageDiffMatrix | null = null;
   let complexityMatrix: ComplexityMatrix | null = null;
-  let importanceMatrix: ImportanceMatrix | null = null;
-  let deadCodeMatrix: Record<string, number> | null = null;
-  let centralityMatrix: CentralityMatrix | null = null;
-  let roleMatrix: RoleMatrix | null = null;
-  let fileAnalysisEntries: readonly FileAnalysisApiEntry[] = [];
-  let functionAnalysisEntries: readonly FunctionAnalysisApiEntry[] = [];
   let dsmMatrix: DsmMatrix | null = null;
   let docLinks: readonly DocLink[] = [];
   let connected = false;
@@ -163,8 +134,6 @@ export function createC4DataStore(
 
   // ----- Abort controllers for REST fetches -----
   let initialFetchController = new AbortController();
-  let fileAnalysisController = new AbortController();
-  let functionAnalysisController = new AbortController();
 
   // ------------------------------------------------------------------
   // Model refetch (used by the WS model-updated notification)
@@ -197,9 +166,6 @@ export function createC4DataStore(
     analysisProgress = phase ? { phase, percent } : null;
     if (phase === '' && percent === 100) {
       analysisCompleteCounter += 1;
-      // Re-trigger file/function analysis fetches
-      void runFileAnalysis();
-      void runFunctionAnalysis();
     }
     notify();
   }
@@ -221,12 +187,6 @@ export function createC4DataStore(
         notify();
       } else if (isWsDocLinksMessage(parsed)) {
         docLinks = parsed.docLinks;
-        notify();
-      } else if (isWsCoverageMessage(parsed)) {
-        coverageMatrix = parsed.coverageMatrix;
-        notify();
-      } else if (isWsCoverageDiffMessage(parsed)) {
-        coverageDiff = parsed.coverageDiff;
         notify();
       } else if (isWsComplexityMessage(parsed)) {
         complexityMatrix = parsed.complexityMatrix;
@@ -303,7 +263,7 @@ export function createC4DataStore(
     initialFetchController.abort();
     initialFetchController = new AbortController();
     const { signal } = initialFetchController;
-    const { modelJson, dsmJson, covJson, complexityJson, docsJson, releasesRes } =
+    const { modelJson, dsmJson, complexityJson, docsJson, releasesRes } =
       await fetchC4InitialPayloads(serverUrl, selectedRelease, selectedRepo, signal);
     if (signal.aborted || disposed) return;
 
@@ -323,8 +283,6 @@ export function createC4DataStore(
       dsmMatrix = null;
     }
 
-    ({ coverageMatrix, coverageDiff } = parseCoveragePayload(covJson));
-
     complexityMatrix = isComplexityPayload(complexityJson) ? complexityJson.complexityMatrix : null;
 
     docLinks = parseDocsPayload(docsJson) ?? docLinks;
@@ -342,86 +300,6 @@ export function createC4DataStore(
   }
 
   // ------------------------------------------------------------------
-  // File analysis fetch
-  // ------------------------------------------------------------------
-
-  async function runFileAnalysis(): Promise<void> {
-    if (!enabled || !selectedRepo || disposed) return;
-
-    fileAnalysisController.abort();
-    fileAnalysisController = new AbortController();
-
-    // release 分析は 2026-08-08 に廃止。リリース選択中に current の解析値を重ねると
-    // 「別時点の解析を当時のグラフに乗せる」誤読を生むため、オーバーレイは空にする
-    // （廃止前の可視挙動 = release テーブル 0 件 → 空、を維持する）。
-    if (selectedRelease !== 'current') {
-      importanceMatrix = null;
-      deadCodeMatrix = null;
-      centralityMatrix = null;
-      roleMatrix = null;
-      fileAnalysisEntries = [];
-      notify();
-      return;
-    }
-
-    try {
-      const tag = 'current';
-      const r = await fetchFileAnalysis(serverUrl, selectedRepo, tag, fileAnalysisController.signal);
-      if (disposed) return;
-      if (!r) {
-        importanceMatrix = null;
-        deadCodeMatrix = null;
-        centralityMatrix = null;
-        roleMatrix = null;
-        fileAnalysisEntries = [];
-      } else {
-        importanceMatrix = r.elementMatrix.importance;
-        deadCodeMatrix = r.elementMatrix.deadCodeScore;
-        centralityMatrix = r.elementMatrix.centrality;
-        roleMatrix = r.elementMatrix.functionRoles;
-        fileAnalysisEntries = r.entries;
-      }
-      notify();
-    } catch (err) {
-      if ((err as { name?: string }).name === 'AbortError') return;
-      console.error('[c4DataStore] fetchFileAnalysis failed', err);
-    }
-  }
-
-  // ------------------------------------------------------------------
-  // Function analysis fetch
-  // ------------------------------------------------------------------
-
-  async function runFunctionAnalysis(): Promise<void> {
-    if (!enabled || !selectedRepo || disposed) return;
-
-    functionAnalysisController.abort();
-    functionAnalysisController = new AbortController();
-
-    // release 分析は 2026-08-08 に廃止。リリース選択中は空にする (runFileAnalysis と同方針)。
-    if (selectedRelease !== 'current') {
-      functionAnalysisEntries = [];
-      notify();
-      return;
-    }
-
-    try {
-      const tag = 'current';
-      const r = await fetchFunctionAnalysis(serverUrl, selectedRepo, tag, functionAnalysisController.signal);
-      if (disposed) return;
-      functionAnalysisEntries = r?.entries ?? [];
-      notify();
-    } catch (err) {
-      if ((err as { name?: string }).name === 'AbortError') return;
-      console.error('[c4DataStore] fetchFunctionAnalysis failed', err);
-      if (!disposed) {
-        functionAnalysisEntries = [];
-        notify();
-      }
-    }
-  }
-
-  // ------------------------------------------------------------------
   // setSelectedRelease / setSelectedRepo (trigger re-fetch)
   // ------------------------------------------------------------------
 
@@ -430,10 +308,6 @@ export function createC4DataStore(
     selectedRelease = release;
     notify();
     void runInitialFetch();
-    // release 分析の廃止 (2026-08-08) 以降、リリース選択中は解析オーバーレイを空へ、
-    // current へ戻ったら再取得する（run* 側が selectedRelease を見て分岐する）。
-    void runFileAnalysis();
-    void runFunctionAnalysis();
   }
 
   function setSelectedRepo(repo: string): void {
@@ -441,8 +315,6 @@ export function createC4DataStore(
     selectedRepo = repo;
     notify();
     void runInitialFetch();
-    void runFileAnalysis();
-    void runFunctionAnalysis();
   }
 
   // ------------------------------------------------------------------
@@ -490,15 +362,7 @@ export function createC4DataStore(
       c4Model: remoteModel,
       boundaries: remoteBoundaries,
       featureMatrix,
-      coverageMatrix,
-      coverageDiff,
       complexityMatrix,
-      importanceMatrix,
-      deadCodeMatrix,
-      centralityMatrix,
-      roleMatrix,
-      fileAnalysisEntries,
-      functionAnalysisEntries,
       docLinks,
       dsmMatrix,
       connected,
@@ -524,8 +388,6 @@ export function createC4DataStore(
     mountedWs = false;
 
     initialFetchController.abort();
-    fileAnalysisController.abort();
-    functionAnalysisController.abort();
 
     if (retryTimer !== null) {
       clearTimeout(retryTimer);

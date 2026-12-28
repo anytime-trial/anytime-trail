@@ -26,7 +26,6 @@ class FakeRemoteStore implements IRemoteTrailStore {
   }
   async upsertCommitFiles(): Promise<void> {}
   async upsertReleases(): Promise<void> {}
-  async upsertReleaseFiles(): Promise<void> {}
   async upsertSessionCosts(): Promise<void> {}
   async upsertAllSessionCosts(): Promise<void> {}
   async upsertDailyCounts(): Promise<void> {}
@@ -39,25 +38,11 @@ class FakeRemoteStore implements IRemoteTrailStore {
   async unsafeClearMessageToolCalls(): Promise<void> {}
   async upsertMessageToolCalls(): Promise<void> {}
 
-  coverageRows: Array<{ repo_id?: number; package: string; file_path: string; lines_total: number; lines_covered: number; lines_pct: number; statements_total: number; statements_covered: number; statements_pct: number; functions_total: number; functions_covered: number; functions_pct: number; branches_total: number; branches_covered: number; branches_pct: number; updated_at: string }> = [];
-  releaseCoverageRows: Array<{ release_id?: number; package: string; file_path: string; lines_total: number; lines_covered: number; lines_pct: number; statements_total: number; statements_covered: number; statements_pct: number; functions_total: number; functions_covered: number; functions_pct: number; branches_total: number; branches_covered: number; branches_pct: number }> = [];
   codeGraphRows: Array<{ repo_id: number; graph_json: string; generated_at: string; updated_at: string }> = [];
   codeGraphCommunityRows: Array<{ repo_id: number; community_id: number; label: string; name: string; summary: string; mappings_json: string | null; stable_key: string; generated_at: string; updated_at: string }> = [];
   releaseCodeGraphRows: Array<{ release_id: number; graph_json: string; generated_at: string; updated_at: string }> = [];
   releaseCodeGraphCommunityRows: Array<{ release_id: number; community_id: number; label: string; name: string; summary: string; stable_key: string; generated_at: string; updated_at: string }> = [];
 
-  async unsafeClearCurrentCoverage(): Promise<void> { this.coverageRows = []; }
-  async upsertCurrentCoverage(rows: readonly { repo_id?: number; package: string; file_path: string; lines_total: number; lines_covered: number; lines_pct: number; statements_total: number; statements_covered: number; statements_pct: number; functions_total: number; functions_covered: number; functions_pct: number; branches_total: number; branches_covered: number; branches_pct: number; updated_at: string }[]): Promise<void> {
-    this.coverageRows.push(...(rows as typeof this.coverageRows));
-  }
-  async unsafeClearReleaseCoverage(): Promise<void> { this.releaseCoverageRows = []; }
-  async upsertReleaseCoverage(rows: readonly { release_id?: number; package: string; file_path: string; lines_total: number; lines_covered: number; lines_pct: number; statements_total: number; statements_covered: number; statements_pct: number; functions_total: number; functions_covered: number; functions_pct: number; branches_total: number; branches_covered: number; branches_pct: number }[]): Promise<void> {
-    this.releaseCoverageRows.push(...(rows as typeof this.releaseCoverageRows));
-  }
-  async unsafeClearCurrentFileAnalysis(): Promise<void> {}
-  async upsertCurrentFileAnalysis(): Promise<void> {}
-  async unsafeClearCurrentFunctionAnalysis(): Promise<void> {}
-  async upsertCurrentFunctionAnalysis(): Promise<void> {}
   async unsafeClearCurrentCodeGraphs(): Promise<void> { this.codeGraphRows = []; this.codeGraphCommunityRows = []; }
   async upsertCurrentCodeGraphs(rows: readonly { repo_id: number; graph_json: string; generated_at: string; updated_at: string }[]): Promise<void> {
     this.codeGraphRows.push(...(rows as typeof this.codeGraphRows));
@@ -124,49 +109,7 @@ describe('SyncService.sync commits', () => {
   });
 });
 
-describe('SyncService.doSync coverage and code graph', () => {
-  it('syncs activity_current_coverage to remote (wash-away)', async () => {
-    const localDb = await createDb();
-    const remoteStore = new FakeRemoteStore();
-    const sync = new SyncService(localDb, remoteStore);
-    await sync.sync();
-    expect(remoteStore.coverageRows).toHaveLength(0);
-    localDb.close();
-  });
-
-  it('sync calls unsafeClearCurrentCoverage before upsert', async () => {
-    const localDb = await createDb();
-    const remoteStore = new FakeRemoteStore();
-    let clearCalled = false;
-    const origClear = remoteStore.unsafeClearCurrentCoverage.bind(remoteStore);
-    remoteStore.unsafeClearCurrentCoverage = async () => { clearCalled = true; return origClear(); };
-    const sync = new SyncService(localDb, remoteStore);
-    await sync.sync();
-    expect(clearCalled).toBe(true);
-    localDb.close();
-  });
-
-  it('syncs activity_release_coverage to remote (wash-away)', async () => {
-    const localDb = await createDb();
-    const remoteStore = new FakeRemoteStore();
-    const sync = new SyncService(localDb, remoteStore);
-    await sync.sync();
-    expect(remoteStore.releaseCoverageRows).toHaveLength(0);
-    localDb.close();
-  });
-
-  it('sync calls unsafeClearReleaseCoverage before upsert', async () => {
-    const localDb = await createDb();
-    const remoteStore = new FakeRemoteStore();
-    let clearCalled = false;
-    const origClear = remoteStore.unsafeClearReleaseCoverage.bind(remoteStore);
-    remoteStore.unsafeClearReleaseCoverage = async () => { clearCalled = true; return origClear(); };
-    const sync = new SyncService(localDb, remoteStore);
-    await sync.sync();
-    expect(clearCalled).toBe(true);
-    localDb.close();
-  });
-
+describe('SyncService.doSync code graph', () => {
   it('syncs activity_current_code_graphs to remote (wash-away)', async () => {
     const localDb = await createDb();
     const remoteStore = new FakeRemoteStore();

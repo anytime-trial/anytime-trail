@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@anytime-trial/chart-core": "0.1.0",
-    "@anytime-trial/cooccurrence-viewer": "0.1.0",
     "@anytime-trial/spreadsheet-core": "0.8.5",
     "@anytime-trial/spreadsheet-viewer": "0.8.5",
     "@anytime-markdown/trail-activity": "*",

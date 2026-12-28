@@ -101,7 +101,6 @@ export class FakeRemoteStore implements IRemoteTrailStore {
       }
     });
   }
-  async upsertReleaseFiles(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
   async upsertSessionCosts(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
 
   async upsertAllSessionCosts(rows: readonly SessionCostRow[]): Promise<void> {
@@ -132,14 +131,6 @@ export class FakeRemoteStore implements IRemoteTrailStore {
     this.toolCallRows.push(...rows);
   }
 
-  async unsafeClearCurrentCoverage(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
-  async upsertCurrentCoverage(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
-  async unsafeClearReleaseCoverage(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
-  async upsertReleaseCoverage(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
-  async unsafeClearCurrentFileAnalysis(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
-  async upsertCurrentFileAnalysis(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
-  async unsafeClearCurrentFunctionAnalysis(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
-  async upsertCurrentFunctionAnalysis(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
   async unsafeClearCurrentCodeGraphs(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
   async upsertCurrentCodeGraphs(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
   async upsertCurrentCodeGraphCommunities(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }

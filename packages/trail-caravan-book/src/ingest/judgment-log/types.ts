@@ -5,7 +5,7 @@ import type { OperationKind } from '@anytime-markdown/trail-activity';
  * 書式の正本は spec `31.trail/24.judgment-log-ingest` §2 と、判断ログ定義書の「機械可読の書式」節。
  */
 
-/** 項目のラベル（spec §2.2）。この 11 種類以外は `unknown_label` で警告して取り込まない。 */
+/** 項目のラベル（spec §2.2）。この 12 種類以外は `unknown_label` で警告して取り込まない。 */
 export const JUDGMENT_LOG_LABELS = [
   '目的',
   '完了',
@@ -15,14 +15,20 @@ export const JUDGMENT_LOG_LABELS = [
   '訂正',
   '残り',
   'drift 解決',
+  '指摘',
   'レビュー対処',
   '緊急操作',
   '振り返り訂正',
 ] as const;
 export type JudgmentLogLabel = (typeof JUDGMENT_LOG_LABELS)[number];
 
-/** 承認を伴わない判断の記録。構造を持たず、本文をそのまま残す。 */
-export type JudgmentLogNoteLabel = '決定' | '却下' | '訂正' | '残り';
+/**
+ * 承認を伴わない判断の記録。構造を持たず、本文をそのまま残す。
+ * `drift 解決` は設計書とコードの食い違いを直した・受け入れた記録で、反映先の表は無い。
+ * `緊急操作` は巻き戻しなどの理由の記録で、これも反映先の表は無い。
+ * `振り返り訂正` は反映先の振り返りの表を廃止した。書式には残っているので、項目としてだけ取り込む。
+ */
+export type JudgmentLogNoteLabel = '決定' | '却下' | '訂正' | '残り' | 'drift 解決' | '緊急操作' | '振り返り訂正';
 
 /** 子項目 `  - <キー>: <値>`。 */
 export interface JudgmentLogChild {
@@ -82,16 +88,19 @@ export type JudgmentLogWarningKind =
   | 'invalid_delegation'
   /**
    * 人の承認に判断の材料（根拠・却下案・想定失敗）か成果物版が欠けている。承認そのものは取り込む。
-   * caravan_failed_items には積むが、get_doctrine_agreement の unreadableDeclarations には数えない
-   * （材料の規則より前の承認がすべて該当し、一致率の解釈が永久に保留になるため）
+   * 取り込みのログに警告として出す
    */
-  | 'missing_materials';
+  | 'missing_materials'
+  /**
+   * レビュー指摘の書式で始まるのに、重大度かパスを読めない（§8.1 FR-JL-16）、または決定・却下・残りが
+   * 指す番号の指摘が、その行より前に無い（FR-JL-19）。取り込みのログに警告として出す
+   */
+  | 'unreadable_finding';
 
 /**
  * 判断ログの記録として書いてよいが、取り込みの対象にならない行の警告。
  * log.md は人とエージェントが自由に書く記録でもあり、書式外のラベル（`事実:` など）や見出し・散文は正当に現れる。
- * これらを読めない申告として数えると get_doctrine_agreement の unreadableDeclarations が恒常的に 0 にならず、
- * 一致率の解釈が永久に保留になるため、パーサの戻り値には残すが caravan_failed_items へは書かない。
+ * これらを警告として出すと取り込みのログが埋まるため、パーサの戻り値には残すがログへは出さない。
  */
 const INFORMATIONAL_WARNING_KINDS: ReadonlySet<JudgmentLogWarningKind> = new Set<JudgmentLogWarningKind>([
   'unknown_label',
@@ -101,7 +110,7 @@ const INFORMATIONAL_WARNING_KINDS: ReadonlySet<JudgmentLogWarningKind> = new Set
   'orphan_child',
 ]);
 
-/** 取り込みの失敗として記録すべき警告か（導出対象の項目が読めなかったことを示すか） */
+/** 取り込みのログに出すべき警告か（導出対象の項目が読めなかったことを示すか） */
 export function isRecordableJudgmentLogWarning(kind: JudgmentLogWarningKind): boolean {
   return !INFORMATIONAL_WARNING_KINDS.has(kind);
 }
@@ -207,12 +216,38 @@ export interface ApprovalDetail {
   readonly artifactVersions: readonly ArtifactVersion[];
 }
 
-export interface DriftResolutionDetail {
-  readonly kind: 'drift_resolution';
-  readonly driftId: string;
-  /** `是正` → fixed、`逸脱受容` → accepted_deviation（caravan_drift_events.resolution_kind の値） */
-  readonly resolutionKind: 'fixed' | 'accepted_deviation';
-  readonly reason: string;
+export type FindingSeverity = 'info' | 'warn' | 'error';
+export type FindingCategory = 'design' | 'a11y' | 'security' | 'perf' | 'naming' | 'spec' | 'logic' | 'other';
+/** 対処の状態（caravan_review_findings.disposition）。直した / 対応しない / 後で対応する */
+export type FindingDisposition = 'fixed' | 'dismissed' | 'deferred';
+
+export interface FindingTarget {
+  /** 書かれたままのパス。リポジトリの解決は取り込みの後段が行う */
+  readonly path: string;
+  readonly lineStart: number | null;
+  readonly lineEnd: number | null;
+}
+
+/** 指摘型の指摘（§8.1） */
+export interface FindingDetail {
+  readonly kind: 'finding';
+  readonly number: number;
+  readonly severity: FindingSeverity;
+  readonly category: FindingCategory;
+  readonly target: FindingTarget;
+  readonly text: string;
+  readonly suggestion: string;
+  readonly raisedByCodex: boolean;
+}
+
+/** 決定・却下・残りが、レビュー指摘について述べている内容（§8.1 の行型と §8.2 の番号の参照） */
+export interface NoteReviewReference {
+  readonly numbers: readonly number[];
+  /** 行型の指摘。番号の参照だけなら null */
+  readonly inline: { readonly severity: FindingSeverity; readonly target: FindingTarget; readonly text: string } | null;
+  readonly unreadable: boolean;
+  readonly disposition: FindingDisposition;
+  readonly commitSha: string | null;
 }
 
 export interface ReviewAddressDetail {
@@ -222,41 +257,16 @@ export interface ReviewAddressDetail {
   readonly commitSha: string;
 }
 
-/** activity_emergency_log.event の値域（trail-activity EmergencyEventKind と同じ） */
-export const EMERGENCY_EVENT_KINDS = [
-  'kill_switch_on',
-  'kill_switch_off',
-  'rollback_executed',
-  'anomaly_detected',
-  'section_lock_denied',
-  'section_lock_tamper',
-] as const;
-export type EmergencyEventKind = (typeof EMERGENCY_EVENT_KINDS)[number];
-
-export interface EmergencyDetail {
-  readonly kind: 'emergency';
-  readonly event: EmergencyEventKind;
-  /** UTC の ISO 8601（ミリ秒付き・Z） */
-  readonly occurredAt: string;
-  readonly reason: string;
-}
-
-export interface FlightReviewCorrectionDetail {
-  readonly kind: 'flight_review_correction';
-  readonly sessionId: string;
-  /** `結果=` の値を caravan_flight_reviews.outcome へ写したもの */
-  readonly outcome: 'achieved' | 'partial' | 'unachieved';
-  readonly tags: readonly string[];
-  readonly notes: string | null;
-}
-
 export type JudgmentLogDetail =
   | { readonly kind: 'purpose' }
   | { readonly kind: 'completion' }
-  | { readonly kind: 'note'; readonly label: JudgmentLogNoteLabel }
+  | { readonly kind: 'note'; readonly label: JudgmentLogNoteLabel; readonly review: NoteReviewReference | null }
+  | FindingDetail
   | ApprovalDetail
-  | DriftResolutionDetail
   | ReviewAddressDetail
-  | EmergencyDetail
-  | FlightReviewCorrectionDetail
-  | { readonly kind: 'invalid'; readonly message: string };
+  | {
+      readonly kind: 'invalid';
+      readonly message: string;
+      /** 読めなかった `指摘: #N` の番号。後の参照が、前のレビューの同じ番号の指摘に付くのを防ぐ */
+      readonly findingNumber?: number;
+    };

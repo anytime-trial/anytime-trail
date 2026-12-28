@@ -1,5 +1,6 @@
 import { planTableRenames, type TableRename } from '@anytime-markdown/trail-activity';
 import type { CaravanDbConnection } from '../connection/types';
+import { tableExists } from '../tableExists';
 
 /**
  * 023/024: caravan-book.db の runner 管理テーブルを caravan_ 接頭辞へ改名する。
@@ -7,8 +8,8 @@ import type { CaravanDbConnection } from '../connection/types';
  * SQL ファイルでなく code migration にするのは、ALTER TABLE に IF EXISTS が無く、
  * 「migration 本体 COMMIT 後・_migrations 記帳前」のクラッシュ窓で再実行されたとき
  * SQL 直書きだと no such table で起動不能になるため（存在ガードで冪等化する）。
- * Flight Record 系 5 表（instructions 等）は FlightRecordDatabase / mcp-trail サイドカーの
- * open 経路が改名するため、ここでは扱わない（tablePrefixMigration.ts の分担コメント参照）。
+ * 指示と判断の表（instructions 等）は判断ログの取り込みと mcp-trail の
+ * 作成の前の処理が改名するため、ここでは扱わない（tablePrefixMigration.ts の分担コメント参照）。
  */
 
 const CARAVAN_RUNNER_TABLE_RENAMES: readonly TableRename[] = [
@@ -71,6 +72,20 @@ export function applyTablePrefixFts(conn: CaravanDbConnection): void {
   // DROP → 新名 CREATE → ベーステーブルから全再構成する（contentless FTS への一括
   // rowid 差分操作は DB 破損の既知罠のため、再構築方式に固定）。新名側も DROP して
   // クラッシュ窓での再実行を冪等にする。
+  // caravan_episodes は 048 が消す。FTS5 の無い環境で 048 まで進んだ DB を FTS5 のある環境で開くと、
+  // 本体が無い状態でここに来るので、有るときだけ読む（作った空の索引は 047 が消す）
+  const episodeRows = tableExists(conn, 'caravan_episodes')
+    ? [`INSERT INTO caravan_episodes_fts (rowid, raw_excerpt)
+       SELECT rowid, COALESCE(raw_excerpt, '') FROM caravan_episodes`]
+    : [];
+  // caravan_drift_events も同じ理由で、有るときだけ読む（本体は 052、空の索引は 051 が消す）
+  const driftRows = tableExists(conn, 'caravan_drift_events')
+    ? [`INSERT INTO caravan_drift_events_fts
+         (rowid, predicate, conversation_value, spec_value, code_value, resolution_note)
+       SELECT rowid, COALESCE(predicate, ''), COALESCE(conversation_value, ''),
+              COALESCE(spec_value, ''), COALESCE(code_value, ''), COALESCE(resolution_note, '')
+       FROM caravan_drift_events`]
+    : [];
   conn.execMany(
     [
       'BEGIN',
@@ -100,13 +115,8 @@ export function applyTablePrefixFts(conn: CaravanDbConnection): void {
            ELSE ''
          END
        FROM caravan_entities`,
-      `INSERT INTO caravan_episodes_fts (rowid, raw_excerpt)
-       SELECT rowid, COALESCE(raw_excerpt, '') FROM caravan_episodes`,
-      `INSERT INTO caravan_drift_events_fts
-         (rowid, predicate, conversation_value, spec_value, code_value, resolution_note)
-       SELECT rowid, COALESCE(predicate, ''), COALESCE(conversation_value, ''),
-              COALESCE(spec_value, ''), COALESCE(code_value, ''), COALESCE(resolution_note, '')
-       FROM caravan_drift_events`,
+      ...episodeRows,
+      ...driftRows,
       'COMMIT',
     ].join(';\n'),
   );

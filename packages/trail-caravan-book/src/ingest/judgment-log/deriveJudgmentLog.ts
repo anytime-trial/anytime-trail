@@ -6,11 +6,17 @@ import type {
   ApprovalMaterials,
   ArtifactVersion,
   DoctrineVersion,
+  FindingCategory,
+  FindingDetail,
+  FindingDisposition,
+  FindingSeverity,
+  FindingTarget,
   GateSeverity,
   JudgmentCoverage,
   JudgmentLogBlock,
   JudgmentLogEntry,
   JudgmentLogWarning,
+  NoteReviewReference,
   ParsedJudgmentLog,
 } from './types';
 
@@ -55,8 +61,6 @@ export type DerivedDecision =
 export interface DerivedPoint {
   readonly point: string;
   readonly answer: string | null;
-  /** 回答が最初に書かれたブロックの時刻。回答が無ければ null */
-  readonly answeredAt: string | null;
 }
 
 export interface DerivedJudgment {
@@ -83,27 +87,38 @@ export interface DerivedJudgment {
   readonly lineNo: number;
 }
 
-export interface DerivedDriftResolution {
-  readonly driftId: string;
-  readonly kind: 'fixed' | 'accepted_deviation';
-  readonly note: string;
-  /** 記入したブロックの見出しの時刻（分単位） */
-  readonly resolvedAt: string;
+/** 1 件の指摘（§8.1）。対処の状態は、後の行の決定・却下・残り・レビュー対処から決まる */
+export interface DerivedFinding {
   readonly lineNo: number;
+  readonly number: number | null;
+  readonly severity: FindingSeverity;
+  readonly category: FindingCategory;
+  readonly path: string;
+  readonly lineStart: number | null;
+  readonly lineEnd: number | null;
+  readonly text: string;
+  readonly suggestion: string;
+  readonly disposition: FindingDisposition | null;
+  readonly commitSha: string | null;
+  /** 対処（直した・対応しない）を書いたブロックの時刻。未対処と「残り」は null */
+  readonly resolvedAt: string | null;
 }
 
+/** 指摘を含む 1 ブロック（FR-JL-14） */
+export interface DerivedReview {
+  readonly sessionId: string;
+  readonly reviewedAt: string;
+  readonly lineNo: number;
+  /** `claude` か `claude+codex`（信頼区分を決める。FR-JL-18） */
+  readonly reviewer: string;
+  readonly findings: readonly DerivedFinding[];
+}
+
+/** 同じ log.md の番号で指せなかった対処。DB の指摘 ID として引く */
 export interface DerivedReviewAddress {
   readonly findingId: string;
   readonly commitSha: string;
   readonly addressedAt: string;
-  readonly lineNo: number;
-}
-
-export interface DerivedFlightCorrection {
-  readonly sessionId: string;
-  readonly outcome: 'achieved' | 'partial' | 'unachieved';
-  readonly tags: readonly string[];
-  readonly notes: string | null;
   readonly lineNo: number;
 }
 
@@ -114,9 +129,8 @@ export interface JudgmentLogDerivation {
   readonly instruction: DerivedInstruction | null;
   readonly sessions: readonly DerivedInstructionSession[];
   readonly judgments: readonly DerivedJudgment[];
-  readonly driftResolutions: readonly DerivedDriftResolution[];
+  readonly reviews: readonly DerivedReview[];
   readonly reviewAddresses: readonly DerivedReviewAddress[];
-  readonly flightCorrections: readonly DerivedFlightCorrection[];
   /** ブロックをまたいで初めて分かる問題（引き継いだ未回答の論点による代行の不成立）。項目単位の警告は parsed 側 */
   readonly warnings: readonly JudgmentLogWarning[];
 }
@@ -134,7 +148,7 @@ export function deriveJudgmentLog(
   if (parsed.taskId === null) return null;
   const acc = new DerivationAccumulator();
   for (const block of parsed.blocks) acc.addBlock(block);
-  const warnings: JudgmentLogWarning[] = [];
+  const warnings: JudgmentLogWarning[] = [...acc.warnings];
   const judgments = [...acc.judgments.values()].map((draft) => finishJudgment(draft, warnings));
   return {
     taskId: parsed.taskId,
@@ -142,9 +156,8 @@ export function deriveJudgmentLog(
     instruction: acc.instruction(parsed.taskId, options.indexSummary),
     sessions: acc.sessions(),
     judgments,
-    driftResolutions: [...acc.drifts.values()],
-    reviewAddresses: [...acc.reviews.values()],
-    flightCorrections: [...acc.flights.values()],
+    reviews: acc.findings.reviews(),
+    reviewAddresses: [...acc.reviewAddresses.values()],
     warnings,
   };
 }
@@ -152,15 +165,99 @@ export function deriveJudgmentLog(
 interface JudgmentDraft {
   latest: { readonly block: JudgmentLogBlock; readonly entry: JudgmentLogEntry; readonly detail: ApprovalDetail };
   /** 論点の和集合。挿入順を保つ */
-  readonly points: Map<string, { answer: string | null; answeredAt: string | null }>;
+  readonly points: Map<string, { answer: string | null }>;
+}
+
+type FindingDraft = { -readonly [K in keyof DerivedFinding]: DerivedFinding[K] };
+
+interface ReviewDraft {
+  readonly block: JudgmentLogBlock;
+  readonly findings: FindingDraft[];
+  codex: boolean;
+}
+
+/** 指摘と、番号での参照をファイルの上から順に解決する（FR-JL-19）。 */
+class FindingAccumulator {
+  private readonly drafts = new Map<JudgmentLogBlock, ReviewDraft>();
+  /** 番号 → その番号の直近の指摘 */
+  private readonly byNumber = new Map<number, FindingDraft>();
+
+  addFinding(block: JudgmentLogBlock, lineNo: number, d: FindingDetail): void {
+    const { number, severity, category, target, text, suggestion } = d;
+    this.push(block, { lineNo, number, severity, category, target, text, suggestion }, d.raisedByCodex);
+  }
+
+  /** 読めなかった指摘の番号を外す。残すと、後の参照が前のレビューの無関係な指摘を対処済みにする */
+  forget(number: number): void {
+    this.byNumber.delete(number);
+  }
+
+  /** 返り値は、前に無かった番号 */
+  addNote(block: JudgmentLogBlock, entry: JudgmentLogEntry, ref: NoteReviewReference): number[] {
+    const targets = ref.numbers.map((n) => this.byNumber.get(n)).filter((f) => f !== undefined);
+    // 番号の指摘が前に無いか、番号が同じでも別のパスなら、行そのものを新しい指摘にする
+    if (ref.inline !== null && ref.numbers.length <= 1 && targets[0]?.path !== ref.inline.target.path) {
+      const { severity, target, text } = ref.inline;
+      const base = { lineNo: entry.lineNo, number: ref.numbers[0] ?? null, severity, target, text, suggestion: '' };
+      const draft = this.push(block, { ...base, category: 'other' }, /codex/i.test(entry.body));
+      settle(draft, ref.disposition, ref.commitSha, block.headingAt);
+      return [];
+    }
+    for (const f of targets) settle(f, ref.disposition, ref.commitSha, block.headingAt);
+    return ref.numbers.filter((n) => !this.byNumber.has(n));
+  }
+
+  /** 番号の指摘があれば対処済みにして true */
+  address(findingId: string, commitSha: string, at: string): boolean {
+    const f = /^\d{1,4}$/.test(findingId) ? this.byNumber.get(Number(findingId)) : undefined;
+    if (f === undefined) return false;
+    settle(f, 'fixed', commitSha, at);
+    return true;
+  }
+
+  reviews(): DerivedReview[] {
+    return [...this.drafts.values()].map(({ block, findings, codex }) => ({
+      sessionId: block.sessionId,
+      reviewedAt: block.headingAt,
+      lineNo: block.lineNo,
+      reviewer: codex ? 'claude+codex' : 'claude',
+      findings,
+    }));
+  }
+
+  private push(
+    block: JudgmentLogBlock,
+    f: Pick<DerivedFinding, 'lineNo' | 'number' | 'severity' | 'category' | 'text' | 'suggestion'> & { target: FindingTarget },
+    codex: boolean,
+  ): FindingDraft {
+    const { target, ...rest } = f;
+    const draft: FindingDraft = { ...rest, ...target, disposition: null, commitSha: null, resolvedAt: null };
+    const review = this.drafts.get(block) ?? { block, findings: [], codex: false };
+    review.findings.push(draft);
+    review.codex ||= codex;
+    this.drafts.set(block, review);
+    if (f.number !== null) this.byNumber.set(f.number, draft);
+    return draft;
+  }
+}
+
+/** 後の記入が勝つ。ただし「残り」（実機での確認など）は、済んだ指摘を未了へ戻さない。 */
+function settle(f: FindingDraft, disposition: FindingDisposition, commitSha: string | null, at: string): void {
+  if (disposition === 'deferred') {
+    f.disposition ??= 'deferred';
+    return;
+  }
+  f.commitSha = commitSha ?? (disposition === 'fixed' ? f.commitSha : null);
+  f.disposition = disposition;
+  f.resolvedAt = at;
 }
 
 class DerivationAccumulator {
   readonly entries: DerivedEntryRow[] = [];
   readonly judgments = new Map<string, JudgmentDraft>();
-  readonly drifts = new Map<string, DerivedDriftResolution>();
-  readonly reviews = new Map<string, DerivedReviewAddress>();
-  readonly flights = new Map<string, DerivedFlightCorrection>();
+  readonly findings = new FindingAccumulator();
+  readonly warnings: JudgmentLogWarning[] = [];
+  readonly reviewAddresses = new Map<string, DerivedReviewAddress>();
   private readonly sessionOrder = new Map<string, string>();
   private first: JudgmentLogBlock | null = null;
   private purpose: string | null = null;
@@ -195,37 +292,23 @@ class DerivationAccumulator {
       case 'approval':
         this.addApproval(block, entry, detail);
         return;
-      case 'drift_resolution':
-        this.drifts.set(detail.driftId, {
-          driftId: detail.driftId,
-          kind: detail.resolutionKind,
-          note: detail.reason,
-          resolvedAt: block.headingAt,
-          lineNo: entry.lineNo,
-        });
-        return;
       case 'review_address':
-        this.reviews.set(detail.findingId, {
+        if (this.findings.address(detail.findingId, detail.commitSha, block.headingAt)) return;
+        this.reviewAddresses.set(detail.findingId, {
           findingId: detail.findingId,
           commitSha: detail.commitSha,
           addressedAt: block.headingAt,
           lineNo: entry.lineNo,
         });
         return;
-      case 'flight_review_correction':
-        this.flights.set(detail.sessionId, {
-          sessionId: detail.sessionId,
-          outcome: detail.outcome,
-          tags: detail.tags,
-          notes: detail.notes,
-          lineNo: entry.lineNo,
-        });
+      case 'finding':
+        this.findings.addFinding(block, entry.lineNo, detail);
         return;
       case 'note':
-      case 'emergency':
+        this.addReviewNote(block, entry, detail.review);
+        return;
       case 'invalid':
-        // 決定・却下・訂正・残り・緊急操作は項目表だけに入る。緊急操作の理由は activity.db にあり、
-        // この DB からは書けないので、読み手が項目表から引く（query/judgmentLogEmergencyReasons）
+        if (detail.findingNumber !== undefined) this.findings.forget(detail.findingNumber);
         return;
       default: {
         const exhaustive: never = detail;
@@ -234,17 +317,27 @@ class DerivationAccumulator {
     }
   }
 
+  private addReviewNote(block: JudgmentLogBlock, entry: JudgmentLogEntry, ref: NoteReviewReference | null): void {
+    if (ref === null) return;
+    const missing = this.findings.addNote(block, entry, ref);
+    if (missing.length === 0) return;
+    this.warnings.push({
+      lineNo: entry.lineNo,
+      kind: 'unreadable_finding',
+      message: `指摘 ${missing.map((n) => `#${n}`).join('、')} が、この行より前にありません。対処の状態を付けられません`,
+    });
+  }
+
   private addApproval(block: JudgmentLogBlock, entry: JudgmentLogEntry, detail: ApprovalDetail): void {
     const draft = this.judgments.get(detail.subject);
-    const points = draft?.points ?? new Map<string, { answer: string | null; answeredAt: string | null }>();
+    const points = draft?.points ?? new Map<string, { answer: string | null }>();
     for (const p of detail.points) {
       const known = points.get(p.point);
       if (known === undefined) {
-        points.set(p.point, { answer: p.answer, answeredAt: p.answer === null ? null : block.headingAt });
+        points.set(p.point, { answer: p.answer });
       } else if (p.answer !== null && p.answer !== known.answer) {
         // 回答の書き直しは後が勝つ。回答の無い再掲は既存の回答を消さない
         known.answer = p.answer;
-        known.answeredAt ??= block.headingAt;
       }
     }
     this.judgments.set(detail.subject, { latest: { block, entry, detail }, points });
@@ -276,7 +369,7 @@ class DerivationAccumulator {
  */
 function finishJudgment(draft: JudgmentDraft, warnings: JudgmentLogWarning[]): DerivedJudgment {
   const { block, entry, detail } = draft.latest;
-  const points = [...draft.points.entries()].map(([point, v]) => ({ point, answer: v.answer, answeredAt: v.answeredAt }));
+  const points = [...draft.points.entries()].map(([point, v]) => ({ point, answer: v.answer }));
   let decision = toDecision(detail, block.headingAt);
   if (decision.kind === 'delegated' && hasUnansweredPoint(points)) {
     decision = { kind: 'invalid_delegation' };

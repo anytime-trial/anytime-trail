@@ -20,11 +20,7 @@ export type {
   MethodName,
   RunReason,
   SerializableAnalyzeAllConfig,
-  SerializableGitHubPrReviewConfig,
   SerializableCaravanBookConfig,
   SerializableHttpServerOptions,
-  SerializableLogServiceConfig,
-  SerializableRebuildSchedulerConfig,
-  SerializableKnowledgeGraphLayoutConfig,
   SerializableSetDocsPathRequest,
 } from './trailDaemonProtocol';

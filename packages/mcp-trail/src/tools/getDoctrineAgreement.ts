@@ -1,12 +1,9 @@
-import { JUDGMENT_LOG_FAILED_SCOPE } from '@anytime-markdown/trail-caravan-book';
 import { z } from 'zod';
 import { workspacePathParam } from './workspaceParam';
 import { resolveDbPath, resolveCaravanDbPath, resolveWorkspacePath } from '../dbPath';
 import { openCaravanDb, openTrailDb } from '../sqlite/openDb';
 import {
   aggregateDoctrineAgreement,
-  countJudgmentLogIngestWarnings,
-  countJudgmentLogMissingMaterials,
   fetchDoctrineAgreementRows,
   mergeDoctrineAgreementRows,
   type DoctrineAgreementMetrics,
@@ -29,18 +26,6 @@ export type GetDoctrineAgreementResult = DoctrineAgreementMetrics & {
    * 無言故障になる（2026-08-15 実測: caravan-book.db malformed で 74 件が 0 件に見えた）。
    */
   readonly sourceErrors: readonly string[];
-  /**
-   * 判断ログ（log.md）の取り込み警告の件数（caravan_failed_items の scope = judgment_log。書式外の行・
-   * 欠けた代行・見つからない参照）。unreadableDeclarations に足し込み済み（spec 31.trail/24 FR-JL-5）。
-   * 警告は判断の時刻を持たないため、since / until で絞らない。missingMaterials は含まない。
-   */
-  readonly judgmentLogWarnings: number;
-  /**
-   * 判断の材料（根拠・却下案・想定失敗）か成果物版の欠けた人の承認の件数（spec 31.trail/24 §2.2）。
-   * unreadableDeclarations には足さない（承認は読めており、規則より前の承認がすべて該当するため）。
-   * since / until で絞らない。
-   */
-  readonly missingMaterials: number;
 };
 
 /**
@@ -65,15 +50,11 @@ export async function handleGetDoctrineAgreement(
   const sourceErrors: string[] = [];
 
   let caravanRows: DoctrineAgreementRow[] = [];
-  let judgmentLogWarnings = 0;
-  let missingMaterials = 0;
   try {
     const caravanDbPath = resolveCaravanDbPath({ workspacePath });
     const openedCaravan = await openCaravanDb(caravanDbPath, 'readonly');
     try {
       caravanRows = fetchDoctrineAgreementRows(openedCaravan.db, range);
-      judgmentLogWarnings = countJudgmentLogIngestWarnings(openedCaravan.db, JUDGMENT_LOG_FAILED_SCOPE);
-      missingMaterials = countJudgmentLogMissingMaterials(openedCaravan.db, JUDGMENT_LOG_FAILED_SCOPE);
     } finally {
       openedCaravan.close();
     }
@@ -108,10 +89,6 @@ export async function handleGetDoctrineAgreement(
   const metrics = aggregateDoctrineAgreement(mergeDoctrineAgreementRows(caravanRows, trailRows));
   return {
     ...metrics,
-    // 読めなかった log.md の行は申告の破損と同じく、一致率・指示不足率の解釈を保留させる
-    unreadableDeclarations: metrics.unreadableDeclarations + judgmentLogWarnings,
     sourceErrors,
-    judgmentLogWarnings,
-    missingMaterials,
   };
 }

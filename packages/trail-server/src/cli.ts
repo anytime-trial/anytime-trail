@@ -3,52 +3,33 @@ import { Command } from 'commander';
 import { join, basename } from 'node:path';
 import { existsSync, statSync } from 'node:fs';
 import { removeServerEndpoint, writeServerEndpoint } from '@anytime-markdown/trail-activity/serverEndpoint';
-import { TrailDatabase } from '@anytime-markdown/trail-db';
-import { CaravanBookService, PipelineRunLedger, createPipelineRunLedgerFactory } from '@anytime-markdown/trail-caravan-book/pipeline';
+import { resolveBundledNativeBinding, TrailDatabase } from '@anytime-markdown/trail-db';
+import { CaravanBookService } from '@anytime-markdown/trail-caravan-book/pipeline';
 import {
   type CaravanBookLogSink,
   type LepStage,
-  applyRecoveredCategories,
-  attachTrailDbReadOnly,
-  countForeignWorkspaceMemory,
-  countLlmGeneratedMemory,
-  countRepairableDanglingReferences,
-  countUndeterminedEntities,
-  findRecoverableCategories,
   getCaravanBookDbPath,
-  getTrailHome,
   openCaravanBookDb,
-  ownWorkspaceScope,
-  rebuildContentlessFtsIndexes,
-  unsafePurgeForeignWorkspaceMemory,
-  unsafePurgeLlmGeneratedMemory,
-  unsafeRepairDanglingReferences,
+  getTrailHome,
 } from '@anytime-markdown/trail-caravan-book';
-import { RebuildScheduler } from './caravan-chat/rebuildScheduler';
 import { TrailDataServer } from './server/TrailDataServer';
-import { LogService } from './services/LogService';
 import { DaemonLifecycle } from './runtime/DaemonLifecycle';
 import { ConsoleLogger, FileLogger, type Logger } from './runtime/Logger';
 import {
   migrateConfigJsonIntoLepJson,
   loadLepConfig,
   disabledAnalyzerIds,
-  resolveGitHubSource,
   resolveExcludeRoot,
   DEFAULT_LEP_CONFIG,
   type LepConfig,
 } from './runtime/LepConfig';
-import { AnalyzeAllRunner, type AnalyzeAllRunnerOptions } from './runner/AnalyzeAllRunner';
-import { createFetchGitHubReviewClient } from './lep/ingesters/github/GitHubReviewClient';
+import { AnalyzeAllRunner } from './runner/AnalyzeAllRunner';
 import { resolveDefaultTsconfig } from './analyze/analyzeUtils';
 import { CodeGraphService } from './analyze/CodeGraphService';
 import {
-  resolveGitRootForRepo,
   runAnalyzeCurrentCodePipeline,
-  runAnalyzeCommitCodePipeline,
   runAnalyzeReleaseCodePipeline,
   toAnalyzeReleaseScope,
-  UnknownRepoError,
 } from './analyze/AnalyzePipeline';
 
 const TRAIL_HOME = getTrailHome(process.cwd());
@@ -93,23 +74,7 @@ program
     // CLI は standalone（typescript 同梱）のため /api/trail/refresh の release 解析は
     // in-process `analyze` を analyzeReleaseFn として注入する（daemon は analyze-child へ委譲）。
     const { analyze } = await import('@anytime-markdown/trail-activity/analyze');
-    // caravan-book.db は activity.db と同じ dbStorageDir に置かれる。ここで明示的に渡す
-    // （CaravanApiHandler 側の cwd 基準の暗黙解決を廃したため。解決結果は従来と同一）。
-    const caravanDbPath = join(dbStorageDir, 'caravan-book.db');
-    const server = new TrailDataServer(distPath, trailDb, logger, gitRoots[0], caravanDbPath, undefined, analyze);
-
-    // nativeBinding: webpack-bundled 実行時は bindings package の getFileName が
-    // call stack を辿って .node のパスを推測できず crash する。__dirname
-    // (= dist/) から native binary の絶対パスを組み立てて回避する
-    // (vscode-trail-extension の caravanBookNativeBinding と同等)。
-    const cliNativeBinding = join(
-      __dirname,
-      'node_modules',
-      'better-sqlite3',
-      'build',
-      'Release',
-      'better_sqlite3.node',
-    );
+    const server = new TrailDataServer(distPath, trailDb, logger, gitRoots[0], undefined, analyze);
 
     // gitRoots の bootstrap (鶏卵回避): CLI --git-roots → home-tier ~/.anytime/trail/lep.json
     // の gitRoots → 空。workspace lep.json は gitRoots 解決後でないと読めないため home-tier を使う。
@@ -120,7 +85,7 @@ program
     // LEP 設定 (lep.json) — 唯一の設定ソース。旧 config.json は一度きり lep.json へ移行し以後読まない。
     // daemon は primary gitRoot を workspace とし、stage / schedule / memory を集約する。
     const lepWorkspaceRoot = effectiveGitRoots[0];
-    const { lepConfig, lepStage, lepDisabledAnalyzers, githubPrReview } = setupLepForDaemon(
+    const { lepConfig, lepStage, lepDisabledAnalyzers } = setupLepForDaemon(
       lepWorkspaceRoot,
       opts.scheduler,
       logger,
@@ -135,6 +100,8 @@ program
     const url = `http://${opts.host}:${actualPort}`;
     logger.info('daemon listening', { url });
 
+    await ensureCaravanBookDb(join(dbStorageDir, 'caravan-book.db'), logger);
+
     // CaravanBookService — daemon は trail-caravan-book ingest pipeline をホストする。
     // pause/resume 状態は `${TRAIL_HOME}/trail-caravan-book-runner.json` に永続化され、
     // VS Code 拡張 reload 後・daemon 再起動後も保持される。
@@ -144,55 +111,13 @@ program
       docsRoot: lepConfig.sources.docs.root || undefined,
       trailDbPath: join(dbStorageDir, 'activity.db'),
       statePath: join(TRAIL_HOME, 'trail-caravan-book-runner.json'),
-      workspaceScopeMode: lepConfig.memory.workspaceScope,
       logger,
-    });
-
-    const caravanLogger = {
-      info: (msg: string, ctx?: Record<string, unknown>) =>
-        logger.info(ctx ? `${msg} ${JSON.stringify(ctx)}` : msg),
-      error: (msg: string, err?: unknown) => logger.error(msg, err),
-    };
-
-    const rebuildScheduler = new RebuildScheduler({
-      caravanDbPath: MEMORY_DB_PATH,
-      logger: caravanLogger,
-    });
-    const rebuildSchedulerDisposable = rebuildScheduler.start(
-      lepConfig.memory.fts.rebuildIntervalMinutes * 60 * 1000,
-    );
-    logger.info('rebuild scheduler started', {
-      intervalMin: lepConfig.memory.fts.rebuildIntervalMinutes,
     });
 
     // AnalyzeAllRunner は importAll → trail-caravan-book runOnce('periodic') を順次実行する
     // (= VS Code 拡張の anytime-trail.analyzeAll コマンドと同じデータフロー)。
     // メモリ取込が import より先に走ってしまうレースを避けるため 1 runner に統合済。
     // pause/resume は AnalyzeAllRunner が一元管理する (旧 trail-caravan-book 側の pause は使われない)。
-    // Wave 1/2/4 の実行台帳。Wave 3 のセッションと同じ caravan-book.db を共有するため
-    // WAL で開き、migration はここで走らせない (スキーマの所有は trail-caravan-book 側)。
-    // caravan-book.db が未作成の間は caravan_pipeline_runs が無いので記録を諦める (null 返し)。
-    const ledgerCoreDb = await openCaravanBookDb(caravanDbPath, {
-      ...(existsSync(cliNativeBinding) ? { nativeBinding: cliNativeBinding } : {}),
-    });
-    const ledgerDb = ledgerCoreDb.conn ?? ledgerCoreDb.db;
-    const openPipelineRunLedger = createPipelineRunLedgerFactory({
-      db: ledgerDb,
-      logger: caravanLogger,
-    });
-
-    const systemRunLedger = new PipelineRunLedger({
-      db: ledgerDb,
-      scope: 'daemon_session',
-      wave: 'system',
-      tier: 0,
-      logger: caravanLogger,
-    });
-    const systemRunId = systemRunLedger.start();
-    const logService = new LogService(ledgerDb, systemRunId);
-    server.setLogService(logService);
-    logger.info('log streaming service wired', { dbPath: caravanDbPath, runId: systemRunId });
-
     const analyzeAllRunner = new AnalyzeAllRunner({
       logSink: { appendLine: (msg: string) => logger.info(msg) },
       statePath: join(TRAIL_HOME, 'analyze-all-runner.json'),
@@ -207,13 +132,10 @@ program
       caravanBookService,
       stage: lepStage,
       disabledCaravanAnalyzers: lepDisabledAnalyzers,
-      disabledAggregators: lepDisabledAnalyzers,
-      githubPrReview,
       // per-phase の進捗を外部から読めるように書き出す
       importAllStatusFilePath: join(dbStorageDir, 'importall-phase-status.json'),
       // stage が memory を含まない run 後に memory scope を skipped 記録する宛先。
       pipelineStatusFilePath: join(dbStorageDir, 'pipeline-status.json'),
-      openPipelineRunLedger,
     });
     server.setAnalyzeAllRunner(analyzeAllRunner);
     logger.info('analyze-all runner wired', {
@@ -248,12 +170,9 @@ program
       lc,
       analyzeAllRunner,
       caravanBookService,
-      rebuildSchedulerDisposable,
       server,
       trailDb,
       trailDbPath,
-      systemRunLedger,
-      ledgerCoreDb,
     };
     const shutdown = async (signal: string) => shutdownDaemon(signal, shutdownDeps);
     process.on('SIGTERM', () => void shutdown('SIGTERM'));
@@ -319,197 +238,6 @@ analyzeAllCmd
     await callDaemonAnalyzeAll('status');
   });
 
-/** ファイル名に使える形の UTC タイムスタンプ。 */
-function stampForFileName(): string {
-  return new Date().toISOString().replace(/[:.]/g, '');
-}
-
-/**
- * 本コマンドが扱えない外部キー違反が残っていれば、件数を出して exit code を 1 にする。
- * 「数えていない種別が 0 件として表示される」のを避けるための出口。
- */
-function reportUnhandledViolations(counts: {
-  totalForeignKeyViolations: number;
-  missingReviewEntities: number;
-  danglingBugFixEpisodeLinks: number;
-  unreconstructableReviewEntities: number;
-}): void {
-  const handled = counts.missingReviewEntities + counts.danglingBugFixEpisodeLinks;
-  const unhandled = counts.totalForeignKeyViolations - handled;
-  console.log(`foreign_key_check: total=${counts.totalForeignKeyViolations} handled=${handled} unhandled=${unhandled}`);
-  if (unhandled > 0) {
-    console.error(`本コマンドが扱わない外部キー違反が ${unhandled} 件あります（別途対応が必要）`);
-    process.exitCode = 1;
-  }
-  if (counts.unreconstructableReviewEntities > 0) {
-    console.error(
-      `決定的に復元できない Review エンティティが ${counts.unreconstructableReviewEntities} 件あります`,
-    );
-    process.exitCode = 1;
-  }
-}
-
-const caravanCmd = program
-  .command('caravan')
-  .description('Maintenance commands for the caravan-book knowledge graph');
-
-caravanCmd
-  .command('purge-foreign-workspace')
-  .description(
-    '他ワークスペース由来の記憶（会話・レビュー）を数える。' +
-      '--apply を付けたときだけ削除する（既定は件数の表示のみ）',
-  )
-  .option('--apply', '実際に削除する（不可逆。事前にバックアップを取ること）', false)
-  .option('--repo <name>', '残す側の repo 名（既定は cwd の basename）')
-  .action(async (opts: { apply: boolean; repo?: string }) => {
-    const repoName = opts.repo ?? basename(process.cwd());
-    const trailDbPath = join(TRAIL_HOME, 'db', 'activity.db');
-    const activityPath = existsSync(trailDbPath)
-      ? trailDbPath
-      : join(process.cwd(), '.anytime', 'trail', 'db', 'activity.db');
-    if (!existsSync(activityPath)) {
-      console.error(`activity.db が見つかりません: ${activityPath}`);
-      process.exit(1);
-    }
-
-    const memDb = await openCaravanBookDb(MEMORY_DB_PATH);
-    try {
-      await attachTrailDbReadOnly(memDb.db, activityPath);
-      const scope = ownWorkspaceScope(repoName);
-      const counts = countForeignWorkspaceMemory({ db: memDb.db, scope });
-      console.log(`repo=${repoName} / caravan-book=${MEMORY_DB_PATH}`);
-      console.log(JSON.stringify(counts, null, 2));
-      if (!opts.apply) {
-        console.log('（表示のみ。削除するには --apply を付ける。事前にバックアップを取ること）');
-        return;
-      }
-      const deleted = unsafePurgeForeignWorkspaceMemory({
-        db: memDb.db,
-        scope,
-        logger: { info: (m) => console.log(m), error: (m, e) => console.error(m, e) },
-      });
-      console.log('deleted:', JSON.stringify(deleted, null, 2));
-      // FTS5 索引の再構築は削除した側の責務。ここを飛ばすと消えた行が全文検索に残る。
-      // runRagFtsRebuild は現存行を入れ直すだけで削除済み rowid を落とさないため、
-      // 索引ごと作り直す専用の関数を使う。
-      const fts = rebuildContentlessFtsIndexes(memDb.db, {
-        info: (m) => console.log(m),
-        error: (m, e) => console.error(m, e),
-      });
-      console.log(`fts rebuild: entities=${fts.entities} episodes=${fts.episodes}`);
-      memDb.save();
-    } finally {
-      memDb.close();
-    }
-  });
-
-caravanCmd
-  .command('repair-references')
-  .description(
-    '参照先を失った行（外部キー違反）を数える。--apply を付けたときだけ修復する' +
-      '（既定は件数の表示のみ）',
-  )
-  .option('--apply', '実際に修復する（事前にバックアップを取ること）', false)
-  .action(async (opts: { apply: boolean }) => {
-    const memDb = await openCaravanBookDb(MEMORY_DB_PATH);
-    try {
-      console.log(`caravan-book=${MEMORY_DB_PATH}`);
-      const before = countRepairableDanglingReferences(memDb.db);
-      console.log(JSON.stringify(before, null, 2));
-      reportUnhandledViolations(before);
-      if (!opts.apply) {
-        console.log('（表示のみ。修復するには --apply を付ける）');
-        return;
-      }
-
-      // 退避は散文の依頼ではなくコードで担保する（rules/code-quality.md §15）。
-      // VACUUM INTO は WAL を畳んだ整合コピーを 1 文で作る。失敗すれば例外で止まり、
-      // 修復には入らない。better-sqlite3 は書込を即座に永続化するため、
-      // ここを通り過ぎた後には巻き戻す手段が無い。
-      const backupPath = `${MEMORY_DB_PATH}.before-fk-repair-${stampForFileName()}`;
-      memDb.db.run('VACUUM INTO ?', [backupPath]);
-      console.log(`backup=${backupPath}`);
-
-      const repaired = unsafeRepairDanglingReferences({
-        db: memDb.db,
-        logger: { info: (m) => console.log(m), error: (m, e) => console.error(m, e) },
-      });
-      console.log('repaired:', JSON.stringify(repaired, null, 2));
-      // caravan_entities を増やしたので contentless FTS5 索引を作り直す。
-      const fts = rebuildContentlessFtsIndexes(memDb.db, {
-        info: (m) => console.log(m),
-        error: (m, e) => console.error(m, e),
-      });
-      console.log(`fts rebuild: entities=${fts.entities} episodes=${fts.episodes}`);
-
-      // 受入証拠。「直った」を出力で語れるようにする。
-      const after = countRepairableDanglingReferences(memDb.db);
-      const integrity = memDb.db.exec('PRAGMA integrity_check')[0]?.values?.[0]?.[0];
-      console.log(`after: ${JSON.stringify(after)} integrity_check=${String(integrity)}`);
-      reportUnhandledViolations(after);
-      // better-sqlite3 では no-op（COMMIT 済みで既に永続化されている）。sql.js 実装へ
-      // 差し替わったときのために残す。
-      memDb.save();
-    } finally {
-      memDb.close();
-    }
-  });
-
-caravanCmd
-  .command('purge-llm-generated')
-  .description(
-    '廃止したローカル LLM の取り込みが残した行（会話エピソード・仕様書の主張と要約・推論カテゴリ・埋め込み）を' +
-      '数える。--apply を付けたときだけ削除する（既定は件数の表示のみ。元に戻せない）',
-  )
-  .option('--apply', '実際に削除する（直前にバックアップを自動で取る）', false)
-  .action(async (opts: { apply: boolean }) => {
-    const logger = {
-      info: (m: string) => console.log(m),
-      error: (m: string, e?: unknown) => console.error(m, e),
-    };
-    // カテゴリの復元に原文（レビューのセッション）が要る。無いまま進めると、
-    // 明示されたカテゴリまで 'other' へ戻して失う。
-    const activityPath = join(TRAIL_HOME, 'db', 'activity.db');
-    if (!existsSync(activityPath)) {
-      console.error(`activity.db が見つかりません: ${activityPath}`);
-      process.exit(1);
-    }
-    const docsRoot =
-      loadLepConfig({ workspaceRoot: process.cwd(), logger: new ConsoleLogger('warn') }).config.sources.docs.root || undefined;
-    const memDb = await openCaravanBookDb(MEMORY_DB_PATH);
-    try {
-      await attachTrailDbReadOnly(memDb.db, activityPath);
-      const recoverable = findRecoverableCategories({ db: memDb.db, docsRoot, logger: { ...logger, info: () => {} } });
-      console.log(`caravan-book=${MEMORY_DB_PATH} docsRoot=${docsRoot ?? '(未設定)'}`);
-      console.log(JSON.stringify(countLlmGeneratedMemory(memDb.db), null, 2));
-      console.log(`findingCategories のうち原文のカテゴリへ戻す: ${recoverable.length} 件`);
-      console.log(`由来を確定できないため残す実体: ${countUndeterminedEntities(memDb.db)} 件`);
-      if (!opts.apply) {
-        console.log('（表示のみ。削除するには --apply を付ける）');
-        return;
-      }
-
-      // 退避に失敗したら例外で止まり、削除には入らない（repair-references と同じ）。
-      const backupPath = `${MEMORY_DB_PATH}.before-llm-purge-${stampForFileName()}`;
-      memDb.db.run('VACUUM INTO ?', [backupPath]);
-      console.log(`backup=${backupPath}`);
-
-      applyRecoveredCategories(memDb.db, recoverable);
-      unsafePurgeLlmGeneratedMemory(memDb.db, logger);
-      rebuildContentlessFtsIndexes(memDb.db, logger);
-
-      const remaining = countLlmGeneratedMemory(memDb.db);
-      const integrity = memDb.db.exec('PRAGMA integrity_check')[0]?.values?.[0]?.[0];
-      const fkViolations = memDb.db.exec('PRAGMA foreign_key_check')[0]?.values.length ?? 0;
-      console.log(
-        `after: ${JSON.stringify(remaining)} integrity_check=${String(integrity)} foreign_key_violations=${fkViolations}`,
-      );
-      memDb.save();
-    } finally {
-      memDb.close();
-    }
-  });
-
 program.parse();
 
 async function callDaemonAnalyzeAll(
@@ -567,7 +295,6 @@ interface DaemonLepSetup {
   readonly lepConfig: LepConfig;
   readonly lepStage: LepStage;
   readonly lepDisabledAnalyzers: readonly string[];
-  readonly githubPrReview: AnalyzeAllRunnerOptions['githubPrReview'] | undefined;
 }
 
 /**
@@ -582,7 +309,6 @@ function setupLepForDaemon(
   let lepConfig: LepConfig = DEFAULT_LEP_CONFIG;
   let lepStage: LepStage = schedulerEnabled ? 'primary+memory' : 'disabled';
   let lepDisabledAnalyzers: readonly string[] = [];
-  let githubPrReview: AnalyzeAllRunnerOptions['githubPrReview'] | undefined;
   if (lepWorkspaceRoot) {
     try {
       // config.json → lep.json 一度きり移行 (欠落セクションのみ gap-fill、完了後 rename)。
@@ -596,27 +322,11 @@ function setupLepForDaemon(
       lepStage = lep.config.stage;
       lepDisabledAnalyzers = disabledAnalyzerIds(lep.config);
       logger.info('lep.json loaded', { stage: lepStage, files: lep.loadedPaths.length });
-
-      // 新ソース参照実装 (Step 4b): GitHub PR review。opt-in (sources.github.enabled)。
-      const ghSource = resolveGitHubSource(lep.config);
-      if (ghSource.enabled) {
-        githubPrReview = {
-          client: ghSource.token
-            ? createFetchGitHubReviewClient({
-                token: ghSource.token,
-                logger: { info: (m) => logger.info(m), warn: (m) => logger.warn(m) },
-              })
-            : null,
-          since: ghSource.since,
-          maxPrs: ghSource.maxPrs,
-        };
-        logger.info('GitHub PR review source enabled', { hasToken: Boolean(ghSource.token) });
-      }
     } catch (err) {
       logger.warn(`lep.json load failed: ${err instanceof Error ? err.message : String(err)}; fallback stage=${lepStage}`);
     }
   }
-  return { lepConfig, lepStage, lepDisabledAnalyzers, githubPrReview };
+  return { lepConfig, lepStage, lepDisabledAnalyzers };
 }
 
 /**
@@ -676,24 +386,6 @@ function wireAnalyzePipeline(args: {
       });
     };
 
-    // Snapshot per Commit: 1 コミット分のみ生成する。
-    server.onAnalyzeCommitCode = async (req) => {
-      // 保存先は req.repo が決めるので、解析対象の git root も req.repo から引く。
-      // primary をそのまま渡すと、別リポジトリ名で primary の断面を保存し得る。
-      const commitGitRoot = resolveGitRootForRepo(effectiveGitRoots, req.repo);
-      if (!commitGitRoot) throw new UnknownRepoError(req.repo);
-      return runAnalyzeCommitCodePipeline({
-        trailDb,
-        codeGraphService,
-        gitRoot: commitGitRoot,
-        sha: req.sha,
-        repoName: req.repo,
-        // standalone CLI は非バンドル環境なので computeAnalysis.js を解決できる。
-        compute: { kind: 'in-host' },
-        logger,
-      });
-    };
-
     server.onAnalyzeAll = async () => {
       const startedAt = Date.now();
       const result = await trailDb.importAll(
@@ -722,7 +414,6 @@ function createCaravanBookService(args: {
   readonly docsRoot: string | undefined;
   readonly trailDbPath: string;
   readonly statePath: string;
-  readonly workspaceScopeMode: 'own' | 'all';
   readonly logger: Logger;
 }): CaravanBookService {
   const logSink: CaravanBookLogSink = {
@@ -734,7 +425,6 @@ function createCaravanBookService(args: {
     ...(args.gitRoot ? { gitRoot: args.gitRoot } : {}),
     ...(args.docsRoot ? { docsRoot: args.docsRoot } : {}),
     statePath: args.statePath,
-    workspaceScopeMode: args.workspaceScopeMode,
   });
   args.logger.info('trail-caravan-book service constructed (orchestrated by AnalyzeAllRunner)', {
     gitRoot: args.gitRoot ?? null,
@@ -765,17 +455,29 @@ function startAnalyzeAllScheduler(
 }
 
 /** daemon 停止時に破棄するリソース群。 */
+/**
+ * caravan-book.db を作り、移行を当てる。mcp-trail は読み取り専用で開くので、取り込みが一度も
+ * 走っていなくても表が揃っている必要がある。失敗しても daemon は止めない。
+ * バンドル実行時は bindings が .node のパスを推測できないので、dist（__dirname）から解決する。
+ */
+async function ensureCaravanBookDb(caravanDbPath: string, logger: Logger): Promise<void> {
+  const nativeBinding = resolveBundledNativeBinding(__dirname) ?? undefined;
+  try {
+    const opened = await openCaravanBookDb(caravanDbPath, { nativeBinding });
+    opened.close();
+  } catch (err) {
+    logger.error('failed to prepare caravan-book.db', err);
+  }
+}
+
 interface DaemonShutdownDeps {
   readonly logger: Logger;
   readonly lc: DaemonLifecycle;
   readonly analyzeAllRunner: AnalyzeAllRunner;
   readonly caravanBookService: CaravanBookService;
-  readonly rebuildSchedulerDisposable: { dispose(): void };
   readonly server: TrailDataServer;
   readonly trailDb: TrailDatabase;
   readonly trailDbPath: string;
-  readonly systemRunLedger: PipelineRunLedger;
-  readonly ledgerCoreDb: { close(): void };
 }
 
 /**
@@ -787,7 +489,6 @@ async function shutdownDaemon(signal: string, deps: DaemonShutdownDeps): Promise
   logger.info('shutdown requested', { signal });
   try { await deps.analyzeAllRunner.dispose(); } catch (err) { logger.error('analyze-all runner dispose failed', err); }
   try { await deps.caravanBookService.dispose(); } catch (err) { logger.error('trail-caravan-book dispose failed', err); }
-  try { deps.rebuildSchedulerDisposable.dispose(); } catch (err) { logger.error('rebuild scheduler dispose failed', err); }
   try { await deps.server.stop(); } catch (err) { logger.error('server stop failed', err); }
   lc.removeDaemonJson();
   try { removeServerEndpoint(deps.trailDbPath); } catch (err) { logger.error('server endpoint removal failed', err); }
@@ -795,10 +496,6 @@ async function shutdownDaemon(signal: string, deps: DaemonShutdownDeps): Promise
     const closeFn = (trailDb as unknown as { close?: () => Promise<void> | void }).close;
     if (typeof closeFn === 'function') await closeFn.call(trailDb);
   } catch (err) { logger.error('trail db close failed', err); }
-  // daemon の生存期間を表す system run を正常終了として閉じる。閉じないと
-  // status='running' のまま残る（watchdog は system wave を失効させないため）。
-  try { deps.systemRunLedger.finish('success'); } catch (err) { logger.error('system run finish failed', err); }
-  try { deps.ledgerCoreDb.close(); } catch (err) { logger.error('pipeline run ledger db close failed', err); }
   process.exit(0);
 }
 

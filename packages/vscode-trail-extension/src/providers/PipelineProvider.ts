@@ -15,7 +15,7 @@ interface PipelineItemOptions {
   /** group ノードの場合の子要素 (各 Wave に属する pipeline)。pipeline ノードでは未使用。 */
   children?: PipelineItem[];
   /**
-   * ライブ状態を持たない静的エントリ (Wave 1 sources / Wave 4 derived)。
+   * ライブ状態を持たない静的エントリ (Wave 1 sources)。
    * 状態アイコンを中立表示にし、description はデフォルトで `—`。
    */
   staticEntry?: boolean;
@@ -39,31 +39,21 @@ const STATIC_ENTRY_DESCRIPTION = '—';
  * - `Wave 1 · sources`: ingester 群 (tier=1)。ライブ状態は持たず名称のみ静的表示
  * - `Wave 2 · primary`: activity.db 世代バックアップ + importAll 8 phases (tier=2, 旧 importAll 相当)
  * - `Wave 3 · memory` : memory backup + trail-caravan-book pipelines (tier=3)
- * - `Wave 4 · derived`: aggregator 群 (tier=4)。ライブ状態は持たず名称のみ静的表示
  *
  * activity.db / caravan-book.db の世代バックアップは、それぞれを書き込む Wave (2 / 3) の
  * 先頭に置く (書き込み直前の世代を論理的に対応させる)。
- * Wave 1 / Wave 4 は本パネルが読む status ファイルに状態を書かないため、
+ * Wave 1 は本パネルが読む status ファイルに状態を書かないため、
  * 構造を示す目的で名称のみを静的エントリ (state `—`) として並べる。
  */
 export const WAVE1_GROUP_LABEL = 'Wave 1 · sources';
 export const WAVE2_GROUP_LABEL = 'Wave 2 · primary';
 export const WAVE3_GROUP_LABEL = 'Wave 3 · memory';
-export const WAVE4_GROUP_LABEL = 'Wave 4 · derived';
 
 /** Wave 1 (sources) の ingester。LEP 登録順に並べる。 */
 export const WAVE1_SOURCE_IDS: readonly string[] = [
   'JsonlIngester',
   'GitIngester',
-  'CoverageIngester',
-  'GitHubPrReviewIngester',
   'MetaJsonIngester',
-];
-
-/** Wave 4 (derived) の aggregator。 */
-export const WAVE4_DERIVED_IDS: readonly string[] = [
-  'DoraMetricsAggregator',
-  'CrossSourceCorrelator',
 ];
 
 export class PipelineItem extends vscode.TreeItem {
@@ -105,7 +95,6 @@ export const IMPORT_ALL_PHASE_ORDER: readonly ImportAllPhase[] = [
   'import_sessions',
   'resolve_releases',
   'analyze_releases',
-  'import_coverage',
   'rebuild_costs',
   'analyze_behavior',
   'rebuild_counts',
@@ -303,7 +292,6 @@ export interface PipelineProviderOptions {
  *   Wave 1 · sources  ← ingester 群 (静的表示)
  *   Wave 2 · primary  ← activity.db backup + importAll 8 phases
  *   Wave 3 · memory   ← memory backup + trail-caravan-book pipelines
- *   Wave 4 · derived  ← aggregator 群 (静的表示)
  *
  * importAll の per-phase 状態は in-process (setImportAllPhase) と
  * daemon mode (importall-phase-status.json polling) の両経路で受け取る。
@@ -485,15 +473,6 @@ export class PipelineProvider
     }
     if (wave3.length > 0) {
       groups.push(new PipelineItem('group', WAVE3_GROUP_LABEL, { children: wave3 }));
-    }
-
-    // Wave 4 · derived — aggregator 群 (dbFilePath 指定時のみ)。Wave 1 同様に
-    // 専用ステータスを持たないため名称のみの静的エントリとして並べる。
-    if (this._dbFilePath) {
-      const derivedItems = WAVE4_DERIVED_IDS.map(
-        (id) => new PipelineItem('pipeline', id, { staticEntry: true }),
-      );
-      groups.push(new PipelineItem('group', WAVE4_GROUP_LABEL, { children: derivedItems }));
     }
 
     return groups;

@@ -8,9 +8,7 @@ import type { RunReason } from '../runner/types';
  * - `jsonl_message`: 個別メッセージ単位の event (Step 2b 以降の SessionImporter で消費)
  * - `git_commit`: gitRoot 内の 1 コミット
  * - `git_tag`: gitRoot 内の 1 タグ
- * - `coverage_report`: 1 package の coverage-summary.json
  * - `meta_json`: subagent meta.json 1 件
- * - `github_pr_review`: GitHub PR review 1 件 (Step 4b の新ソース参照実装)
  */
 export type SourceEvent =
   | {
@@ -46,41 +44,11 @@ export type SourceEvent =
       commitHash: string;
     }
   | {
-      kind: 'coverage_report';
-      pkg: string;
-      filePath: string;
-      gitRoot: string;
-    }
-  | {
       kind: 'meta_json';
       sessionId: string;
       agentId: string;
       agentType: string;
       filePath: string;
-    }
-  | {
-      // GitHub PR review 1 件 (Step 4b)。新ソース追加が既存 analyzer / DDL 無変更で
-      // 行えることを実証する参照実装。トークンなし環境では Ingester が emit しない。
-      kind: 'github_pr_review';
-      /** 'owner/name' 形式 */
-      repo: string;
-      prNumber: number;
-      /** GitHub REST の review id (グローバル一意)。文字列で保持 */
-      reviewId: string;
-      author: string;
-      state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED';
-      /** review 提出日時 (ISO 8601 + Z) */
-      submittedAt: string;
-      /** review 本文 (空文字可) */
-      body: string;
-      /** 冪等判定用の body + comments ハッシュ */
-      bodyHash: string;
-      /** review に紐づく行コメント */
-      comments: readonly {
-        readonly path: string;
-        readonly line: number | null;
-        readonly body: string;
-      }[];
     };
 
 /**
@@ -92,8 +60,6 @@ export type SourceEvent =
  * - `release_resolved`:        ReleaseResolver が release tag を 1 件解決
  * - `code_graph_built`:        release tag に対する code graph 構築完了
  * - `current_code_graph_built`: HEAD ベースの current code graph 構築完了
- * - `pr_review_imported`:      PrReviewImporter が GitHub PR review 1 件の変更を検知し取込を
- *                              PrReviewFindingAnalyzer へ引き継いだ (Step 4c → Step 5)
  * - `wave_start`:              Wave の開始 (tier analyzer 実行前に emit。Layer 3 の発火契機)
  * - `wave_complete`:           Wave の全 analyzer 実行完了 (barrier)
  * - `wave_skipped`:            Wave がスキップされた (例: trail-caravan-book が disabled)
@@ -120,36 +86,6 @@ export type DerivedEvent =
       nodes: number;
       edges: number;
     }
-  | {
-      // PrReviewImporter (Step 4c) が caravan_reviews.source_hash と突合し、変更ありと
-      // 判定した GitHub PR review 1 件。PrReviewImporter 自身は永続化しない (Step 5:
-      // caravan-book.db 付け替えで ingestPrReview の bodyHash 一致 skip と衝突するため)。
-      // PrReviewFindingAnalyzer が findings 抽出とあわせて ingestPrReview を 1 回で呼ぶのに
-      // 必要な情報をここに積む。
-      kind: 'pr_review_imported';
-      repo: string;
-      prNumber: number;
-      reviewId: string;
-      commentCount: number;
-      author: string;
-      state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED';
-      /** review 提出日時 (ISO 8601 + Z) */
-      submittedAt: string;
-      /** review 本文 (空文字可) */
-      body: string;
-      /** 冪等判定用の body + comments ハッシュ (Importer が読んだ値をそのまま転送) */
-      bodyHash: string;
-      // SHORTCUT: body 全文と全行コメントをイベントに直載せする. ceiling: 1 PR あたり
-      // コメント数百件・イベント数 MB 程度までを前提（現運用は opt-in 未使用で実データ 0 件）.
-      // upgrade: OOM またはコメント 1000 件超の PR を観測したら payload を reviewId のみにし
-      // PrReviewFindingAnalyzer が Ingester から再取得する方式へ.
-      /** review に紐づく行コメント */
-      comments: readonly {
-        readonly path: string;
-        readonly line: number | null;
-        readonly body: string;
-      }[];
-    }
   | { kind: 'wave_start'; wave: 'sources' | 'primary' | 'memory' | 'derived' }
   | { kind: 'wave_complete'; wave: 'sources' | 'primary' | 'memory' | 'derived' }
   | {
@@ -173,7 +109,7 @@ export type AnalyzerEvent = SourceEvent | DerivedEvent;
  * - `primary`:         Wave 1+2 (旧 importAll 相当)
  * - `memory`:          Wave 3 のみ (要 primary 済データ。trail-caravan-book 単体再解析)
  * - `primary+memory`:  Wave 1+2+3 (旧 analyzeAll enabled=true 相当)
- * - `all`:             Wave 1+2+3+4 (aggregator 含む。本 Step では Wave 4 は空)
+ * - `all`:             Wave 1+2+3+4 (Wave 4 に登録する analyzer は現在無い)
  */
 export type LepStage =
   | 'disabled'
@@ -249,8 +185,8 @@ export interface Analyzer {
 
   /**
    * 同一 Wave (tier) 内で、この analyzer より**前に**完了している必要がある
-   * analyzer の id。Wave 3 (memory) の実行順制御に使う (例: Drift は全 content
-   * analyzer の後)。`topoSortByDependsOn`
+   * analyzer の id。Wave 3 (memory) の実行順制御に使う (例: JudgmentLog は
+   * ReviewFinding の後)。`topoSortByDependsOn`
    * がこの宣言からトポロジカル順序を導く。
    */
   readonly dependsOn?: readonly string[];

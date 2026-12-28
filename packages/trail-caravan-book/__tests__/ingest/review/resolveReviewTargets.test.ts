@@ -6,7 +6,6 @@ import * as fs from 'fs';
 import { openCaravanBookDb } from '../../../src/db/connection';
 import { attachTrailDbFromHandle } from '../../../src/db/attach';
 import { resolveReviewTargets } from '../../../src/ingest/review/resolveReviewTargets';
-import { entityId } from '../../../src/canonical/entityId';
 
 const TS = '2026-01-01T00:00:00.000Z';
 
@@ -16,7 +15,6 @@ function makeLogger() {
 
 interface ReviewSpec {
   readonly id: string;
-  readonly sourceKind: 'review_doc' | 'session';
   readonly sourceRef: string;
   /** 事前に workspace を入れておく場合。省略時は '' (未解決)。 */
   readonly workspace?: string;
@@ -72,32 +70,19 @@ async function buildFixture(opts: FixtureOptions): Promise<{ db: CaravanDbConnec
   attachTrailDbFromHandle(db, trail);
 
   for (const review of opts.reviews) {
-    const reviewEntity = entityId('Concept', `rev-${review.id}`);
     db.run(
-      `INSERT INTO caravan_entities (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
-       VALUES (?, 'Concept', ?, ?, ?, ?, ?)`,
-      [reviewEntity, `rev-${review.id}`, review.id, TS, TS, TS],
-    );
-    db.run(
-      `INSERT INTO caravan_reviews (id, source_kind, source_ref, review_entity_id, target_kind, title, workspace, reviewed_at, recorded_at)
-       VALUES (?, ?, ?, ?, 'code', ?, ?, ?, ?)`,
-      [review.id, review.sourceKind, review.sourceRef, reviewEntity, review.id, review.workspace ?? '', TS, TS],
+      `INSERT INTO caravan_reviews (source_path, id, source_kind, source_ref, target_kind, title, workspace, reviewed_at, recorded_at)
+       VALUES ('log.md', ?, ?, ?, 'code', ?, ?, ?, ?)`,
+      [review.id, 'judgment_log', review.sourceRef, review.id, review.workspace ?? '', TS, TS],
     );
     let index = 0;
     for (const finding of review.findings) {
-      const findingEntity = entityId('Concept', `f-${finding.id}`);
       db.run(
-        `INSERT INTO caravan_entities (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
-         VALUES (?, 'Concept', ?, ?, ?, ?, ?)`,
-        [findingEntity, `f-${finding.id}`, finding.id, TS, TS, TS],
-      );
-      db.run(
-        `INSERT INTO caravan_review_findings (id, review_id, finding_entity_id, finding_index, target_file_path, severity, finding_text, recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO caravan_review_findings (id, review_id, finding_index, target_file_path, severity, finding_text, recorded_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [
           finding.id,
           review.id,
-          findingEntity,
           index++,
           finding.targetFilePath,
           finding.severity ?? 'warn',
@@ -140,11 +125,11 @@ describe('resolveReviewTargets', () => {
   let fixture: { db: CaravanDbConnection; close: () => void };
   afterEach(() => fixture?.close());
 
-  it('session レビューのワークスペースをセッションのリポジトリから解決する', async () => {
+  it('レビューのワークスペースをセッションのリポジトリから解決する', async () => {
     fixture = await buildFixture({
       repos: { 'anytime-markdown': ['packages/a/src/x.ts'], 'anytime-trade': ['src/y.ts'] },
       sessions: { 'sess-1': 'anytime-trade' },
-      reviews: [{ id: 'r1', sourceKind: 'session', sourceRef: 'sess-1#msg-1', findings: [{ id: 'f1', targetFilePath: 'src/y.ts' }] }],
+      reviews: [{ id: 'r1', sourceRef: 'sess-1#TASK-1:L1', findings: [{ id: 'f1', targetFilePath: 'src/y.ts' }] }],
     });
 
     const result = resolveReviewTargets({ db: fixture.db, logger: makeLogger() });
@@ -154,28 +139,10 @@ describe('resolveReviewTargets', () => {
     expect(result.targetsResolved).toBe(1);
   });
 
-  // 退行防止: 未解決行を既定値で一括フォールバックしてはならない。
-  // `WHERE workspace = ''` だけで絞ると DB 内の未解決行全部が対象になり、
-  // 複数ワークスペースを集約している caravan-book.db では他ワークスペース由来の
-  // 行まで取込側のワークスペースとして刻印される。その値は同名ファイルの
-  // 優先先に使われるため、塞いだはずの誤リンクを別経路から再導入する。
-  // 取込側のワークスペースが自明な経路(review_doc / agent)は取込処理が
-  // 自分の書いた行にだけ設定する責務を持つ。
-  it('session 以外の未解決行を既定値で一括フォールバックしない', async () => {
+  it('workspace が設定済みのレビューはその値で解決する', async () => {
     fixture = await buildFixture({
       repos: { 'anytime-markdown': ['packages/a/src/x.ts'] },
-      reviews: [{ id: 'r1', sourceKind: 'review_doc', sourceRef: 'review/x.md', findings: [{ id: 'f1', targetFilePath: 'packages/a/src/x.ts' }] }],
-    });
-
-    resolveReviewTargets({ db: fixture.db, logger: makeLogger() });
-
-    expect(readWorkspace(fixture.db, 'r1')).toBe('');
-  });
-
-  it('workspace が設定済みの review_doc はその値で解決する', async () => {
-    fixture = await buildFixture({
-      repos: { 'anytime-markdown': ['packages/a/src/x.ts'] },
-      reviews: [{ id: 'r1', sourceKind: 'review_doc', sourceRef: 'review/x.md', workspace: 'anytime-markdown', findings: [{ id: 'f1', targetFilePath: 'packages/a/src/x.ts' }] }],
+      reviews: [{ id: 'r1', sourceRef: 'unknown-sess#TASK-1:L1', workspace: 'anytime-markdown', findings: [{ id: 'f1', targetFilePath: 'packages/a/src/x.ts' }] }],
     });
 
     resolveReviewTargets({ db: fixture.db, logger: makeLogger() });
@@ -186,11 +153,11 @@ describe('resolveReviewTargets', () => {
   // 退行防止: session のワークスペースが引けないとき、取込側のワークスペースで
   // 埋めてはならない。埋めると「別ワークスペースの指摘」を自分のものとして誤表示する。
   // 元の実装は trail 参照つき UPDATE が attach ガードで必ず失敗し、この誤表示に倒れていた。
-  it('セッションが引けない session レビューは既定値で埋めず未解決のまま残す', async () => {
+  it('セッションが引けない レビューは既定値で埋めず未解決のまま残す', async () => {
     fixture = await buildFixture({
       repos: { 'anytime-markdown': ['packages/a/src/x.ts'] },
       sessions: {},
-      reviews: [{ id: 'r1', sourceKind: 'session', sourceRef: 'unknown-sess#msg-1', findings: [] }],
+      reviews: [{ id: 'r1', sourceRef: 'unknown-sess#TASK-1:L1', findings: [] }],
     });
 
     resolveReviewTargets({ db: fixture.db, logger: makeLogger() });
@@ -201,7 +168,7 @@ describe('resolveReviewTargets', () => {
   it('行番号サフィックスを落として正規化する', async () => {
     fixture = await buildFixture({
       repos: { 'anytime-markdown': ['packages/a/src/x.ts'] },
-      reviews: [{ id: 'r1', sourceKind: 'review_doc', sourceRef: 'review/x.md', findings: [{ id: 'f1', targetFilePath: 'packages/a/src/x.ts:24, 48' }] }],
+      reviews: [{ id: 'r1', sourceRef: 'unknown-sess#TASK-1:L1', findings: [{ id: 'f1', targetFilePath: 'packages/a/src/x.ts:24, 48' }] }],
     });
 
     const result = resolveReviewTargets({ db: fixture.db, logger: makeLogger() });
@@ -213,7 +180,7 @@ describe('resolveReviewTargets', () => {
   it('絶対パスをリポジトリ相対へ畳む', async () => {
     fixture = await buildFixture({
       repos: { 'anytime-markdown': ['packages/a/src/x.ts'], 'anytime-markdown-docs': ['proposal/y.ja.md'] },
-      reviews: [{ id: 'r1', sourceKind: 'review_doc', sourceRef: 'review/x.md', findings: [{ id: 'f1', targetFilePath: '/Shared/anytime-markdown-docs/proposal/y.ja.md' }] }],
+      reviews: [{ id: 'r1', sourceRef: 'unknown-sess#TASK-1:L1', findings: [{ id: 'f1', targetFilePath: '/Shared/anytime-markdown-docs/proposal/y.ja.md' }] }],
     });
 
     resolveReviewTargets({ db: fixture.db, logger: makeLogger() });
@@ -224,7 +191,7 @@ describe('resolveReviewTargets', () => {
   it('パスとして成立しない値は NULL へ落とす', async () => {
     fixture = await buildFixture({
       repos: { 'anytime-markdown': ['packages/a/src/x.ts'] },
-      reviews: [{ id: 'r1', sourceKind: 'review_doc', sourceRef: 'review/x.md', findings: [{ id: 'f1', targetFilePath: 'node --test scripts/x.test.mjs' }] }],
+      reviews: [{ id: 'r1', sourceRef: 'unknown-sess#TASK-1:L1', findings: [{ id: 'f1', targetFilePath: 'node --test scripts/x.test.mjs' }] }],
     });
 
     const result = resolveReviewTargets({ db: fixture.db, logger: makeLogger() });
@@ -236,7 +203,7 @@ describe('resolveReviewTargets', () => {
   it('解決できないパスは正規化だけして target_repo は NULL のままにする', async () => {
     fixture = await buildFixture({
       repos: { 'anytime-markdown': ['packages/a/src/x.ts'] },
-      reviews: [{ id: 'r1', sourceKind: 'review_doc', sourceRef: 'review/x.md', findings: [{ id: 'f1', targetFilePath: 'packages/a/src/never-committed.ts:9' }] }],
+      reviews: [{ id: 'r1', sourceRef: 'unknown-sess#TASK-1:L1', findings: [{ id: 'f1', targetFilePath: 'packages/a/src/never-committed.ts:9' }] }],
     });
 
     const result = resolveReviewTargets({ db: fixture.db, logger: makeLogger() });
@@ -248,7 +215,7 @@ describe('resolveReviewTargets', () => {
   it('2 回実行しても結果が変わらない（冪等）', async () => {
     fixture = await buildFixture({
       repos: { 'anytime-markdown': ['packages/a/src/x.ts'] },
-      reviews: [{ id: 'r1', sourceKind: 'review_doc', sourceRef: 'review/x.md', findings: [{ id: 'f1', targetFilePath: 'packages/a/src/x.ts:24' }] }],
+      reviews: [{ id: 'r1', sourceRef: 'unknown-sess#TASK-1:L1', findings: [{ id: 'f1', targetFilePath: 'packages/a/src/x.ts:24' }] }],
     });
 
     resolveReviewTargets({ db: fixture.db, logger: makeLogger() });
@@ -276,7 +243,7 @@ describe('resolveMissingFindingPaths（resolveReviewTargets 経由）', () => {
     fixture = await buildFixture({
       repos: { 'anytime-markdown': ['packages/a/src/pipelineWatchdog.ts', 'packages/b/src/other.ts'] },
       reviews: [{
-        id: 'r1', sourceKind: 'review_doc', sourceRef: 'review/x.md', workspace: 'anytime-markdown',
+        id: 'r1', sourceRef: 'unknown-sess#TASK-1:L1', workspace: 'anytime-markdown',
         findings: [{ id: 'f1', targetFilePath: null, findingText: '`pipelineWatchdog.ts:33-38` が running の run を書き換える' }],
       }],
     });
@@ -298,7 +265,7 @@ describe('resolveMissingFindingPaths（resolveReviewTargets 経由）', () => {
     fixture = await buildFixture({
       repos: { 'anytime-markdown': ['packages/a/src/types.ts', 'packages/b/src/types.ts'] },
       reviews: [{
-        id: 'r1', sourceKind: 'review_doc', sourceRef: 'review/x.md', workspace: 'anytime-markdown',
+        id: 'r1', sourceRef: 'unknown-sess#TASK-1:L1', workspace: 'anytime-markdown',
         findings: [{ id: 'f1', targetFilePath: null, findingText: '`types.ts` の union が網羅されていない' }],
       }],
     });
@@ -316,7 +283,7 @@ describe('resolveMissingFindingPaths（resolveReviewTargets 経由）', () => {
     fixture = await buildFixture({
       repos: { 'anytime-markdown': ['packages/a/src/unique.ts'] },
       reviews: [{
-        id: 'r1', sourceKind: 'review_doc', sourceRef: 'review/x.md',
+        id: 'r1', sourceRef: 'unknown-sess#TASK-1:L1',
         findings: [{ id: 'f1', targetFilePath: null, findingText: '`unique.ts` が壊れている' }],
       }],
     });
@@ -334,7 +301,7 @@ describe('resolveMissingFindingPaths（resolveReviewTargets 経由）', () => {
         'anytime-trade': ['backend/app/unique.ts'],
       },
       reviews: [{
-        id: 'r1', sourceKind: 'review_doc', sourceRef: 'review/x.md', workspace: 'anytime-markdown',
+        id: 'r1', sourceRef: 'unknown-sess#TASK-1:L1', workspace: 'anytime-markdown',
         findings: [{ id: 'f1', targetFilePath: null, findingText: '`unique.ts` が壊れている' }],
       }],
     });
@@ -351,7 +318,7 @@ describe('resolveMissingFindingPaths（resolveReviewTargets 経由）', () => {
     fixture = await buildFixture({
       repos: { 'anytime-markdown': ['packages/a/src/Widget.ts'] },
       reviews: [{
-        id: 'r1', sourceKind: 'review_doc', sourceRef: 'review/x.md', workspace: 'anytime-markdown',
+        id: 'r1', sourceRef: 'unknown-sess#TASK-1:L1', workspace: 'anytime-markdown',
         findings: [{ id: 'f1', targetFilePath: null, findingText: '`widget.ts` が壊れている' }],
       }],
     });
@@ -367,7 +334,7 @@ describe('resolveMissingFindingPaths（resolveReviewTargets 経由）', () => {
     fixture = await buildFixture({
       repos: { 'anytime-markdown': ['packages/a/src/Widget.ts', 'packages/b/src/WIDGET.ts', 'packages/c/src/widget.ts'] },
       reviews: [{
-        id: 'r1', sourceKind: 'review_doc', sourceRef: 'review/x.md', workspace: 'anytime-markdown',
+        id: 'r1', sourceRef: 'unknown-sess#TASK-1:L1', workspace: 'anytime-markdown',
         findings: [{ id: 'f1', targetFilePath: null, findingText: '`widget.ts` が壊れている' }],
       }],
     });
@@ -384,7 +351,7 @@ describe('resolveMissingFindingPaths（resolveReviewTargets 経由）', () => {
     fixture = await buildFixture({
       repos: { 'anytime-markdown': ['packages/a/src/unique.ts'] },
       reviews: [{
-        id: 'r1', sourceKind: 'review_doc', sourceRef: 'review/x.md', workspace: 'anytime-markdown',
+        id: 'r1', sourceRef: 'unknown-sess#TASK-1:L1', workspace: 'anytime-markdown',
         findings: [{ id: 'f1', targetFilePath: null, severity: 'info', findingText: '`unique.ts` は綺麗' }],
       }],
     });
@@ -402,7 +369,7 @@ describe('resolveMissingFindingPaths（resolveReviewTargets 経由）', () => {
     fixture = await buildFixture({
       repos: { 'anytime-markdown': ['packages/a/src/stated.ts'] },
       reviews: [{
-        id: 'r1', sourceKind: 'review_doc', sourceRef: 'review/x.md', workspace: 'anytime-markdown',
+        id: 'r1', sourceRef: 'unknown-sess#TASK-1:L1', workspace: 'anytime-markdown',
         findings: [{ id: 'f1', targetFilePath: 'packages/a/src/stated.ts' }],
       }],
     });

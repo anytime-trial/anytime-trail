@@ -62,7 +62,7 @@ export interface TrailViewerCoreProps {
   readonly sessionsLoading?: boolean;
   /** C4 viewer props. When provided, the C4 tab is shown. */
   readonly c4?: C4Props;
-  /** 初期表示タブ番号（0=Analytics, 4=C4, 9=FlightRecord, 11=KnowledgeGraph）*/
+  /** 初期表示タブ番号（0=Analytics, 4=C4）*/
   readonly initialTab?: number;
   /** タブ訪問時（初期タブ含む）に呼ばれる。親側で C4 等のデータ取得を遅延起動するために使う。*/
   readonly onTabVisit?: (tab: number) => void;
@@ -75,8 +75,6 @@ export interface TrailViewerCoreProps {
   readonly sendCommand?: (cmd: string, payload?: unknown) => void;
   /** WebSocket が接続済みか。usePerfReporter の queue flush 判定に使う。 */
   readonly wsConnected?: boolean;
-  /** TrailDataServer のベース URL（Caravan パネルの /api/caravan/* に使用）。 */
-  readonly serverUrl?: string;
   /** `.anytime/commit-categories.json` から読み込んだカテゴリマップ。省略時はデフォルトを使用。 */
   readonly commitCategories?: ReadonlyMap<string, number>;
   /** `.anytime/commit-categories.json` の categories フィールドから読み込んだラベルマップ。 */

@@ -1,6 +1,7 @@
 import type { IKnowledgeBaseSnapshotter, KbShrinkAlert, TrailGraph } from '@anytime-markdown/trail-activity';
 import type { CodeGraph } from '@anytime-markdown/trail-activity/codeGraph';
 
+import { type DbLogger, noopDbLogger } from '../DbLogger';
 import type { TrailDatabase } from '../TrailDatabase';
 import { createTestTrailDatabase } from './support/createTestDb';
 
@@ -51,10 +52,13 @@ function makeFakeSnapshotter(): { calls: string[]; snap: IKnowledgeBaseSnapshott
   return { calls, snap };
 }
 
-const kbShrinkEvents = (db: TrailDatabase) =>
-  db
-    .listEmergencyEvents()
-    .filter((e) => e.event === 'anomaly_detected' && (JSON.parse(e.detailJson) as { kind?: string }).kind === 'kb_shrink');
+/** 縮小の警告ログを集める（DbLogger を差し替える） */
+function captureShrinkWarnings(db: TrailDatabase): string[] {
+  const warnings: string[] = [];
+  const target = db as unknown as { logger: DbLogger };
+  target.logger = { ...noopDbLogger, warn: (msg) => void (msg.includes('shrink detected') && warnings.push(msg)) };
+  return warnings;
+}
 
 describe('TrailDatabase KB persistence (Pre-write Snapshot + Shrink Audit)', () => {
   let db: TrailDatabase;
@@ -113,21 +117,23 @@ describe('TrailDatabase KB persistence (Pre-write Snapshot + Shrink Audit)', () 
   });
 
   describe('Shrink Audit', () => {
-    it('activity_current_code_graphs の総数が 50% 以上減少すると activity_emergency_log と onKbShrinkAlert に警告が出る', () => {
-      const alerts: KbShrinkAlert[] = [];
-      db.setKbShrinkAlertHandler((a) => alerts.push(a));
+    let warnings: string[];
 
+    beforeEach(() => {
+      warnings = captureShrinkWarnings(db);
+    });
+
+    it('activity_current_code_graphs の総数が 50% 以上減少すると、ハンドラが無ければ警告ログ、あればハンドラだけに出る', () => {
       db.saveCurrentCodeGraph('repo1', makeCodeGraph(100));
       db.saveCurrentCodeGraph('repo1', makeCodeGraph(10));
+      expect(warnings).toEqual([expect.stringContaining('activity_current_code_graphs (repo1) 100 -> 10')]);
 
-      const events = kbShrinkEvents(db);
-      expect(events).toHaveLength(1);
-      const detail = JSON.parse(events[0].detailJson) as KbShrinkAlert & { kind: string };
-      expect(detail.table).toBe('activity_current_code_graphs');
-      expect(detail.before).toBe(100);
-      expect(detail.after).toBe(10);
-      expect(events[0].actor).toBe('agent');
-
+      warnings.length = 0;
+      const alerts: KbShrinkAlert[] = [];
+      db.setKbShrinkAlertHandler((a) => alerts.push(a));
+      db.saveCurrentCodeGraph('repo1', makeCodeGraph(100));
+      db.saveCurrentCodeGraph('repo1', makeCodeGraph(10));
+      expect(warnings).toEqual([]);
       expect(alerts).toHaveLength(1);
       expect(alerts[0].lossRate).toBeCloseTo(0.9);
       expect(alerts[0].repoName).toBe('repo1');
@@ -160,26 +166,26 @@ describe('TrailDatabase KB persistence (Pre-write Snapshot + Shrink Audit)', () 
     it('50% 未満の減少では警告しない', () => {
       db.saveCurrentCodeGraph('repo1', makeCodeGraph(100));
       db.saveCurrentCodeGraph('repo1', makeCodeGraph(60));
-      expect(kbShrinkEvents(db)).toHaveLength(0);
+      expect(warnings).toEqual([]);
     });
 
     it('書込前総数が 20 未満なら警告しない（小規模グラフの誤警報防止）', () => {
       db.saveCurrentCodeGraph('repo1', makeCodeGraph(10));
       db.saveCurrentCodeGraph('repo1', makeCodeGraph(1));
-      expect(kbShrinkEvents(db)).toHaveLength(0);
+      expect(warnings).toEqual([]);
     });
 
     it('増加・横ばいでは警告しない', () => {
       db.saveCurrentCodeGraph('repo1', makeCodeGraph(50));
       db.saveCurrentCodeGraph('repo1', makeCodeGraph(80));
-      expect(kbShrinkEvents(db)).toHaveLength(0);
+      expect(warnings).toEqual([]);
     });
 
     it('delete 系（意図的全消去）では警告しない', () => {
       db.saveCurrentCodeGraph('repo1', makeCodeGraph(100));
       db.deleteCurrentCodeGraphs();
       db.deleteReleaseCodeGraphs();
-      expect(kbShrinkEvents(db)).toHaveLength(0);
+      expect(warnings).toEqual([]);
     });
   });
 

@@ -31,7 +31,6 @@ jest.mock('@anytime-markdown/trail-db', () => ({
     setKbShrinkAlertHandler: jest.fn(),
     setIntegrityAlertHandler: jest.fn(),
     saveCurrentGraph: jest.fn(),
-    importCurrentCoverage: jest.fn(() => 0),
     deleteReleaseCodeGraphs: jest.fn(),
     analyzeReleaseCodeGraphsForce: jest.fn(async () => 0),
     close: jest.fn(),
@@ -42,7 +41,6 @@ jest.mock('../../server/TrailDataServer', () => ({
   TrailDataServer: jest.fn().mockImplementation(() => ({
     setCodeGraphService: jest.fn(),
     setAnalyzeAllRunner: jest.fn(),
-    setLogService: jest.fn(),
     setDocsPath: jest.fn(),
     start: jest.fn(async () => {}),
     stop: jest.fn(async () => {}),
@@ -70,19 +68,7 @@ jest.mock('../../analyze/CodeGraphService', () => ({
   })),
 }));
 
-jest.mock('../../lep/ingesters/github/GitHubReviewClient', () => ({
-  createFetchGitHubReviewClient: jest.fn(() => ({ kind: 'github-client' })),
-}));
-
-jest.mock('../../lep/ingesters/GitHubPrReviewIngester', () => {
-  const actual = jest.requireActual('../../lep/ingesters/GitHubPrReviewIngester');
-  return {
-    ...actual,
-    GitHubPrReviewIngester: jest.fn((opts: unknown) => new actual.GitHubPrReviewIngester(opts)),
-  };
-});
-
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 
 import { readLiveServerUrl } from '@anytime-markdown/trail-activity/serverEndpoint';
 import { tmpdir } from 'node:os';
@@ -92,8 +78,6 @@ import { _getAnalyzeAllRunnerForTest, _resetForTest, dispatch } from '../trailDa
 import { runAnalyzeCurrentCodePipeline, runAnalyzeReleaseCodePipeline } from '../../analyze/AnalyzePipeline';
 import { TrailDataServer } from '../../server/TrailDataServer';
 import { TrailDatabase } from '@anytime-markdown/trail-db';
-import { createFetchGitHubReviewClient } from '../../lep/ingesters/github/GitHubReviewClient';
-import { GitHubPrReviewIngester } from '../../lep/ingesters/GitHubPrReviewIngester';
 
 // daemon は DB の隣へ接続先を書くため、実ディレクトリを使い捨てにする。
 const DB_DIR = mkdtempSync(join(tmpdir(), 'trail-daemon-entry-'));
@@ -231,58 +215,60 @@ describe('trailDaemonEntry.dispatch — import pipeline wiring (trailDb)', () =>
   });
 });
 
-describe('trailDaemonEntry.dispatch — Wave 1/2/4 実行台帳の配線', () => {
+describe('trailDaemonEntry.dispatch — caravan-book.db の準備', () => {
   let dir: string;
 
   beforeEach(() => {
     _resetForTest();
-    dir = mkdtempSync(join(tmpdir(), 'daemon-run-ledger-'));
+    dir = mkdtempSync(join(tmpdir(), 'daemon-caravan-db-'));
   });
   afterEach(async () => {
-    // caravan-book.db の接続を閉じてから temp dir を消す (WAL が残ると後続で開けない)。
     await dispatch('dispose', {});
     rmSync(dir, { recursive: true, force: true });
   });
 
-  // 回帰: Wave 1/2/4 を caravan_pipeline_runs へ記録する openPipelineRunLedger は cli.ts でしか
-  // 注入されておらず、production 経路である daemon では落ちていた。Wave は走るのに台帳は
-  // wave='memory' と 'system' しか埋まらず、Trail Pipeline の Runs 画面では sources /
-  // primary / derived が恒久的に空 = 「パイプラインが動作していない」に見えた (2026-08-05)。
-  // 台帳の書き込みは fail-open で失敗しても ingest が成功するため、配線の有無を直接検査する。
-  const CFG = { ...MINIMAL_CFG, stage: 'primary' as const };
+  const tablesOf = (dbPath: string): string[] => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Database = require('better-sqlite3') as new (p: string, o: object) => {
+      prepare(sql: string): { all(): Array<{ name: string }> };
+      close(): void;
+    };
+    const db = new Database(dbPath, { readonly: true, nativeBinding: BETTER_SQLITE3_BINDING });
+    try {
+      return db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name);
+    } finally {
+      db.close();
+    }
+  };
 
-  it('logService 付き startHttpServer 後に実行台帳が配線される', async () => {
-    await dispatch('configure', CFG);
+  // mcp-trail は caravan-book.db を読み取り専用で開く。取り込みが一度も走っていなくても表が揃って
+  // いるように、起動時に作って移行を当てる（以前はログ保存の配線が副作用として担っていた）。
+  it('caravanDbPath 付きの startHttpServer は、DB を作って移行を当て、接続を残さない', async () => {
+    const dbPath = join(dir, 'caravan-book.db');
     await dispatch('startHttpServer', {
       ...MINIMAL_HTTP_OPTS,
-      caravanDbPath: join(dir, 'caravan-book.db'),
-      logService: { nativeBinding: BETTER_SQLITE3_BINDING },
+      caravanDbPath: dbPath,
+      caravanNativeBinding: BETTER_SQLITE3_BINDING,
     });
-    expect(_getAnalyzeAllRunnerForTest()?.runLedgerEnabled).toBe(true);
+    const tables = tablesOf(dbPath);
+    expect(tables).toContain('caravan_bug_fixes');
+    expect(tables.filter((t) => t.startsWith('caravan_pipeline_'))).toEqual([]);
   });
 
-  it('logService 無しでは配線されない (caravan-book.db 接続が無いため)', async () => {
-    await dispatch('configure', CFG);
+  it('caravanDbPath が無ければ DB を作らない', async () => {
     await dispatch('startHttpServer', MINIMAL_HTTP_OPTS);
-    expect(_getAnalyzeAllRunnerForTest()?.runLedgerEnabled).toBe(false);
+    expect(readdirSync(dir)).toEqual([]);
   });
 
-  // dispose は接続を閉じるがプロセスは終わらない。ファクトリを残すと、次の
-  // startHttpServer (logService 無し) が閉じた接続の台帳を注入し、runLedgerEnabled が
-  // true を返したまま 1 行も記録されない = 配線検査用の getter が嘘をつく。
-  it('dispose 後に再起動すると台帳の配線も落ちる (閉じた接続を持ち越さない)', async () => {
-    await dispatch('configure', CFG);
-    await dispatch('startHttpServer', {
-      ...MINIMAL_HTTP_OPTS,
-      caravanDbPath: join(dir, 'caravan-book.db'),
-      logService: { nativeBinding: BETTER_SQLITE3_BINDING },
-    });
-    expect(_getAnalyzeAllRunnerForTest()?.runLedgerEnabled).toBe(true);
-
-    await dispatch('dispose', {});
-    await dispatch('configure', CFG);
-    await dispatch('startHttpServer', MINIMAL_HTTP_OPTS);
-    expect(_getAnalyzeAllRunnerForTest()?.runLedgerEnabled).toBe(false);
+  it('DB を用意できなくても、HTTP サーバーの起動は止めない', async () => {
+    await expect(
+      dispatch('startHttpServer', {
+        ...MINIMAL_HTTP_OPTS,
+        caravanDbPath: join(dir, 'missing-dir', 'nested', 'caravan-book.db'),
+        caravanNativeBinding: join(dir, 'no-such-binding.node'),
+      }),
+    ).resolves.not.toThrow();
+    expect(existsSync(join(dir, 'missing-dir', 'nested', 'caravan-book.db'))).toBe(false);
   });
 });
 
@@ -501,36 +487,5 @@ describe('trailDaemonEntry — TrailDatabase の構築', () => {
         payload: expect.objectContaining({ level: 'warn', message: expect.stringContaining('snapshot failed') }),
       }),
     );
-  });
-});
-
-describe('trailDaemonEntry — GitHub PR レビュー取込の配線', () => {
-  beforeEach(() => _resetForTest());
-  const CFG = { ...MINIMAL_CFG, stage: 'primary' as const };
-
-  // 回帰: sources.github.enabled を有効にしても daemon が設定を捨て、取込が一度も走らなかった。
-  it.each([
-    ['トークンあり', 'tok', { kind: 'github-client' }],
-    ['トークンなし（Ingester が skip をログへ残す）', null, null],
-  ])('設定が Ingester まで届く: %s', async (_label, token, client) => {
-    (createFetchGitHubReviewClient as jest.Mock).mockClear();
-    await dispatch('configure', { ...CFG, githubPrReview: { token, since: '2026-01-01', maxPrs: 5 } });
-    await dispatch('startHttpServer', MINIMAL_HTTP_OPTS);
-
-    expect(_getAnalyzeAllRunnerForTest()?.getActiveAnalyzerIds()).toContain('GitHubPrReviewIngester');
-    expect((GitHubPrReviewIngester as unknown as jest.Mock).mock.calls.at(-1)?.[0]).toEqual(
-      expect.objectContaining({ client, since: '2026-01-01', maxPrs: 5 }),
-    );
-    if (token) {
-      expect(createFetchGitHubReviewClient).toHaveBeenCalledWith(expect.objectContaining({ token }));
-    } else {
-      expect(createFetchGitHubReviewClient).not.toHaveBeenCalled();
-    }
-  });
-
-  it('未指定なら無効のまま', async () => {
-    await dispatch('configure', CFG);
-    await dispatch('startHttpServer', MINIMAL_HTTP_OPTS);
-    expect(_getAnalyzeAllRunnerForTest()?.getActiveAnalyzerIds()).not.toContain('GitHubPrReviewIngester');
   });
 });

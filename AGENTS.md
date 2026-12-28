@@ -1,6 +1,6 @@
 # AGENTS.md（anytime-trail ツール中立規約）
 
-更新日: 2026-12-26
+更新日: 2026-12-28
 
 > Claude Code・Codex など、どのエージェントも従うツール中立な規約の単一の正。Claude 固有の補足は `CLAUDE.md`。**Codex を単独で起動した場合に読まれる指示は本ファイルだけである**。
 
@@ -87,12 +87,11 @@
 | `packages/trail-server` | データサーバー、デーモン、解析の実行 |
 | `packages/trail-activity` | ドメイン（スキーマ・C4・解析の型） |
 | `packages/trail-db` | SQLite と Supabase への保存 |
-| `packages/trail-caravan-book` | `caravan-book.db`（検索の索引、判断ログの取り込み） |
+| `packages/trail-caravan-book` | `caravan-book.db`（判断ログと不具合履歴の取り込み） |
 | `packages/mcp-trail` | MCP サーバー |
 | `packages/code-analysis-core`・`code-analysis-typescript`・`code-analysis-python` | コード解析 |
 
-- 共通ライブラリ 10 本（`graph-core`・`ui-core`・`cooccurrence-viewer`・`chart-core`・`spreadsheet-viewer`・`spreadsheet-core`・`process-core`・`vscode-common`・`markdown-catalog`・`markdown-eval-core`）は、npm の公開版（`@anytime-trial/<名前>`）を固定の版で使う。中身は本リポジトリで直さない。anytime-markdown の `libs/` を直し、版を上げて公開し直してから、本リポジトリが依存する版を上げる。
-- `database-core` は、anytime-markdown リポジトリにある同名パッケージの複製である。確認なしに片側だけ修正しない。直したら、相手のリポジトリへ同じ変更を入れるか、未反映であることを完了報告に書く。
+- 共通ライブラリ 9 本（`graph-core`・`ui-core`・`chart-core`・`spreadsheet-viewer`・`spreadsheet-core`・`process-core`・`vscode-common`・`markdown-catalog`・`markdown-eval-core`）は、npm の公開版（`@anytime-trial/<名前>`）を固定の版で使う。中身は本リポジトリで直さない。anytime-markdown の `libs/` を直し、版を上げて公開し直してから、本リポジトリが依存する版を上げる。
 - `.claude/skills/` は拡張が配置する複製で、Git の管理外にある。Trail が同梱するスキルを直すときは `packages/vscode-trail-extension/skills/` のソースを直す。例外は `.claude/skills/production-release/` で、本リポジトリのリリース手順として Git で管理し、直接直す。
 - `package.nls.json` と `package.nls.ja.json` は同時に直す。
 - SQLite のテーブル・インデックス・マイグレーションを変えるときは、anytime-markdown の `.claude/skills/anytime-coding-conventions/` の `references/` に従う。

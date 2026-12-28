@@ -11,14 +11,10 @@ import type {
   CommunityOverlayEntry,
   ComplexityEntry,
   ComplexityMatrix,
-  CoverageEntry,
-  CoverageMatrix,
   DsmMatrix,
   HotspotEntry,
   HotspotMap,
-  ImportanceMatrix,
   LayerMatrix,
-  SizeMatrix,
 } from '@anytime-markdown/trail-activity/c4';
 import type { BusFactorEntry } from '@anytime-markdown/trail-activity';
 import type { ArchitectureLayer, CommunitySummary } from '@anytime-markdown/trail-activity/codeGraph';
@@ -34,20 +30,11 @@ export interface DsmDegree {
   readonly out: number;
 }
 
-export interface SelectedElementSizeMetrics {
-  readonly loc: number | null;
-  readonly locMax: number | null;
-  readonly fileCount: number | null;
-  readonly functionCount: number | null;
-}
-
 export interface SelectedElementInfo {
   readonly element: C4Element;
   readonly incoming: number | null;
   readonly outgoing: number | null;
-  readonly coverage: CoverageEntry | null;
   readonly complexity: ComplexityEntry | null;
-  readonly importance: number | null;
   readonly defectRisk: number | null;
   /** Phase 6 S5-B: 属人度。score は minCommits 未満なら null */
   readonly busFactor: BusFactorEntry | null;
@@ -55,7 +42,6 @@ export interface SelectedElementInfo {
   readonly busFactorUnavailable: boolean;
   readonly hotspot: HotspotEntry | null;
   readonly community: CommunityOverlayEntry | null;
-  readonly sizeMetrics: SelectedElementSizeMetrics;
   /** アーキテクチャ層（classifyLayer の 9 層分類）。コードグラフ未取得時は null。 */
   readonly layer: ArchitectureLayer | null;
 }
@@ -89,14 +75,11 @@ export interface BuildSelectedElementInfoArgs {
   readonly element: C4Element;
   readonly c4Model: C4Model;
   readonly dsmDegreeMap: ReadonlyMap<string, DsmDegree> | null;
-  readonly coverageMatrix: CoverageMatrix | null;
   readonly complexityMatrix: ComplexityMatrix | null;
-  readonly importanceMatrix: ImportanceMatrix | null;
   readonly defectRiskMap: ReadonlyMap<string, number> | null;
   readonly busFactorMap: ReadonlyMap<string, BusFactorEntry> | null;
   readonly busFactorUnavailable?: boolean;
   readonly hotspotMap: HotspotMap | null;
-  readonly sizeMatrix: SizeMatrix | null;
   readonly layerMatrix: LayerMatrix | null;
   readonly communityOverlayL3: ReadonlyMap<string, CommunityOverlayEntry> | null;
   readonly communityOverlayL4: ReadonlyMap<string, CommunityOverlayEntry> | null;
@@ -112,14 +95,11 @@ export function buildSelectedElementInfo(args: BuildSelectedElementInfoArgs): Se
     element,
     c4Model,
     dsmDegreeMap,
-    coverageMatrix,
     complexityMatrix,
-    importanceMatrix,
     defectRiskMap,
     busFactorMap,
     busFactorUnavailable,
     hotspotMap,
-    sizeMatrix,
     layerMatrix,
     communityOverlayL3,
     communityOverlayL4,
@@ -127,18 +107,11 @@ export function buildSelectedElementInfo(args: BuildSelectedElementInfoArgs): Se
   } = args;
 
   const dsmDegree = dsmDegreeMap?.get(element.id) ?? null;
-  const sizeEntry = sizeMatrix?.[element.id];
-  const sizeMetrics: SelectedElementSizeMetrics = sizeEntry
-    ? { loc: sizeEntry.loc, locMax: sizeEntry.locMax, fileCount: sizeEntry.files, functionCount: sizeEntry.functions }
-    : { loc: null, locMax: null, fileCount: null, functionCount: null };
-
   return {
     element,
     incoming: dsmDegree?.in ?? null,
     outgoing: dsmDegree?.out ?? null,
-    coverage: coverageMatrix?.entries.find((e) => e.elementId === element.id) ?? null,
     complexity: complexityMatrix?.entries.find((e) => e.elementId === element.id) ?? null,
-    importance: importanceMatrix?.[element.id] ?? null,
     defectRisk: defectRiskMap?.get(element.id) ?? null,
     busFactor: busFactorMap?.get(element.id) ?? null,
     busFactorUnavailable: busFactorUnavailable ?? false,
@@ -150,7 +123,6 @@ export function buildSelectedElementInfo(args: BuildSelectedElementInfoArgs): Se
       communityOverlayL4,
       communitySummaries,
     }),
-    sizeMetrics,
     layer: layerMatrix?.[element.id] ?? null,
   };
 }

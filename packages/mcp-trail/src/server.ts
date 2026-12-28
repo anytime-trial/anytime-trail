@@ -15,7 +15,6 @@ import type { RouteOpts } from './router.js';
 import { httpOnlyUnavailableError, route } from './router.js';
 import { applyToolAnnotations } from './toolAnnotations.js';
 import { resolveDefaultRepoName } from './repoName.js';
-import { DetectDriftInputSchema, handleDetectDrift } from './tools/detectDrift.js';
 import {
   capDependencies,
   toDependencyPaths,
@@ -24,16 +23,13 @@ import {
   filterCommunityNodes,
   projectCommunities,
   type RawCommunity,
-  toSummaryRows,
 } from './tools/discoveryShaping.js';
 import {
   EvaluateReverseSpecInputSchema,
   handleEvaluateReverseSpec,
 } from './tools/evaluateReverseSpec.js';
-import { ExplainDriftInputSchema, handleExplainDrift } from './tools/explainDrift.js';
 import { GetBugHistoryInputSchema, handleGetBugHistory } from './tools/getBugHistory.js';
 import { GetReviewHistoryInputSchema, handleGetReviewHistory } from './tools/getReviewHistory.js';
-import { type FileAnalysisEntry, type ImportantFilesFilter,selectImportantFiles } from './tools/importantFiles.js';
 import { handleListRecurringBugs,ListRecurringBugsInputSchema } from './tools/listRecurringBugs.js';
 import { handleListReviewTargetHints,ListReviewTargetHintsInputSchema } from './tools/listReviewTargetHints.js';
 import { handleListUnaddressedReviewFindings,ListUnaddressedReviewFindingsInputSchema } from './tools/listUnaddressedReviewFindings.js';
@@ -49,17 +45,9 @@ import {
 import { handleGetDoctrineAgreement, GetDoctrineAgreementInputSchema } from './tools/getDoctrineAgreement.js';
 import { handleGetThreatFramework, GetThreatFrameworkInputSchema } from './tools/getThreatFramework.js';
 import { handleGetAcceptanceReview, GetAcceptanceReviewInputSchema } from './tools/getAcceptanceReview.js';
-import { handleListBoundaryDrift, ListBoundaryDriftInputSchema } from './tools/listBoundaryDrift.js';
-import { handleSearchCaravanBook,SearchCaravanBookInputSchema } from './tools/searchCaravanBook.js';
 import { handleGetBugCausality, GetBugCausalityInputSchema } from './tools/getBugCausality.js';
 import { handleGetPlanContext, GetPlanContextInputSchema } from './tools/getPlanContext.js';
-import {
-  handleListCaravanCommunities,
-  ListCaravanCommunitiesInputSchema,
-  handleUpsertCaravanCommunitySummaries,
-  UpsertCaravanCommunitySummariesInputSchema,
-} from './tools/caravanCommunities.js';
-import { attachMeta, type ResponseMeta } from './meta/responseMeta.js';
+import { attachMeta, NO_AS_OF_META, type IncompleteOnlyMeta } from './meta/responseMeta.js';
 import { readResponseMeta } from './meta/readResponseMeta.js';
 
 export interface McpTrailOptions {
@@ -95,17 +83,22 @@ function buildRouteOpts(args: { repoName?: string; serverUrl?: string }, options
 }
 
 /**
- * R2・R3 の応答に共通の meta（元データの時点・不完全性）を付けて MCP の text 応答にする（FR-04・FR-23、提案 K2）。
+ * R2・R3 の応答に共通の meta を付けて MCP の text 応答にする（FR-04・FR-23、提案 K2）。
+ * R3 の meta は元データの時点と不完全性を、R2 の meta は不完全性だけを持つ。
  * R1・R4・R5 は対象外で、従来どおり JSON をそのまま返す。
  *
- * meta は各ハンドラが本体より先に readResponseMeta で読む。本体の後に読むと、その間に終わった取込・解析の
+ * R3 の meta は各ハンドラが本体より先に readResponseMeta で読む。本体の後に読むと、その間に終わった取込・解析の
  * 時点が載り、データを新しく見せてしまう。先に読めば、競合しても asOf は古く見える側（安全側）にだけずれる。
  */
-/** R2・R3 のツール説明に足す、応答の meta の読み方（LLM が items と meta を取り違えないため） */
+/** R3 のツール説明に足す、応答の meta の読み方（LLM が items と meta を取り違えないため） */
 const META_NOTE =
   ' Response carries meta { asOf (source data time, UTC), asOfSource, incomplete? }; top-level arrays come as { items, meta }. A sparse result is only "none" when meta.incomplete is absent.';
 
-function metaContent(value: unknown, meta: ResponseMeta) {
+/** R2 のツール説明に足す、応答の meta の読み方。R2 は元データの時点を返さない */
+const INCOMPLETE_NOTE =
+  ' Response carries meta { incomplete? }; top-level arrays come as { items, meta }. A sparse result is only "none" when meta.incomplete is absent.';
+
+function metaContent(value: unknown, meta: IncompleteOnlyMeta) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(attachMeta(value, meta), null, 2) }] };
 }
 
@@ -309,36 +302,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   );
 
   // -------------------------------------------------------------------------
-  //  Drift detection tools (trail-caravan-book)
-  // -------------------------------------------------------------------------
-
-  server.registerTool(
-    'detect_drift',
-    { description: 'Query persisted drift events with optional filters for severity, drift_type, subject entity, and time range. A database failure is an error, never an empty list', inputSchema: {
-      unresolved_only: DetectDriftInputSchema.shape.unresolved_only,
-      severity: DetectDriftInputSchema.shape.severity,
-      drift_type: DetectDriftInputSchema.shape.drift_type,
-      subject_id: DetectDriftInputSchema.shape.subject_id,
-      since: DetectDriftInputSchema.shape.since,
-      limit: DetectDriftInputSchema.shape.limit,
-      workspacePath: DetectDriftInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleDetectDrift(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'explain_drift',
-    { description: 'Return the 5-source (conversation/spec/code/bug_history/review) evidence for a specific drift event. null only when the event does not exist; a failure to read the event is an error. Sources that failed to read are listed in incomplete (section_failed)', inputSchema: { event_id: ExplainDriftInputSchema.shape.event_id, workspacePath: ExplainDriftInputSchema.shape.workspacePath } },
-    async (args) => {
-      const result = await handleExplainDrift(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  // -------------------------------------------------------------------------
   //  Doctrine gate（書き込みなし。記録は判断ログ log.md への追記。spec 31.trail/24）
   // -------------------------------------------------------------------------
 
@@ -354,13 +317,13 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   );
 
   // -------------------------------------------------------------------------
-  //  Flight Record: 指示（タスク。判断ログ log.md から取り込まれる）
+  //  指示（タスク。判断ログ log.md から取り込まれる）
   // -------------------------------------------------------------------------
 
   server.registerTool(
     'list_instruction_judgments',
     {
-      description: 'Return grounding judgments belonging to one Flight Record instruction in chronological order (subject / tool_name / action_scope / gate_verdict / human_decision / delegated_at / materials / artifactVersions; the last two are null when the 承認 entry has no such children). Lets humans audit whether MCP tool calls at the always stage stayed within the original instruction scope (DCT-13). Read-only.',
+      description: 'Return grounding judgments belonging to one instruction in chronological order (subject / tool_name / action_scope / gate_verdict / human_decision / delegated_at / materials / artifactVersions; the last two are null when the 承認 entry has no such children). Lets humans audit whether MCP tool calls at the always stage stayed within the original instruction scope (DCT-13). Read-only.',
       inputSchema: { ...ListInstructionJudgmentsInputSchema.shape },
     },
     async (args) => {
@@ -372,7 +335,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   server.registerTool(
     'record_plan_snapshot',
     {
-      description: 'Record a fingerprint of every heading section of a plan markdown file (sha256 per section) linked to this session\'s Flight Record instruction. Call it when you start executing a plan; before each task call verify_plan_snapshot and, if the human edited the plan since, stop and re-confirm the changed sections instead of continuing.',
+      description: 'Record a fingerprint of every heading section of a plan markdown file (sha256 per section) linked to this session\'s instruction. Call it when you start executing a plan; before each task call verify_plan_snapshot and, if the human edited the plan since, stop and re-confirm the changed sections instead of continuing.',
       inputSchema: { ...RecordPlanSnapshotInputSchema.shape },
     },
     async (args) => {
@@ -444,7 +407,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'get_doctrine_agreement',
-    { description: 'Aggregate doctrine judgment metrics: agreement rate (covered + human-decided, escalate excluded), escalation rate, citation resolution rate, canon-grounded rate (covered judgments citing at least one approved clause), delegable rate (coverage gate verdicts that would have allowed delegation), delegated / delegatedAudited counts (D2 delegations and their sampling audits), and pending (neither decided nor delegated) count. Also instructionGapRate / underspecified (DCT-14 declarations of points the instruction did not determine; denominator = all judgments), underspecifiedResolved (judgments whose declared points all have answers in the judgment log — these re-enter the agreement-rate denominator, DCT-19) and unreadableDeclarations (unreadable declaration columns plus judgment-log ingest warnings; the latter also reported as judgmentLogWarnings). missingMaterials counts human approvals in the judgment log lacking 根拠 / 却下案 / 想定失敗 / 成果物版 children; it is NOT added to unreadableDeclarations or judgmentLogWarnings (the approval itself was read, and approvals written before the rule all lack them). Judgments are ingested from the task judgment logs (<docsRoot>/records/tasks/*/log.md) and lag them by one ingest run; log-derived rows carry model_id only when the 承認 entry has a モデル child, and never tool_name / action_scope. Judgments recorded before 2026-08-07 were backfilled as empty declarations and stay in the agreement-rate denominator, so pass since="2026-08-07" when reading instructionGapRate as a live signal. A non-zero unreadableDeclarations means the other two rates are not yet interpretable. The result also carries sourceErrors: per-DB read failures (empty when both activity.db and caravan-book.db were readable). When sourceErrors is non-empty the metrics are degraded (built from the remaining source only) — treat zeros as unmeasurable, not as truth.', inputSchema: {
+    { description: 'Aggregate doctrine judgment metrics: agreement rate (covered + human-decided, escalate excluded), escalation rate, citation resolution rate, canon-grounded rate (covered judgments citing at least one approved clause), delegable rate (coverage gate verdicts that would have allowed delegation), delegated / delegatedAudited counts (D2 delegations and their sampling audits), and pending (neither decided nor delegated) count. Also instructionGapRate / underspecified (DCT-14 declarations of points the instruction did not determine; denominator = all judgments; a judgment with declared points stays out of the agreement-rate denominator even after the human answers them) and unreadableDeclarations (unreadable declaration columns). Judgment-log ingest warnings are not counted here; they go to the ingest log. Judgments are ingested from the task judgment logs (<docsRoot>/records/tasks/*/log.md) and lag them by one ingest run; log-derived rows carry model_id only when the 承認 entry has a モデル child, and never tool_name / action_scope. Judgments recorded before 2026-08-07 were backfilled as empty declarations and stay in the agreement-rate denominator, so pass since="2026-08-07" when reading instructionGapRate as a live signal. A non-zero unreadableDeclarations means the other two rates are not yet interpretable. The result also carries sourceErrors: per-DB read failures (empty when both activity.db and caravan-book.db were readable). When sourceErrors is non-empty the metrics are degraded (built from the remaining source only) — treat zeros as unmeasurable, not as truth.', inputSchema: {
       since: GetDoctrineAgreementInputSchema.shape.since,
       until: GetDoctrineAgreementInputSchema.shape.until,
       workspacePath: GetDoctrineAgreementInputSchema.shape.workspacePath,
@@ -472,33 +435,16 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     },
   );
 
-  server.registerTool(
-    'list_boundary_drift',
-    { description: 'List architectural boundary drift warnings: communities that span many packages (boundary_spanning) or packages split across many communities (package_fragmentation). Sorted by severity. Defaults to each repository latest detection run. An empty result carries a reason: no-warnings (analyzed and healthy) vs no-detection (never analyzed).', inputSchema: {
-      repoName: ListBoundaryDriftInputSchema.shape.repoName,
-      kind: ListBoundaryDriftInputSchema.shape.kind,
-      minSeverity: ListBoundaryDriftInputSchema.shape.minSeverity,
-      includeHistory: ListBoundaryDriftInputSchema.shape.includeHistory,
-      limit: ListBoundaryDriftInputSchema.shape.limit,
-      workspacePath: ListBoundaryDriftInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleListBoundaryDrift(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
   // -------------------------------------------------------------------------
   //  Review agent tools (trail-caravan-book)
   // -------------------------------------------------------------------------
 
   server.registerTool(
     'list_review_target_hints',
-    { description: 'List prioritized review target candidates based on drift events, recent bug fixes, and unreviewed files. A candidate route that failed to read is reported in meta.incomplete as section_failed (the other routes are still returned)' + META_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, exclude_trust: ListReviewTargetHintsInputSchema.shape.exclude_trust, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
+    { description: 'List prioritized review target candidates based on regression fixes in the last 30 days. If the read fails, it is reported in meta.incomplete as section_failed' + INCOMPLETE_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, exclude_trust: ListReviewTargetHintsInputSchema.shape.exclude_trust, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
     async (args) => {
-      const meta = await readResponseMeta('list_review_target_hints', { workspacePath: args.workspacePath });
       const result = await handleListReviewTargetHints(args);
-      return metaContent(result, meta);
+      return metaContent(result, NO_AS_OF_META);
     },
   );
 
@@ -508,10 +454,9 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_recurring_bugs',
-    { description: 'List recurring bug groups for one of package, file path, or root-cause entity (one is required) within a time window. bugs is capped by limit (default 20) and bug_count keeps the full count; a cap is reported in meta.incomplete. A database failure is an error, never an empty list' + META_NOTE, inputSchema: {
+    { description: 'List recurring bug groups for a package or a file path (one is required) within a time window. bugs is capped by limit (default 20) and bug_count keeps the full count; a cap is reported in meta.incomplete. A database failure is an error, never an empty list' + INCOMPLETE_NOTE, inputSchema: {
       package: ListRecurringBugsInputSchema.shape.package,
       file_path: ListRecurringBugsInputSchema.shape.file_path,
-      caused_by_entity_id: ListRecurringBugsInputSchema.shape.caused_by_entity_id,
       windowDays: ListRecurringBugsInputSchema.shape.windowDays,
       minCount: ListRecurringBugsInputSchema.shape.minCount,
       limit: ListRecurringBugsInputSchema.shape.limit,
@@ -519,15 +464,14 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: ListRecurringBugsInputSchema.shape.workspacePath,
     }, },
     async (args) => {
-      const meta = await readResponseMeta('list_recurring_bugs', { workspacePath: args.workspacePath });
       const result = await handleListRecurringBugs(args);
-      return metaContent(result, meta);
+      return metaContent(result, NO_AS_OF_META);
     },
   );
 
   server.registerTool(
     'get_bug_history',
-    { description: 'Retrieve bug fix history with affected file paths and root-cause entity references' + META_NOTE, inputSchema: {
+    { description: 'Retrieve bug fix history with affected file paths and root-cause entity references' + INCOMPLETE_NOTE, inputSchema: {
       package: GetBugHistoryInputSchema.shape.package,
       file_path: GetBugHistoryInputSchema.shape.file_path,
       category: GetBugHistoryInputSchema.shape.category,
@@ -536,9 +480,8 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: GetBugHistoryInputSchema.shape.workspacePath,
     }, },
     async (args) => {
-      const meta = await readResponseMeta('get_bug_history', { workspacePath: args.workspacePath });
       const result = await handleGetBugHistory(args);
-      return metaContent(result, meta);
+      return metaContent(result, NO_AS_OF_META);
     },
   );
 
@@ -548,7 +491,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_unaddressed_review_findings',
-    { description: 'List review findings that have not yet been addressed, with optional severity/age/category filters' + META_NOTE, inputSchema: {
+    { description: 'List review findings that have not yet been addressed, with optional severity/age/category filters' + INCOMPLETE_NOTE, inputSchema: {
       severity: ListUnaddressedReviewFindingsInputSchema.shape.severity,
       daysSinceMin: ListUnaddressedReviewFindingsInputSchema.shape.daysSinceMin,
       target_file_path: ListUnaddressedReviewFindingsInputSchema.shape.target_file_path,
@@ -559,27 +502,24 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: ListUnaddressedReviewFindingsInputSchema.shape.workspacePath,
     }, },
     async (args) => {
-      const meta = await readResponseMeta('list_unaddressed_review_findings', { workspacePath: args.workspacePath });
       const result = await handleListUnaddressedReviewFindings(args);
-      return metaContent(result, meta);
+      return metaContent(result, NO_AS_OF_META);
     },
   );
 
   server.registerTool(
     'get_review_history',
-    { description: 'Retrieve review history with findings, optionally including linked bug entities via precedes edges' + META_NOTE, inputSchema: {
+    { description: 'Retrieve review history with findings' + INCOMPLETE_NOTE, inputSchema: {
       target_file_path: GetReviewHistoryInputSchema.shape.target_file_path,
       package: GetReviewHistoryInputSchema.shape.package,
       category: GetReviewHistoryInputSchema.shape.category,
-      include_precedes_bugs: GetReviewHistoryInputSchema.shape.include_precedes_bugs,
       limit: GetReviewHistoryInputSchema.shape.limit,
       exclude_trust: GetReviewHistoryInputSchema.shape.exclude_trust,
       workspacePath: GetReviewHistoryInputSchema.shape.workspacePath,
     }, },
     async (args) => {
-      const meta = await readResponseMeta('get_review_history', { workspacePath: args.workspacePath });
       const result = await handleGetReviewHistory(args);
-      return metaContent(result, meta);
+      return metaContent(result, NO_AS_OF_META);
     },
   );
 
@@ -602,32 +542,9 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     },
   );
 
-  // -------------------------------------------------------------------------
-  //  CaravanBook graph search (trail-caravan-book)
-  // -------------------------------------------------------------------------
-
-  server.registerTool(
-    'search_caravan_book',
-    { description: 'Keyword (BM25) search over the memory graph: entities, relationships, and episodes whose text matches the query. Include the identifiers or terms you expect to appear; paraphrases do not match. When `meta.incomplete` is present the result is degraded (e.g. an ingest pipeline in error), so an empty or sparse result does not mean "nothing recorded"' + META_NOTE, inputSchema: {
-      query: SearchCaravanBookInputSchema.shape.query,
-      entity_types: SearchCaravanBookInputSchema.shape.entity_types,
-      since: SearchCaravanBookInputSchema.shape.since,
-      limit: SearchCaravanBookInputSchema.shape.limit,
-      hops: SearchCaravanBookInputSchema.shape.hops,
-      detail: SearchCaravanBookInputSchema.shape.detail,
-      exclude_trust: SearchCaravanBookInputSchema.shape.exclude_trust,
-      workspacePath: SearchCaravanBookInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const meta = await readResponseMeta('search_caravan_book', { workspacePath: args.workspacePath });
-      const result = await handleSearchCaravanBook(args);
-      return metaContent(result, meta);
-    },
-  );
-
   server.registerTool(
     'get_bug_causality',
-    { description: 'Return causality cards for bug fixes (symptom → root cause from commit body → introduced commit (inferred) → precursor review findings → recurrence → related decisions). Retro-analysis entry point; resolve by commit_sha, file_path or symptom keywords (spec memory-core §7.6)' + META_NOTE, inputSchema: {
+    { description: 'Return causality cards for bug fixes (symptom → root cause from commit body → introduced commit (inferred) → recurrence). Retro-analysis entry point; resolve by commit_sha, file_path or symptom keywords (spec memory-core §7.6)' + INCOMPLETE_NOTE, inputSchema: {
       query: GetBugCausalityInputSchema.shape.query,
       commit_sha: GetBugCausalityInputSchema.shape.commit_sha,
       file_path: GetBugCausalityInputSchema.shape.file_path,
@@ -636,52 +553,22 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: GetBugCausalityInputSchema.shape.workspacePath,
     }, },
     async (args) => {
-      const meta = await readResponseMeta('get_bug_causality', { workspacePath: args.workspacePath });
       const result = await handleGetBugCausality(args);
-      return metaContent(result, meta);
+      return metaContent(result, NO_AS_OF_META);
     },
   );
 
   server.registerTool(
     'get_plan_context',
-    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs, decisions, must-constraints and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; sections that could not be read (activity.db not attached, ingest pipeline in error) are listed in `meta.incomplete` — an empty section is only "none" when `meta.incomplete` is absent (spec memory-core §7.7)' + META_NOTE, inputSchema: {
+    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; sections that could not be read (activity.db not attached, a section query failed) are listed in `meta.incomplete` — an empty section is only "none" when `meta.incomplete` is absent. A stalled ingest is not reported here, so `meta.incomplete` says nothing about how fresh the data is (spec memory-core §7.7)' + INCOMPLETE_NOTE, inputSchema: {
       target_paths: GetPlanContextInputSchema.shape.target_paths,
       token_budget: GetPlanContextInputSchema.shape.token_budget,
       exclude_trust: GetPlanContextInputSchema.shape.exclude_trust,
       workspacePath: GetPlanContextInputSchema.shape.workspacePath,
     }, },
     async (args) => {
-      const meta = await readResponseMeta('get_plan_context', { workspacePath: args.workspacePath });
       const result = await handleGetPlanContext(args);
-      return metaContent(result, meta);
-    },
-  );
-
-  server.registerTool(
-    'list_caravan_communities',
-    { description: 'List knowledge-graph (caravan-book) Louvain communities of the current layout with stable_key, member count and representative members. Use before assigning names/summaries (T-22 staged assignment; default min_size 10)' + META_NOTE, inputSchema: {
-      min_size: ListCaravanCommunitiesInputSchema.shape.min_size,
-      unsummarized_only: ListCaravanCommunitiesInputSchema.shape.unsummarized_only,
-      sample_size: ListCaravanCommunitiesInputSchema.shape.sample_size,
-      limit: ListCaravanCommunitiesInputSchema.shape.limit,
-      workspacePath: ListCaravanCommunitiesInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const meta = await readResponseMeta('list_caravan_communities', { workspacePath: args.workspacePath });
-      const result = await handleListCaravanCommunities(args);
-      return metaContent(result, meta);
-    },
-  );
-
-  server.registerTool(
-    'upsert_caravan_community_summaries',
-    { description: 'Assign names/summaries to caravan-book knowledge-graph communities (idempotent upsert keyed by stable_key from list_caravan_communities). Keys not present in the current layout are skipped and reported', inputSchema: {
-      summaries: UpsertCaravanCommunitySummariesInputSchema.shape.summaries,
-      workspacePath: UpsertCaravanCommunitySummariesInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleUpsertCaravanCommunitySummaries(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent(result, NO_AS_OF_META);
     },
   );
 
@@ -693,7 +580,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     'get_code_dependencies',
     {
       description:
-        'Return the direct dependents (incoming) and dependencies (outgoing) of a code-graph node. Use to scope the blast radius of a change before editing, instead of grepping for imports. Returns { node, incoming, outgoing, incomingTotal, outgoingTotal, truncated } (depth 1; edges capped at `limit`, default 50). Pass detail="paths" to get only node ids and direction when you just need the file list. nodeId accepts a file path from get_important_files (e.g. packages/x/src/Foo.ts) or a raw node id (<repo>:<path-without-extension>); file paths resolve against repoName (default: the workspace repo).' + META_NOTE,
+        'Return the direct dependents (incoming) and dependencies (outgoing) of a code-graph node. Use to scope the blast radius of a change before editing, instead of grepping for imports. Returns { node, incoming, outgoing, incomingTotal, outgoingTotal, truncated } (depth 1; edges capped at `limit`, default 50). Pass detail="paths" to get only node ids and direction when you just need the file list. nodeId accepts a repo-relative file path (e.g. packages/x/src/Foo.ts) or a raw node id (<repo>:<path-without-extension>); file paths resolve against repoName (default: the workspace repo).' + META_NOTE,
       inputSchema: {
         nodeId: z.string().describe('Code-graph node id or file path to inspect'),
         limit: z.number().int().min(1).max(500).default(50).describe('Max incoming/outgoing edges each (default 50)'),
@@ -715,37 +602,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       };
       const capped = capDependencies(raw, limit);
       return metaContent(detail === 'paths' ? toDependencyPaths(capped) : capped, meta);
-    },
-  );
-
-  server.registerTool(
-    'get_important_files',
-    {
-      description:
-        'List the most important files to read first, ranked by precomputed graph signals. Use at the start of discovery to decide where to look, instead of reading files blindly. Returns { items, meta } where items is up to `limit` rows of { rank, filePath, importanceScore, centralityScore, signals(object flags), reason }. filter: central|dead|barrel|risky (default = importance). limit default 10.' + META_NOTE,
-      inputSchema: {
-        limit: z.number().int().min(1).max(100).default(10).describe('Max rows (default 10)'),
-        filter: z
-          .enum(['central', 'dead', 'barrel', 'risky'])
-          .optional()
-          .describe('Ranking lens (default: overall importance)'),
-        detail: z
-          .enum(['summary', 'full'])
-          .default('full')
-          .describe('summary = rank/filePath/importanceScore only; full = include centralityScore/signals/reason'),
-        ...commonParams,
-      },
-    },
-    async ({ limit, filter, detail, repoName, serverUrl }) => {
-      const opts = buildRouteOpts({ repoName, serverUrl }, options);
-      const meta = await readResponseMeta('get_important_files', { repoName: opts.repoName, workspacePath: opts.workspacePath });
-      const raw = (await route('get_important_files', {}, opts)) as { entries: FileAnalysisEntry[] };
-      const rows = selectImportantFiles(raw.entries ?? [], {
-        limit,
-        ...(filter ? { filter: filter as ImportantFilesFilter } : {}),
-      });
-      const out = detail === 'summary' ? toSummaryRows(rows) : rows;
-      return metaContent(out, meta);
     },
   );
 

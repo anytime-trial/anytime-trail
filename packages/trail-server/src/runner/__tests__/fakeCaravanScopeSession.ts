@@ -20,7 +20,7 @@ export interface FakeScopeSession {
 }
 
 export interface FakeScopeSessionOptions {
-  /** このメソッド名 (例 'runReview') で error ScopeResult を返す。 */
+  /** このメソッド名 (例 'runBugHistory') で error ScopeResult を返す。 */
   errorOnScope?: keyof CaravanDbSession;
   errorMessage?: string;
   /** scope 実行時に push する共有 order 配列 (save 順序検証用)。 */
@@ -50,10 +50,7 @@ export function makeFakeScopeSession(opts: FakeScopeSessionOptions = {}): FakeSc
     };
   };
   state.session = {
-    runCode: run('runCode', 'code_incremental'),
     runBugHistory: run('runBugHistory', 'bug_history_incremental'),
-    runReview: run('runReview', 'review_incremental'),
-    runDrift: run('runDrift', 'drift_detection'),
     runJudgmentLog: run('runJudgmentLog', 'judgment_log_incremental'),
     close: () => {
       state.closed += 1;

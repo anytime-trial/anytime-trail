@@ -43,12 +43,12 @@ describe('quality.bySeverity（重大度別の対処率）', () => {
       const db = new DatabaseSync(path.join(dir, 'caravan-book.db'));
       db.exec(`CREATE TABLE caravan_review_findings (
         id TEXT PRIMARY KEY, category TEXT, severity TEXT,
-        target_file_path TEXT, addressed_commit_sha TEXT, recorded_at TEXT
+        target_file_path TEXT, addressed_at TEXT, recorded_at TEXT
       )`);
       const ins = db.prepare('INSERT INTO caravan_review_findings VALUES (?,?,?,NULL,?,?)');
       const now = new Date().toISOString();
       // error: 4 件中 1 件のみ対処 / info: 2 件とも未対処
-      ins.run('e1', 'logic', 'error', 'sha1', now);
+      ins.run('e1', 'logic', 'error', now, now);
       ins.run('e2', 'logic', 'error', null, now);
       ins.run('e3', 'logic', 'error', null, now);
       ins.run('e4', 'logic', 'error', null, now);

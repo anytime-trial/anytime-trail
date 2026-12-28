@@ -4,14 +4,6 @@ import type { CaravanDbConnection } from '../connection/types';
  * 041: 設計書の取り込み（008 / 014。scope `spec_incremental`）を廃止したので、
  * そのテーブルと派生行を削除する（plan 20261221-trail-scope-reduction）。
  *
- * ## 登録の条件（まだ runner.ts の MIGRATIONS に入れていない）
- * **拡張の新版を Marketplace へリリースした後に、041 → 042 の順で登録する。**
- * mcp-trail は main チェックアウトのソースから起動するため、登録した migration は
- * マージ直後に既存 DB へ適用される。リリース前の旧拡張は設計書の取り込みで
- * caravan_spec_documents を読むので、先に消すと取り込みが失敗し、
- * defaultCaravanBookPipelineRunner の assertOk(runSpec) が throw してドリフト検出まで止まる。
- * 登録を忘れると設計書の行が残り続ける（新版には読む経路が無いので害は容量だけ）。
- *
  * ## 消すもの
  * 取り込みが作ったものだけを消す。
  *

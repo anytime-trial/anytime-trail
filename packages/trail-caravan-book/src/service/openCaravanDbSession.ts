@@ -2,7 +2,7 @@
  * ファイルベースの trail-caravan-book DB セッションを 1 回だけ open する。
  *
  * `runCaravanBookPipeline` の冒頭セットアップ (世代バックアップ・openCaravanBookDb・
- * activity.db ATTACH・watchdog・PipelineStatusWriter 初期化) を
+ * activity.db ATTACH・PipelineStatusWriter 初期化) を
  * 切り出し、{@link CaravanDbSession} を返す。sql.js / better-sqlite3 などの
  * 重い依存をロードするため、index からは遅延 require される。
  */
@@ -15,8 +15,7 @@ import { openCaravanBookDb } from '../db/connection';
 import { attachTrailDbReadOnly } from '../db/attach';
 import { backupCaravanBookDbFile } from '../db/backup';
 import { getCaravanBookDbPath } from '../db/paths';
-import { countForeignKeyViolations } from '../maintenance/repairDanglingReferences';
-import { runPipelineWatchdog } from '../pipeline/pipelineWatchdog';
+import { countForeignKeyViolations } from '../maintenance/foreignKeyViolations';
 import { PipelineStatusWriter } from '../status/PipelineStatusWriter';
 import { CaravanDbSession } from './CaravanDbSession';
 import { PIPELINE_SCOPES } from './pipelineScopes';
@@ -71,24 +70,14 @@ export async function openCaravanDbSession(
     logger.info(`Attaching trail DB: ${ctx.trailDbPath}`);
     await attachTrailDbReadOnly(memDb.db, ctx.trailDbPath);
 
-    // crash / reload で 'running' のまま残った pipeline state を回収。
-    const pipelineWd = runPipelineWatchdog({ db: memDb.db, logger });
-    if (pipelineWd.stale_runs > 0 || pipelineWd.stale_states > 0) {
-      logger.info(
-        `Pipeline watchdog: ${pipelineWd.stale_runs} stale run(s), ${pipelineWd.stale_states} orphan state(s) cleaned`,
-      );
-    }
-
-    // 参照先を失った行の常設検知。実測 55ms（380MB / 45k エンティティ）なので毎 run 回せる。
-    // 2026-06-20〜08-05 に 163 件が 1.5 か月かけて溜まり、その間 1 件も検知されなかった
-    // （症状が「エラー」ではなく「レビュー 162 件が静かにグラフから消える」形のため）。
-    // 直すのは `caravan repair-references`。ここは気づくための計測に徹する。
+    // 参照先を失った行の常設検知。エラーにならず静かに溜まるので、取り込みのたびに数える。
+    // 直す機能は無い。ここは気づくための計測に徹する。
     try {
       const fkViolations = countForeignKeyViolations(memDb.db);
       if (fkViolations > 0) {
         logger.error(
           `[anytime-memory] foreign_key_check: 参照先を失った行が ${fkViolations} 件あります。` +
-            `\`anytime-trail-server caravan repair-references\` で内訳を確認してください`,
+            `\`PRAGMA foreign_key_check\` で内訳を確認してください`,
         );
       }
     } catch (err) {
@@ -114,6 +103,5 @@ export async function openCaravanDbSession(
     statusWriter,
     gitRoot: ctx.gitRoot ?? process.cwd(),
     docsRoot: ctx.docsRoot,
-    workspaceScopeMode: ctx.workspaceScopeMode,
   });
 }

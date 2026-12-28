@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-// 配布するスキル（packages/*/skills/**）が、削除した mcp-trail の記録ツールを案内していないこと。
-// 記録は判断ログ（log.md）への追記で行う（spec 31.trail/24 FR-JL-9）。
+// 配布するスキル（packages/*/skills/**）が、削除した mcp-trail のツールを案内していないこと。
+// 記録は判断ログ（log.md）への追記で行う（spec 31.trail/24 FR-JL-9）。知識グラフの検索と要約は廃止した。
 
 const REMOVED_TOOLS = [
   'record_instruction',
@@ -11,7 +11,12 @@ const REMOVED_TOOLS = [
   'record_delegated_approval',
   'resolve_underspecified_points',
   'resolve_drift',
+  'detect_drift',
+  'explain_drift',
   'link_review_to_commit',
+  'search_caravan_book',
+  'list_caravan_communities',
+  'upsert_caravan_community_summaries',
 ] as const;
 
 const PACKAGES_DIR = resolve(__dirname, '../../..');

@@ -38,15 +38,11 @@ describe('tool annotations', () => {
 
   test.each([
     ['get_code_dependencies', { readOnlyHint: true }],
-    ['detect_drift', { readOnlyHint: true }],
     ['evaluate_doctrine_gate', { readOnlyHint: true }],
     ['record_plan_snapshot', { readOnlyHint: false, destructiveHint: false }],
-    // 検索履歴（caravan_search_events）の記録を廃止したので読み取り
-    ['search_caravan_book', { readOnlyHint: true }],
-    ['upsert_caravan_community_summaries', { readOnlyHint: false, destructiveHint: true }],
+    ['get_plan_context', { readOnlyHint: true }],
     ['upsert_community_summaries', { readOnlyHint: false, destructiveHint: true }],
     ['analyze_release_code', { readOnlyHint: false, destructiveHint: true }],
-    ['list_caravan_communities', { readOnlyHint: true }],
   ])('%s の注釈は分類どおり', async (name, expected) => {
     const tool = (await listTools()).find((t) => t.name === name);
     expect(tool?.annotations).toEqual(expected);

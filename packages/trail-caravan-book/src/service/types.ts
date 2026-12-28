@@ -12,7 +12,6 @@ import type {
   RunnerStartOptions as BaseRunnerStartOptions,
   RunnerStatus as BaseRunnerStatus,
 } from '../runner/types';
-import type { WorkspaceScopeMode } from '../ingest/workspaceScope';
 
 // 後方互換: 既存 import パスを維持するため alias で re-export する
 export type RunReason = BaseRunReason;
@@ -32,13 +31,7 @@ export interface PipelineRunnerContext {
   nativeBinding?: string;
   gitRoot?: string;
   /**
-   * 記憶へ昇格させる対象ワークスペース (lep.json `memory.workspaceScope`)。
-   * 'own' = gitRoot のリポジトリのみ / 'all' = activity.db の全ワークスペース。
-   * 省略時は 'own' (CaravanDbSession 側の既定)。
-   */
-  workspaceScopeMode?: WorkspaceScopeMode;
-  /**
-   * 設計書リポジトリのルート (lep.json `sources.docs.root`)。review / spec の取込元。
+   * 設計書リポジトリのルート (lep.json `sources.docs.root`)。判断ログの取込元。
    * 空・未指定なら `<gitRoot>/docs` へ落とす。特定ワークスペースの絶対パスを内蔵既定に
    * しない (設定漏れが「他リポジトリを読んで 0 件成功」に化けるため)。
    */
@@ -56,6 +49,7 @@ export interface PipelineRunnerContext {
 export interface PipelineLogger {
   info(msg: string): void;
   error(msg: string, err?: unknown): void;
+  warn?(msg: string): void;
 }
 
 export interface CaravanBookServiceOptions {
@@ -81,13 +75,7 @@ export interface CaravanBookServiceOptions {
    */
   pipelineRunner?: (ctx: PipelineRunnerContext) => Promise<void>;
   /**
-   * 記憶へ昇格させる対象ワークスペース (lep.json `memory.workspaceScope`)。
-   * 'own' = gitRoot のリポジトリのみ / 'all' = activity.db の全ワークスペース。
-   * 省略時は 'own'。
-   */
-  workspaceScopeMode?: WorkspaceScopeMode;
-  /**
-   * 設計書リポジトリのルート (lep.json `sources.docs.root`)。review / spec の取込元。
+   * 設計書リポジトリのルート (lep.json `sources.docs.root`)。判断ログの取込元。
    * 空・未指定なら `<gitRoot>/docs` へ落とす。特定ワークスペースの絶対パスを内蔵既定に
    * しない (設定漏れが「他リポジトリを読んで 0 件成功」に化けるため)。
    */

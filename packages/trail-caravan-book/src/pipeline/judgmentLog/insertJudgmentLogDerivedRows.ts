@@ -3,23 +3,19 @@ import * as path from 'node:path';
 import { entityId } from '../../canonical/entityId';
 import type { CaravanDbConnection } from '../../db/connection/types';
 import type {
-  DerivedDriftResolution,
-  DerivedFlightCorrection,
   DerivedJudgment,
   DerivedReviewAddress,
   JudgmentLogDerivation,
 } from '../../ingest/judgment-log/deriveJudgmentLog';
 import { resolveJudgmentLogCitations } from '../../ingest/judgment-log/resolveJudgmentLogCitations';
 import type { CaravanLogger } from '../../logger';
-import { addressesEdgeId } from './clearJudgmentLogDerivedRows';
+import { upsertReviews } from './upsertReviews';
 
-/** 導出の途中で見つかった、取り込めなかった参照（caravan_failed_items へ積む）。 */
+/** 導出の途中で見つかった、取り込めなかった参照（取り込みのログに警告として出す）。 */
 export interface DerivationIssue {
   readonly lineNo: number;
   readonly reason:
-    | 'unknown_drift'
     | 'unknown_finding'
-    | 'unknown_flight_session'
     | 'finding_already_addressed'
     | 'owned_by_other_log';
   readonly message: string;
@@ -69,14 +65,10 @@ export function insertJudgmentLogDerivedRows(ctx: InsertContext, d: JudgmentLogD
     if (need('caravan_instruction_sessions', d.sessions.length)) insertSessions(ctx, d, issues);
   }
   if (d.judgments.length > 0 && need('caravan_doctrine_judgments', 1)) {
-    const withPoints = ctx.tables.has('caravan_doctrine_point_resolutions');
-    for (const j of d.judgments) insertJudgment(ctx, d.taskId, j, withPoints, issues);
+    for (const j of d.judgments) insertJudgment(ctx, d.taskId, j, issues);
   }
-  for (const r of d.driftResolutions) applyDriftResolution(ctx, r, issues);
+  upsertReviews(ctx, d.taskId, d.reviews);
   for (const r of d.reviewAddresses) applyReviewAddress(ctx, r, issues);
-  if (d.flightCorrections.length > 0 && need('caravan_flight_reviews', 1)) {
-    for (const c of d.flightCorrections) applyFlightCorrection(ctx, c, issues);
-  }
   return { entriesInserted: d.entries.length, issues, missingTargets };
 }
 
@@ -164,7 +156,6 @@ function insertJudgment(
   ctx: InsertContext,
   taskId: string,
   j: DerivedJudgment,
-  withPoints: boolean,
   issues: DerivationIssue[],
 ): void {
   const citations = resolveJudgmentLogCitations(j.citations, ctx.readDoc);
@@ -207,23 +198,6 @@ function insertJudgment(
   );
   if (changes(ctx.db) === 0) {
     issues.push(ownedByOther(j.lineNo, `承認「${j.subject}」（セッション ${j.sessionId}）`));
-    return;
-  }
-  if (!withPoints) return;
-  const row = ctx.db.exec(`SELECT id FROM caravan_doctrine_judgments WHERE session_id = ? AND subject = ?`, [
-    j.sessionId,
-    j.subject,
-  ])[0]?.values?.[0];
-  const judgmentId = Number(row?.[0]);
-  // 引き取った MCP 由来の行に付いていた回答は、log.md の回答で置き換える
-  ctx.db.run(`DELETE FROM caravan_doctrine_point_resolutions WHERE judgment_id = ? AND source_path IS NULL`, [judgmentId]);
-  for (const p of j.points) {
-    if (p.answer === null || p.answeredAt === null) continue;
-    ctx.db.run(
-      `INSERT INTO caravan_doctrine_point_resolutions (judgment_id, point_text, answer_text, resolved_at, source_path)
-       VALUES (?, ?, ?, ?, ?)`,
-      [judgmentId, p.point, p.answer, p.answeredAt, ctx.sourcePath],
-    );
   }
 }
 
@@ -237,53 +211,24 @@ function materialsJson(j: DerivedJudgment): string | null {
   return JSON.stringify({ rationale, rejected, premortem });
 }
 
-/** 見出しの時刻は分単位なので、その分の終わりまでを「記入の時点」とみなす。 */
-const MINUTE_MS = 60_000;
-
 /**
- * drift の解決。今のライフサイクルより前に書かれた解決は当てない。
+ * 同じ log.md の番号で指せなかったレビュー対処（別の log.md の指摘を ID で指す）。指摘の addressed_* を入れる。
+ * 根拠は `judgment_log`。
  *
- * ドリフト検出は自動解決した drift が再発すると、同じ行を開き直して detected_at を再発の時刻へ進める。
- * log.md を後で読み直したとき（別の項目の追記でハッシュが変わったとき）、開き直しより前に書いた解決を
- * 当て直すと、再発した drift を人の確認なしに閉じてしまう。detected_at が記入の分より後なら、
- * その解決は前のライフサイクルのものとして当てない（警告も出さない。drift は未解決として見える）。
- * 既に別の経路（自動解決・MCP）で解決済みの行には触れない。
- */
-function applyDriftResolution(ctx: InsertContext, r: DerivedDriftResolution, issues: DerivationIssue[]): void {
-  const row = ctx.db.exec(`SELECT detected_at FROM caravan_drift_events WHERE id = ?`, [r.driftId])[0]?.values?.[0];
-  if (row === undefined) {
-    issues.push({ lineNo: r.lineNo, reason: 'unknown_drift', message: `drift #${r.driftId} がありません`, retry: true });
-    return;
-  }
-  const detectedMs = Date.parse(String(row[0]));
-  if (Number.isFinite(detectedMs) && detectedMs >= Date.parse(r.resolvedAt) + MINUTE_MS) return;
-  ctx.db.run(
-    `UPDATE caravan_drift_events
-        SET resolved_at = ?, resolution_note = ?, resolution_kind = ?, resolution_source_path = ?
-      WHERE id = ? AND resolved_at IS NULL`,
-    [r.resolvedAt, r.note, r.kind, ctx.sourcePath, r.driftId],
-  );
-}
-
-/**
- * レビュー対処。linkReviewToCommit の手動リンクと同じく、指摘の addressed_* と Commit → addresses →
- * ReviewFinding の辺（1.0 / EXTRACTED）を入れる。根拠は `judgment_log`。
- *
- * 別のコミットへ対処済み（自動リンク・MCP）の指摘は付け替えない。付け替えると前の辺を閉じる必要があり、
- * log.md から消えたときに閉じた辺を開き直す手段が無い。食い違いは警告にして人に見せる。
+ * 別のコミットへ対処済み（自動リンク・MCP）の指摘は付け替えない。付け替えると、log.md から消えたときに
+ * 前のコミットへ戻す手段が無い。食い違いは警告にして人に見せる。
  * 同じコミットへ対処済みなら引き取る（消すと未対処へ戻り、自動リンクが照合し直す）。
  */
 function applyReviewAddress(ctx: InsertContext, r: DerivedReviewAddress, issues: DerivationIssue[]): void {
   const row = ctx.db.exec(
-    `SELECT addressed_commit_sha, finding_entity_id, addressed_signals_json FROM caravan_review_findings WHERE id = ?`,
+    `SELECT addressed_commit_sha, addressed_signals_json FROM caravan_review_findings WHERE id = ?`,
     [r.findingId],
   )[0]?.values?.[0];
   if (row === undefined) {
-    issues.push({ lineNo: r.lineNo, reason: 'unknown_finding', message: `指摘 #${r.findingId} がありません`, retry: true });
+    issues.push({ lineNo: r.lineNo, reason: 'unknown_finding', message: `指摘 #${r.findingId} がありません`, retry: !/^\d{1,4}$/.test(r.findingId) });
     return;
   }
   const existingSha = typeof row[0] === 'string' ? row[0].toLowerCase() : null;
-  const findingEntityId = String(row[1]);
   if (existingSha !== null && !existingSha.startsWith(r.commitSha) && !r.commitSha.startsWith(existingSha)) {
     issues.push({
       lineNo: r.lineNo,
@@ -294,30 +239,13 @@ function applyReviewAddress(ctx: InsertContext, r: DerivedReviewAddress, issues:
     return;
   }
   const sha = existingSha ?? r.commitSha;
-  const signals = existingSha === null ? [] : readSignals(ctx, r.findingId, row[2]);
+  const signals = existingSha === null ? [] : readSignals(ctx, r.findingId, row[1]);
   ctx.db.run(
     `UPDATE caravan_review_findings
-        SET addressed_commit_sha = ?, addressed_at = ?, addressed_signals_json = ?, addressed_source_path = ?
+        SET addressed_commit_sha = ?, addressed_at = ?, addressed_signals_json = ?, addressed_source_path = ?,
+            disposition = 'fixed'
       WHERE id = ?`,
     [sha, r.addressedAt, JSON.stringify([...new Set([...signals, 'judgment_log'])]), ctx.sourcePath, r.findingId],
-  );
-  const commitEntityId = entityId('Commit', sha);
-  ctx.db.run(
-    `INSERT INTO caravan_entities
-       (id, type, canonical_name, display_name, aliases_json, tags_json, attributes_json,
-        first_seen_at, last_updated_at, recorded_at)
-     VALUES (?, 'Commit', ?, ?, '[]', '[]', '{}', ?, ?, ?)
-     ON CONFLICT(id) DO NOTHING`,
-    [commitEntityId, sha, sha, ctx.now, ctx.now, ctx.now],
-  );
-  ctx.db.run(
-    `INSERT INTO caravan_edges
-       (id, subject_entity_id, predicate, object_entity_id, valid_from, valid_to, recorded_at,
-        source_type, source_ref, confidence, confidence_label, modality)
-     VALUES (?, ?, 'addresses', ?, ?, NULL, ?, 'review', ?, 1.0, 'EXTRACTED', 'asserted')
-     ON CONFLICT(id) DO UPDATE SET
-       confidence = 1.0, confidence_label = 'EXTRACTED', valid_to = NULL, source_ref = excluded.source_ref`,
-    [addressesEdgeId(sha, findingEntityId), commitEntityId, findingEntityId, r.addressedAt, ctx.now, `review_finding#${r.findingId}`],
   );
 }
 
@@ -336,34 +264,3 @@ function readSignals(ctx: InsertContext, findingId: string, value: unknown): str
   }
 }
 
-/**
- * 振り返りの手動訂正（outcome / tags / notes を outcome_source=manual で上書き）。行は Stop フックが作る。
- *
- * log.md 以外で入った手動訂正（outcome_source=manual で correction_source_path が NULL）は引き取らない。
- * 引き取ると、log.md が消えたときの巻き戻し（resetFlightCorrections）がその訂正ごと消してしまう。
- */
-function applyFlightCorrection(ctx: InsertContext, c: DerivedFlightCorrection, issues: DerivationIssue[]): void {
-  ctx.db.run(
-    `UPDATE caravan_flight_reviews
-        SET outcome = ?, outcome_source = 'manual', tags = ?, notes = ?, correction_source_path = ?, updated_at = ?
-      WHERE session_id = ? AND (outcome_source != 'manual' OR correction_source_path IS NOT NULL)`,
-    [c.outcome, JSON.stringify(c.tags), c.notes ?? '', ctx.sourcePath, ctx.now, c.sessionId],
-  );
-  if (changes(ctx.db) > 0) return;
-  const exists = (ctx.db.exec(`SELECT 1 FROM caravan_flight_reviews WHERE session_id = ?`, [c.sessionId])[0]?.values.length ?? 0) > 0;
-  if (exists) {
-    issues.push({
-      lineNo: c.lineNo,
-      reason: 'owned_by_other_log',
-      message: `セッション ${c.sessionId} の振り返りは log.md 以外で手動訂正済みのため、このファイルからは入れません`,
-      retry: false,
-    });
-    return;
-  }
-  issues.push({
-    lineNo: c.lineNo,
-    reason: 'unknown_flight_session',
-    message: `セッション ${c.sessionId} の振り返りがまだありません`,
-    retry: true,
-  });
-}

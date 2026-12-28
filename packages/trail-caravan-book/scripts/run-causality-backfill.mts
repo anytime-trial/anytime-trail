@@ -1,6 +1,5 @@
 /**
- * caravan_bug_fixes 因果 3 列（body_excerpt / root_cause_episode_id /
- * introduced_commit_sha）の operator 駆動バックフィル（spec memory-core §6.7）。
+ * caravan_bug_fixes 因果 2 列（body_excerpt / introduced_commit_sha）の operator 駆動バックフィル（spec memory-core §6.7）。
  *
  * 冪等。実行前に DB バックアップを推奨:
  *   cp <TRAIL_HOME>/db/caravan-book.db <TRAIL_HOME>/db/caravan-book.db.before-causality

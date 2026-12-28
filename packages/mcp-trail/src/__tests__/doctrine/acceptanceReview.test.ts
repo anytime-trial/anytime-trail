@@ -30,7 +30,6 @@ function judgmentView(overrides: Partial<DoctrineJudgmentView> = {}): DoctrineJu
     decidedAt: '2026-08-02T01:05:00.000Z',
     delegatedAt: null,
     underspecifiedPoints: [],
-    pointResolutions: [],
     parseError: null,
     instructionId: null,
     toolName: null,
@@ -216,7 +215,7 @@ describe('buildAcceptanceReview', () => {
     expect(review.markdown).toContain('（代行後の監査）');
   });
 
-  it('解消済みの論点は回答を併記し、未解消の論点と区別して表示する（DCT-19）', () => {
+  it('指示から定まらない論点は、回答の有無を区別せずに並べる', () => {
     const review = build({
       sessionId: 'session-1',
       judgments: [
@@ -226,16 +225,15 @@ describe('buildAcceptanceReview', () => {
           humanDecision: null,
           decidedAt: null,
           underspecifiedPoints: ['論点A', '論点B'],
-          pointResolutions: [
-            { point: '論点A', answer: '回答A', resolvedAt: '2026-08-15T00:00:00.000Z' },
-          ],
         }),
       ],
       diff: diffSummary(),
     });
 
-    expect(review.markdown).toContain('指示から定まらない論点（解消済み）: 論点A — 回答: 回答A');
-    expect(review.markdown).toContain('指示から定まらない論点（未解消）: 論点B');
+    expect(review.markdown).toContain('指示から定まらない論点: 論点A');
+    expect(review.markdown).toContain('指示から定まらない論点: 論点B');
+    expect(review.markdown).not.toContain('解消済み');
+    expect(review.markdown).not.toContain('未解消');
   });
 
   it('ゲート未評価は delegable として扱わず「未評価」と表示する', () => {

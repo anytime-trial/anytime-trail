@@ -20,22 +20,10 @@ function release(tag: string, hasGraph: boolean) {
   return { tag, releasedAt: `2026-08-0${tag.length}T00:00:00.000Z`, hasGraph };
 }
 
-function commit(sha: string, hasGraph: boolean) {
-  return {
-    sha,
-    shortSha: sha.slice(0, 7),
-    committedAt: '2026-08-04T00:00:00.000Z',
-    subject: `subject ${sha}`,
-    hasGraph,
-  };
-}
-
 describe('buildPlaybackList', () => {
-  it('リリース粒度では在庫のある目盛りだけを並べ、末尾に「現在」を置く', () => {
+  it('在庫のある目盛りだけを並べ、末尾に「現在」を置く', () => {
     const list = buildPlaybackList({
-      granularity: 'release',
       releases: [release('v1', true), release('v22', false), release('v333', true)],
-      commits: [],
       currentId: CURRENT,
       currentLabel: '現在',
     });
@@ -44,11 +32,9 @@ describe('buildPlaybackList', () => {
     expect(list.ticks.map((t) => t.label)).toEqual(['v1', 'v333', '現在']);
   });
 
-  it('リリース粒度の除外件数は在庫の無い目盛りの数である', () => {
+  it('除外件数は在庫の無い目盛りの数である', () => {
     const list = buildPlaybackList({
-      granularity: 'release',
       releases: [release('v1', true), release('v22', false), release('v333', false)],
-      commits: [],
       currentId: CURRENT,
       currentLabel: '現在',
     });
@@ -56,25 +42,9 @@ describe('buildPlaybackList', () => {
     expect(list.skipped).toBe(2);
   });
 
-  it('コミット粒度では在庫のあるコミットだけを短縮 SHA のラベルで並べ、「現在」を置かない', () => {
+  it('在庫が 1 件も無くても「現在」だけは残る', () => {
     const list = buildPlaybackList({
-      granularity: 'commit',
-      releases: [release('v1', true)],
-      commits: [commit('aaaaaaaabbbb', true), commit('ccccccccdddd', false), commit('eeeeeeeeffff', true)],
-      currentId: CURRENT,
-      currentLabel: '現在',
-    });
-
-    expect(list.ticks.map((t) => t.id)).toEqual(['aaaaaaaabbbb', 'eeeeeeeeffff']);
-    expect(list.ticks.map((t) => t.label)).toEqual(['aaaaaaa', 'eeeeeee']);
-    expect(list.skipped).toBe(1);
-  });
-
-  it('在庫が 1 件も無いリリース粒度でも「現在」だけは残る', () => {
-    const list = buildPlaybackList({
-      granularity: 'release',
       releases: [release('v1', false)],
-      commits: [],
       currentId: CURRENT,
       currentLabel: '現在',
     });

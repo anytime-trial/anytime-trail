@@ -14,8 +14,8 @@ import type {
  * trail-caravan-book ingest パイプラインをホストする長寿命サービス。
  *
  * BaseRunner を継承し、共通の pause/resume/state/ticks/lastRunAt ロジックは
- * 基底から受け継ぐ。trail-caravan-book 固有の処理 (caravan_entities 行単位の埋め込み・
- * FTS index 再構築 等) を `runImpl(reason)` で実装する。
+ * 基底から受け継ぐ。trail-caravan-book 固有の処理 (不具合履歴と判断ログの取り込み) を
+ * `runImpl(reason)` で実装する。
  *
  * 既存の `createCaravanBookRunner().runAfterImport()` 本体は `pipelineRunner`
  * オプションに注入される。省略時はパッケージ内デフォルトを使用する。
@@ -47,7 +47,6 @@ export class CaravanBookService extends BaseRunner {
       nativeBinding: this.serviceOpts.nativeBinding,
       gitRoot: this.serviceOpts.gitRoot,
       docsRoot: this.serviceOpts.docsRoot,
-      workspaceScopeMode: this.serviceOpts.workspaceScopeMode,
       backupGenerations: this.serviceOpts.backupGenerations,
       backupIntervalDays: this.serviceOpts.backupIntervalDays,
     };
@@ -56,7 +55,7 @@ export class CaravanBookService extends BaseRunner {
   /**
    * LEP Wave 3 用に、scope 単位で実行できる {@link CaravanDbSession} を open する。
    *
-   * 5 個の memory analyzer がこの 1 セッションを共有して各 scope メソッドを呼ぶ。
+   * 2 個の memory analyzer がこの 1 セッションを共有して各 scope メソッドを呼ぶ。
    * activity.db 不在時は `null` を返す。終了時は呼び出し側で `session.close()` する。
    * 重い依存 (better-sqlite3) を eager load しないため遅延 require する。
    */
@@ -70,6 +69,7 @@ export class CaravanBookService extends BaseRunner {
   private buildPipelineLogger(): PipelineLogger {
     return {
       info: (msg: string) => this.log(`[INFO] ${msg}`),
+      warn: (msg: string) => this.log(`[WARN] ${msg}`),
       error: (msg: string, err?: unknown) => {
         const nonErrorSuffix = err === undefined ? '' : '\n' + describeUnknown(err);
         const errSuffix = err instanceof Error

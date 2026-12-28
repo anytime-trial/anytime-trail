@@ -3,8 +3,6 @@ import type {
   C4Model,
   C4ReleaseEntry,
   ComplexityMatrix,
-  CoverageDiffMatrix,
-  CoverageMatrix,
   DocLink,
   DsmMatrix,
   FeatureMatrix,
@@ -66,16 +64,6 @@ export interface WsAnalysisProgressMessage {
 export interface WsDocLinksMessage {
   type: 'doc-links-updated';
   docLinks: DocLink[];
-}
-
-export interface WsCoverageMessage {
-  type: 'coverage-updated';
-  coverageMatrix: CoverageMatrix;
-}
-
-export interface WsCoverageDiffMessage {
-  type: 'coverage-diff-updated';
-  coverageDiff: CoverageDiffMatrix;
 }
 
 export interface WsComplexityMessage {
@@ -163,18 +151,6 @@ export function isWsDocLinksMessage(v: unknown): v is WsDocLinksMessage {
   return obj.type === 'doc-links-updated' && Array.isArray(obj.docLinks);
 }
 
-export function isWsCoverageMessage(v: unknown): v is WsCoverageMessage {
-  if (typeof v !== 'object' || v === null) return false;
-  const obj = v as Record<string, unknown>;
-  return obj.type === 'coverage-updated' && 'coverageMatrix' in obj;
-}
-
-export function isWsCoverageDiffMessage(v: unknown): v is WsCoverageDiffMessage {
-  if (typeof v !== 'object' || v === null) return false;
-  const obj = v as Record<string, unknown>;
-  return obj.type === 'coverage-diff-updated' && 'coverageDiff' in obj;
-}
-
 export function isWsComplexityMessage(v: unknown): v is WsComplexityMessage {
   if (typeof v !== 'object' || v === null) return false;
   const obj = v as Record<string, unknown>;
@@ -223,18 +199,6 @@ export async function readJson(res: Response | null): Promise<unknown> {
   }
 }
 
-/** `/api/c4/coverage` の応答。形が違えば両方 null。 */
-export function parseCoveragePayload(json: unknown): {
-  coverageMatrix: CoverageMatrix | null;
-  coverageDiff: CoverageDiffMatrix | null;
-} {
-  const cov = (json && typeof json === 'object' ? json : {}) as {
-    coverageMatrix?: CoverageMatrix | null;
-    coverageDiff?: CoverageDiffMatrix | null;
-  };
-  return { coverageMatrix: cov.coverageMatrix ?? null, coverageDiff: cov.coverageDiff ?? null };
-}
-
 /** `/api/docs-index` の応答。形が違えば null（呼び出し側は、いまの一覧を残す）。 */
 export function parseDocsPayload(json: unknown): readonly DocLink[] | null {
   if (!json || typeof json !== 'object' || !('docs' in json) || !Array.isArray(json.docs)) return null;
@@ -257,13 +221,12 @@ export function parseReleasesPayload(json: unknown): C4ReleaseEntry[] | null {
 export interface C4InitialPayloads {
   readonly modelJson: unknown;
   readonly dsmJson: unknown;
-  readonly covJson: unknown;
   readonly complexityJson: unknown;
   readonly docsJson: unknown;
   readonly releasesRes: Response | null;
 }
 
-/** C4 画面の初期表示に要る 6 本を並列で取る。取れなかったものは null にする。 */
+/** C4 画面の初期表示に要る 5 本を並列で取る。取れなかったものは null にする。 */
 export async function fetchC4InitialPayloads(
   serverUrl: string,
   selectedRelease: string,
@@ -275,17 +238,16 @@ export async function fetchC4InitialPayloads(
   const releaseQuery = `?release=${encodeURIComponent(selectedRelease)}${repoSuffix}`;
   const repoQuery = selectedRepo ? `?repo=${repo}` : '';
   const get = (path: string): Promise<Response | null> => fetch(`${serverUrl}${path}`, { signal }).catch(() => null);
-  const [modelRes, dsmRes, covRes, complexityRes, releasesRes, docsRes] = await Promise.all([
+  const [modelRes, dsmRes, complexityRes, releasesRes, docsRes] = await Promise.all([
     get(`/api/c4/model${releaseQuery}`),
     get(`/api/c4/dsm${releaseQuery}`),
-    get(`/api/c4/coverage${releaseQuery}`),
     // Complexity は累積指標のため release パラメータは送らない
     get(`/api/c4/complexity${repoQuery}`),
     get('/api/c4/releases'),
     get(`/api/docs-index${repoQuery}`),
   ]);
-  const [modelJson, dsmJson, covJson, complexityJson, docsJson] = await Promise.all(
-    [modelRes, dsmRes, covRes, complexityRes, docsRes].map(readJson),
+  const [modelJson, dsmJson, complexityJson, docsJson] = await Promise.all(
+    [modelRes, dsmRes, complexityRes, docsRes].map(readJson),
   );
-  return { modelJson, dsmJson, covJson, complexityJson, docsJson, releasesRes };
+  return { modelJson, dsmJson, complexityJson, docsJson, releasesRes };
 }

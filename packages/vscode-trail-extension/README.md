@@ -49,20 +49,7 @@ This document introduces the **currently available features** by functional area
 **How to use:** `Ctrl+Shift+P` → `C4: Analyze Code` to launch the browser viewer.
 
 
-## 3. Quality Visibility (Coverage Integration)
-
-**Vision:** Surface untested or quality-degraded areas on the structure map and prompt the AI to fix them.
-
-**What you can do today:**
-
-- Overlay coverage on the C4 diagram to spot under-tested modules at a glance
-- Compare against coverage at release time to track changes
-
-**How to use:** Run coverage-enabled tests in each package to generate `packages/<package-name>/coverage/coverage-summary.json` (for Jest: `--coverage --coverageReporters=json-summary`).\
-This file is picked up automatically during analysis and reflected on the C4 diagram. No path configuration is required.
-
-
-## 4. Visual Communication (moved to the Anytime Agent extension)
+## 3. Visual Communication (moved to the Anytime Agent extension)
 
 The Note panel and the `/anytime-note` integration moved to the
 **Anytime Agent** VS Code extension (`anytime-trial.anytime-agent`).
@@ -71,7 +58,7 @@ Existing notes under `.anytime/notes/` and the `.claude/skills/anytime-note/`
 skill are reused as-is.
 
 
-## 5. Claude Code Integration (Skills & Hooks)
+## 4. Claude Code Integration (Skills & Hooks)
 
 When the extension activates, it places Trail's Claude Code skills into the workspace's `.claude/skills/`.
 
@@ -90,7 +77,7 @@ When the extension activates, it places Trail's Claude Code skills into the work
 > extension, so install it alongside this extension to see them.
 
 
-## 6. Repository Analysis Procedure
+## 5. Repository Analysis Procedure
 
 This section walks through the end-to-end procedure for analyzing the C4 architecture diagram and code graph of the workspace currently open in VS Code, then categorizing each community with an AI-generated summary.
 
@@ -115,7 +102,7 @@ This section walks through the end-to-end procedure for analyzing the C4 archite
 > The AI summarization in Step 2 sends data to an external API (Anthropic). Before using on confidential repositories, confirm that transmitting code structure information such as file paths and module names externally is acceptable.
 
 
-## 7. Main Commands
+## 6. Main Commands
 
 Run these from the command palette (`Ctrl+Shift+P`).
 
@@ -125,13 +112,11 @@ Run these from the command palette (`Ctrl+Shift+P`).
 | `Anytime Trail: Analyze Code (Pick Tsconfig)` | Choose which `tsconfig.json` to analyze via QuickPick |
 | `Anytime Trail: Open Trail Viewer` | Open Trail Viewer in the browser |
 | `Anytime Trail: Analyze All Data` | Run the AnalyzeAll pipeline (requires `analyzeAll.enabled`) |
-| `Anytime Trail: Record Safe Point` / `Rollback to Safe Point` | Record HEAD as a safe point, and restore it via a recovery branch |
 | `Anytime Trail: Restore Knowledge Base Snapshot` | Restore the entire `activity.db` from a snapshot |
-| `Anytime Trail: Rebuild CaravanBook Index` | Rebuild the trail-caravan-book index |
 | `Anytime Trail: Register MCP Server` | Write `mcp-trail` to `.mcp.json` |
 
 
-## 8. Configuration
+## 7. Configuration
 
 | Key | Default | Description |
 | --- | --- | --- |
@@ -145,6 +130,6 @@ Run these from the command palette (`Ctrl+Shift+P`).
 > not by VS Code settings but by `database.storagePath` in `lep.json` (default `.anytime/trail/db`). In
 > the default configuration, this resolves to `<workspace>/.anytime/trail/db/activity.db`.
 
-## 9. License
+## 8. License
 
 [MIT](https://github.com/anytime-trial/anytime-markdown/blob/master/LICENSE)

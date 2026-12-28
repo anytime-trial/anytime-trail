@@ -103,10 +103,6 @@ export class SyncService {
       const keep = new Set(releases.flatMap((r) => (r.release_id == null ? [] : [r.release_id])));
       await this.store.unsafePruneReleases(keep);
       await this.store.upsertReleases(releases);
-      await this.forEachIsolated('activity_release_files', releases, (r) => `release ${r.tag}`, async (release) => {
-        const files = this.trailDb.getReleaseFiles(release.tag);
-        if (files.length > 0) await this.store.upsertReleaseFiles(files);
-      });
     }, 'Failed to sync releases');
 
     errors += await this.syncStep(null, onProgress, async () => {
@@ -121,18 +117,6 @@ export class SyncService {
     errors += await this.syncStep(null, onProgress, async () => {
       await this.syncReleaseGraphs(onProgress);
     }, 'Failed to sync release TrailGraphs');
-
-    errors += await this.syncStep('Syncing current coverage...', onProgress, async () => {
-      const rows = this.trailDb.getAllCurrentCoverage();
-      await this.store.unsafeClearCurrentCoverage();
-      if (rows.length > 0) await this.store.upsertCurrentCoverage(rows);
-    }, 'Failed to sync current coverage');
-
-    errors += await this.syncStep('Syncing release coverage...', onProgress, async () => {
-      const rows = this.trailDb.getAllReleaseCoverage();
-      await this.store.unsafeClearReleaseCoverage();
-      if (rows.length > 0) await this.store.upsertReleaseCoverage(rows);
-    }, 'Failed to sync release coverage');
 
     errors += await this.syncStep('Syncing current code graphs...', onProgress, async () => {
       const graphRows = this.trailDb.getAllCurrentCodeGraphRaws();
@@ -149,18 +133,6 @@ export class SyncService {
       if (releaseGraphRows.length > 0) await this.store.upsertReleaseCodeGraphs(releaseGraphRows);
       if (releaseCommunityRows.length > 0) await this.store.upsertReleaseCodeGraphCommunities(releaseCommunityRows);
     }, 'Failed to sync release code graphs');
-
-    errors += await this.syncStep('Syncing current file analysis...', onProgress, async () => {
-      const rows = this.trailDb.getAllCurrentFileAnalysis();
-      await this.store.unsafeClearCurrentFileAnalysis();
-      if (rows.length > 0) await this.store.upsertCurrentFileAnalysis(rows);
-    }, 'Failed to sync current file analysis');
-
-    errors += await this.syncStep('Syncing current function analysis...', onProgress, async () => {
-      const rows = this.trailDb.getAllCurrentFunctionAnalysis();
-      await this.store.unsafeClearCurrentFunctionAnalysis();
-      if (rows.length > 0) await this.store.upsertCurrentFunctionAnalysis(rows);
-    }, 'Failed to sync current function analysis');
 
     // Phase 5d/5e: messages の wash-away & insert 完了後に Materialized View を並列 refresh する。
     // CONCURRENTLY refresh のため import 中もアプリは古いデータで動作可能。

@@ -354,13 +354,6 @@ describe('DISCOVERY tools: probe alive → HTTP', () => {
     expect(spy).toHaveBeenCalledWith(SERVER_URL, 'a.ts', MOCK_REPO);
   });
 
-  test('get_important_files → httpClient.getFileAnalysis', async () => {
-    const spy = jest.spyOn(httpClient, 'getFileAnalysis')
-      .mockResolvedValue({ entries: [], elementMatrix: {} });
-    await route('get_important_files', { limit: 10 }, BASE_OPTS);
-    expect(spy).toHaveBeenCalledWith(SERVER_URL, MOCK_REPO);
-  });
-
   test('probe dead → throws helpful error', async () => {
     jest.spyOn(probe, 'probeServerAlive').mockResolvedValue(false);
     await expect(route('get_code_dependencies', { nodeId: 'a.ts' }, BASE_OPTS))
@@ -372,10 +365,10 @@ describe('DISCOVERY tools: probe alive → HTTP', () => {
     const saved = process.env.TRAIL_REPO_NAME;
     delete process.env.TRAIL_REPO_NAME;
     try {
-      const spy = jest.spyOn(httpClient, 'getFileAnalysis')
-        .mockResolvedValue({ entries: [], elementMatrix: {} });
-      await route('get_important_files', {}, { serverUrl: SERVER_URL, workspacePath: '/x/anytime-markdown' });
-      expect(spy).toHaveBeenCalledWith(SERVER_URL, 'anytime-markdown');
+      const spy = jest.spyOn(httpClient, 'getCodeGraphExplain')
+        .mockResolvedValue({ node: { id: 'a.ts' }, incoming: [], outgoing: [] });
+      await route('get_code_dependencies', { nodeId: 'a.ts' }, { serverUrl: SERVER_URL, workspacePath: '/x/anytime-markdown' });
+      expect(spy).toHaveBeenCalledWith(SERVER_URL, 'a.ts', 'anytime-markdown');
     } finally {
       if (saved === undefined) delete process.env.TRAIL_REPO_NAME;
       else process.env.TRAIL_REPO_NAME = saved;

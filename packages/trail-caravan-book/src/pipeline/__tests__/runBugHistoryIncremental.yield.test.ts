@@ -6,20 +6,14 @@ import type { CaravanDbConnection } from '../../db/connection/types';
 jest.mock('../../ingest/bug-history/parseFixCommit', () => ({
   parseFixCommit: jest.fn(() => ({ package: 'pkg', category: 'logic', subject_summary: 's' })),
 }));
-jest.mock('../../ingest/bug-history/buildBugEntity', () => ({
-  buildBugEntity: jest.fn(() => ({})),
-}));
-jest.mock('../../ingest/bug-history/linkAffectedFiles', () => ({
-  linkAffectedFiles: jest.fn(() => ({ edges_inserted: 0, file_paths: [] })),
+jest.mock('../../ingest/bug-history/readAffectedFilePaths', () => ({
+  readAffectedFilePaths: jest.fn(() => []),
 }));
 jest.mock('../../ingest/bug-history/inferIntroducedBy', () => ({
-  inferIntroducedBy: jest.fn(() => ({ edges_inserted: 0, introduced_commit_sha: null })),
+  inferIntroducedBy: jest.fn(() => ({ introduced_commit_sha: null })),
 }));
 jest.mock('../../ingest/bug-history/persist', () => ({
-  upsertBugEntity: jest.fn(),
-  upsertCommitEntity: jest.fn(() => 'commitId'),
   upsertBugFix: jest.fn(),
-  insertFixesEdge: jest.fn(() => true),
 }));
 jest.mock('../../canonical/entityId', () => ({
   entityId: jest.fn((kind: string, sha: string) => `${kind}:${sha}`),
@@ -45,14 +39,14 @@ function makeDb(rowCount: number): CaravanDbConnection {
   }));
   return {
     prepare: (sql: string) => {
-      if (sql.includes('caravan_pipeline_state')) {
+      if (sql.includes('MAX(committed_at)')) {
         return {
-          get: () => ({ last_processed_at: '1970-01-01T00:00:00.000Z' }),
+          get: () => ({ last: null }),
           free: () => undefined,
         };
       }
       return {
-        // stmt.iterate(repoName, lastProcessedAt) は引数を無視して全 fake 行を返す。
+        // stmt.iterate(repoName, resumeFrom) は引数を無視して全 fake 行を返す。
         iterate: function* iterate() {
           yield* rows;
         },

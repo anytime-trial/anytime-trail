@@ -2,19 +2,12 @@ import type {
   BoundaryInfo,
   C4Model,
   C4ReleaseEntry,
-  CentralityMatrix,
   ComplexityMatrix,
-  CoverageDiffMatrix,
-  CoverageMatrix,
   DocLink,
   DsmMatrix,
   FeatureMatrix,
-  ImportanceMatrix,
-  RoleMatrix,
 } from '@anytime-markdown/trail-activity/c4';
 
-import type { FileAnalysisApiEntry } from '../hooks/fetchFileAnalysisApi';
-import type { FunctionAnalysisApiEntry } from '../hooks/fetchFunctionAnalysisApi';
 
 export interface C4ViewerCoreProps {
   readonly isDark?: boolean;
@@ -22,15 +15,7 @@ export interface C4ViewerCoreProps {
   readonly boundaries: readonly BoundaryInfo[];
   readonly featureMatrix: FeatureMatrix | null;
   readonly dsmMatrix: DsmMatrix | null;
-  readonly coverageMatrix: CoverageMatrix | null;
-  readonly coverageDiff: CoverageDiffMatrix | null;
   readonly complexityMatrix?: ComplexityMatrix | null;
-  readonly importanceMatrix?: ImportanceMatrix | null;
-  readonly deadCodeMatrix?: Record<string, number> | null;
-  readonly centralityMatrix?: CentralityMatrix | null;
-  readonly roleMatrix?: RoleMatrix | null;
-  readonly fileAnalysisEntries?: readonly FileAnalysisApiEntry[];
-  readonly functionAnalysisEntries?: readonly FunctionAnalysisApiEntry[];
   readonly docLinks?: readonly DocLink[];
   readonly connected?: boolean;
   readonly analysisProgress?: { phase: string; percent: number } | null;

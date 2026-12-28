@@ -1,7 +1,7 @@
 import { interpretEntry } from '../interpretEntry';
 import type { JudgmentLogChild, JudgmentLogLabel } from '../types';
 
-// 構造を持つラベル（承認・drift 解決・レビュー対処・緊急操作・振り返り訂正）の解釈（spec §2.2・§2.3）
+// 構造を持つラベル（承認・レビュー対処）の解釈（spec §2.2・§2.3）
 
 function child(key: string, value: string, lineNo = 10): JudgmentLogChild {
   return { key, value, lineNo };
@@ -348,22 +348,8 @@ describe('interpretEntry: 承認の判断の材料と成果物版', () => {
 });
 
 describe('interpretEntry: drift 解決', () => {
-  it.each([
-    ['#drift-01 是正。理由: 直した', 'fixed'],
-    ['#abc123 逸脱受容。理由: 意図した', 'accepted_deviation'],
-  ])('%s', (body, kind) => {
-    const r = run('drift 解決', body);
-    expect(r.warnings).toEqual([]);
-    expect(r.detail).toEqual({
-      kind: 'drift_resolution',
-      driftId: body.slice(1, body.indexOf(' ')),
-      resolutionKind: kind,
-      reason: body.slice(body.indexOf('理由: ') + 4),
-    });
-  });
-
-  it.each(['drift-01 是正。理由: x', '#d 直した。理由: x', '#d 是正', '#d 是正。理由: '])('書式外は invalid: %s', (body) => {
-    expect(run('drift 解決', body).detail.kind).toBe('invalid');
+  it.each(['#drift-01 是正。理由: 直した', '設計書を直した'])('判断の記録として残し、書式を問わない: %s', (body) => {
+    expect(run('drift 解決', body)).toEqual({ detail: { kind: 'note', label: 'drift 解決', review: null }, warnings: [] });
   });
 });
 
@@ -382,46 +368,15 @@ describe('interpretEntry: レビュー対処', () => {
 });
 
 describe('interpretEntry: 緊急操作', () => {
-  it.each([
-    ['rollback_executed 2026-12-21 12:30。理由: 壊れた', '2026-12-21T12:30:00.000Z'],
-    ['kill_switch_on 2026-12-21T12:30:05Z。理由: 暴走', '2026-12-21T12:30:05.000Z'],
-    ['kill_switch_off 2026-12-21T12:30:05.123Z。理由: 復旧', '2026-12-21T12:30:05.123Z'],
-  ])('%s', (body, at) => {
+  it.each(['rollback_executed 2026-12-21 12:30。理由: 壊れた', '復旧ブランチへ切り替えた'])('書式を問わず記録として読む: %s', (body) => {
     const r = run('緊急操作', body);
-    expect(r.detail).toMatchObject({ kind: 'emergency', occurredAt: at });
+    expect(r.detail).toEqual({ kind: 'note', label: '緊急操作', review: null });
+    expect(r.warnings).toEqual([]);
   });
-
-  it.each(['explode 2026-12-21 12:30。理由: x', 'rollback_executed 昨日。理由: x', 'rollback_executed 2026-12-21 12:30'])(
-    '書式外は invalid: %s',
-    (body) => {
-      expect(run('緊急操作', body).detail.kind).toBe('invalid');
-    },
-  );
 });
 
 describe('interpretEntry: 振り返り訂正', () => {
-  it('結果を outcome に写し、タグとメモを読む', () => {
-    const sid = '8156d790-91b4-4ea6-9e67-4eb8e3349dcf';
-    const r = run('振り返り訂正', `${sid} 結果=failed`, [child('タグ', 'a, b ,, c'), child('メモ', '本文')]);
-    expect(r.warnings).toEqual([]);
-    expect(r.detail).toEqual({
-      kind: 'flight_review_correction',
-      sessionId: sid,
-      outcome: 'unachieved',
-      tags: ['a', 'b', 'c'],
-      notes: '本文',
-    });
-  });
-
-  it.each([
-    ['success', 'achieved'],
-    ['partial', 'partial'],
-  ])('%s → %s、タグ・メモは省ける', (result, outcome) => {
-    const r = run('振り返り訂正', `8156d790-91b4-4ea6-9e67-4eb8e3349dcf 結果=${result}`);
-    expect(r.detail).toMatchObject({ outcome, tags: [], notes: null });
-  });
-
-  it.each(['x 結果=success', '8156d790-91b4-4ea6-9e67-4eb8e3349dcf 結果=ok'])('書式外は invalid: %s', (body) => {
-    expect(run('振り返り訂正', body).detail.kind).toBe('invalid');
+  it.each(['8156d790-91b4-4ea6-9e67-4eb8e3349dcf 結果=failed', '自由な文'])('反映先が無いので、書式を問わず記録として読む: %s', (body) => {
+    expect(run('振り返り訂正', body)).toEqual({ detail: { kind: 'note', label: '振り返り訂正', review: null }, warnings: [] });
   });
 });

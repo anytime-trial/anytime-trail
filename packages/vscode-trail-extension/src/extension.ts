@@ -13,7 +13,6 @@ import {
 	loadLepConfig,
 	migrateConfigJsonIntoLepJson,
 	resolveExcludeRoot,
-	resolveGitHubSource,
 	resolveWorkspaceConfigPath,
 } from '@anytime-markdown/trail-server/config';
 // AnalyzeAllRunner / CaravanBookService / TrailDataServer / CodeGraphService は
@@ -33,11 +32,10 @@ import {
 import * as vscode from 'vscode';
 
 import { registerMcpRegistrationCommand, reconcileMcpServerRegistration } from './commands/mcpRegistrationCommand';
-import { registerEmergencyCommands } from './commands/emergencyCommands';
 import { registerNoWorkspaceFallback } from './noWorkspaceFallback';
 import { resolveInside, resolveInsideAny } from './utils/pathContainment';
 import { settleWithin } from './utils/settleWithin';
-import { logIntegrityAlerts, notifyKbShrink, registerKbSnapshotCommands } from './commands/kbSnapshotCommands';
+import { flushPendingRestoreLogs, logIntegrityAlerts, notifyKbShrink, registerKbSnapshotCommands } from './commands/kbSnapshotCommands';
 import { removeTrailHooks } from './hooks/removeTrailHooks';
 import { McpTrailServerProvider } from './providers/McpTrailServerProvider';
 import { PipelineProvider } from './providers/PipelineProvider';
@@ -252,14 +250,13 @@ export async function activate(context: vscode.ExtensionContext) {
 		return;
 	}
 
-	// LEP 設定 (lep.json) — 唯一の設定ソース (設計書 13 章)。storagePath / docsPath /
-	// logs.minLevel も lep.json に集約したため、TrailDatabase 構築・docsPath 適用・
-	// DaemonSinkLogger より前にロードする。旧 config.json は migrateConfigJsonIntoLepJson
+	// LEP 設定 (lep.json) — 唯一の設定ソース (設計書 13 章)。storagePath / docsPath も
+	// lep.json に集約したため、TrailDatabase 構築・docsPath 適用より前にロードする。
+	// 旧 config.json は migrateConfigJsonIntoLepJson
 	// で一度きり lep.json へ移行し、以後読まない。
 	const lepLogger = { warn: (m: string) => TrailLogger.warn(m), info: (m: string) => TrailLogger.info(m) };
 	let lepConfig: LepConfig = DEFAULT_LEP_CONFIG;
 	let lepDisabledAnalyzers: readonly string[] = [];
-	let githubPrReview: SerializableAnalyzeAllConfig['githubPrReview'];
 	if (wsRootForDb) {
 		try {
 			// 旧 config.json → lep.json 一度きり移行 (欠落セクションのみ gap-fill、完了後 rename)。
@@ -289,19 +286,6 @@ export async function activate(context: vscode.ExtensionContext) {
 			TrailLogger.info(
 				`[LepConfig] lep.json stage=${lep.config.stage} (loaded ${lep.loadedPaths.length} file(s))`,
 			);
-
-			// 新ソース参照実装 (Step 4b): GitHub PR review。opt-in (sources.github.enabled)。
-			const ghSource = resolveGitHubSource(lep.config);
-			if (ghSource.enabled) {
-				githubPrReview = {
-					token: ghSource.token,
-					since: ghSource.since,
-					maxPrs: ghSource.maxPrs,
-				};
-				TrailLogger.info(
-					`[LepConfig] GitHub PR review source enabled (hasToken=${Boolean(ghSource.token)})`,
-				);
-			}
 		} catch (err) {
 			// version / stage 不正 (LepConfigError) は起動を止めず warn に留め、既定の lep.json 設定で
 			// 続行する (extension の activate を壊さないため)。
@@ -362,7 +346,6 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	// CaravanBook output channel + native binding paths are needed by:
 	//   - CaravanBookService (ingest pipeline ホスト)
-	//   - 全文索引の再構築 (RebuildScheduler)
 	// なので拡張側の責務として早期に解決しておく。
 	const caravanBookOutputChannel = vscode.window.createOutputChannel('CaravanBook');
 	// パス構成の正本は trail-db の resolveBundledNativeBinding。実在しなければ undefined を配り、
@@ -375,7 +358,7 @@ export async function activate(context: vscode.ExtensionContext) {
 		.getConfiguration('anytimeTrail.daemon')
 		.get<boolean>('useExternalDaemon', false);
 	const daemonConnection = createDaemonConnection({
-		minLevel: lepConfig.logs.minLevel,
+		onConnected: () => flushPendingRestoreLogs(context.workspaceState),
 	});
 	context.subscriptions.push(daemonConnection);
 
@@ -398,7 +381,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	// service を起動する (TrailPanel が local server URL を使うのと同じ paradigm)。
 	const hostCaravanBookLocally = !(useExternalDaemon && externalDaemonInfo);
 	if (hostCaravanBookLocally && dbStorageDir && wsRootForDb) {
-		// CaravanBookService / RebuildScheduler は trail-daemon child process が
+		// CaravanBookService は trail-daemon child process が
 		// AnalyzeAllRunner と一体構築する (startHttpServer opts で設定を渡す)。
 		// extension 側ではここで instance を作らない (typescript を引かないため)。
 		TrailLogger.info('[CaravanBook] will be hosted by trail-daemon child process (orchestrated by AnalyzeAllRunner)');
@@ -530,8 +513,8 @@ export async function activate(context: vscode.ExtensionContext) {
 		}
 
 		// trail-daemon child process を spawn する。
-		// AnalyzeAllRunner + TrailDataServer + CodeGraphService + LogService +
-		// RebuildScheduler はすべて daemon 内で構築する。extension 側は IPC client のみを使う。
+		// AnalyzeAllRunner + TrailDataServer + CodeGraphService は
+		// すべて daemon 内で構築する。extension 側は IPC client のみを使う。
 		if (!externalDaemonInfo && trailDb && hostCaravanBookLocally && dbStorageDir && wsRootForDb) {
 			const daemonPath = path.join(extensionDistPath, 'trail-daemon.js');
 			trailDaemonHost = new TrailDaemonHost(daemonPath);
@@ -573,10 +556,8 @@ export async function activate(context: vscode.ExtensionContext) {
 					codexSessionsDir: lepConfig.sources.codex.sessionsDir || undefined,
 					stage: lepStage,
 					disabledCaravanAnalyzers: lepDisabledAnalyzers,
-					disabledAggregators: lepDisabledAnalyzers,
 					importAllStatusFilePath: path.join(dbStorageDir, 'importall-phase-status.json'),
 					pipelineStatusFilePath: path.join(dbStorageDir, 'pipeline-status.json'),
-					githubPrReview,
 					caravanBook: hostCaravanBookLocally
 						? {
 								trailDbPath,
@@ -584,7 +565,6 @@ export async function activate(context: vscode.ExtensionContext) {
 								nativeBinding: caravanBookNativeBinding,
 								gitRoot: wsRootForDb,
 								docsRoot: lepConfig.sources.docs.root || undefined,
-								workspaceScopeMode: lepConfig.memory.workspaceScope,
 								backupGenerations,
 								backupIntervalDays,
 							}
@@ -658,9 +638,8 @@ export async function activate(context: vscode.ExtensionContext) {
 			httpClient.onKbShrink(notifyKbShrink);
 			httpClient.onIntegrityAlert(({ alerts }) => logIntegrityAlerts(alerts));
 
-			// daemon 内で TrailDataServer + CodeGraphService + LogService +
-			// RebuildScheduler を起動する。httpReady イベントで URL を受け取る。
-			const rebuildIntervalMin = lepConfig.memory.fts.rebuildIntervalMinutes;
+			// daemon 内で TrailDataServer + CodeGraphService を起動する。
+			// httpReady イベントで URL を受け取る。
 			try {
 				await httpClient.start({
 					distPath: extensionDistPath,
@@ -668,28 +647,11 @@ export async function activate(context: vscode.ExtensionContext) {
 					// activity.db パスを直接渡すことで stage='disabled' でも起動できる (上で導出した定数を共有)。
 					trailDbPath,
 					gitRoot: wsRootForDb,
+					// daemon が起動時に caravan-book.db を作って移行を当てる（mcp-trail は読み取り専用で開く）。
 					caravanDbPath: caravanDbPathForServer,
+					caravanNativeBinding: caravanBookNativeBinding,
 					preferredPort: trailPort,
 					pythonWasmPath: path.join(extensionDistPath, 'wasm', 'tree-sitter-python.wasm'),
-					logService: caravanDbPathForServer
-						? {
-								nativeBinding: caravanBookNativeBinding,
-							}
-						: undefined,
-					rebuildScheduler: caravanDbPathForServer
-						? {
-								caravanDbPath: caravanDbPathForServer,
-								caravanNativeBinding: caravanBookNativeBinding,
-								intervalMs: rebuildIntervalMin * 60 * 1000,
-							}
-						: undefined,
-					// 知識グラフの座標事前計算。実行間隔は daemon 側の既定 (60 分) に任せる。
-					knowledgeGraphLayout: caravanDbPathForServer
-						? {
-								caravanDbPath: caravanDbPathForServer,
-								caravanNativeBinding: caravanBookNativeBinding,
-							}
-						: undefined,
 					docsPath: lepWorkspaceDocsPath || undefined,
 						// lep.json workspace.configPaths を絶対パス化して渡す (categories / metrics を gitRoot 非依存で読む)。
 						configPaths: {
@@ -714,13 +676,6 @@ export async function activate(context: vscode.ExtensionContext) {
 				void vscode.window.showErrorMessage(userMsg);
 			}
 
-			// rebuildIndex コマンドを登録 (daemon IPC 経由で rebuildScheduler.runManual に相当する
-			// 機能は Phase 3-4 以降で追加予定。現時点は UI のみ登録し機能は no-op)。
-			context.subscriptions.push(
-				vscode.commands.registerCommand('anytime-trail.caravanBook.rebuildIndex', () => {
-					void vscode.window.showInformationMessage('CaravanBook index rebuild is managed by the trail-daemon process.');
-				}),
-			);
 		} else if (externalDaemonInfo) {
 			TrailLogger.info('[DaemonClient] Skipping daemon spawn — using external daemon');
 		}
@@ -770,14 +725,14 @@ export async function activate(context: vscode.ExtensionContext) {
 				);
 				const status = await analyzeAllRunner.getStatus();
 				const rawResult = await analyzeAllRunner.getLastImportResult();
-				const result = rawResult as { imported?: number; skipped?: number; commitsResolved?: number; releasesResolved?: number; releasesAnalyzed?: number; coverageImported?: number } | null;
+				const result = rawResult as { imported?: number; skipped?: number; commitsResolved?: number; releasesResolved?: number; releasesAnalyzed?: number } | null;
 				if (status.lastError) {
 					TrailLogger.error(`Trail DB [${repoName}]: import failed - ${status.lastError}`);
 					vscode.window.showWarningMessage(`Trail: refresh failed - ${status.lastError}`);
 				} else if (result) {
 					TrailLogger.info(`Trail DB [${repoName}]: import complete - imported=${result.imported}, skipped=${result.skipped}, commits=${result.commitsResolved}, releases=${result.releasesResolved}, analyzed=${result.releasesAnalyzed}`);
 					vscode.window.showInformationMessage(
-						`Trail: imported ${result.imported} sessions, ${result.commitsResolved} commits linked, ${result.releasesResolved} releases resolved, ${result.releasesAnalyzed} releases analyzed, ${result.coverageImported} coverage entries (${result.skipped} skipped)`,
+						`Trail: imported ${result.imported} sessions, ${result.commitsResolved} commits linked, ${result.releasesResolved} releases resolved, ${result.releasesAnalyzed} releases analyzed (${result.skipped} skipped)`,
 					);
 				} else {
 					TrailLogger.info(`Trail DB [${repoName}]: import complete (no result)`);
@@ -880,12 +835,6 @@ export async function activate(context: vscode.ExtensionContext) {
 			}
 		}),
 	);
-
-	// Emergency Protocol commands (Phase 5 S1): Kill Switch / safe points / rollback
-	registerEmergencyCommands(context, {
-		getWorkspacePath: getEffectiveWorkspacePath,
-		getServerUrl: TrailPanel.getDaemonUrl,
-	});
 
 	// KB Persistence commands (Phase 5 S3): snapshot restore
 	registerKbSnapshotCommands(context, {

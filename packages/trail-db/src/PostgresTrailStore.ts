@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import type { SessionRow, MessageRow, SessionCommitRow, ReleaseFileRow, ReleaseRow } from './TrailDatabase';
+import type { SessionRow, MessageRow, SessionCommitRow, ReleaseRow } from './TrailDatabase';
 import type { IRemoteTrailStore } from './IRemoteTrailStore';
 import { type DbLogger, noopDbLogger } from './DbLogger';
 
@@ -27,7 +27,6 @@ export class PostgresTrailStore implements IRemoteTrailStore {
     // CASCADE により messages / activity_session_commits / activity_session_costs も消える。
     // trail_releases / trail_release_graphs は差分同期のため消さない（不要な release は unsafePruneReleases）。
     await pool.query('DELETE FROM trail_sessions');
-    await pool.query('DELETE FROM trail_release_files');
     await pool.query('DELETE FROM trail_release_features');
     await pool.query('DELETE FROM trail_daily_counts');
     await pool.query('DELETE FROM trail_current_graphs');
@@ -252,21 +251,6 @@ export class PostgresTrailStore implements IRemoteTrailStore {
     }
   }
 
-  async upsertReleaseFiles(rows: readonly ReleaseFileRow[]): Promise<void> {
-    if (rows.length === 0) return;
-    const pool = this.ensurePool();
-    for (const r of rows) {
-      await pool.query(
-        `INSERT INTO trail_release_files (release_id, file_path, lines_added, lines_deleted, change_type)
-        VALUES ($1, $2, $3, $4, $5)
-        ON CONFLICT (release_id, file_path) DO UPDATE SET
-          lines_added = EXCLUDED.lines_added, lines_deleted = EXCLUDED.lines_deleted,
-          change_type = EXCLUDED.change_type`,
-        [r.release_id ?? 0, r.file_path, r.lines_added, r.lines_deleted, r.change_type],
-      );
-    }
-  }
-
   async upsertSessionCosts(sessionId: string, costs: readonly {
     model: string;
     input_tokens: number;
@@ -458,14 +442,6 @@ export class PostgresTrailStore implements IRemoteTrailStore {
     }
   }
 
-  async unsafeClearCurrentCoverage(): Promise<never> { throw new Error('PostgresTrailStore.unsafeClearCurrentCoverage not implemented'); }
-  async upsertCurrentCoverage(): Promise<never> { throw new Error('PostgresTrailStore.upsertCurrentCoverage not implemented'); }
-  async unsafeClearReleaseCoverage(): Promise<never> { throw new Error('PostgresTrailStore.unsafeClearReleaseCoverage not implemented'); }
-  async upsertReleaseCoverage(): Promise<never> { throw new Error('PostgresTrailStore.upsertReleaseCoverage not implemented'); }
-  async unsafeClearCurrentFileAnalysis(): Promise<never> { throw new Error('PostgresTrailStore.unsafeClearCurrentFileAnalysis not implemented'); }
-  async upsertCurrentFileAnalysis(): Promise<never> { throw new Error('PostgresTrailStore.upsertCurrentFileAnalysis not implemented'); }
-  async unsafeClearCurrentFunctionAnalysis(): Promise<never> { throw new Error('PostgresTrailStore.unsafeClearCurrentFunctionAnalysis not implemented'); }
-  async upsertCurrentFunctionAnalysis(): Promise<never> { throw new Error('PostgresTrailStore.upsertCurrentFunctionAnalysis not implemented'); }
   async unsafeClearCurrentCodeGraphs(): Promise<never> { throw new Error('PostgresTrailStore.unsafeClearCurrentCodeGraphs not implemented'); }
   async upsertCurrentCodeGraphs(): Promise<never> { throw new Error('PostgresTrailStore.upsertCurrentCodeGraphs not implemented'); }
   async upsertCurrentCodeGraphCommunities(): Promise<never> { throw new Error('PostgresTrailStore.upsertCurrentCodeGraphCommunities not implemented'); }

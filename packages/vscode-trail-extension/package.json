@@ -2,7 +2,7 @@
   "name": "anytime-trail",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "2.4.2",
+  "version": "2.5.0",
   "license": "MIT",
   "publisher": "anytime-trial",
   "repository": {
@@ -59,11 +59,6 @@
     ],
     "commands": [
       {
-        "command": "anytime-trail.caravanBook.rebuildIndex",
-        "title": "%command.caravanBook.rebuildIndex%",
-        "category": "Anytime Trail"
-      },
-      {
         "command": "anytime-trail.analyzeAll.status",
         "title": "%command.analyzeAll.status%",
         "category": "Anytime Trail"
@@ -106,16 +101,6 @@
         "title": "%command.killExtensionHost%",
         "category": "Anytime Trail",
         "icon": "$(debug-stop)"
-      },
-      {
-        "command": "anytime-trail.recordSafePoint",
-        "title": "%command.recordSafePoint%",
-        "category": "Anytime Trail"
-      },
-      {
-        "command": "anytime-trail.rollbackToSafePoint",
-        "title": "%command.rollbackToSafePoint%",
-        "category": "Anytime Trail"
       },
       {
         "command": "anytime-trail.restoreKnowledgeBaseSnapshot",

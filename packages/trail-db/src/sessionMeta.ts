@@ -184,8 +184,7 @@ export const __internal = { deriveRepoNameFromCwd };
  *
  * Why not 主リポジトリ名へのフォールバック: Codex の rollout は `~/.codex/sessions` という
  * ホーム共有の 1 箇所へ全ワークスペース分が混ざって落ちる。帰属が不明な行に主リポジトリ名を
- * 与えると、他プロジェクトのセッションを自リポジトリのものとして数え、
- * `memory.workspaceScope: own` の記憶取込へ他プロジェクトの会話が混入する。
+ * 与えると、他プロジェクトのセッションを自リポジトリのものとして数えてしまう。
  */
 export const CODEX_UNKNOWN_REPO_NAME = 'codex-unknown';
 

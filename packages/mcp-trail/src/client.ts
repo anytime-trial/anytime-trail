@@ -104,8 +104,6 @@ export interface AnalyzeAllResult {
   commitsResolved: number;
   releasesResolved: number;
   releasesAnalyzed: number;
-  coverageImported: number;
-  currentCoverageImported: number;
   messageCommitsBackfilled: number;
   durationMs: number;
 }
@@ -238,18 +236,6 @@ export async function getCodeGraphExplain(
   return request(
     serverUrl,
     `/api/code-graph/explain?id=${encodeURIComponent(nodeId)}&repo=${encodeURIComponent(repoName)}`,
-    'GET',
-  );
-}
-
-/** /api/c4/file-analysis（current tag）の生結果 { entries, elementMatrix }。top-N 射影は呼び出し側。 */
-export async function getFileAnalysis(
-  serverUrl: string,
-  repoName: string,
-): Promise<{ entries: unknown[]; elementMatrix: unknown }> {
-  return request(
-    serverUrl,
-    `/api/c4/file-analysis?repo=${encodeURIComponent(repoName)}&tag=current`,
     'GET',
   );
 }

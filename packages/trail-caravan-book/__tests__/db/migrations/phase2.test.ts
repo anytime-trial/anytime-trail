@@ -2,7 +2,16 @@ import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 import { openCaravanBookDb } from '../../../src/db/connection';
-import { EXPECTED_MIGRATION_COUNTS } from '../../../src/db/migrations/runner';
+import { BetterSqlite3CaravanDb } from '../../../src/db/connection/BetterSqlite3CaravanDb';
+import { EXPECTED_MIGRATION_COUNTS, runMigrations } from '../../../src/db/migrations/runner';
+
+/** 058（知識グラフの廃止）より前の DB。旧い表を使う過去の移行の検証に使う。 */
+function openPre058(): { db: BetterSqlite3CaravanDb; close: () => void } {
+  const db = BetterSqlite3CaravanDb.openInCaravan();
+  db.run('PRAGMA foreign_keys = ON');
+  runMigrations(db, (version) => version < 58);
+  return { db, close: () => db.close() };
+}
 
 function makeTmpDb(): string {
   return path.join(os.tmpdir(), `memory-phase2-${process.pid}-${Date.now()}.db`);
@@ -27,112 +36,8 @@ describe('Phase 2 migration', () => {
     return openCaravanBookDb(tmpDb);
   }
 
-  test('creates caravan_code_facts table', async () => {
-    const { db, close } = await openFresh();
-
-    const tables = db.exec("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name");
-    const names = (tables[0]?.values ?? []).map((r) => r[0] as string);
-
-    expect(names).toContain('caravan_code_facts');
-
-    close();
-  }, 30000);
-
-  test('caravan_code_facts has correct columns', async () => {
-    const { db, close } = await openFresh();
-
-    const cols = db.exec("PRAGMA table_info(caravan_code_facts)");
-    const colNames = (cols[0]?.values ?? []).map((r) => r[1] as string);
-
-    expect(colNames).toContain('id');
-    expect(colNames).toContain('repo_name');
-    expect(colNames).toContain('file_path');
-    expect(colNames).toContain('symbol_path');
-    expect(colNames).toContain('fact_type');
-    expect(colNames).toContain('fact_value');
-    expect(colNames).toContain('line_start');
-    expect(colNames).toContain('line_end');
-    expect(colNames).toContain('commit_sha');
-    expect(colNames).toContain('recorded_at');
-
-    close();
-  }, 30000);
-
-  test('caravan_code_facts CHECK rejects invalid fact_type', async () => {
-    const { db, close } = await openFresh();
-
-    expect(() => {
-      db.run(
-        `INSERT INTO caravan_code_facts (id, repo_name, file_path, fact_type, fact_value, recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        ['id1', 'repo', 'src/foo.ts', 'bad_type', 'value', '2026-05-08T00:00:00.000Z']
-      );
-    }).toThrow();
-
-    close();
-  }, 30000);
-
-  test('caravan_code_facts CHECK rejects bad recorded_at', async () => {
-    const { db, close } = await openFresh();
-
-    expect(() => {
-      db.run(
-        `INSERT INTO caravan_code_facts (id, repo_name, file_path, fact_type, fact_value, recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        ['id2', 'repo', 'src/foo.ts', 'imports', 'value', '2026-05-08 00:00:00']
-      );
-    }).toThrow();
-
-    close();
-  }, 30000);
-
-  test('caravan_code_facts accepts valid row with ms timestamp', async () => {
-    const { db, close } = await openFresh();
-
-    expect(() => {
-      db.run(
-        `INSERT INTO caravan_code_facts (id, repo_name, file_path, fact_type, fact_value, recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        ['id3', 'anytime-markdown', 'src/index.ts', 'imports', 'fs', '2026-05-08T12:00:00.000Z']
-      );
-    }).not.toThrow();
-
-    close();
-  }, 30000);
-
-  test('caravan_code_facts accepts valid row without ms', async () => {
-    const { db, close } = await openFresh();
-
-    expect(() => {
-      db.run(
-        `INSERT INTO caravan_code_facts (id, repo_name, file_path, fact_type, fact_value, recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        ['id4', 'anytime-markdown', 'src/index.ts', 'calls', 'foo', '2026-05-08T12:00:00Z']
-      );
-    }).not.toThrow();
-
-    close();
-  }, 30000);
-
-  test('indexes are created for caravan_code_facts', async () => {
-    const { db, close } = await openFresh();
-
-    const indexes = db.exec(
-      "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='caravan_code_facts' ORDER BY name"
-    );
-    const indexNames = (indexes[0]?.values ?? []).map((r) => r[0] as string);
-
-    expect(indexNames).toContain('idx_memory_code_facts_file');
-    expect(indexNames).toContain('idx_memory_code_facts_type');
-    expect(indexNames).toContain('idx_memory_code_facts_value');
-    expect(indexNames).toContain('idx_memory_code_facts_commit');
-    expect(indexNames).toContain('idx_memory_code_facts_repo_file');
-
-    close();
-  }, 30000);
-
   test('seed: rationale_for relation type exists', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     const result = db.exec(
       "SELECT predicate FROM caravan_relation_types WHERE predicate = 'rationale_for'"
@@ -143,7 +48,7 @@ describe('Phase 2 migration', () => {
   }, 30000);
 
   test('seed: imports_module relation type exists', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     const result = db.exec(
       "SELECT predicate FROM caravan_relation_types WHERE predicate = 'imports_module'"

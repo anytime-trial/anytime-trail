@@ -22,7 +22,6 @@ function makeNonBetterDb(): CaravanDbConnection {
     attach: () => {},
     detach: () => {},
     close: () => {},
-    serialize: () => Buffer.alloc(0),
   };
 }
 

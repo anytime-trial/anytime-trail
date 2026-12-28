@@ -18,11 +18,9 @@ const OVERWRITES: ToolAnnotations = { readOnlyHint: false, destructiveHint: true
 
 export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   // never
-  detect_drift: READ_ONLY,
   evaluate_approval_policy: READ_ONLY,
   evaluate_doctrine_gate: READ_ONLY, // 書き込みなし。記録は判断ログ（log.md）へのエージェントの追記（spec 31.trail/24 FR-JL-6）
   evaluate_reverse_spec: READ_ONLY,
-  explain_drift: READ_ONLY,
   find_code_path: READ_ONLY,
   get_c4_model: READ_ONLY,
   get_acceptance_review: READ_ONLY,
@@ -32,13 +30,10 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   get_cochange_partners: READ_ONLY,
   get_code_dependencies: READ_ONLY,
   get_doctrine_agreement: READ_ONLY,
-  get_important_files: READ_ONLY,
   get_odd_policy: READ_ONLY,
   get_plan_context: READ_ONLY,
   get_review_history: READ_ONLY,
   get_threat_framework: READ_ONLY,
-  list_boundary_drift: READ_ONLY,
-  list_caravan_communities: READ_ONLY, // 要約の再関連付けは layout の書き替えと upsert へ移した（K9）
   list_communities: READ_ONLY,
   list_community_nodes: READ_ONLY,
   list_elements: READ_ONLY,
@@ -48,7 +43,6 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   list_review_target_hints: READ_ONLY,
   list_unaddressed_review_findings: READ_ONLY,
   query_code_graph: READ_ONLY,
-  search_caravan_book: READ_ONLY, // 検索履歴の記録を廃止し、書き込みは無い
   verify_plan_snapshot: READ_ONLY,
 
   // maybe: 追記だけ
@@ -56,7 +50,6 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
 
   // maybe: 上書き・置換
   analyze_current_code: OVERWRITES, // 現在のコードグラフを置き換える
-  upsert_caravan_community_summaries: OVERWRITES,
   upsert_community_mappings: OVERWRITES,
   upsert_community_summaries: OVERWRITES,
 

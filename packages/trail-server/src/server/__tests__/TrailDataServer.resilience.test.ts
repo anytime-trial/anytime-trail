@@ -80,7 +80,6 @@ describe('TrailDataServer resilience', () => {
       ['/api/trail/sessions/%E0'],
       ['/api/trail/sessions/%E0/commits'],
       ['/api/trail/days/%E0/tool-metrics'],
-      ['/api/caravan/drift/events/%E0'],
       ['//'],
     ])('GET %s は 400 を返し、サーバーは応答し続ける', async (rawPath) => {
       expect((await send(port, 'GET', rawPath)).status).toBe(400);

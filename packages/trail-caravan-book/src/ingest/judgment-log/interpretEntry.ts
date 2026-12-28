@@ -8,20 +8,20 @@ import {
   type MaterialsAccumulator,
   missingMaterials,
 } from './approvalMaterials';
+import { parseFindingBody, parseNoteReviewReference } from './reviewFindings';
 import {
   APPROVAL_MATERIAL_KEYS,
-  EMERGENCY_EVENT_KINDS,
   type AgentJudgment,
   type ApprovalCitation,
   type ApprovalDecision,
   type ApprovalDetail,
   type DelegationDefect,
   type DoctrineVersion,
-  type EmergencyEventKind,
   type GateSeverity,
   type JudgmentCoverage,
   type JudgmentLogChild,
   type JudgmentLogDetail,
+  type JudgmentLogNoteLabel,
   type JudgmentLogRawEntry,
   type JudgmentLogWarning,
   type JudgmentLogWarningKind,
@@ -59,6 +59,7 @@ export const CHILD_KEYS_BY_LABEL: Readonly<Record<JudgmentLogRawEntry['label'], 
   訂正: [],
   残り: [],
   'drift 解決': [],
+  指摘: ['問題', '提案', '判定'],
   レビュー対処: [],
   緊急操作: [],
   振り返り訂正: ['タグ', 'メモ'],
@@ -80,17 +81,17 @@ export function interpretEntry(entry: JudgmentLogRawEntry): InterpretedEntry {
     case '却下':
     case '訂正':
     case '残り':
-      return ok({ kind: 'note', label: entry.label });
+      return interpretNote(entry, entry.label);
+    case '指摘':
+      return interpretFinding(entry);
+    case 'drift 解決':
+    case '緊急操作':
+    case '振り返り訂正':
+      return ok({ kind: 'note', label: entry.label, review: null });
     case '承認':
       return interpretApproval(entry);
-    case 'drift 解決':
-      return interpretDriftResolution(entry);
     case 'レビュー対処':
       return interpretReviewAddress(entry);
-    case '緊急操作':
-      return interpretEmergency(entry);
-    case '振り返り訂正':
-      return interpretFlightReviewCorrection(entry);
     default: {
       const exhaustive: never = entry.label;
       return exhaustive;
@@ -376,68 +377,35 @@ function splitList(value: string): string[] {
     .filter((s) => s !== '');
 }
 
-// ── drift 解決・レビュー対処・緊急操作・振り返り訂正 ─────────────────────
+// ── レビュー対処 ─────────────────────
 
-const DRIFT_BODY = /^#(\S+) (是正|逸脱受容)。理由: (.+)$/;
 const REVIEW_ADDRESS_BODY = /^#(\S+) → ([0-9a-fA-F]{7,40})$/;
-const EMERGENCY_BODY = /^(\S+) (\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d{3})?)?Z?)。理由: (.+)$/;
-const FLIGHT_REVIEW_BODY = /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}) 結果=(success|partial|failed)$/;
 
-const FLIGHT_OUTCOMES = { success: 'achieved', partial: 'partial', failed: 'unachieved' } as const;
+function interpretNote(entry: JudgmentLogRawEntry, label: JudgmentLogNoteLabel): InterpretedEntry {
+  const review = parseNoteReviewReference(label, entry.body);
+  const warnings = review?.unreadable ? [unreadableFinding(entry.lineNo)] : [];
+  return ok({ kind: 'note', label, review }, warnings);
+}
 
-function interpretDriftResolution(entry: JudgmentLogRawEntry): InterpretedEntry {
-  const m = DRIFT_BODY.exec(entry.body);
-  if (!m) return invalid(entry, 'drift 解決の本文は「#<drift ID> <是正 | 逸脱受容>。理由: <理由>」です');
-  return ok({
-    kind: 'drift_resolution',
-    driftId: m[1],
-    resolutionKind: m[2] === '是正' ? 'fixed' : 'accepted_deviation',
-    reason: m[3].trim(),
-  });
+function interpretFinding(entry: JudgmentLogRawEntry): InterpretedEntry {
+  const detail = parseFindingBody(entry.body, entry.children);
+  if (detail !== null) return ok(detail);
+  const w = unreadableFinding(entry.lineNo);
+  const number = /^#(\d{1,4})(?!\d)/.exec(entry.body)?.[1];
+  return {
+    detail: { kind: 'invalid', message: w.message, ...(number === undefined ? {} : { findingNumber: Number(number) }) },
+    warnings: [w],
+  };
+}
+
+function unreadableFinding(lineNo: number): JudgmentLogWarning {
+  return warning(lineNo, 'unreadable_finding', 'レビュー指摘の重大度（error / warn / info）か対象のパスを読めません。指摘として取り込みません');
 }
 
 function interpretReviewAddress(entry: JudgmentLogRawEntry): InterpretedEntry {
   const m = REVIEW_ADDRESS_BODY.exec(entry.body);
   if (!m) return invalid(entry, 'レビュー対処の本文は「#<finding ID> → <コミット SHA>」です');
   return ok({ kind: 'review_address', findingId: m[1], commitSha: m[2].toLowerCase() });
-}
-
-function interpretEmergency(entry: JudgmentLogRawEntry): InterpretedEntry {
-  const m = EMERGENCY_BODY.exec(entry.body);
-  const event = m ? EMERGENCY_EVENT_KINDS.find((k): k is EmergencyEventKind => k === m[1]) : undefined;
-  const occurredAt = m ? toUtcIso(m[2]) : null;
-  if (!m || event === undefined || occurredAt === null) {
-    return invalid(entry, `緊急操作の本文は「<イベント（${EMERGENCY_EVENT_KINDS.join(' / ')}）> <UTC 時刻>。理由: <理由>」です`);
-  }
-  return ok({ kind: 'emergency', event, occurredAt, reason: m[3].trim() });
-}
-
-function interpretFlightReviewCorrection(entry: JudgmentLogRawEntry): InterpretedEntry {
-  const m = FLIGHT_REVIEW_BODY.exec(entry.body);
-  if (!m) return invalid(entry, '振り返り訂正の本文は「<セッション ID> 結果=<success | partial | failed>」です');
-  const outcomeKey = m[2] === 'success' || m[2] === 'partial' ? m[2] : 'failed';
-  const warnings: JudgmentLogWarning[] = [];
-  let tags: readonly string[] | null = null;
-  let notes: string | null = null;
-  for (const child of entry.children) {
-    if (child.key === 'タグ' && tags === null) tags = splitList(child.value);
-    else if (child.key === 'メモ' && notes === null) notes = child.value;
-    else if (child.key === 'タグ' || child.key === 'メモ') {
-      warnings.push(warning(child.lineNo, 'duplicate_child', `「${child.key}」が 2 回あります。最初の値を使います`));
-    } else {
-      warnings.push(warning(child.lineNo, 'unknown_child_key', `振り返り訂正は子項目「${child.key}」を取りません`));
-    }
-  }
-  return ok(
-    {
-      kind: 'flight_review_correction',
-      sessionId: m[1].toLowerCase(),
-      outcome: FLIGHT_OUTCOMES[outcomeKey],
-      tags: tags ?? [],
-      notes,
-    },
-    warnings,
-  );
 }
 
 /**

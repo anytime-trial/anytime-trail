@@ -1,5 +1,4 @@
 // packages/mcp-trail/src/tools/discoveryShaping.ts
-import type { ImportantFileRow } from './importantFiles';
 
 // --- get_code_dependencies の edge 上限ガード -----------------------------
 
@@ -131,19 +130,6 @@ export function filterCommunityNodes(
     });
   }
   return { communities };
-}
-
-// --- get_important_files の detail=summary 射影 ---------------------------
-
-export interface SummaryFileRow {
-  rank: number;
-  filePath: string;
-  importanceScore: number;
-}
-
-/** detail='summary' 用。rank/filePath/importanceScore だけに削る超圧縮射影。 */
-export function toSummaryRows(rows: readonly ImportantFileRow[]): SummaryFileRow[] {
-  return rows.map((r) => ({ rank: r.rank, filePath: r.filePath, importanceScore: r.importanceScore }));
 }
 
 // --- query_code_graph の node 上限ガード ----------------------------------

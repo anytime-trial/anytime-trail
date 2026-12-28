@@ -33,7 +33,6 @@ const ANALYZE_TOOLS = new Set([
 
 const DISCOVERY_TOOLS = new Set([
   'get_code_dependencies',
-  'get_important_files',
   'query_code_graph',
   'find_code_path',
   'get_cochange_partners',
@@ -57,7 +56,7 @@ export function httpOnlyUnavailableError(toolName: string, forceDirect: boolean)
   const directTools = [...READ_TOOLS, ...WRITE_TOOLS].join(', ');
   const alternatives =
     `Tools that work without TrailDataServer (read/write the DB directly): ${directTools}. ` +
-    'Tools outside the code-graph and analysis group (record_*, detect_drift, search_caravan_book, ...) never need it.';
+    'Tools outside the code-graph and analysis group (get_bug_history, get_review_history, ...) never need it.';
   if (forceDirect) {
     return new Error(
       `${toolName} needs TrailDataServer over HTTP, but MCP_TRAIL_FORCE_DIRECT=1 disables HTTP for this MCP server. ` +
@@ -216,8 +215,6 @@ async function invokeHttp(
         (args as { nodeId: string }).nodeId,
         repoName,
       );
-    case 'get_important_files':
-      return httpClient.getFileAnalysis(serverUrl, repoName);
     case 'query_code_graph':
       return httpClient.getCodeGraphQuery(
         serverUrl,

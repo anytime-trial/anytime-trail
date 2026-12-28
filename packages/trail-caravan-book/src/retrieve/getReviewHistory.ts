@@ -18,7 +18,6 @@ export type ReviewFindingSummary = {
   addressed_commit_sha: string | null;
   addressed_at: string | null;
   recorded_at: string;
-  precedes_bug_entity_ids: string[];
   /** 出典（FR-20）: 指摘 */
   source: SourceRef;
   /** 信頼区分（FR-22）: 親レビューと抽出経路のうち弱いほう */
@@ -79,12 +78,8 @@ function buildHistoryQuery(
 }
 
 /** レビュー行と指摘行の join 結果を、レビュー単位へ畳み込む。 */
-function foldReviewRows(rows: QueryRows): {
-  reviewMap: Map<string, ReviewHistoryEntry>;
-  findingEntityIds: Map<string, string>;
-} {
+function foldReviewRows(rows: QueryRows): Map<string, ReviewHistoryEntry> {
   const reviewMap = new Map<string, ReviewHistoryEntry>();
-  const findingEntityIds = new Map<string, string>();
 
   for (const row of rows[0]?.values ?? []) {
     const reviewId = row[0] as string;
@@ -101,13 +96,12 @@ function foldReviewRows(rows: QueryRows): {
         reviewed_at: row[7] as string,
         findings: [],
         source: sourceRef('review', reviewId),
-        trust: toTrust(row[20]),
+        trust: toTrust(row[19]),
       };
       reviewMap.set(reviewId, entry);
     }
 
     const findingId = row[8] as string;
-    findingEntityIds.set(findingId, row[19] as string);
 
     entry.findings.push({
       finding_id: findingId,
@@ -121,39 +115,12 @@ function foldReviewRows(rows: QueryRows): {
       addressed_commit_sha: row[16] as string | null,
       addressed_at: row[17] as string | null,
       recorded_at: row[18] as string,
-      precedes_bug_entity_ids: [],
       source: sourceRef('finding', findingId),
-      trust: toTrust(row[21]),
+      trust: toTrust(row[20]),
     });
   }
 
-  return { reviewMap, findingEntityIds };
-}
-
-/** 各指摘に precedes（後続バグ）の entity id を載せる。取得の失敗は投げる（空にすると「後続バグなし」と読まれる）。 */
-function attachPrecedesBugs(
-  db: CaravanDbConnection,
-  args: { reviewMap: ReadonlyMap<string, ReviewHistoryEntry>; findingEntityIds: ReadonlyMap<string, string> },
-): void {
-  // Build a flat index of finding_id → finding object across all review entries
-  const findingById = new Map<string, ReviewFindingSummary>();
-  for (const entry of args.reviewMap.values()) {
-    for (const f of entry.findings) {
-      findingById.set(f.finding_id, f);
-    }
-  }
-
-  for (const [findingId, entityId] of args.findingEntityIds) {
-    const edgeRows: QueryRows = db.exec(
-        `SELECT object_entity_id FROM caravan_edges
-         WHERE subject_entity_id = ? AND predicate = 'precedes' AND valid_to IS NULL`,
-        [entityId],
-      );
-    const bugEntityIds = (edgeRows[0]?.values ?? []).map((r) => r[0] as string);
-    if (bugEntityIds.length === 0) continue;
-    const f = findingById.get(findingId);
-    if (f) f.precedes_bug_entity_ids = bugEntityIds;
-  }
+  return reviewMap;
 }
 
 export interface GetReviewHistoryInput {
@@ -161,7 +128,6 @@ export interface GetReviewHistoryInput {
   target_file_path?: string;
   package?: string;
   category?: string;
-  include_precedes_bugs?: boolean;
   limit?: number;
   /** 除外する信頼区分（FR-22）。省略時は何も除外しない */
   exclude_trust?: readonly Trust[];
@@ -178,7 +144,7 @@ export function getReviewHistory(input: GetReviewHistoryInput): ReviewHistoryEnt
 
 /** getReviewHistory に、上限で切る前の指摘の行数（total）を添える（FR-21） */
 export function getReviewHistoryPage(input: GetReviewHistoryInput): ReviewHistoryPage {
-  const { db, limit = 20, include_precedes_bugs = false } = input;
+  const { db, limit = 20 } = input;
   const { where, params } = buildHistoryQuery(input, limit);
 
   // SQL 例外は投げる。空配列に畳むと「このファイルへのレビュー指摘なし」と読まれる（FR-23）
@@ -189,7 +155,6 @@ export function getReviewHistoryPage(input: GetReviewHistoryInput): ReviewHistor
               rf.finding_text, rf.suggestion_text,
               rf.target_file_path, rf.target_symbol,
               rf.addressed_commit_sha, rf.addressed_at, rf.recorded_at,
-              rf.finding_entity_id,
               r.trust, ${findingTrustSql('r', 'rf')},
               COUNT(*) OVER () AS total
        FROM caravan_reviews r
@@ -200,11 +165,7 @@ export function getReviewHistoryPage(input: GetReviewHistoryInput): ReviewHistor
       params,
     );
 
-  const { reviewMap, findingEntityIds } = foldReviewRows(rows);
-
-  if (include_precedes_bugs && findingEntityIds.size > 0) {
-    attachPrecedesBugs(db, { reviewMap, findingEntityIds });
-  }
+  const reviewMap = foldReviewRows(rows);
 
   return { items: Array.from(reviewMap.values()), returned: rows[0]?.values.length ?? 0, total: totalOf(rows) };
 }

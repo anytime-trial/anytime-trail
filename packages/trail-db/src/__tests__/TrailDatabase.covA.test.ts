@@ -153,47 +153,6 @@ describe('saveCurrentCodeGraph — empty graph (community guards)', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Lines 385-387: parseCategory — covers 'ui', 'logic', 'excluded' valid paths.
-// (Line 388 fallback requires bypassing the CHECK constraint — not testable here)
-// ─────────────────────────────────────────────────────────────────────────────
-
-describe('parseCategory — valid categories stored in DB', () => {
-  let db: TrailDatabase;
-  beforeEach(async () => { db = await createTestTrailDatabase(); });
-  afterEach(() => db.close());
-
-  it('returns "logic" for logic category', () => {
-    const rId = repoId(db, 'repo');
-    inner(db).run(
-      `INSERT OR REPLACE INTO activity_current_file_analysis
-         (repo_id, file_path, category, importance_score, fan_in_total,
-          cross_pkg_in_count, external_consumer_pkgs, total_in_count,
-          is_barrel, centrality_score, analyzed_at)
-       VALUES (?, 'src/foo.ts', 'logic', 5.0, 0, 0, 0, 0, 0, 0.0, '2026-01-01T00:00:00.000Z')`,
-      [rId],
-    );
-    const rows = db.getCurrentFileAnalysis('repo');
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows[0].category).toBe('logic');
-  });
-
-  it('returns "ui" for ui category', () => {
-    const rId = repoId(db, 'repo');
-    inner(db).run(
-      `INSERT OR REPLACE INTO activity_current_file_analysis
-         (repo_id, file_path, category, importance_score, fan_in_total,
-          cross_pkg_in_count, external_consumer_pkgs, total_in_count,
-          is_barrel, centrality_score, analyzed_at)
-       VALUES (?, 'src/ui/Button.tsx', 'ui', 3.0, 0, 0, 0, 0, 0, 0.0, '2026-01-01T00:00:00.000Z')`,
-      [rId],
-    );
-    const rows = db.getCurrentFileAnalysis('repo');
-    const uiRow = rows.find((r) => r.filePath === 'src/ui/Button.tsx');
-    expect(uiRow?.category).toBe('ui');
-  });
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Lines 733-740: extractCodexText — array with non-object / empty text blocks
 // Lines 810-822, 834-841: normalizeCodexEventItem / normalizeCodexResponseItem
 // Lines 860-861: function_call with raw string arguments
@@ -644,27 +603,14 @@ describe('Phase H-4 dropSessionCommitRepoNameColumn — no-op on fresh DB', () =
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Lines 3072-3155: dropReleaseSubtreeRepoNameColumn / rebuildReleaseSubtreeTableDroppingRepoName
-// Lines 3232-3249: migrateDoraMetricsRepoIdFlip — no-op on fresh DB
 // Lines 3314: derived additive repo_id catch branch
 // Lines 3351-3403: dropDerivedRepoNameColumn — no-op on fresh DB
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('Phase H-1/F: activity_dora_metrics and release tables — no-op on fresh DB', () => {
+describe('Phase H-1/F: release tables — no-op on fresh DB', () => {
   let db: TrailDatabase;
   beforeEach(async () => { db = await createTestTrailDatabase(); });
   afterEach(() => db.close());
-
-  it('activity_dora_metrics table has no repo_name column if it exists (H-1 applied)', () => {
-    const res = inner(db).exec("SELECT name FROM sqlite_master WHERE type='table' AND name='activity_dora_metrics'");
-    if ((res[0]?.values ?? []).length === 0) {
-      // table not yet created (no dora data) — no-op branch was taken
-      expect(true).toBe(true);
-      return;
-    }
-    const colRes = inner(db).exec("PRAGMA table_info('activity_dora_metrics')");
-    const cols = (colRes[0]?.values ?? []).map((r) => r[1] as string);
-    expect(cols).not.toContain('repo_name');
-  });
 
   it('release_file_analysis is dropped (機能廃止 2026-08-08)', () => {
     const res = inner(db).exec("SELECT name FROM sqlite_master WHERE type='table' AND name='release_file_analysis'");

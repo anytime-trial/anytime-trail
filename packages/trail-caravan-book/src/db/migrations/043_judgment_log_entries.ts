@@ -1,7 +1,5 @@
-import {
-  FLIGHT_REVIEW_CORRECTION_SOURCE_PATH_COLUMN,
-  JUDGMENT_LOG_SOURCE_PATH_COLUMN,
-} from '@anytime-markdown/trail-activity';
+import { JUDGMENT_LOG_SOURCE_PATH_COLUMN } from '@anytime-markdown/trail-activity';
+import { columnExists } from '../columnExists';
 import type { CaravanDbConnection } from '../connection/types';
 
 /**
@@ -10,19 +8,20 @@ import type { CaravanDbConnection } from '../connection/types';
  * 1. `caravan_judgment_log_entries` を作る。log.md の全項目を 1 行ずつ持つ（FR-JL-3）。
  * 2. 導出先に「どの log.md から導出したか」の列を足す（FR-JL-2 のファイル単位の置き換えに使う）。
  *    - `source_path`: caravan_instructions / caravan_instruction_sessions /
- *      caravan_doctrine_judgments / caravan_doctrine_point_resolutions（行ごと log.md から導出する）
+ *      caravan_doctrine_judgments / caravan_doctrine_point_resolutions（行ごと log.md から導出する。
+ *      論点の回答の表は 059 で廃止したが、059 より前の DB に残る表を 044 が出所の列で絞って消すので、
+ *      列を足す対象には残す）
  *    - `resolution_source_path`: caravan_drift_events（行は機械の検出が作り、解決だけを log.md から入れる）
  *    - `addressed_source_path`: caravan_review_findings（同上。対処のリンクだけを log.md から入れる）
- *    - `correction_source_path`: caravan_flight_reviews（同上。手動訂正だけを log.md から入れる）
  *
  * ## runner の外で作るテーブルへの ALTER
- * 上の 4 テーブルと caravan_flight_reviews は caravan-book.db に在るが、この runner では作らない。
- * 作るのは取り込み（pipeline/judgmentLog/ensureJudgmentLogTargetTables）と trail-db の
- * FlightRecordDatabase（DDL の正本は trail-activity の tables.ts）。そのため次のようにする。
+ * 上の 4 テーブルは caravan-book.db に在るが、この runner では作らない。作るのは取り込み
+ * （pipeline/judgmentLog/ensureJudgmentLogTargetTables。DDL の正本は trail-activity の tables.ts）。
+ * そのため次のようにする。
  *
  * - テーブルが在れば列を足し、無ければ何もしない。後から作られるテーブルは trail-activity の DDL が
  *   列を持つ（CREATE と ALTER は同じ列定義の定数を参照する）。
- * - ここで CREATE IF NOT EXISTS はしない。FlightRecordDatabase の旧名（instructions 等）からの改名は
+ * - ここで CREATE IF NOT EXISTS はしない。旧名（instructions 等）からの改名は
  *   「新名が無いとき」だけ行うので、旧名を確かめずに新名の空テーブルを作ると旧名側のデータと分裂する。
  *   旧名を確かめてから作るのは取り込み側の責務。
  * - 043 を当てた後に旧 DDL の書き手（リリース前の拡張）がテーブルを新規に作ると、列が欠ける。
@@ -91,8 +90,8 @@ interface SourceColumn {
  * 導出先テーブルと、足す出所の列。caravan_drift_events と caravan_review_findings はこの runner が作る。
  *
  * resolution_source_path / addressed_source_path に「解決済み・対処済みの行に限る」CHECK を付けない。
- * ドリフト検出（drift/report.ts）は再発した行を resolved_at = NULL で開き直し、この列を知らないので、
- * CHECK があると開き直しの UPDATE が失敗して検出が止まる。開き直した行に残る出所の扱いは取り込み側の責務。
+ * 当時のドリフト検出（052 で表ごと廃止）は、再発した行をこの列を知らずに resolved_at = NULL で開き直したので、
+ * CHECK があると UPDATE が失敗して検出が止まった。開き直した行に残る出所の扱いは取り込み側の責務。
  */
 const SOURCE_COLUMNS: readonly SourceColumn[] = [
   { table: 'caravan_instructions', column: 'source_path', definition: JUDGMENT_LOG_SOURCE_PATH_COLUMN },
@@ -102,11 +101,6 @@ const SOURCE_COLUMNS: readonly SourceColumn[] = [
     table: 'caravan_doctrine_point_resolutions',
     column: 'source_path',
     definition: JUDGMENT_LOG_SOURCE_PATH_COLUMN,
-  },
-  {
-    table: 'caravan_flight_reviews',
-    column: 'correction_source_path',
-    definition: FLIGHT_REVIEW_CORRECTION_SOURCE_PATH_COLUMN,
   },
   {
     table: 'caravan_drift_events',
@@ -135,10 +129,5 @@ export function ensureJudgmentLogSourceColumns(conn: CaravanDbConnection): void 
 
 function tableExists(conn: CaravanDbConnection, name: string): boolean {
   const rows = conn.exec(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`, [name]);
-  return (rows[0]?.values.length ?? 0) > 0;
-}
-
-function columnExists(conn: CaravanDbConnection, table: string, column: string): boolean {
-  const rows = conn.exec(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`, [table, column]);
   return (rows[0]?.values.length ?? 0) > 0;
 }

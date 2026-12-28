@@ -24,7 +24,6 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
       committed_at: '2026-04-01T00:00:00.000Z',
       affected_file_paths: ['src/foo.ts'],
       introduced_commit_sha: 'sha0',
-      caused_by: [{ entity_id: 'ent-1', display_name: 'FooModule', confidence_label: 'HIGH' }],
     },
   ], total: 1 }),
 }));

@@ -61,7 +61,7 @@ describe('AnalyzeAllRunner', () => {
     // save() は Wave 2 末 (PersistAnalyzer)、memory は Wave 3。save が先。
     expect(order).toEqual(['save', 'memory']);
     expect(save).toHaveBeenCalledTimes(1);
-    expect(fake.calls).toHaveLength(5);
+    expect(fake.calls).toHaveLength(2);
     expect(fake.closed).toBe(1);
     expect(status.ticksRun).toBe(1);
     expect(status.lastError).toBeNull();
@@ -77,7 +77,7 @@ describe('AnalyzeAllRunner', () => {
     });
 
     const status = await runner.runOnce('manual');
-    expect(fake.calls).toHaveLength(5);
+    expect(fake.calls).toHaveLength(2);
     expect(status.ticksRun).toBe(1);
   });
 
@@ -115,11 +115,11 @@ describe('AnalyzeAllRunner', () => {
     await runner.pause('cli');
     await runner.runOnce('manual');
     expect(save).toHaveBeenCalledTimes(1);
-    expect(fake.calls).toHaveLength(5);
+    expect(fake.calls).toHaveLength(2);
 
     await runner.runOnce('import');
     expect(save).toHaveBeenCalledTimes(2);
-    expect(fake.calls).toHaveLength(10);
+    expect(fake.calls).toHaveLength(4);
     expect(runner.getStatus().ticksRun).toBe(2);
   });
 
@@ -134,14 +134,14 @@ describe('AnalyzeAllRunner', () => {
     });
 
     const status = await runner.runOnce('manual');
-    expect(fake.calls).toHaveLength(5); // memory も走る (Wave 3 は save 失敗と独立)
+    expect(fake.calls).toHaveLength(2); // memory も走る (Wave 3 は save 失敗と独立)
     expect(status.lastError).toContain('save boom');
     expect(status.ticksRun).toBe(0);
   });
 
   it('records lastError when a memory scope throws (save still ran)', async () => {
     const save = jest.fn();
-    const fake = makeFakeScopeSession({ errorOnScope: 'runCode', errorMessage: 'mem boom' });
+    const fake = makeFakeScopeSession({ errorOnScope: 'runBugHistory', errorMessage: 'mem boom' });
     const runner = new AnalyzeAllRunner({
       logSink: makeLogSink(),
       statePath: join(dir, 'analyze-all-runner.json'),
@@ -157,7 +157,7 @@ describe('AnalyzeAllRunner', () => {
 
   it('records combined lastError when both save and a memory scope fail', async () => {
     const save = jest.fn(() => { throw new Error('save boom'); });
-    const fake = makeFakeScopeSession({ errorOnScope: 'runDrift', errorMessage: 'mem boom' });
+    const fake = makeFakeScopeSession({ errorOnScope: 'runBugHistory', errorMessage: 'mem boom' });
     const runner = new AnalyzeAllRunner({
       logSink: makeLogSink(),
       statePath: join(dir, 'analyze-all-runner.json'),
@@ -198,7 +198,7 @@ describe('AnalyzeAllRunner', () => {
 
     runner.start(60_000, { runOnStart: true, startupDelayMs: 10 });
     await new Promise<void>((resolve) => setTimeout(resolve, 40));
-    expect(fake.calls).toHaveLength(5);
+    expect(fake.calls).toHaveLength(2);
     await runner.dispose();
   });
 
@@ -222,7 +222,6 @@ describe('AnalyzeAllRunner', () => {
     await runner.runOnce('manual');
     expect(phaseEvents).toContain('import_sessions');
     expect(phaseEvents).toContain('resolve_releases');
-    expect(phaseEvents).toContain('import_coverage');
     expect(phaseEvents).toContain('rebuild_costs');
     expect(phaseEvents).toContain('rebuild_counts');
     expect(afterRunCalled).toBe(1);
@@ -255,7 +254,7 @@ describe('AnalyzeAllRunner', () => {
     });
     expect(runner.getStatus().paused).toBe(false);
     const status = await runner.runOnce('periodic');
-    expect(fake.calls).toHaveLength(5); // trail-caravan-book pause に関係なく走る
+    expect(fake.calls).toHaveLength(2); // trail-caravan-book pause に関係なく走る
     expect(status.ticksRun).toBe(1);
     expect(status.lastError).toBeNull();
   });
@@ -270,7 +269,6 @@ describe('AnalyzeAllRunner — disabledPrimaryAnalyzers (Layer 2 toggle)', () =>
 
   const TOGGLEABLE = [
     'ReleaseResolver',
-    'CoverageImporter',
     'BehaviorAnalyzer',
     'CommitFilesBackfiller',
     'SubagentTypeBackfiller',
@@ -292,11 +290,10 @@ describe('AnalyzeAllRunner — disabledPrimaryAnalyzers (Layer 2 toggle)', () =>
       logSink: makeLogSink(),
       statePath: join(dir, 's.json'),
       trailDb: makeFakeTrailDb(),
-      disabledPrimaryAnalyzers: ['ReleaseResolver', 'CoverageImporter', 'MessageCommitMatcher'],
+      disabledPrimaryAnalyzers: ['ReleaseResolver', 'MessageCommitMatcher'],
     });
     const ids = runner.getActiveAnalyzerIds();
     expect(ids).not.toContain('ReleaseResolver');
-    expect(ids).not.toContain('CoverageImporter');
     expect(ids).not.toContain('MessageCommitMatcher');
     // 無効化していない toggle 可能 analyzer は残る
     expect(ids).toContain('BehaviorAnalyzer');

@@ -1,7 +1,6 @@
 import { describeUnknown } from '@anytime-markdown/trail-activity/describeUnknown';
 import * as vscode from 'vscode';
 import type { Logger, LogLevel } from '@anytime-markdown/trail-server';
-import { combineLoggers } from '@anytime-markdown/trail-server/services';
 
 const LEVEL_LABEL: Record<LogLevel, string> = {
   debug: 'DEBUG', info: 'INFO', warn: 'WARN', error: 'ERROR',
@@ -55,7 +54,6 @@ export class OutputChannelLogger implements Logger {
 
 let _channel: vscode.OutputChannel | undefined;
 let _logger: OutputChannelLogger | undefined;
-const _sinks: Logger[] = [];
 
 function getChannel(): vscode.OutputChannel {
   _channel ??= vscode.window.createOutputChannel('Anytime Trail');
@@ -86,9 +84,7 @@ export const TrailLogger = {
   },
 
   /**
-   * Return a Logger IF instance backed by the current OutputChannel plus any
-   * sinks registered via `addSink()`. If no sinks are present, returns the
-   * OutputChannelLogger directly.
+   * Return a Logger IF instance backed by the current OutputChannel.
    *
    * Must be called after `init()`.
    */
@@ -97,36 +93,14 @@ export const TrailLogger = {
       const ch = getChannel();
       _logger = new OutputChannelLogger(ch, 'info');
     }
-    if (_sinks.length === 0) return _logger;
-    return combineLoggers(_logger, ..._sinks);
-  },
-
-  /**
-   * Register an additional Logger sink. asLogger() returns a composite that
-   * fans out to OutputChannel + all registered sinks. Legacy info()/warn()/
-   * error()/debug() helpers also fan out to sinks.
-   */
-  addSink(sink: Logger): void {
-    _sinks.push(sink);
-  },
-
-  /** Unregister a previously-added sink. */
-  removeSink(sink: Logger): void {
-    const i = _sinks.indexOf(sink);
-    if (i >= 0) _sinks.splice(i, 1);
+    return _logger;
   },
 
   info(msg: string): void {
     getChannel().appendLine(`[${ts()}] [INFO] ${msg}`);
-    for (const s of _sinks) {
-      try { s.info(msg); } catch { /* best-effort */ }
-    }
   },
   warn(msg: string): void {
     getChannel().appendLine(`[${ts()}] [WARN] ${msg}`);
-    for (const s of _sinks) {
-      try { s.warn(msg); } catch { /* best-effort */ }
-    }
   },
   error(msg: string, err?: unknown): void {
     let detail: string;
@@ -141,16 +115,10 @@ export const TrailLogger = {
     if (err instanceof Error && err.stack) {
       getChannel().appendLine(err.stack);
     }
-    for (const s of _sinks) {
-      try { s.error(msg, err); } catch { /* best-effort */ }
-    }
   },
   debug(msg: string): void {
     if (process.env.TRAIL_DEBUG !== '1') return;
     getChannel().appendLine(`[${ts()}] [DEBUG] ${msg}`);
-    for (const s of _sinks) {
-      try { s.debug?.(msg); } catch { /* best-effort */ }
-    }
   },
   debugSql(meta: unknown): void {
     if (process.env.TRAIL_DEBUG_SQL !== '1') return;
@@ -161,7 +129,6 @@ export const TrailLogger = {
     getChannel().appendLine(`[${ts()}] [DEBUG:PERF]${formatMeta(meta)}`);
   },
   dispose(): void {
-    _sinks.length = 0;
     _logger = undefined;
     _channel?.dispose();
     _channel = undefined;

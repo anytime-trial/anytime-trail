@@ -84,17 +84,6 @@ const COLOR_BY_FALLBACK: Record<string, string> = {
   'codeGraph.diff.baselineMissing': '1 つ前の時点のグラフが未生成です。',
   'codeGraph.diff.generateBaseline': 'ベースラインのグラフを生成',
   'codeGraph.diff.noBaseline': '最古の時点には前版がありません',
-  'codeGraph.scrubber.zoomToCommits': 'コミットへズーム',
-  'codeGraph.scrubber.zoomToReleases': 'リリースへ戻す',
-  'codeGraph.scrubber.zoomUnavailable': '「現在」からはズームできません。リリースを選んでください。',
-  'codeGraph.scrubber.granularityRelease': 'リリース粒度',
-  'codeGraph.scrubber.granularityCommit': 'コミット粒度',
-  'codeGraph.scrubber.rangeOldest': '最古',
-  'codeGraph.scrubber.generateCommit': 'このコミットのグラフを生成',
-  'codeGraph.scrubber.commitsEmpty': 'この区間に Trail が把握しているコミットはありません。',
-  'codeGraph.scrubber.commitsLoading': 'コミット一覧を取得中です。',
-  'codeGraph.scrubber.commitsError': 'コミット一覧を取得できませんでした。',
-  'codeGraph.scrubber.retry': '再試行',
   'codeGraph.playback.play': '自動再生',
   'codeGraph.playback.pause': '一時停止',
   'codeGraph.playback.speed': '再生速度',
@@ -157,32 +146,6 @@ export interface CodeGraphPanelProps {
   /** 未生成タグの生成要求。明示操作でのみ呼ばれる（スライダー操作では呼ばない）。 */
   readonly onGenerateRelease?: (tag: string) => void;
   /**
-   * スクラバの粒度（Snapshot per Commit）。既定はリリース粒度。
-   * コミット粒度では目盛りが `commits` に切り替わり、「現在」の目盛りは並ばない
-   * （コミット粒度は `前のリリース..選択リリース` の閉じた区間である）。
-   */
-  readonly granularity?: CodeGraphScrubberGranularity;
-  /** コミット粒度の目盛り。`committed_at` 昇順で渡す（並べ替えはサーバの責務）。 */
-  readonly commits?: readonly CodeGraphCommitTick[];
-  /** 選択中のコミット SHA。コミット粒度でのみ使う。 */
-  readonly selectedCommit?: string | null;
-  /** ズーム中の区間。`fromTag` が null なら最古から。粒度ラベルに出す。 */
-  readonly commitRange?: { readonly fromTag: string | null; readonly toTag: string } | null;
-  /** コミット粒度へのズーム要求。 */
-  readonly onZoomToCommits?: () => void;
-  /** リリース粒度への復帰要求。 */
-  readonly onZoomToReleases?: () => void;
-  /** コミット目盛りを確定したときの通知（ドラッグ中は発火しない）。 */
-  readonly onCommitChange?: (sha: string) => void;
-  /** 未生成コミットの生成要求。明示操作でのみ呼ばれる。 */
-  readonly onGenerateCommit?: (sha: string) => void;
-  /** コミット一覧を取得中か。目盛りが空の理由を「取得中」と「本当に空」で区別するために要る。 */
-  readonly commitsLoading?: boolean;
-  /** コミット一覧の取得失敗。null は失敗していない。空の理由を「取得できなかった」と区別する。 */
-  readonly commitsError?: string | null;
-  /** コミット一覧の再取得要求（取得失敗時の再試行）。 */
-  readonly onRefetchCommits?: () => void;
-  /**
    * State Replay の差分（`colorBy: 'diff'` で使用）。ベースライン取得前・取得失敗時は null。
    * 計算は React ラッパが `diffCodeGraphs` で行う（描画層は結果だけ受け取る）。
    */
@@ -209,9 +172,6 @@ export interface CodeGraphPanelProps {
   readonly onPlaybackSpeedChange?: (speed: CodeGraphPlaybackSpeed) => void;
 }
 
-/** スクラバの粒度。 */
-export type CodeGraphScrubberGranularity = 'release' | 'commit';
-
 /** Time Scrubber の目盛り 1 件。 */
 export interface CodeGraphReleaseTick {
   readonly tag: string;
@@ -219,25 +179,10 @@ export interface CodeGraphReleaseTick {
   readonly hasGraph: boolean;
 }
 
-/** コミット粒度の目盛り 1 件（`GET /api/code-graph/commits` の応答要素）。 */
-export interface CodeGraphCommitTick {
-  readonly sha: string;
-  readonly shortSha: string;
-  readonly committedAt: string;
-  readonly subject: string;
-  readonly hasGraph: boolean;
-}
-
-/**
- * 差分のベースラインとなる時点。
- *
- * `tag` は生成要求に使う識別子（リリース粒度ではタグ、コミット粒度では完全な SHA）。
- * 表示は `label` を優先する（40 文字の SHA をそのまま凡例へ出さないため）。
- */
+/** 差分のベースラインとなる時点。`tag` は生成要求にも使う。 */
 export interface CodeGraphBaselineTick {
   readonly tag: string;
   readonly hasGraph: boolean;
-  readonly label?: string;
 }
 
 /**
@@ -392,29 +337,6 @@ export function mountCodeGraphPanel(
   playbackStatus.style.cssText =
     'font-size:0.65rem;color:var(--am-color-text-secondary);min-height:0;';
   scrubberEl.appendChild(playbackStatus);
-
-  // 粒度（リリース / コミット）の切替と区間表示。スライダーの行とは分ける
-  // （ズーム操作は目盛りを選ぶ操作とは別の軸で、同じ行に混ぜると押し間違える）。
-  const zoomRow = document.createElement('div');
-  zoomRow.dataset.testid = 'code-graph-scrubber-zoom';
-  zoomRow.style.cssText =
-    'display:flex;align-items:center;gap:8px;font-size:0.7rem;color:var(--am-color-text-secondary);';
-  scrubberEl.appendChild(zoomRow);
-
-  const zoomButton = document.createElement('button');
-  zoomButton.style.cssText =
-    'padding:2px 8px;border:1px solid var(--am-color-divider);border-radius:4px;' +
-    'background:transparent;color:inherit;cursor:pointer;font-size:0.7rem;flex-shrink:0;';
-  zoomButton.addEventListener('click', () => {
-    if (zoomButton.disabled) return;
-    if (granularity() === 'commit') props.onZoomToReleases?.();
-    else props.onZoomToCommits?.();
-  });
-  zoomRow.appendChild(zoomButton);
-
-  const zoomLabel = document.createElement('span');
-  zoomLabel.dataset.testid = 'code-graph-scrubber-granularity';
-  zoomRow.appendChild(zoomLabel);
 
   const scrubberLegend = document.createElement('div');
   scrubberLegend.dataset.testid = 'code-graph-scrubber-legend';
@@ -597,33 +519,10 @@ export function mountCodeGraphPanel(
     readonly hasGraph: boolean;
   }
 
-  function granularity(): CodeGraphScrubberGranularity {
-    return props.granularity ?? 'release';
-  }
-
-  /** コミットの subject は 1 行でも長い。目盛りラベルとして読める長さで切る。 */
-  const COMMIT_SUBJECT_MAX = 40;
-
-  function commitTickLabel(c: CodeGraphCommitTick): string {
-    const subject =
-      c.subject.length > COMMIT_SUBJECT_MAX ? `${c.subject.slice(0, COMMIT_SUBJECT_MAX)}…` : c.subject;
-    return subject ? `${c.shortSha} ${subject}` : c.shortSha;
-  }
-
   /**
-   * 目盛り列。並べ替えはしない（サーバの昇順をそのまま使う）。
-   *
-   * リリース粒度の右端は常に「現在」。コミット粒度では「現在」を並べない
-   * （区間が `前のリリース..選択リリース` で閉じており、その外側だから）。
+   * 目盛り列。並べ替えはしない（サーバの昇順をそのまま使う）。右端は常に「現在」。
    */
   function scrubberTicks(): ScrubberTick[] {
-    if (granularity() === 'commit') {
-      return (props.commits ?? []).map((c) => ({
-        tag: c.sha,
-        label: commitTickLabel(c),
-        hasGraph: c.hasGraph,
-      }));
-    }
     const ticks: ScrubberTick[] = (props.releases ?? []).map((r) => ({
       tag: r.tag,
       // 日付は UTC の日付部分だけを出す（時刻まで出すと目盛りラベルが読めない）。
@@ -635,13 +534,9 @@ export function mountCodeGraphPanel(
   }
 
   function selectedTickIndex(ticks: readonly ScrubberTick[]): number {
-    const selected =
-      granularity() === 'commit'
-        ? (props.selectedCommit ?? '')
-        : (props.selectedRelease ?? CURRENT_RELEASE);
+    const selected = props.selectedRelease ?? CURRENT_RELEASE;
     const index = ticks.findIndex((t) => t.tag === selected);
-    // 一覧から消えたタグを選んだままにしない（機能仕様書 §4.2）。右端へ寄せる
-    // （リリース粒度では「現在」、コミット粒度では区間の上端＝選択リリースに最も近い側）。
+    // 一覧から消えたタグを選んだままにしない（機能仕様書 §4.2）。右端の「現在」へ寄せる。
     return index >= 0 ? index : ticks.length - 1;
   }
 
@@ -769,72 +664,15 @@ export function mountCodeGraphPanel(
     return parts.join(' / ');
   }
 
-  /** ズーム行（粒度の切替ボタンと区間ラベル）。 */
-  function renderZoomRow(): void {
-    const isCommit = granularity() === 'commit';
-    zoomButton.textContent = tr(
-      isCommit ? 'codeGraph.scrubber.zoomToReleases' : 'codeGraph.scrubber.zoomToCommits',
-    );
-    // 「現在」は特定のリリースではないため区間の上端にできない。押せるように見せない。
-    const zoomable = isCommit || (props.selectedRelease ?? CURRENT_RELEASE) !== CURRENT_RELEASE;
-    zoomButton.disabled = !zoomable;
-    zoomButton.style.opacity = zoomable ? '1' : '0.5';
-    zoomButton.style.cursor = zoomable ? 'pointer' : 'not-allowed';
-    zoomButton.title = zoomable ? '' : tr('codeGraph.scrubber.zoomUnavailable');
-
-    if (!isCommit) {
-      zoomLabel.textContent = tr('codeGraph.scrubber.granularityRelease');
-      return;
-    }
-    const range = props.commitRange ?? null;
-    const from = range?.fromTag ?? tr('codeGraph.scrubber.rangeOldest');
-    const to = range?.toTag ?? '';
-    zoomLabel.textContent = `${tr('codeGraph.scrubber.granularityCommit')}: ${from} → ${to}`;
-  }
-
-  /** コミット粒度で目盛りが空のときの表示。取得失敗 / 取得中 / 本当に空を区別する。 */
-  function renderEmptyCommitsNotice(): void {
-    scrubberLegend.replaceChildren();
-    if (props.commitsError) {
-      scrubberValue.textContent = tr('codeGraph.scrubber.commitsError');
-      const retry = document.createElement('button');
-      retry.dataset.testid = 'code-graph-commits-retry';
-      retry.textContent = tr('codeGraph.scrubber.retry');
-      retry.style.cssText =
-        'padding:2px 8px;border:1px solid var(--am-color-divider);border-radius:4px;' +
-        'background:transparent;color:inherit;cursor:pointer;font-size:0.65rem;';
-      retry.addEventListener('click', () => props.onRefetchCommits?.());
-      scrubberLegend.appendChild(retry);
-      return;
-    }
-    scrubberValue.textContent = tr(
-      props.commitsLoading ? 'codeGraph.scrubber.commitsLoading' : 'codeGraph.scrubber.commitsEmpty',
-    );
-  }
-
   function renderScrubber(): void {
-    const isCommit = granularity() === 'commit';
     const ticks = scrubberTicks();
-    if (!isCommit && (props.releases ?? []).length === 0) {
+    if ((props.releases ?? []).length === 0) {
       // 一覧が取れないときはスクラバを出さない。グラフ描画自体は生かす（§受け入れ基準 12）。
       scrubberEl.style.display = 'none';
       return;
     }
     scrubberEl.style.display = 'flex';
-    renderZoomRow();
     renderPlayback();
-
-    // コミット粒度で区間が空でも、スクラバごと消すと「リリースへ戻す」手段まで消える。
-    // 目盛りだけを畳み、戻る導線は残す。
-    const empty = ticks.length === 0;
-    sliderWrap.style.display = empty ? 'none' : '';
-    if (empty) {
-      scrubberLabel.textContent = tr('codeGraph.scrubber.label');
-      // 目盛りが無い理由は 3 つある（取得失敗 / 取得中 / 本当に空）。同じ断定的な文言に
-      // 潰すと、取得できなかっただけの状態が「コミットが無い」という誤った事実になる。
-      renderEmptyCommitsNotice();
-      return;
-    }
 
     const index = selectedTickIndex(ticks);
     slider.max = String(ticks.length - 1);
@@ -844,7 +682,7 @@ export function mountCodeGraphPanel(
     applyScrubberValueText(ticks, index);
     renderTickStrip(ticks);
     renderScrubberLegend();
-    if (isCommit || ticks[index]?.tag !== CURRENT_RELEASE) {
+    if (ticks[index]?.tag !== CURRENT_RELEASE) {
       const note = document.createElement('span');
       note.textContent = tr('codeGraph.scrubber.heatmapDisabled');
       scrubberLegend.appendChild(note);
@@ -864,20 +702,15 @@ export function mountCodeGraphPanel(
     const ticks = scrubberTicks();
     const tick = ticks[Number(slider.value)];
     if (!tick) return;
-    if (granularity() === 'commit') props.onCommitChange?.(tick.tag);
-    else props.onReleaseChange?.(tick.tag);
+    props.onReleaseChange?.(tick.tag);
   });
 
-  /**
-   * 未生成の時点の生成要求。粒度で宛先が変わる（リリースはタグ、コミットは SHA）。
-   * 描画層は「どの時点か」だけを返し、どのエンドポイントを叩くかはラッパが決める。
-   */
-  function requestGenerate(id: string): void {
+  /** 未生成の時点の生成要求。描画層は「どの時点か」だけを返し、要求はラッパが送る。 */
+  function requestGenerate(tag: string): void {
     // 再生中は生成を受け付けない（機能仕様書 §4.6）。再生は在庫のみを回るため、
     // 再生中に未生成の時点へ止まることは無い。押せる状態に見えるのは誤りである。
     if (isPlaying()) return;
-    if (granularity() === 'commit') props.onGenerateCommit?.(id);
-    else props.onGenerateRelease?.(id);
+    props.onGenerateRelease?.(tag);
   }
 
   /**
@@ -999,7 +832,7 @@ export function mountCodeGraphPanel(
     const baseline = props.baseline ?? null;
 
     if (baseline) {
-      appendLegendNote(`${tr('codeGraph.diff.baseline')}: ${baseline.label ?? baseline.tag}`);
+      appendLegendNote(`${tr('codeGraph.diff.baseline')}: ${baseline.tag}`);
     }
 
     // 色を読めなくても差分の規模が分かるよう、区分ごとに件数を数値で出す（仕様 §4.4）。
@@ -1098,7 +931,7 @@ export function mountCodeGraphPanel(
    * 生成は明示操作でのみ行う（スライダー操作で自動生成しない）。実行中は
    * 他の時点を選べるようスクラバは残したまま、この領域だけを差し替える。
    */
-  function renderMissingRelease(tag: string, label = tag): void {
+  function renderMissingRelease(tag: string): void {
     clearCanvas();
     const el = document.createElement('div');
     el.dataset.testid = 'code-graph-missing-release';
@@ -1114,11 +947,11 @@ export function mountCodeGraphPanel(
     const message = document.createElement('div');
     if (runningThisTag) {
       const percent = gen.status === 'running' && typeof gen.percent === 'number' ? ` ${gen.percent}%` : '';
-      message.textContent = `${tr('codeGraph.scrubber.generating')}: ${label}${percent}`;
+      message.textContent = `${tr('codeGraph.scrubber.generating')}: ${tag}${percent}`;
     } else if (running) {
-      message.textContent = `${label} — ${tr('codeGraph.scrubber.generatingOther')}`;
+      message.textContent = `${tag} — ${tr('codeGraph.scrubber.generatingOther')}`;
     } else {
-      message.textContent = `${label} — ${tr('codeGraph.scrubber.notGenerated')}`;
+      message.textContent = `${tag} — ${tr('codeGraph.scrubber.notGenerated')}`;
     }
     el.appendChild(message);
 
@@ -1132,9 +965,7 @@ export function mountCodeGraphPanel(
     if (!running) {
       const btn = document.createElement('button');
       btn.dataset.testid = 'code-graph-generate-release';
-      btn.textContent = tr(
-        granularity() === 'commit' ? 'codeGraph.scrubber.generateCommit' : 'codeGraph.scrubber.generate',
-      );
+      btn.textContent = tr('codeGraph.scrubber.generate');
       btn.style.cssText =
         'padding:4px 12px;background:var(--am-color-primary-main);color:#fff;border:none;' +
         'border-radius:4px;cursor:pointer;font-size:0.875rem;';
@@ -1156,9 +987,8 @@ export function mountCodeGraphPanel(
     renderScrubber();
 
     // Author Heatmap は現在のグラフのノード集合に対する集計なので、過去の時点では成立しない。
-    // 選択中だった場合は community へ戻す（§4.5）。コミット粒度は定義上すべて過去の時点。
-    const isCurrentRelease =
-      granularity() === 'release' && (props.selectedRelease ?? CURRENT_RELEASE) === CURRENT_RELEASE;
+    // 選択中だった場合は community へ戻す（§4.5）。
+    const isCurrentRelease = (props.selectedRelease ?? CURRENT_RELEASE) === CURRENT_RELEASE;
     heatmapSelectable = isCurrentRelease;
     if (!isCurrentRelease && isOverrideColorBy(colorBy)) {
       colorBy = 'community';
@@ -1234,17 +1064,8 @@ export function mountCodeGraphPanel(
     }
 
     if (state.status === 'no-graph') {
-      if (granularity() === 'commit') {
-        const sha = props.selectedCommit ?? '';
-        // 区間が空・未選択のときは「未生成」ではなく素の未生成表示へ落とす（生成対象が無い）。
-        if (sha) {
-          const tick = (props.commits ?? []).find((c) => c.sha === sha);
-          renderMissingRelease(sha, tick ? commitTickLabel(tick) : sha.slice(0, 8));
-          return;
-        }
-      }
       const selected = props.selectedRelease ?? CURRENT_RELEASE;
-      if (granularity() === 'release' && selected !== CURRENT_RELEASE) {
+      if (selected !== CURRENT_RELEASE) {
         renderMissingRelease(selected);
         return;
       }

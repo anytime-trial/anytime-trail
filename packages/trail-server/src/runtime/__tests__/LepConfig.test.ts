@@ -12,7 +12,6 @@ import {
   mergeLepConfig,
   migrateConfigJsonIntoLepJson,
   migrateLegacyToLepConfig,
-  resolveGitHubSource,
   serializeLepConfigWithComments,
   resolveWorkspaceConfigPath,
   validateLepConfigInput,
@@ -70,41 +69,15 @@ describe('validateLepConfigInput', () => {
 
   it('extracts known analyzer toggles', () => {
     const { value } = validateLepConfigInput(
-      { analyzers: { CodeCaravanAnalyzer: { enabled: false } } },
+      { analyzers: { BugHistoryCaravanAnalyzer: { enabled: false } } },
       'test',
     );
-    expect(value.analyzers).toEqual({ CodeCaravanAnalyzer: { enabled: false } });
-  });
-
-  it('recognizes Layer 4 aggregator toggles without warning', () => {
-    const { value, warnings } = validateLepConfigInput(
-      { analyzers: { DoraMetricsAggregator: { enabled: false }, CrossSourceCorrelator: { enabled: false } } },
-      'test',
-    );
-    expect(warnings).toEqual([]);
-    expect(value.analyzers).toEqual({
-      DoraMetricsAggregator: { enabled: false },
-      CrossSourceCorrelator: { enabled: false },
-    });
+    expect(value.analyzers).toEqual({ BugHistoryCaravanAnalyzer: { enabled: false } });
   });
 
   it('ignores $schema without warning', () => {
     const { warnings } = validateLepConfigInput({ $schema: 'https://x', version: 1 }, 'test');
     expect(warnings).toEqual([]);
-  });
-
-  it('parses sources.github (Step 4b)', () => {
-    const { value, warnings } = validateLepConfigInput(
-      { sources: { github: { enabled: true, tokenEnv: 'GH_PAT', maxPrs: 50, since: '2026-01-01T00:00:00Z' } } },
-      'test',
-    );
-    expect(warnings).toEqual([]);
-    expect(value.sources?.github).toEqual({
-      enabled: true,
-      tokenEnv: 'GH_PAT',
-      maxPrs: 50,
-      since: '2026-01-01T00:00:00Z',
-    });
   });
 
   it('parses sources.claude.projectsDir / sources.codex.sessionsDir', () => {
@@ -117,11 +90,10 @@ describe('validateLepConfigInput', () => {
     expect(value.sources?.codex).toEqual({ sessionsDir: '/data/codex/sessions' });
   });
 
-  it('parses github / claude / codex independently in one sources block', () => {
+  it('parses claude / codex independently in one sources block', () => {
     const { value, warnings } = validateLepConfigInput(
       {
         sources: {
-          github: { enabled: true },
           claude: { projectsDir: '/c' },
           codex: { sessionsDir: '/x' },
         },
@@ -129,19 +101,14 @@ describe('validateLepConfigInput', () => {
       'test',
     );
     expect(warnings).toEqual([]);
-    expect(value.sources?.github).toEqual({ enabled: true });
     expect(value.sources?.claude).toEqual({ projectsDir: '/c' });
     expect(value.sources?.codex).toEqual({ sessionsDir: '/x' });
   });
 
-  it('does not warn about github when only claude is specified', () => {
-    const { value, warnings } = validateLepConfigInput(
-      { sources: { claude: { projectsDir: '/c' } } },
-      'test',
-    );
+  it('既定で書き出していた無効の sources.github には警告しない', () => {
+    const { value, warnings } = validateLepConfigInput({ sources: { github: { enabled: false } } }, 'test');
     expect(warnings).toEqual([]);
-    expect(value.sources?.github).toBeUndefined();
-    expect(value.sources?.claude).toEqual({ projectsDir: '/c' });
+    expect(value.sources).toBeUndefined();
   });
 
   it('warns when sources.claude / sources.codex are not plain objects', () => {
@@ -188,29 +155,37 @@ describe('validateLepConfigInput', () => {
     expect(warnings.some((w) => w.includes('workspace'))).toBe(true);
   });
 
-  it('parses memory.fts', () => {
+  it('廃止した memory.fts は値を採らず、消してよいと警告する', () => {
     const { value, warnings } = validateLepConfigInput({ memory: { fts: { rebuildIntervalMinutes: 120 } } }, 'test');
-    expect(warnings).toEqual([]);
-    expect(value.memory).toEqual({ fts: { rebuildIntervalMinutes: 120 } });
+    expect(warnings).toEqual([expect.stringContaining('memory.fts')]);
+    expect(warnings[0]).toContain('廃止された設定');
+    expect(value).toEqual({});
   });
 
-  it('廃止した機能（ローカル LLM・設計書の取り込み）の設定は、起動を止めず「未知」と区別して警告し、値を無視する', () => {
+  it('廃止した機能（ローカル LLM・設計書の取り込み・横断集計・知識グラフ）の設定は、起動を止めず「未知」と区別して警告し、値を無視する', () => {
     const { value, warnings } = validateLepConfigInput(
       {
         version: 1,
         llm: { providers: { ollama: { baseUrl: 'http://x:1' } } },
         throttle: { enabled: true },
-        memory: { rag: { bm25Limit: 1 }, conversation: { backfillDays: 14 } },
+        memory: { workspaceScope: 'all', rag: { bm25Limit: 1 }, conversation: { backfillDays: 14 }, fts: { rebuildIntervalMinutes: 60 } },
         analyzers: {
           ConversationCaravanAnalyzer: { enabled: false },
           EmbeddingBackfillAnalyzer: { enabled: true },
           SpecCaravanAnalyzer: { enabled: true },
+          DoraMetricsAggregator: { enabled: true },
+          CrossSourceCorrelator: { enabled: false },
+          ReviewFindingCaravanAnalyzer: { enabled: true },
+          DriftCaravanAnalyzer: { enabled: true },
+          CodeCaravanAnalyzer: { enabled: false },
+          CoverageImporter: { enabled: true },
         },
+        sources: { github: { enabled: true, tokenEnv: 'GH_PAT' } },
       },
       'test',
     );
-    expect(value).toEqual({ version: 1, memory: {}, analyzers: {} });
-    expect(warnings).toHaveLength(7);
+    expect(value).toEqual({ version: 1, analyzers: {} });
+    expect(warnings).toHaveLength(16);
     expect(warnings.every((w) => w.includes('廃止された設定'))).toBe(true);
     expect(mergeLepConfig(DEFAULT_LEP_CONFIG, value)).toEqual(DEFAULT_LEP_CONFIG);
   });
@@ -229,47 +204,14 @@ describe('disabledCaravanAnalyzerIds', () => {
   it('returns ids with enabled:false', () => {
     const cfg = mergeLepConfig(DEFAULT_LEP_CONFIG, {
       analyzers: {
-        CodeCaravanAnalyzer: { enabled: false },
-        DriftCaravanAnalyzer: { enabled: false },
+        BugHistoryCaravanAnalyzer: { enabled: false },
+        ReviewFindingCaravanAnalyzer: { enabled: false },
       },
     });
     expect(disabledCaravanAnalyzerIds(cfg).sort()).toEqual([
-      'CodeCaravanAnalyzer',
-      'DriftCaravanAnalyzer',
+      'BugHistoryCaravanAnalyzer',
+      'ReviewFindingCaravanAnalyzer',
     ]);
-  });
-});
-
-describe('resolveGitHubSource', () => {
-  it('returns disabled + null token by default', () => {
-    expect(DEFAULT_LEP_CONFIG.sources.github.enabled).toBe(false);
-    const r = resolveGitHubSource(DEFAULT_LEP_CONFIG, {});
-    expect(r).toEqual({ enabled: false, token: null, maxPrs: 30, since: undefined });
-  });
-
-  it('resolves token from the configured env var when enabled', () => {
-    const cfg = mergeLepConfig(DEFAULT_LEP_CONFIG, {
-      sources: { github: { enabled: true, tokenEnv: 'MY_GH', since: '2026-01-01T00:00:00Z' } },
-    });
-    const r = resolveGitHubSource(cfg, { MY_GH: 'secret-token' });
-    expect(r).toEqual({ enabled: true, token: 'secret-token', maxPrs: 30, since: '2026-01-01T00:00:00Z' });
-  });
-
-  it('returns null token when enabled but env var is unset', () => {
-    const cfg = mergeLepConfig(DEFAULT_LEP_CONFIG, {
-      sources: { github: { enabled: true, tokenEnv: 'MISSING' } },
-    });
-    const r = resolveGitHubSource(cfg, {});
-    expect(r.token).toBeNull();
-    expect(r.enabled).toBe(true);
-  });
-
-  it('normalizes empty since to undefined', () => {
-    const cfg = mergeLepConfig(DEFAULT_LEP_CONFIG, {
-      sources: { github: { enabled: true, since: '' } },
-    });
-    const r = resolveGitHubSource(cfg, { GITHUB_TOKEN: 't' });
-    expect(r.since).toBeUndefined();
   });
 });
 
@@ -279,14 +221,12 @@ describe('sources.claude / sources.codex defaults & merge', () => {
     expect(DEFAULT_LEP_CONFIG.sources.codex.sessionsDir).toBe('');
   });
 
-  it('merges claude/codex overrides while preserving github defaults', () => {
+  it('merges claude/codex overrides ', () => {
     const cfg = mergeLepConfig(DEFAULT_LEP_CONFIG, {
       sources: { claude: { projectsDir: '/p' }, codex: { sessionsDir: '/s' } },
     });
     expect(cfg.sources.claude.projectsDir).toBe('/p');
     expect(cfg.sources.codex.sessionsDir).toBe('/s');
-    // github は base 既定を維持
-    expect(cfg.sources.github.enabled).toBe(false);
   });
 });
 
@@ -323,20 +263,18 @@ describe('mergeLepConfig', () => {
 
   it('merges analyzers per-id (unspecified ids preserved)', () => {
     const merged = mergeLepConfig(DEFAULT_LEP_CONFIG, {
-      analyzers: { DriftCaravanAnalyzer: { enabled: false } },
+      analyzers: { ReviewFindingCaravanAnalyzer: { enabled: false } },
     });
-    expect(merged.analyzers['DriftCaravanAnalyzer']).toEqual({ enabled: false });
-    expect(merged.analyzers['CodeCaravanAnalyzer']).toEqual({ enabled: true });
+    expect(merged.analyzers['ReviewFindingCaravanAnalyzer']).toEqual({ enabled: false });
+    expect(merged.analyzers['BugHistoryCaravanAnalyzer']).toEqual({ enabled: true });
   });
 
-  it('overrides sources.gitRoots and memory leaves, preserving the rest', () => {
+  it('overrides sources.gitRoots, preserving the rest', () => {
     const merged = mergeLepConfig(DEFAULT_LEP_CONFIG, {
       sources: { gitRoots: ['/repo'] },
-      memory: { fts: { rebuildIntervalMinutes: 21 } },
     });
     expect(merged.sources.gitRoots).toEqual(['/repo']);
-    expect(merged.memory.fts.rebuildIntervalMinutes).toBe(21);
-    expect(merged.memory.workspaceScope).toBe('own'); // default preserved
+    expect(merged.schedule).toEqual(DEFAULT_LEP_CONFIG.schedule);
   });
 });
 
@@ -360,19 +298,17 @@ describe('migrateLegacyToLepConfig', () => {
     expect(out.schedule).toEqual({ intervalSec: 600, runOnStart: true, startupDelaySec: 5 });
   });
 
-  it('maps gitRoots / fts', () => {
+  it('maps gitRoots', () => {
     const out = migrateLegacyToLepConfig({
       gitRoots: ['/x'],
-      fts: { rebuildIntervalMinutes: 90 },
     });
     expect(out.sources?.gitRoots).toEqual(['/x']);
-    expect(out.memory?.fts).toEqual({ rebuildIntervalMinutes: 90 });
   });
 
-  it('omits gitRoots / memory when not provided', () => {
+  it('omits gitRoots when not provided', () => {
     const out = migrateLegacyToLepConfig({ analyzeAllEnabled: true });
     expect(out.sources?.gitRoots).toBeUndefined();
-    expect(out.memory).toBeUndefined();
+    expect(out).not.toHaveProperty('memory');
   });
 
   it('preserves behaviour: enabled=true legacy user migrates to primary+memory schedule', () => {
@@ -434,12 +370,12 @@ describe('loadLepConfig', () => {
     });
     writeJson(join(ws, '.anytime', 'trail'), 'lep.json', {
       stage: 'primary+memory',
-      memory: { fts: { rebuildIntervalMinutes: 15 } },
+      schedule: { startupDelaySec: 7 },
     });
     const { config } = loadLepConfig({ workspaceRoot: ws, homeDir: home });
     expect(config.stage).toBe('primary+memory');
     expect(config.schedule.intervalSec).toBe(900); // from home
-    expect(config.memory.fts.rebuildIntervalMinutes).toBe(15); // from ws
+    expect(config.schedule.startupDelaySec).toBe(7); // from ws
     expect(config.schedule.runOnStart).toBe(false); // default
   });
 
@@ -510,18 +446,17 @@ describe('serializeLepConfigWithComments', () => {
     // top-level + nested annotations are present
     expect(parsed._comment).toBeDefined();
     expect((parsed.schedule as Record<string, unknown>)._comment).toContain('intervalSec');
-    expect((parsed.memory as Record<string, unknown>)._comment).toContain('全文索引再構築間隔');
+    expect(parsed).not.toHaveProperty('memory');
     expect(
-      ((parsed.analyzers as Record<string, Record<string, unknown>>).DoraMetricsAggregator)._comment,
-    ).toContain('Layer4');
+      ((parsed.analyzers as Record<string, Record<string, unknown>>).BugHistoryCaravanAnalyzer)._comment,
+    ).toContain('Layer3');
     expect((parsed.workspace as Record<string, unknown>)._comment).toContain('configPaths');
   });
 
   it('toggle 可能 Layer 2 analyzer を既定 (enabled) で含み、無効化を検出する', () => {
-    // 既定では 6 個の primary toggle analyzer が enabled:true で含まれる
+    // 既定では 5 個の primary toggle analyzer が enabled:true で含まれる
     for (const id of [
       'ReleaseResolver',
-      'CoverageImporter',
       'BehaviorAnalyzer',
       'CommitFilesBackfiller',
       'SubagentTypeBackfiller',
@@ -550,7 +485,7 @@ describe('serializeLepConfigWithComments', () => {
       writeFileSync(join(dir, 'lep.json'), serializeLepConfigWithComments(DEFAULT_LEP_CONFIG), 'utf-8');
       const { config } = loadLepConfig({ workspaceRoot: ws, homeDir: join(ws, 'nohome') });
       expect(config.stage).toBe(DEFAULT_LEP_CONFIG.stage);
-      expect(config.memory).toEqual(DEFAULT_LEP_CONFIG.memory);
+      expect(config.schedule).toEqual(DEFAULT_LEP_CONFIG.schedule);
       expect(config.workspace.configPaths).toEqual(DEFAULT_LEP_CONFIG.workspace.configPaths);
     } finally {
       rmSync(ws, { recursive: true, force: true });
@@ -564,7 +499,7 @@ describe('serializeLepConfigWithComments', () => {
       const raw = readFileSync(res.path, 'utf-8');
       expect(raw).toContain('"_comment"');
       const parsed = JSON.parse(raw) as Record<string, unknown>;
-      expect((parsed.sources as Record<string, Record<string, unknown>>).github._comment).toContain('GitHub');
+      expect((parsed.sources as Record<string, Record<string, unknown>>).docs._comment).toContain('records/tasks');
     } finally {
       rmSync(ws, { recursive: true, force: true });
     }
@@ -588,7 +523,8 @@ describe('legacyFromConfigJson', () => {
     });
     expect(out.analyzeAll).toEqual({ intervalSec: 1800, runOnStart: true, startupDelaySec: 30 });
     expect(out.gitRoots).toEqual(['/repo']);
-    expect(out.fts).toEqual({ rebuildIntervalMinutes: 60 });
+    // 廃止した memory 節（fts を含む）は移さない
+    expect(Object.keys(out).sort()).toEqual(['analyzeAll', 'gitRoots']);
   });
 
   it('returns empty object for non-object input', () => {
@@ -636,11 +572,11 @@ describe('migrateConfigJsonIntoLepJson', () => {
     expect(config.stage).toBe('primary+memory');
     expect(config.sources.gitRoots).toEqual(['/repo']);
     expect(config.schedule).toEqual({ intervalSec: 600, runOnStart: true, startupDelaySec: 5 });
-    expect(config.memory.fts.rebuildIntervalMinutes).toBe(120);
+    expect(readFileSync(workspaceLepConfigPath(ws), 'utf-8')).not.toContain('rebuildIntervalMinutes');
   });
 
   it('gap-fills only missing sections of an existing lep.json (existing values win)', () => {
-    // lep.json already has schedule + stage; lacks memory + gitRoots.
+    // lep.json already has schedule + stage; lacks gitRoots.
     writeJson(join(ws, '.anytime', 'trail'), 'lep.json', {
       version: 1,
       stage: 'primary+memory',
@@ -663,7 +599,7 @@ describe('migrateConfigJsonIntoLepJson', () => {
     expect(config.schedule).toEqual({ intervalSec: 1800, runOnStart: true, startupDelaySec: 30 });
     // missing sections gap-filled from config.json
     expect(config.sources.gitRoots).toEqual(['/repo']);
-    expect(config.memory.fts.rebuildIntervalMinutes).toBe(120);
+    expect(readFileSync(workspaceLepConfigPath(ws), 'utf-8')).not.toContain('rebuildIntervalMinutes');
   });
 
   it('is idempotent: second call is a no-op (config.json already renamed)', () => {

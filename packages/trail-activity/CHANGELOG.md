@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-28
+
+### Removed
+
+- Removed the DDL of the point-answer table `caravan_doctrine_point_resolutions` (`CREATE_DOCTRINE_POINT_RESOLUTIONS`). Migration 059 of caravan-book drops the table.
+- Removed the type `ReleaseFileRow`, the DDL `CREATE_RELEASE_FILES`, and `IGitService.getFileStatsByRange` for the files changed between releases. `activity_release_files` is dropped when the database is initialized.
+- The acceptance ledger types (`AcceptanceRecord` and others), `IAcceptanceRepository`, and the `caravan_acceptance_records` DDL. If the old `acceptance_records` table is still in `activity.db`, it is dropped when the database is initialized.
+- The emergency event types (`EmergencyEvent` and others), the corrective prompt types (`UserFeedbackEntry` and others), `IUserFeedbackRepository`, and the DDL of both tables. `activity_emergency_log` and `activity_user_feedback_entries` are dropped when the database is initialized.
+- The types and logic for safe points, flight reviews, the instruction list and boundary drift, with `IEmergencyRepository` and `IFlightReviewRepository`. The DDL of `activity_safe_points`, `activity_boundary_drift_runs`, `activity_boundary_drift_warnings`, `activity_commit_code_graphs` and `caravan_flight_reviews` is gone too, and the tables left in `activity.db` are dropped when the database is initialized.
+- The types and calculations for per-file and per-function analysis (exports `./importance`, `./centrality`, `./classify` and `./deadCode`, plus `buildSizeMatrix` and `buildArchitectureMatrix`), and the DDL of both tables. `computeColorMap` loses the matching parameters, so the remaining ones change position. `activity_current_file_analysis` and `activity_current_function_analysis` are dropped when the database is initialized.
+
 ## [2.4.2] - 2026-12-27
 
 ### Added

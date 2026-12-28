@@ -3,7 +3,8 @@ import type { CaravanDbConnection } from '../../../src/db/connection/types';
 import * as path from 'path';
 import * as fs from 'fs';
 import { openCaravanBookDb } from '../../../src/db/connection';
-import { EXPECTED_MIGRATION_COUNTS } from '../../../src/db/migrations/runner';
+import { BetterSqlite3CaravanDb } from '../../../src/db/connection/BetterSqlite3CaravanDb';
+import { EXPECTED_MIGRATION_COUNTS, runMigrations } from '../../../src/db/migrations/runner';
 
 function makeTmpDb(): string {
   return path.join(os.tmpdir(), `memory-phase4-${process.pid}-${Date.now()}.db`);
@@ -46,10 +47,11 @@ describe('Phase 4 migration (009_phase4)', () => {
     }
   });
 
+  // 表は 052 が消すので、その手前まで当てた DB で制約を確かめる
   async function openFresh() {
-    const tmpDb = makeTmpDb();
-    dbs.push(tmpDb);
-    return openCaravanBookDb(tmpDb);
+    const db = BetterSqlite3CaravanDb.openInCaravan();
+    runMigrations(db, (version) => version < 51);
+    return { db, close: () => db.close() };
   }
 
   // ── Table creation ──────────────────────────────────────────────────────────

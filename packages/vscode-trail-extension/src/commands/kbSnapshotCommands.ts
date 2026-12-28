@@ -3,15 +3,17 @@
 // - 復元は activity.db 全体を当該時点へ戻す（グラフ以外のテーブルも巻き戻る）ため、
 //   確認 modal でその旨を明示する。
 // - 復元結果の上書き防止: 復元前に管理下の daemon を停止し（stopDaemon）、
-//   TrailDatabase.restoreKnowledgeBaseSnapshot が close → SQLite 経由の書き戻し → 再 init →
-//   rollback_executed 記録の順で行う（拡張側メモリと復元後 DB の整合を保つ）。
+//   TrailDatabase.restoreKnowledgeBaseSnapshot が close → SQLite 経由の書き戻し → 再 init の
+//   順で行う（拡張側メモリと復元後 DB の整合を保つ）。
+// - 復元の記録は workspaceState に預け、次に daemon へ接続したときに警告ログへ出す。復元の間は daemon が止まっていて
+//   ログを送れず、案内どおりウィンドウを読み直すと、送信待ちのログが消えるためである。
 // - 書き戻しは SQLite のオンラインバックアップ API で、DB を開いたままのプロセスがあっても壊さない
 //   （fs での上書きは他プロセスの旧 -wal を新しい本体へ重ねて壊すため廃止した）。
 // SHORTCUT: 外部 daemon モード (anytimeTrail.daemon.useExternal) の daemon は停止できず、
 // 復元後に書込を重ね得る（DB は壊れない）. ceiling: 管理下 daemon は停止済みのため残る競合は外部 daemon のみ.
 // upgrade: 外部 daemon 運用で復元を使う要望が出たら daemon 側に HTTP shutdown ルートを追加する.
 // 注: vscode.l10n.t は l10n バンドル未配線（package.json に "l10n" フィールドなし）のため
-// runtime メッセージは英語固定（既存 emergencyCommands.ts と同方針）。command title のみ nls で ja/en 対応。
+// runtime メッセージは英語固定。command title のみ nls で ja/en 対応。
 import type { IntegrityAlert, TrailDatabase } from '@anytime-markdown/trail-db';
 import type { KbShrinkAlert } from '@anytime-markdown/trail-activity';
 import * as vscode from 'vscode';
@@ -20,6 +22,8 @@ import { TrailLogger } from '../utils/TrailLogger';
 
 const RESTORE_LABEL = 'Restore';
 const RELOAD_LABEL = 'Reload Window';
+/** 復元の記録を、次の接続まで預ける workspaceState のキー */
+const PENDING_RESTORE_LOGS_KEY = 'anytimeTrail.pendingKbRestoreLogs';
 const RESTORE_ACTION_LABEL = 'Restore Snapshot…';
 
 export interface KbSnapshotCommandDeps {
@@ -28,7 +32,17 @@ export interface KbSnapshotCommandDeps {
 	stopDaemon: () => Promise<void>;
 }
 
-async function restoreKnowledgeBaseSnapshotCommand(deps: KbSnapshotCommandDeps): Promise<void> {
+/** 預けてある復元の記録を、警告ログへ出して消す。復元は Reload Window を伴い出力チャネルが消えるので、再読み込み後の接続時に呼ぶ。 */
+export function flushPendingRestoreLogs(state: vscode.Memento): void {
+	const pending = state.get<string[]>(PENDING_RESTORE_LOGS_KEY, []);
+	if (pending.length === 0) return;
+	for (const record of pending) TrailLogger.warn(record);
+	state.update(PENDING_RESTORE_LOGS_KEY, undefined).then(undefined, (err: unknown) =>
+		TrailLogger.error('[kb-restore] could not clear the restore records', err),
+	);
+}
+
+async function restoreKnowledgeBaseSnapshotCommand(deps: KbSnapshotCommandDeps, state: vscode.Memento): Promise<void> {
 	const db = deps.getTrailDb();
 	if (!db) {
 		void vscode.window.showWarningMessage(vscode.l10n.t('Trail DB is not initialized.'));
@@ -62,11 +76,20 @@ async function restoreKnowledgeBaseSnapshotCommand(deps: KbSnapshotCommandDeps):
 	try {
 		// 復元結果の上書き防止: 同じ DB を開いている管理下 daemon を先に止める
 		await deps.stopDaemon();
-		// close → SQLite 経由の書き戻し → 再 init → rollback_executed 記録（TrailDatabase 側で一体実行）
+		// close → SQLite 経由の書き戻し → 再 init（TrailDatabase 側で一体実行）
 		const result = await db.restoreKnowledgeBaseSnapshot(picked.generation);
-		TrailLogger.info(
-			`[kb-restore] restored from ${result.restoredFrom}; safety copy: ${result.safetyCopy ?? '(none)'}`,
-		);
+		const record = `[kb-restore] restored activity.db from snapshot #${picked.generation} (${result.restoredFrom}); safety copy: ${result.safetyCopy ?? '(none)'}`;
+		TrailLogger.info(record);
+		try {
+			// 読み直さずに続けて復元できるため、上書きせずに足す
+			await state.update(PENDING_RESTORE_LOGS_KEY, [
+				...state.get<string[]>(PENDING_RESTORE_LOGS_KEY, []),
+				`${record}; restored at ${new Date().toISOString()}`,
+			]);
+		} catch (err) {
+			// 復元は済んでいる。記録を預けられなくても、復元の失敗として扱わない
+			TrailLogger.error('[kb-restore] could not store the restore record', err);
+		}
 		const reload = await vscode.window.showInformationMessage(
 			vscode.l10n.t('Restored from snapshot #{0}. Reload the window to restart the trail daemon.', picked.generation),
 			vscode.l10n.t(RELOAD_LABEL),
@@ -91,7 +114,7 @@ export function registerKbSnapshotCommands(
 ): void {
 	context.subscriptions.push(
 		vscode.commands.registerCommand('anytime-trail.restoreKnowledgeBaseSnapshot', () =>
-			restoreKnowledgeBaseSnapshotCommand(deps),
+			restoreKnowledgeBaseSnapshotCommand(deps, context.workspaceState),
 		),
 	);
 }
@@ -106,7 +129,7 @@ export function logIntegrityAlerts(alerts: readonly IntegrityAlert[]): void {
 	}
 }
 
-/** Shrink Audit 警告の通知。拡張の TrailDatabase と daemon の kbShrink イベントの両方に配線する。 */
+/** Shrink Audit 警告の通知と記録。拡張の TrailDatabase と daemon の kbShrink イベントの両方に配線する。 */
 export function notifyKbShrink(alert: KbShrinkAlert): void {
 	TrailLogger.warn(
 		`[kb-audit] shrink detected: ${alert.table} (${alert.repoName}) ${alert.before} -> ${alert.after} (loss ${(alert.lossRate * 100).toFixed(0)}%)`,

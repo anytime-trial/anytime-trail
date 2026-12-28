@@ -185,37 +185,29 @@ describe('SupabaseTrailStore の洗い替えクリア', () => {
     const { store } = makeStore([{ error: { message: 'permission denied', code: '42501' } }]);
     await store.connect();
 
-    await expect(store.unsafeClearCurrentCoverage()).rejects.toThrow(/trail_current_coverage.*42501/);
+    await expect(store.unsafeClearCurrentGraphs()).rejects.toThrow(/trail_current_graphs.*42501/);
   });
 
   it('delete の DB 接続エラー (PGRST002) は再試行して成功する', async () => {
     const { store, calls } = makeStore([{ error: SCHEMA_CACHE_ERROR }, { error: null }]);
     await store.connect();
 
-    await expect(store.unsafeClearReleaseCoverage()).resolves.toBeUndefined();
+    await expect(store.unsafeClearCurrentGraphs()).resolves.toBeUndefined();
     expect(calls).toHaveLength(2);
   });
 
   it('upsert の DB 接続エラー (PGRST002) もチャンク単位で再試行し、行を取りこぼさない', async () => {
-    const rows = [{
-      release_id: 1, package: 'p', file_path: 'f',
-      lines_total: 0, lines_covered: 0, lines_pct: 0,
-      statements_total: 0, statements_covered: 0, statements_pct: 0,
-      functions_total: 0, functions_covered: 0, functions_pct: 0,
-      branches_total: 0, branches_covered: 0, branches_pct: 0,
-    }];
+    const rows = [{ repo_id: 1, commit_hash: 'h', file_path: 'f' }];
     const { store, calls } = makeStore([{ error: SCHEMA_CACHE_ERROR }, { error: null }]);
     await store.connect();
 
-    await expect(store.upsertReleaseCoverage(rows)).resolves.toBeUndefined();
+    await expect(store.upsertCommitFiles(rows)).resolves.toBeUndefined();
     expect(calls).toHaveLength(2);
   });
 
   it.each([
     ['unsafeClearRepos', [['trail_repos', 'repo_id > 0']]],
     ['unsafeClearCurrentGraphs', [['trail_current_graphs', 'repo_id >= 0']]],
-    ['unsafeClearCurrentFileAnalysis', [['trail_current_file_analysis', 'repo_id >= 0']]],
-    ['unsafeClearCurrentFunctionAnalysis', [['trail_current_function_analysis', 'repo_id >= 0']]],
     ['unsafeClearCurrentCodeGraphs', [
       ['trail_current_code_graph_communities', 'repo_id >= 0'],
       ['trail_current_code_graphs', 'repo_id >= 0'],
@@ -238,12 +230,9 @@ describe('SupabaseTrailStore の洗い替えクリア', () => {
 
     await expect(store.unsafeClearAll()).resolves.toBeUndefined();
     expect(calls.map((c) => [c.table, c.filter])).toEqual([
-      ['trail_release_files', 'release_id >= 0'],
-      ['trail_release_files', 'release_id >= 0'],
+      ['trail_release_features', 'release_id >= 0'],
       ['trail_release_features', 'release_id >= 0'],
       ['trail_daily_counts', 'date >= 0000-01-01'],
-      ['trail_current_file_analysis', 'repo_id >= 0'],
-      ['trail_current_function_analysis', 'repo_id >= 0'],
     ]);
   });
 

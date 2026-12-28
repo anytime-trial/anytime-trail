@@ -77,8 +77,8 @@ describe('deriveJudgmentLog', () => {
     expect(j.agentJudgment).toBe('approve');
     expect(j.coverage).toBe('silent');
     expect(j.points).toEqual([
-      { point: '既存行', answer: '削除する', answeredAt: '2026-12-21T12:11:00.000Z' },
-      { point: '名前', answer: 'caravan_judgment_log_entries', answeredAt: '2026-12-21T13:00:00.000Z' },
+      { point: '既存行', answer: '削除する' },
+      { point: '名前', answer: 'caravan_judgment_log_entries' },
     ]);
   });
 
@@ -130,13 +130,9 @@ describe('deriveJudgmentLog', () => {
     });
   });
 
-  it('drift・指摘・振り返りは対象ごとに最後の記入を使う', () => {
+  it('指摘は対象ごとに最後の記入を使う', () => {
     const d = derive(LOG);
-    expect(d.driftResolutions).toEqual([
-      expect.objectContaining({ driftId: 'd1', kind: 'accepted_deviation', note: '受け入れる', resolvedAt: '2026-12-21T13:00:00.000Z' }),
-    ]);
     expect(d.reviewAddresses).toEqual([expect.objectContaining({ findingId: 'f1', commitSha: 'abcdef1' })]);
-    expect(d.flightCorrections).toEqual([expect.objectContaining({ sessionId: S1, outcome: 'partial', tags: ['a', 'b'], notes: null })]);
   });
 
   it('全項目を項目表の行にする', () => {
@@ -185,7 +181,7 @@ describe('deriveJudgmentLog: 引き継いだ論点と代行', () => {
     const d = derive(delegatedLater([]));
     expect(d.judgments).toHaveLength(1);
     expect(d.judgments[0].decision).toEqual({ kind: 'invalid_delegation' });
-    expect(d.judgments[0].points).toEqual([{ point: '粒度', answer: null, answeredAt: null }]);
+    expect(d.judgments[0].points).toEqual([{ point: '粒度', answer: null }]);
     expect(d.warnings).toEqual([
       { lineNo: 12, kind: 'invalid_delegation', message: expect.stringContaining('粒度') },
     ]);

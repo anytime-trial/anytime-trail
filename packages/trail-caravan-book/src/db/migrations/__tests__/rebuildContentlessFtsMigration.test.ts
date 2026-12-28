@@ -5,8 +5,7 @@ import { BetterSqlite3CaravanDb } from '../../connection/BetterSqlite3CaravanDb'
 import * as rebuildModule from '../../../maintenance/rebuildContentlessFts';
 import { applyDestructiveDropSpecSources } from '../041_drop_spec_sources';
 import { applyRebuildContentlessFts } from '../042_rebuild_contentless_fts';
-import { runMigrations } from '../runner';
-import { ftsIds, ids, seedSpecSources } from './specSourcesFixture';
+import { ftsIds, ids, runReleasedMigrations, seedSpecSources } from './specSourcesFixture';
 
 // 042: 041 で消したノードを contentless FTS から外すため、索引を無条件に作り直す
 
@@ -18,7 +17,7 @@ describe('migration 042: applyRebuildContentlessFts', () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mig042-test-'));
     db = new BetterSqlite3CaravanDb({ filePath: path.join(tmpDir, 'caravan-book.db') });
     db.run('PRAGMA foreign_keys = ON');
-    runMigrations(db);
+    runReleasedMigrations(db);
     seedSpecSources(db);
     applyDestructiveDropSpecSources(db);
   });

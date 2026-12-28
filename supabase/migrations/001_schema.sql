@@ -9,12 +9,15 @@ DROP TABLE IF EXISTS trail_release_code_graph_communities CASCADE;
 DROP TABLE IF EXISTS trail_release_code_graphs CASCADE;
 DROP TABLE IF EXISTS trail_current_code_graph_communities CASCADE;
 DROP TABLE IF EXISTS trail_current_code_graphs CASCADE;
+-- 現行版の解析 (trail_current_file_analysis / trail_current_function_analysis) は 2026-12-28 に廃止。
+-- 再作成せず、適用時に DROP だけを行う。
 DROP TABLE IF EXISTS trail_current_file_analysis CASCADE;
 -- release 分析 (trail_release_file_analysis / trail_release_function_analysis) は 2026-08-08 に廃止。
 -- DROP のみ残し、CREATE / RLS は撤去済み（適用でリモートからも消える）。
 DROP TABLE IF EXISTS trail_release_file_analysis CASCADE;
 DROP TABLE IF EXISTS trail_current_function_analysis CASCADE;
 DROP TABLE IF EXISTS trail_release_function_analysis CASCADE;
+-- テストカバレッジ (trail_current_coverage / trail_release_coverage) は 2026-12-28 に廃止。再作成せず、適用時に DROP だけを行う。
 DROP TABLE IF EXISTS trail_current_coverage CASCADE;
 DROP TABLE IF EXISTS trail_release_coverage CASCADE;
 DROP TABLE IF EXISTS trail_c4_manual_groups CASCADE;
@@ -22,6 +25,7 @@ DROP TABLE IF EXISTS trail_c4_manual_relationships CASCADE;
 DROP TABLE IF EXISTS trail_c4_manual_elements CASCADE;
 DROP TABLE IF EXISTS trail_message_tool_calls CASCADE;
 DROP TABLE IF EXISTS trail_release_features CASCADE;
+-- リリース間の変更ファイル (trail_release_files) は 2026-12-28 に廃止。再作成せず、適用時に DROP だけを行う。
 DROP TABLE IF EXISTS trail_release_files CASCADE;
 DROP TABLE IF EXISTS trail_releases CASCADE;
 DROP TABLE IF EXISTS trail_current_graphs CASCADE;
@@ -205,15 +209,6 @@ CREATE TABLE IF NOT EXISTS trail_release_graphs (
     synced_at  TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS trail_release_files (
-    release_id INTEGER NOT NULL REFERENCES trail_releases(release_id) ON DELETE CASCADE,
-    file_path TEXT NOT NULL,
-    lines_added INTEGER NOT NULL DEFAULT 0,
-    lines_deleted INTEGER NOT NULL DEFAULT 0,
-    change_type TEXT NOT NULL DEFAULT 'modified',
-    PRIMARY KEY (release_id, file_path)
-);
-
 CREATE TABLE IF NOT EXISTS trail_release_features (
     release_id INTEGER NOT NULL REFERENCES trail_releases(release_id) ON DELETE CASCADE,
     feature_id TEXT NOT NULL,
@@ -280,107 +275,6 @@ CREATE TABLE IF NOT EXISTS trail_c4_manual_groups (
     PRIMARY KEY (repo_id, group_id)
 );
 
--- カバレッジ最新スナップショット（ローカル activity_current_coverage と対応）
-CREATE TABLE IF NOT EXISTS trail_current_coverage (
-  repo_id            INTEGER NOT NULL DEFAULT 0 REFERENCES trail_repos(repo_id) ON DELETE CASCADE,
-  package            TEXT    NOT NULL,
-  file_path          TEXT    NOT NULL,
-  lines_total        INTEGER NOT NULL DEFAULT 0,
-  lines_covered      INTEGER NOT NULL DEFAULT 0,
-  lines_pct          REAL    NOT NULL DEFAULT 0,
-  statements_total   INTEGER NOT NULL DEFAULT 0,
-  statements_covered INTEGER NOT NULL DEFAULT 0,
-  statements_pct     REAL    NOT NULL DEFAULT 0,
-  functions_total    INTEGER NOT NULL DEFAULT 0,
-  functions_covered  INTEGER NOT NULL DEFAULT 0,
-  functions_pct      REAL    NOT NULL DEFAULT 0,
-  branches_total     INTEGER NOT NULL DEFAULT 0,
-  branches_covered   INTEGER NOT NULL DEFAULT 0,
-  branches_pct       REAL    NOT NULL DEFAULT 0,
-  updated_at         TEXT,
-  PRIMARY KEY (repo_id, package, file_path)
-);
-
--- カバレッジ リリーススナップショット（ローカル activity_release_coverage と対応）
-CREATE TABLE IF NOT EXISTS trail_release_coverage (
-  release_id         INTEGER NOT NULL REFERENCES trail_releases(release_id) ON DELETE CASCADE,
-  package            TEXT    NOT NULL,
-  file_path          TEXT    NOT NULL,
-  lines_total        INTEGER NOT NULL DEFAULT 0,
-  lines_covered      INTEGER NOT NULL DEFAULT 0,
-  lines_pct          REAL    NOT NULL DEFAULT 0,
-  statements_total   INTEGER NOT NULL DEFAULT 0,
-  statements_covered INTEGER NOT NULL DEFAULT 0,
-  statements_pct     REAL    NOT NULL DEFAULT 0,
-  functions_total    INTEGER NOT NULL DEFAULT 0,
-  functions_covered  INTEGER NOT NULL DEFAULT 0,
-  functions_pct      REAL    NOT NULL DEFAULT 0,
-  branches_total     INTEGER NOT NULL DEFAULT 0,
-  branches_covered   INTEGER NOT NULL DEFAULT 0,
-  branches_pct       REAL    NOT NULL DEFAULT 0,
-  PRIMARY KEY (release_id, package, file_path)
-);
-
--- 未使用コード検出 ファイル単位スコア（ローカル activity_current_file_analysis と対応）
-CREATE TABLE IF NOT EXISTS trail_current_file_analysis (
-  repo_id                    INTEGER          NOT NULL DEFAULT 0 REFERENCES trail_repos(repo_id) ON DELETE CASCADE,
-  file_path                  TEXT             NOT NULL,
-  importance_score           DOUBLE PRECISION NOT NULL DEFAULT 0,
-  fan_in_total               INTEGER          NOT NULL DEFAULT 0,
-  cognitive_complexity_max   INTEGER          NOT NULL DEFAULT 0,
-  line_count                 INTEGER          NOT NULL DEFAULT 0,
-  cyclomatic_complexity_max  INTEGER          NOT NULL DEFAULT 0,
-  function_count             INTEGER          NOT NULL DEFAULT 0,
-  dead_code_score            INTEGER          NOT NULL DEFAULT 0,
-  signal_orphan              INTEGER          NOT NULL DEFAULT 0,
-  signal_fan_in_zero         INTEGER          NOT NULL DEFAULT 0,
-  signal_no_recent_churn     INTEGER          NOT NULL DEFAULT 0,
-  signal_zero_coverage       INTEGER          NOT NULL DEFAULT 0,
-  signal_isolated_community  INTEGER          NOT NULL DEFAULT 0,
-  is_ignored                 INTEGER          NOT NULL DEFAULT 0,
-  ignore_reason              TEXT             NOT NULL DEFAULT '',
-  cross_pkg_in_count         INTEGER          NOT NULL DEFAULT 0,
-  external_consumer_pkgs     INTEGER          NOT NULL DEFAULT 0,
-  total_in_count             INTEGER          NOT NULL DEFAULT 0,
-  is_barrel                  INTEGER          NOT NULL DEFAULT 0,
-  centrality_score           DOUBLE PRECISION NOT NULL DEFAULT 0,
-  category                   TEXT             NOT NULL DEFAULT 'logic'
-                             CHECK (category IN ('ui', 'logic', 'excluded')),
-  analyzed_at                TEXT             NOT NULL,
-  PRIMARY KEY (repo_id, file_path)
-);
-CREATE INDEX IF NOT EXISTS idx_trail_current_file_analysis_dead_code
-  ON trail_current_file_analysis (repo_id, dead_code_score DESC);
-CREATE INDEX IF NOT EXISTS idx_trail_current_file_analysis_importance
-  ON trail_current_file_analysis (repo_id, importance_score DESC);
-CREATE INDEX IF NOT EXISTS idx_trail_current_file_analysis_centrality
-  ON trail_current_file_analysis (repo_id, centrality_score DESC);
-
-
--- 未使用コード検出 関数単位スコア（ローカル activity_current_function_analysis と対応）
-CREATE TABLE IF NOT EXISTS trail_current_function_analysis (
-  repo_id                INTEGER          NOT NULL DEFAULT 0 REFERENCES trail_repos(repo_id) ON DELETE CASCADE,
-  file_path              TEXT             NOT NULL,
-  function_name          TEXT             NOT NULL,
-  start_line             INTEGER          NOT NULL,
-  end_line               INTEGER          NOT NULL DEFAULT 0,
-  language               TEXT             NOT NULL DEFAULT '',
-  fan_in                 INTEGER          NOT NULL DEFAULT 0,
-  cognitive_complexity   INTEGER          NOT NULL DEFAULT 0,
-  cyclomatic_complexity  INTEGER          NOT NULL DEFAULT 0,
-  data_mutation_score    INTEGER          NOT NULL DEFAULT 0,
-  side_effect_score      INTEGER          NOT NULL DEFAULT 0,
-  line_count             INTEGER          NOT NULL DEFAULT 0,
-  importance_score       DOUBLE PRECISION NOT NULL DEFAULT 0,
-  signal_fan_in_zero     INTEGER          NOT NULL DEFAULT 0,
-  fan_out                INTEGER          NOT NULL DEFAULT 0,
-  distinct_callees       INTEGER          NOT NULL DEFAULT 0,
-  function_role          TEXT             NOT NULL DEFAULT 'peripheral' CHECK (function_role IN ('hub','leaf','orchestrator','peripheral')),
-  analyzed_at            TEXT             NOT NULL,
-  PRIMARY KEY (repo_id, file_path, function_name, start_line)
-);
-
-
 -- コードグラフ最新スナップショット（ローカル activity_current_code_graphs と対応）
 CREATE TABLE IF NOT EXISTS trail_current_code_graphs (
   repo_id      INTEGER PRIMARY KEY REFERENCES trail_repos(repo_id) ON DELETE CASCADE,
@@ -442,9 +336,7 @@ CREATE INDEX IF NOT EXISTS idx_trail_session_commits_repo_hash ON trail_session_
 CREATE INDEX IF NOT EXISTS idx_trail_commit_files_hash ON trail_commit_files(commit_hash);
 CREATE INDEX IF NOT EXISTS idx_trail_commit_files_repo_hash ON trail_commit_files(repo_id, commit_hash);
 CREATE INDEX IF NOT EXISTS idx_trail_releases_released_at ON trail_releases(released_at);
-CREATE INDEX IF NOT EXISTS idx_trail_release_files_rid ON trail_release_files(release_id);
 CREATE INDEX IF NOT EXISTS idx_trail_release_features_rid ON trail_release_features(release_id);
-CREATE INDEX IF NOT EXISTS idx_trail_release_coverage_rid ON trail_release_coverage(release_id);
 CREATE INDEX IF NOT EXISTS idx_trail_release_code_graphs_rid ON trail_release_code_graphs(release_id);
 CREATE INDEX IF NOT EXISTS idx_trail_release_code_graph_communities_rid ON trail_release_code_graph_communities(release_id);
 -- stable_key（ノード集合コンテンツハッシュ）による「同じノード集合のコミュニティ」高速検索
@@ -510,11 +402,6 @@ DROP POLICY IF EXISTS "trail_releases_all" ON trail_releases;
 DROP POLICY IF EXISTS "trail_releases_select" ON trail_releases;
 CREATE POLICY "trail_releases_select" ON trail_releases FOR SELECT USING (true);
 
-ALTER TABLE trail_release_files ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "trail_release_files_all" ON trail_release_files;
-DROP POLICY IF EXISTS "trail_release_files_select" ON trail_release_files;
-CREATE POLICY "trail_release_files_select" ON trail_release_files FOR SELECT USING (true);
-
 ALTER TABLE trail_release_features ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "trail_release_features_all" ON trail_release_features;
 DROP POLICY IF EXISTS "trail_release_features_select" ON trail_release_features;
@@ -539,28 +426,6 @@ ALTER TABLE trail_c4_manual_groups ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "trail_c4_manual_groups_all" ON trail_c4_manual_groups;
 DROP POLICY IF EXISTS "trail_c4_manual_groups_select" ON trail_c4_manual_groups;
 CREATE POLICY "trail_c4_manual_groups_select" ON trail_c4_manual_groups FOR SELECT USING (true);
-
-ALTER TABLE trail_current_coverage ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "trail_current_coverage_all" ON trail_current_coverage;
-DROP POLICY IF EXISTS "trail_current_coverage_select" ON trail_current_coverage;
-CREATE POLICY "trail_current_coverage_select" ON trail_current_coverage FOR SELECT USING (true);
-
-ALTER TABLE trail_release_coverage ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "trail_release_coverage_all" ON trail_release_coverage;
-DROP POLICY IF EXISTS "trail_release_coverage_select" ON trail_release_coverage;
-CREATE POLICY "trail_release_coverage_select" ON trail_release_coverage FOR SELECT USING (true);
-
-ALTER TABLE trail_current_file_analysis ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "trail_current_file_analysis_all" ON trail_current_file_analysis;
-DROP POLICY IF EXISTS "trail_current_file_analysis_select" ON trail_current_file_analysis;
-CREATE POLICY "trail_current_file_analysis_select" ON trail_current_file_analysis FOR SELECT USING (true);
-
-
-ALTER TABLE trail_current_function_analysis ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "trail_current_function_analysis_all" ON trail_current_function_analysis;
-DROP POLICY IF EXISTS "trail_current_function_analysis_select" ON trail_current_function_analysis;
-CREATE POLICY "trail_current_function_analysis_select" ON trail_current_function_analysis FOR SELECT USING (true);
-
 
 ALTER TABLE trail_current_code_graphs ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "trail_current_code_graphs_all" ON trail_current_code_graphs;

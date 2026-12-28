@@ -2,6 +2,8 @@ import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 import { openCaravanBookDb } from '../../../src/db/connection';
+import { BetterSqlite3CaravanDb } from '../../../src/db/connection/BetterSqlite3CaravanDb';
+import { runMigrations } from '../../../src/db/migrations/runner';
 
 /**
  * 023/024: memory_* / pipeline_* → caravan_* 接頭辞移行。
@@ -59,7 +61,10 @@ afterAll(() => {
 describe('migration 023/024 (table prefix)', () => {
   test('レガシー DB のデータを温存したまま caravan_ 接頭辞へ改名する', async () => {
     buildLegacyDb(legacyDb);
-    const { db, close } = await openCaravanBookDb(legacyDb);
+    // 改名後の実体と索引は 058 が消すので、その手前まで当てて確かめる
+    const db = new BetterSqlite3CaravanDb({ filePath: legacyDb });
+    db.run('PRAGMA foreign_keys = ON');
+    runMigrations(db, (version) => version < 58);
 
     const names = (
       db.exec(
@@ -77,8 +82,6 @@ describe('migration 023/024 (table prefix)', () => {
     expect(names).toContain('caravan_pipeline_runs');
     expect(names).toContain('caravan_pipeline_run_logs');
     expect(names).toContain('caravan_entities_fts');
-    expect(names).toContain('caravan_episodes_fts');
-    expect(names).toContain('caravan_drift_events_fts');
 
     // データ温存
     const row = db.exec(`SELECT display_name, summary FROM caravan_entities WHERE id = 'ent1'`);
@@ -92,8 +95,13 @@ describe('migration 023/024 (table prefix)', () => {
 
     // integrity_check ok（contentless FTS 一括操作の破損罠の検査）
     expect(db.exec('PRAGMA integrity_check')[0]?.values[0][0]).toBe('ok');
+    db.close();
 
-    close();
+    // データの入ったレガシー DB は、残り（058）も当てて開ける
+    const latest = await openCaravanBookDb(legacyDb);
+    expect(latest.db.exec('SELECT 1 FROM _migrations WHERE version = 58')[0]?.values.length).toBe(1);
+    expect(latest.db.exec('PRAGMA integrity_check')[0]?.values[0][0]).toBe('ok');
+    latest.close();
   }, 30000);
 
   test('FTS5 非対応期に v13 が skip された DB でも、改名後の FTS5 対応ビルドで起動できる', async () => {
@@ -123,14 +131,15 @@ describe('migration 023/024 (table prefix)', () => {
 
     // 無 FTS ビルドの v23 実行を再現: applyTablePrefix を直接適用し、v23 だけ記帳する
     // （v24 は requiresFts5 のため無 FTS 環境では未適用のまま）。
-    const { BetterSqlite3CaravanDb } = await import('../../../src/db/connection/BetterSqlite3CaravanDb');
     const { applyTablePrefix } = await import('../../../src/db/migrations/023_table_prefix');
     const mid = new BetterSqlite3CaravanDb({ filePath: noFtsDb });
     applyTablePrefix(mid);
     mid.run(`INSERT INTO _migrations (version, applied_at) VALUES (23, '2026-08-08T00:00:00Z')`);
     mid.close();
 
-    const { db: opened, close } = await openCaravanBookDb(noFtsDb);
+    const opened = new BetterSqlite3CaravanDb({ filePath: noFtsDb });
+    opened.run('PRAGMA foreign_keys = ON');
+    runMigrations(opened, (version) => version < 58);
     const names = (
       opened.exec(
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
@@ -142,7 +151,7 @@ describe('migration 023/024 (table prefix)', () => {
     // v13 は記帳済み（FTS5 対応ビルドでの再実行が起きない）
     const v13 = opened.exec('SELECT 1 FROM _migrations WHERE version = 13')[0]?.values?.length;
     expect(v13).toBe(1);
-    close();
+    opened.close();
   }, 30000);
 
   test('新規 DB（全 migration 一括適用）でも同じ最終状態に収束する', async () => {
@@ -155,14 +164,22 @@ describe('migration 023/024 (table prefix)', () => {
       )[0]?.values ?? []
     ).map((r) => r[0] as string);
     expect(names.filter((n) => n.startsWith('memory_'))).toEqual([]);
-    expect(names).toContain('caravan_entities');
-    expect(names).toContain('caravan_relation_types');
-
-    // seed（relation_types 24 件。025 の defines と 029 の calls / extends を含む）が
-    // 新名テーブルに引き継がれている
-    const count = db.exec('SELECT COUNT(*) FROM caravan_relation_types')[0]?.values[0][0];
-    expect(count).toBe(24);
+    // 060 が取り込みの実行の記録 3 表を消す
+    expect(names.filter((n) => n.startsWith('caravan_pipeline_'))).toEqual([]);
+    // 058 が知識グラフの 6 表を消す
+    expect(
+      names.filter((n) =>
+        /^caravan_(entities|edges|entity_layout|relation_types|community_summaries)(_fts.*)?$/.test(n),
+      ),
+    ).toEqual([]);
 
     close();
+
+    // seed（relation_types 21 件。025 の defines と 029 の calls / extends は 049 が消す）は
+    // 058 の手前まで新名テーブルに引き継がれている
+    const before058 = BetterSqlite3CaravanDb.openInCaravan();
+    runMigrations(before058, (version) => version < 58);
+    expect(before058.exec('SELECT COUNT(*) FROM caravan_relation_types')[0]?.values[0][0]).toBe(21);
+    before058.close();
   }, 30000);
 });
