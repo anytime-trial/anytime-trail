@@ -31,7 +31,8 @@ export async function runCaravanBookPipeline(ctx: PipelineRunnerContext): Promis
   try {
     assertOk(await session.runCode());
     assertOk(await session.runBugHistory());
-    assertOk(await session.runReview());
+    // 指摘をバグ修正と結び付けるので最後に走らせる
+    assertOk(await session.runJudgmentLog());
   } finally {
     session.close();
   }

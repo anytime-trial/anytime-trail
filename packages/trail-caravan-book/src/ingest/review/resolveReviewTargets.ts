@@ -55,7 +55,7 @@ export interface ResolveReviewTargetsResult {
 }
 
 /**
- * `source_kind='session'` のレビューについて、source_ref 先頭の session_id から
+ * `source_kind='judgment_log'` のレビューについて、source_ref 先頭の session_id から
  * trail.activity_sessions → trail.activity_repos を辿って実際のワークスペースを引く。
  *
  * **既定値による一括フォールバックは持たない**。`WHERE workspace = ''` だけで絞ると
@@ -63,8 +63,7 @@ export interface ResolveReviewTargetsResult {
  * caravan-book.db では他ワークスペース由来の行まで取込側のワークスペースとして
  * 刻印される。その値は resolveFindingTargets が同名ファイルの優先先として使うため、
  * 本変更が塞ごうとしている誤リンクを別経路から再導入することになる。
- * 取込側のワークスペースが自明な経路（review_doc / agent）は、その経路の
- * 取込処理が自分の書いた行に対してだけ workspace を設定する。
+ * 書いたセッションの repo 名を引けた行にだけ workspace を設定する。
  */
 export function resolveReviewWorkspaces(
   db: CaravanDbConnection,
@@ -86,7 +85,7 @@ export function resolveReviewWorkspaces(
            ON s.id = substr(r.source_ref, 1, instr(r.source_ref, '#') - 1)
          JOIN trail.activity_repos rp ON rp.repo_id = s.repo_id
         WHERE r.workspace = ''
-          AND r.source_kind = 'session'
+          AND r.source_kind = 'judgment_log'
           AND instr(r.source_ref, '#') > 1`,
     );
     sessionRows = (result[0]?.values ?? []).map((row) => ({
@@ -224,7 +223,6 @@ interface PathlessFinding {
  *
  * 実データでは非 info の指摘の 6 割が対象パスを持たず、その大半は本文に
  * `` `cli.ts` `` `` `pipelineWatchdog.ts:33-38` `` のようにファイル名だけを書いている。
- * ディレクトリ接頭辞を必須にする `extractTargetFromFinding` は 1 件も拾えない。
  *
  * `resolveFindingTargets` と同じく**独立した 1 パス**にして、増分取込とバックフィルを
  * 同じ実装に乗せる。埋めた行は `target_inferred_by='basename'` を刻む — 推測由来は

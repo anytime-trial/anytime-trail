@@ -38,21 +38,14 @@ export function strongestTrust(trusts: Iterable<Trust>): Trust {
  * caravan_reviews 1 行の区分。取込時に caravan_reviews.trust へ書き、migration 037 の埋め戻しも
  * この関数を使う（写像を SQL と二重に持たない）。
  *
- * review_doc は reviewer の文字列でしか書き手を判別できない。Codex を含めば（Claude との連名でも）
- * external、Claude だけなら agent。空や人名など判別できないものは external に倒す。
+ * 取り込み元は log.md だけ。Codex が挙げた指摘を含めば（Claude との連名でも）external、それ以外は agent。
  */
 export function reviewTrust(sourceKind: string, reviewer: string): Trust {
   switch (sourceKind) {
-    case 'session':
-    case 'agent':
-      return 'agent';
-    case 'review_doc': {
-      const r = reviewer.toLowerCase();
-      if (r.includes('codex')) return 'external';
-      return r.includes('claude') ? 'agent' : 'external';
-    }
+    case 'judgment_log':
+      return reviewer.toLowerCase().includes('codex') ? 'external' : 'agent';
     default:
-      // pr_comment と未知の種別
+      // 未知の種別（廃止した取り込みの種別を含む）
       return 'external';
   }
 }

@@ -223,19 +223,19 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
     reviewFindings,
     bugToReviewRatio: reviewFindings > 0 ? Math.round((bugFixes / reviewFindings) * 10) / 10 : null,
     findingsBySeverity: rows(q(db, 'SELECT severity, COUNT(*) c FROM caravan_review_findings GROUP BY severity')),
-    addressedFindings: num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE addressed_commit_sha IS NOT NULL'), 'c'),
+    addressedFindings: num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE addressed_at IS NOT NULL'), 'c'),
     // 重大度別の対処率。info は対処任意のため全体の対処率は実態より悪く出る。
     // 全体だけを見ると閾値が毎回発火し、提案の量産が issue の滞留を増やす。
     bySeverity: rows(q(db, `SELECT severity,
               COUNT(*) total,
-              SUM(CASE WHEN addressed_commit_sha IS NOT NULL THEN 1 ELSE 0 END) addressed
+              SUM(CASE WHEN addressed_at IS NOT NULL THEN 1 ELSE 0 END) addressed
             FROM caravan_review_findings GROUP BY severity ORDER BY total DESC`)).map((r) => ({
       severity: r.severity,
       total: r.total,
       addressed: r.addressed,
       addressedPct: pct(r.addressed, r.total),
     })),
-    unaddressedFindings: num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE addressed_commit_sha IS NULL'), 'c'),
+    unaddressedFindings: num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE addressed_at IS NULL'), 'c'),
     reviewsTotal: num(q(db, 'SELECT COUNT(*) c FROM caravan_reviews'), 'c'),
     reviewerEmpty: num(q(db, "SELECT COUNT(*) c FROM caravan_reviews WHERE reviewer = '' OR reviewer IS NULL"), 'c'),
     topBugFiles: rows(
@@ -244,8 +244,10 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
     ).map((r) => ({ file: r.file, count: r.c })),
     // 観点キー (P2): checklist_ref='none' はチェックリスト該当章なし＝観点の穴の候補。
     // カテゴリ×パッケージで束ね 2 件以上を昇格候補クラスタとして掲載する。
-    // 列は trail-caravan-book migration 015 で追加。未マイグレーション DB では null（測定不能）。
+    // 列が無いか、観点が 1 件も記録されていなければ null（測定不能）。log.md の指摘の書式に観点は無く、
+    // 0 と出すと「観点の穴が無い」と読めてしまう。
     ...(num(q(db, "SELECT COUNT(*) c FROM pragma_table_info('caravan_review_findings') WHERE name = 'checklist_ref'"), 'c') > 0
+      && num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE checklist_ref IS NOT NULL'), 'c') > 0
       ? {
           checklistNone: num(q(db, "SELECT COUNT(*) c FROM caravan_review_findings WHERE checklist_ref = 'none'"), 'c'),
           checklistRefRecorded: num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE checklist_ref IS NOT NULL'), 'c'),

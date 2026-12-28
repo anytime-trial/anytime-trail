@@ -113,6 +113,18 @@ describe('grounding.cjs 観点キー集計', () => {
     ]);
   });
 
+  test('観点が 1 件も記録されていない DB では null にし「穴が無い」と読ませない', () => {
+    const quality = runGroundingQuality((ws) =>
+      writeCaravanDb(ws, {
+        withColumn: true,
+        rows: [{ category: 'logic', file: 'packages/trail-caravan-book/src/a.ts', checklist_ref: null }],
+      }),
+    );
+    expect(quality.checklistNone).toBeNull();
+    expect(quality.checklistNoneClusters).toBeNull();
+    expect(quality.checklistByRef30d).toBeNull();
+  });
+
   test('checklist_ref 列が無い（未マイグレーション）DB では null に縮退し誤った 0 を出さない', () => {
     const quality = runGroundingQuality((ws) =>
       writeCaravanDb(ws, {

@@ -74,8 +74,8 @@ describe('purgeLlmGeneratedMemory', () => {
     );
     entity('rv', 'Review');
     db.run(
-      `INSERT INTO caravan_reviews (id, source_kind, source_ref, review_entity_id, title, target_kind, target_refs_json, reviewer, severity_overall, reviewed_at, recorded_at)
-       VALUES ('rv', 'review_doc', 'r.md', 'rv', 't', 'code', '[]', 'x', 'warn', ?, ?)`,
+      `INSERT INTO caravan_reviews (source_path, id, source_kind, source_ref, review_entity_id, title, target_kind, target_refs_json, reviewer, severity_overall, reviewed_at, recorded_at)
+       VALUES ('log.md', 'rv', 'judgment_log', 'r.md', 'rv', 't', 'code', '[]', 'x', 'warn', ?, ?)`,
       [AT, AT],
     );
     finding('f', 'security', '');

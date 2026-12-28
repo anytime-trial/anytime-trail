@@ -92,6 +92,12 @@ describe('handleGetDoctrineAgreement degradation visibility', () => {
       '/docs/records/tasks/TASK-20261221-x/log.md#L12:missing_materials',
       'missing_materials',
     );
+    // 読めないレビュー指摘は承認の申告ではないので、どちらにも数えない（spec 31.trail/24 FR-JL-16）
+    db.prepare(`INSERT INTO caravan_failed_items (scope, item_key, reason) VALUES (?, ?, ?)`).run(
+      'judgment_log',
+      '/docs/records/tasks/TASK-20261221-x/log.md#L20:unreadable_finding',
+      'unreadable_finding',
+    );
     db.close();
 
     const result = await handleGetDoctrineAgreement({ workspacePath: ws });

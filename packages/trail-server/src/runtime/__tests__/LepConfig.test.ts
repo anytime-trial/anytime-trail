@@ -12,7 +12,6 @@ import {
   mergeLepConfig,
   migrateConfigJsonIntoLepJson,
   migrateLegacyToLepConfig,
-  resolveGitHubSource,
   serializeLepConfigWithComments,
   resolveWorkspaceConfigPath,
   validateLepConfigInput,
@@ -81,20 +80,6 @@ describe('validateLepConfigInput', () => {
     expect(warnings).toEqual([]);
   });
 
-  it('parses sources.github (Step 4b)', () => {
-    const { value, warnings } = validateLepConfigInput(
-      { sources: { github: { enabled: true, tokenEnv: 'GH_PAT', maxPrs: 50, since: '2026-01-01T00:00:00Z' } } },
-      'test',
-    );
-    expect(warnings).toEqual([]);
-    expect(value.sources?.github).toEqual({
-      enabled: true,
-      tokenEnv: 'GH_PAT',
-      maxPrs: 50,
-      since: '2026-01-01T00:00:00Z',
-    });
-  });
-
   it('parses sources.claude.projectsDir / sources.codex.sessionsDir', () => {
     const { value, warnings } = validateLepConfigInput(
       { sources: { claude: { projectsDir: '/data/claude/projects' }, codex: { sessionsDir: '/data/codex/sessions' } } },
@@ -105,11 +90,10 @@ describe('validateLepConfigInput', () => {
     expect(value.sources?.codex).toEqual({ sessionsDir: '/data/codex/sessions' });
   });
 
-  it('parses github / claude / codex independently in one sources block', () => {
+  it('parses claude / codex independently in one sources block', () => {
     const { value, warnings } = validateLepConfigInput(
       {
         sources: {
-          github: { enabled: true },
           claude: { projectsDir: '/c' },
           codex: { sessionsDir: '/x' },
         },
@@ -117,19 +101,14 @@ describe('validateLepConfigInput', () => {
       'test',
     );
     expect(warnings).toEqual([]);
-    expect(value.sources?.github).toEqual({ enabled: true });
     expect(value.sources?.claude).toEqual({ projectsDir: '/c' });
     expect(value.sources?.codex).toEqual({ sessionsDir: '/x' });
   });
 
-  it('does not warn about github when only claude is specified', () => {
-    const { value, warnings } = validateLepConfigInput(
-      { sources: { claude: { projectsDir: '/c' } } },
-      'test',
-    );
+  it('既定で書き出していた無効の sources.github には警告しない', () => {
+    const { value, warnings } = validateLepConfigInput({ sources: { github: { enabled: false } } }, 'test');
     expect(warnings).toEqual([]);
-    expect(value.sources?.github).toBeUndefined();
-    expect(value.sources?.claude).toEqual({ projectsDir: '/c' });
+    expect(value.sources).toBeUndefined();
   });
 
   it('warns when sources.claude / sources.codex are not plain objects', () => {
@@ -188,20 +167,22 @@ describe('validateLepConfigInput', () => {
         version: 1,
         llm: { providers: { ollama: { baseUrl: 'http://x:1' } } },
         throttle: { enabled: true },
-        memory: { rag: { bm25Limit: 1 }, conversation: { backfillDays: 14 } },
+        memory: { workspaceScope: 'all', rag: { bm25Limit: 1 }, conversation: { backfillDays: 14 } },
         analyzers: {
           ConversationCaravanAnalyzer: { enabled: false },
           EmbeddingBackfillAnalyzer: { enabled: true },
           SpecCaravanAnalyzer: { enabled: true },
           DoraMetricsAggregator: { enabled: true },
           CrossSourceCorrelator: { enabled: false },
+          ReviewFindingCaravanAnalyzer: { enabled: true },
           DriftCaravanAnalyzer: { enabled: true },
         },
+        sources: { github: { enabled: true, tokenEnv: 'GH_PAT' } },
       },
       'test',
     );
     expect(value).toEqual({ version: 1, memory: {}, analyzers: {} });
-    expect(warnings).toHaveLength(10);
+    expect(warnings).toHaveLength(13);
     expect(warnings.every((w) => w.includes('廃止された設定'))).toBe(true);
     expect(mergeLepConfig(DEFAULT_LEP_CONFIG, value)).toEqual(DEFAULT_LEP_CONFIG);
   });
@@ -231,53 +212,18 @@ describe('disabledCaravanAnalyzerIds', () => {
   });
 });
 
-describe('resolveGitHubSource', () => {
-  it('returns disabled + null token by default', () => {
-    expect(DEFAULT_LEP_CONFIG.sources.github.enabled).toBe(false);
-    const r = resolveGitHubSource(DEFAULT_LEP_CONFIG, {});
-    expect(r).toEqual({ enabled: false, token: null, maxPrs: 30, since: undefined });
-  });
-
-  it('resolves token from the configured env var when enabled', () => {
-    const cfg = mergeLepConfig(DEFAULT_LEP_CONFIG, {
-      sources: { github: { enabled: true, tokenEnv: 'MY_GH', since: '2026-01-01T00:00:00Z' } },
-    });
-    const r = resolveGitHubSource(cfg, { MY_GH: 'secret-token' });
-    expect(r).toEqual({ enabled: true, token: 'secret-token', maxPrs: 30, since: '2026-01-01T00:00:00Z' });
-  });
-
-  it('returns null token when enabled but env var is unset', () => {
-    const cfg = mergeLepConfig(DEFAULT_LEP_CONFIG, {
-      sources: { github: { enabled: true, tokenEnv: 'MISSING' } },
-    });
-    const r = resolveGitHubSource(cfg, {});
-    expect(r.token).toBeNull();
-    expect(r.enabled).toBe(true);
-  });
-
-  it('normalizes empty since to undefined', () => {
-    const cfg = mergeLepConfig(DEFAULT_LEP_CONFIG, {
-      sources: { github: { enabled: true, since: '' } },
-    });
-    const r = resolveGitHubSource(cfg, { GITHUB_TOKEN: 't' });
-    expect(r.since).toBeUndefined();
-  });
-});
-
 describe('sources.claude / sources.codex defaults & merge', () => {
   it('defaults claude.projectsDir / codex.sessionsDir to empty string', () => {
     expect(DEFAULT_LEP_CONFIG.sources.claude.projectsDir).toBe('');
     expect(DEFAULT_LEP_CONFIG.sources.codex.sessionsDir).toBe('');
   });
 
-  it('merges claude/codex overrides while preserving github defaults', () => {
+  it('merges claude/codex overrides ', () => {
     const cfg = mergeLepConfig(DEFAULT_LEP_CONFIG, {
       sources: { claude: { projectsDir: '/p' }, codex: { sessionsDir: '/s' } },
     });
     expect(cfg.sources.claude.projectsDir).toBe('/p');
     expect(cfg.sources.codex.sessionsDir).toBe('/s');
-    // github は base 既定を維持
-    expect(cfg.sources.github.enabled).toBe(false);
   });
 });
 
@@ -327,7 +273,6 @@ describe('mergeLepConfig', () => {
     });
     expect(merged.sources.gitRoots).toEqual(['/repo']);
     expect(merged.memory.fts.rebuildIntervalMinutes).toBe(21);
-    expect(merged.memory.workspaceScope).toBe('own'); // default preserved
   });
 });
 
@@ -555,7 +500,7 @@ describe('serializeLepConfigWithComments', () => {
       const raw = readFileSync(res.path, 'utf-8');
       expect(raw).toContain('"_comment"');
       const parsed = JSON.parse(raw) as Record<string, unknown>;
-      expect((parsed.sources as Record<string, Record<string, unknown>>).github._comment).toContain('GitHub');
+      expect((parsed.sources as Record<string, Record<string, unknown>>).docs._comment).toContain('records/tasks');
     } finally {
       rmSync(ws, { recursive: true, force: true });
     }

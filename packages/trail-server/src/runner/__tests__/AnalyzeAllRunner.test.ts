@@ -61,7 +61,7 @@ describe('AnalyzeAllRunner', () => {
     // save() は Wave 2 末 (PersistAnalyzer)、memory は Wave 3。save が先。
     expect(order).toEqual(['save', 'memory']);
     expect(save).toHaveBeenCalledTimes(1);
-    expect(fake.calls).toHaveLength(4);
+    expect(fake.calls).toHaveLength(3);
     expect(fake.closed).toBe(1);
     expect(status.ticksRun).toBe(1);
     expect(status.lastError).toBeNull();
@@ -77,7 +77,7 @@ describe('AnalyzeAllRunner', () => {
     });
 
     const status = await runner.runOnce('manual');
-    expect(fake.calls).toHaveLength(4);
+    expect(fake.calls).toHaveLength(3);
     expect(status.ticksRun).toBe(1);
   });
 
@@ -115,11 +115,11 @@ describe('AnalyzeAllRunner', () => {
     await runner.pause('cli');
     await runner.runOnce('manual');
     expect(save).toHaveBeenCalledTimes(1);
-    expect(fake.calls).toHaveLength(4);
+    expect(fake.calls).toHaveLength(3);
 
     await runner.runOnce('import');
     expect(save).toHaveBeenCalledTimes(2);
-    expect(fake.calls).toHaveLength(8);
+    expect(fake.calls).toHaveLength(6);
     expect(runner.getStatus().ticksRun).toBe(2);
   });
 
@@ -134,7 +134,7 @@ describe('AnalyzeAllRunner', () => {
     });
 
     const status = await runner.runOnce('manual');
-    expect(fake.calls).toHaveLength(4); // memory も走る (Wave 3 は save 失敗と独立)
+    expect(fake.calls).toHaveLength(3); // memory も走る (Wave 3 は save 失敗と独立)
     expect(status.lastError).toContain('save boom');
     expect(status.ticksRun).toBe(0);
   });
@@ -157,7 +157,7 @@ describe('AnalyzeAllRunner', () => {
 
   it('records combined lastError when both save and a memory scope fail', async () => {
     const save = jest.fn(() => { throw new Error('save boom'); });
-    const fake = makeFakeScopeSession({ errorOnScope: 'runReview', errorMessage: 'mem boom' });
+    const fake = makeFakeScopeSession({ errorOnScope: 'runBugHistory', errorMessage: 'mem boom' });
     const runner = new AnalyzeAllRunner({
       logSink: makeLogSink(),
       statePath: join(dir, 'analyze-all-runner.json'),
@@ -198,7 +198,7 @@ describe('AnalyzeAllRunner', () => {
 
     runner.start(60_000, { runOnStart: true, startupDelayMs: 10 });
     await new Promise<void>((resolve) => setTimeout(resolve, 40));
-    expect(fake.calls).toHaveLength(4);
+    expect(fake.calls).toHaveLength(3);
     await runner.dispose();
   });
 
@@ -255,7 +255,7 @@ describe('AnalyzeAllRunner', () => {
     });
     expect(runner.getStatus().paused).toBe(false);
     const status = await runner.runOnce('periodic');
-    expect(fake.calls).toHaveLength(4); // trail-caravan-book pause に関係なく走る
+    expect(fake.calls).toHaveLength(3); // trail-caravan-book pause に関係なく走る
     expect(status.ticksRun).toBe(1);
     expect(status.lastError).toBeNull();
   });

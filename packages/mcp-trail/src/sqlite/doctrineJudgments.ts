@@ -661,6 +661,8 @@ export function aggregateDoctrineAgreement(rows: readonly DoctrineAgreementRow[]
  * 取り込みは caravan_failed_items.reason に警告の種類をそのまま入れる。
  */
 export const MISSING_MATERIALS_REASON = 'missing_materials';
+/** 重大度か対象を読めないレビュー指摘。承認の申告ではないので、読めない申告に数えない */
+const UNREADABLE_FINDING_REASON = 'unreadable_finding';
 
 /**
  * 判断ログの取り込み警告（caravan_failed_items の指定 scope）のうち、読めない申告に数えるものの件数。
@@ -673,8 +675,8 @@ export const MISSING_MATERIALS_REASON = 'missing_materials';
 export function countJudgmentLogIngestWarnings(db: Database, scope: string): number {
   if (tableColumns(db, 'caravan_failed_items').size === 0) return 0;
   const row = db
-    .prepare(`SELECT COUNT(*) AS n FROM caravan_failed_items WHERE scope = ? AND reason IS NOT ?`)
-    .get(scope, MISSING_MATERIALS_REASON) as { n: number };
+    .prepare(`SELECT COUNT(*) AS n FROM caravan_failed_items WHERE scope = ? AND reason IS NOT ? AND reason IS NOT ?`)
+    .get(scope, MISSING_MATERIALS_REASON, UNREADABLE_FINDING_REASON) as { n: number };
   return row.n;
 }
 

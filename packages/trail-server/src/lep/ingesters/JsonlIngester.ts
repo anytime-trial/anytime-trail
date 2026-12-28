@@ -164,8 +164,8 @@ export class JsonlIngester implements Analyzer {
 
       out.push({ sessionId: sid, mainFile: filePath, subagentFiles: [], repoName, source: 'codex' });
     }
-    // repo 帰属不明のセッションは workspaceScope: 'own' の完全一致から外れ、記憶取込から静かに
-    // 消える。件数を出しておかないと「記憶に会話が入らない」症状から原因側を辿れない。
+    // repo 帰属不明のセッションは、リポジトリで絞る集計から静かに外れる。件数を出しておかないと
+    // 「会話が集計に入らない」症状から原因側を辿れない。
     if (unknownRepoCount > 0) {
       warnOrInfo(
         logger,

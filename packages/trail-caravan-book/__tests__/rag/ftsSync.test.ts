@@ -6,7 +6,6 @@ import type { CaravanDbConnection } from '../../src/db/connection/types';
 import {
   aliasesJsonToText,
   upsertEntityFts,
-  deleteEntityFts,
 } from '../../src/rag/ftsSync';
 
 function makeTmpDb(): string {
@@ -42,7 +41,7 @@ describe('aliasesJsonToText (pure function)', () => {
   });
 });
 
-describe('upsertEntityFts / deleteEntityFts', () => {
+describe('upsertEntityFts', () => {
   const dbs: string[] = [];
   let db: CaravanDbConnection;
   let close: () => void;
@@ -100,18 +99,5 @@ describe('upsertEntityFts / deleteEntityFts', () => {
     expect(() => upsertEntityFts(db, 'nonexistent')).not.toThrow();
     const count = db.exec(`SELECT count(*) FROM caravan_entities_fts`);
     expect(count[0]?.values[0][0]).toBe(0);
-  });
-
-  test('delete で FTS から除去される', () => {
-    upsertEntityFts(db, 'e1');
-    deleteEntityFts(db, 'e1');
-    const matchFoo = db.exec(
-      `SELECT count(*) FROM caravan_entities_fts WHERE caravan_entities_fts MATCH 'foo'`,
-    );
-    expect(matchFoo[0]?.values[0][0]).toBe(0);
-  });
-
-  test('存在しない id への delete は throw しない', () => {
-    expect(() => deleteEntityFts(db, 'nonexistent')).not.toThrow();
   });
 });

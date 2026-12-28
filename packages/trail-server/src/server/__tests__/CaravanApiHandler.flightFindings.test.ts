@@ -36,11 +36,11 @@ function seedCaravanDb(dbPath: string): void {
     ['ent-1', TS, TS, TS],
   );
 
-  const insertReview = (id: string, sourceRef: string, kind: string, reviewedAt: string): void => {
+  const insertReview = (id: string, sourceRef: string, reviewedAt: string): void => {
     run(
-      `INSERT INTO caravan_reviews (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewer, reviewed_at, recorded_at, workspace)
-       VALUES (?, ?, ?, 'ent-1', 'code', ?, 'pr-review-toolkit:code-reviewer', ?, ?, 'anytime-markdown')`,
-      [id, kind, sourceRef, `Session review ${id}`, reviewedAt, reviewedAt],
+      `INSERT INTO caravan_reviews (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewer, reviewed_at, recorded_at, workspace)
+       VALUES ('log.md', ?, 'judgment_log', ?, 'ent-1', 'code', ?, 'pr-review-toolkit:code-reviewer', ?, ?, 'anytime-markdown')`,
+      [id, sourceRef, `Session review ${id}`, reviewedAt, reviewedAt],
     );
   };
   const insertFinding = (
@@ -57,15 +57,15 @@ function seedCaravanDb(dbPath: string): void {
     );
   };
 
-  insertReview('rev-declared', `${DECLARED_SESSION}#uuid-a`, 'session', TS);
+  insertReview('rev-declared', `${DECLARED_SESSION}#uuid-a`, TS);
   insertFinding('rf-d1', 'rev-declared', 0, 'error', 'packages/trail-viewer/src/a.ts');
   insertFinding('rf-d2', 'rev-declared', 1, 'warn', null);
 
-  insertReview('rev-implicit', `${IMPLICIT_SESSION}#uuid-b`, 'session', TS2);
+  insertReview('rev-implicit', `${IMPLICIT_SESSION}#uuid-b`, TS2);
   insertFinding('rf-i1', 'rev-implicit', 0, 'info', 'packages/trail-server/src/b.ts');
 
-  // session を持たない経路は Flight Record へ畳めない（一覧へ出さない）
-  insertReview('rev-doc', 'review/r1.md', 'review_doc', TS);
+  // セッション ID を読めない行は Flight Record へ畳めない（一覧へ出さない）
+  insertReview('rev-doc', 'no-session', TS);
   insertFinding('rf-doc', 'rev-doc', 0, 'error', 'packages/trail-viewer/src/c.ts');
 
   // Bug Fixed 一覧の指示名列も同じ畳み方（宣言済み / 暗黙 / セッション不明）を通る
@@ -132,7 +132,7 @@ describe('CaravanApiHandler flight review findings', () => {
     expect(rows[0].instructionId).toBe(IMPLICIT_SESSION);
   });
 
-  it('session を持たない経路（review_doc）は返さない', async () => {
+  it('セッション ID を読めないレビューは返さない', async () => {
     const rows = await handler.getFlightReviewFindings({});
     expect(rows.map((r) => r.id).sort()).toEqual(['rf-d1', 'rf-d2', 'rf-i1']);
   });
@@ -155,7 +155,7 @@ describe('CaravanApiHandler flight review findings', () => {
     expect(byId.get(IMPLICIT_SESSION)).toEqual({
       instructionId: IMPLICIT_SESSION, error: 0, warn: 0, info: 1, total: 1,
     });
-    // review_doc 経路は集計にも入らない
+    // セッション ID を読めない行は集計にも入らない
     expect(counts).toHaveLength(2);
   });
 
@@ -175,8 +175,8 @@ describe('CaravanApiHandler flight review findings', () => {
 
     const db = new BetterSqlite3CaravanDb({ filePath: caravanDbPath });
     db.run(
-      `INSERT INTO caravan_reviews (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewer, reviewed_at, recorded_at, workspace)
-       VALUES ('rev-bulk', 'session', ?, 'ent-1', 'code', 'bulk', 'code-reviewer', ?, ?, 'anytime-markdown')`,
+      `INSERT INTO caravan_reviews (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewer, reviewed_at, recorded_at, workspace)
+       VALUES ('log.md', 'rev-bulk', 'judgment_log', ?, 'ent-1', 'code', 'bulk', 'code-reviewer', ?, ?, 'anytime-markdown')`,
       [`${IMPLICIT_SESSION}#uuid-bulk`, TS, TS],
     );
     // 1 件ずつ commit すると 250 回の fsync でテストが分単位になる

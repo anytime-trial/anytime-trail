@@ -5,7 +5,7 @@
  */
 import { attachMeta, type ResponseMeta } from '../../meta/responseMeta';
 
-const META: ResponseMeta = { asOf: '2026-11-27T04:23:54.445Z', asOfSource: 'review_session_incremental' };
+const META: ResponseMeta = { asOf: '2026-11-27T04:23:54.445Z', asOfSource: 'judgment_log_incremental' };
 
 describe('attachMeta', () => {
   it('オブジェクト応答は既存のキーをそのまま残し、meta を足す', () => {
@@ -31,7 +31,7 @@ describe('attachMeta', () => {
   it('応答側と meta 側の incomplete を合わせ、同じスコープの ingest_error は 1 件にする', () => {
     const stopped = {
       kind: 'ingest_error' as const,
-      scope: 'review_incremental',
+      scope: 'bug_history_incremental',
       status: 'error' as const,
       last_processed_at: '2026-11-01T00:00:00.000Z',
       detail: 'boom',

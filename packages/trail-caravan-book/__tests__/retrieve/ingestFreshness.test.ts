@@ -14,7 +14,7 @@ describe('oldestIngest', () => {
   const rows = [
     row('code_incremental', '2026-09-30T02:39:50.833Z'),
     row('review_session_incremental', '2026-11-27T04:23:54.445Z'),
-    row('review_incremental', ''),
+    row('drift_detection', ''),
     row('bug_history_incremental', '2026-11-23T09:12:18.000Z'),
   ];
 
@@ -26,14 +26,14 @@ describe('oldestIngest', () => {
   });
 
   it('一度も処理していない（空の）スコープは比較から外す', () => {
-    expect(oldestIngest(rows, ['review_incremental', 'review_session_incremental'])).toEqual({
+    expect(oldestIngest(rows, ['drift_detection', 'review_session_incremental'])).toEqual({
       asOf: '2026-11-27T04:23:54.445Z',
       asOfSource: 'review_session_incremental',
     });
   });
 
   it('依存スコープに時点が 1 つも無ければ null', () => {
-    expect(oldestIngest(rows, ['review_incremental', 'judgment_log_incremental'])).toBeNull();
+    expect(oldestIngest(rows, ['judgment_log_incremental'])).toBeNull();
   });
 
   it('ミリ秒の有無が混ざっても時刻として比べる', () => {
@@ -45,14 +45,14 @@ describe('oldestIngest', () => {
 describe('ingestErrorsFromRows', () => {
   it('error / quarantine のスコープだけを、指定スコープに絞って理由にする', () => {
     const rows = [
-      row('review_incremental', '2026-11-01T00:00:00.000Z', 'error', 'boom'),
+      row('bug_history_incremental', '2026-11-01T00:00:00.000Z', 'error', 'boom'),
       row('code_incremental', '2026-11-02T00:00:00.000Z', 'quarantine', 'bad file'),
       row('bug_history_incremental', '2026-11-03T00:00:00.000Z', 'idle'),
     ];
-    expect(ingestErrorsFromRows(rows, ['review_incremental', 'bug_history_incremental'])).toEqual([
+    expect(ingestErrorsFromRows(rows, ['bug_history_incremental', 'judgment_log_incremental'])).toEqual([
       {
         kind: 'ingest_error',
-        scope: 'review_incremental',
+        scope: 'bug_history_incremental',
         status: 'error',
         last_processed_at: '2026-11-01T00:00:00.000Z',
         detail: 'boom',

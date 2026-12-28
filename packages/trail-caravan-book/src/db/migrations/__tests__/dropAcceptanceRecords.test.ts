@@ -33,7 +33,7 @@ describe('migration 053: 受入台帳の削除', () => {
       const others = `SELECT name FROM sqlite_master WHERE name NOT LIKE '%acceptance_records%' ORDER BY name`;
       const before = ids(db, others);
 
-      runMigrations(db);
+      runMigrations(db, (version) => version <= 53);
 
       expect(tableExists(db, table)).toBe(false);
       expect(tableExists(db, 'idx_acceptance_records_decided_at')).toBe(false);

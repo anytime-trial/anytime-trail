@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+### 変更
+
+- レビューと指摘を、タスクの記録（`log.md`）だけから取り込むようにしました。取り込むのは「指摘: #N」の行と、材料が「レビュー指摘」で始まる「決定」「却下」「残り」の行です。会話、`review/*.md`、GitHub のプルリクエストだけに書いた指摘は取り込みません。
+- 指摘に、対処の状態（直した・対応しない・後で対応）を持たせました。Flight Record では「対応しない」を「対処済み」と分けて表示します。コミットを書かずに「直した」とした指摘も、対処済みに数えます。
+
 ### 修正
 
 - 再起動前の daemon が書いたログが削除されずに残り続けていました。保持期間（debug は 3 日、info は 30 日、警告とエラーは 90 日）を、これらのログにも適用します。
@@ -26,6 +31,9 @@
 - `log.md` の `drift 解決` は、判断の記録としてだけ取り込みます。
 - 同梱スキル `anytime-dev-retro`: ドリフトの集計と、それを使った提案の条件を削除しました。
 - 受入台帳と、その API（`/api/trail/acceptance`、`/api/trail/acceptance/miss-rate`）を削除しました。**記録（`caravan-book.db` の `caravan_acceptance_records` と、古い版が `activity.db` に残した `acceptance_records`）は、この版で最初にデータベースを開いたときに消えます。元に戻せません。** 残したい場合は、更新の前に VS Code を終了し、`caravan-book.db` と `activity.db` を複製してください。MCP の `get_acceptance_review` は、この記録を使わないので残ります。
+- GitHub のプルリクエストのレビューの取り込み（`lep.json` の `sources.github`）、解析処理 `ReviewFindingCaravanAnalyzer`、設定 `memory.workspaceScope` を削除しました。`lep.json` に残っていても、警告を出して無視します（`sources.github` が無効なら警告しません）。
+- コマンド `purge-foreign-workspace` を削除しました。
+- これまでに取り込んだレビューと指摘をすべて削除しました。**この版で最初にデータベースを開いたときに消えます。元に戻せません。** `log.md` にある指摘は取り込み直します。それ以外が必要なら、先に `caravan-book.db` を退避してください。
 
 ## [2.4.2] - 2026-12-27
 

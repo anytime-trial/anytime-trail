@@ -76,7 +76,6 @@ export {
   validateLepConfigInput,
   workspaceLepConfigPath,
   workspaceConfigJsonPath,
-  resolveGitHubSource,
   resolveExcludeRoot,
 } from './runtime/LepConfig';
 export type {
@@ -88,9 +87,7 @@ export type {
   LepScheduleConfig,
   LepFtsConfig,
   LepCaravanConfig,
-  LepGitHubSourceConfig,
   LepSourcesConfig,
-  ResolvedGitHubSource,
   LegacyLepConfigInput,
   LoadLepConfigOptions,
   MigrateConfigJsonOptions,
@@ -108,26 +105,6 @@ export type { DaemonInfo, DaemonLifecycleOptions } from './runtime/DaemonLifecyc
 
 export { AnalyzeAllRunner, defaultAnalyzeAllStatePath } from './runner/AnalyzeAllRunner';
 export type { AnalyzeAllRunnerOptions } from './runner/AnalyzeAllRunner';
-
-// LEP 新ソース参照実装 (Step 4b): GitHub PR review Ingester + REST クライアント
-export {
-  GitHubPrReviewIngester,
-  defaultGitRemoteReader,
-} from './lep/ingesters/GitHubPrReviewIngester';
-export type {
-  GitHubPrReviewIngesterOptions,
-  GitRemoteReader,
-} from './lep/ingesters/GitHubPrReviewIngester';
-export { createFetchGitHubReviewClient } from './lep/ingesters/github/GitHubReviewClient';
-export type {
-  GitHubReviewClient,
-  GitHubPullSummary,
-  GitHubReviewDto,
-  GitHubReviewCommentDto,
-  FetchGitHubReviewClientOptions,
-} from './lep/ingesters/github/GitHubReviewClient';
-export { parseGitHubRemote } from './lep/ingesters/github/parseGitHubRemote';
-export type { GitHubRepoRef } from './lep/ingesters/github/parseGitHubRemote';
 
 export {
   ImportAllPhaseStatusWriter,

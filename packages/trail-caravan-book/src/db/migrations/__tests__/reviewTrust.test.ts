@@ -1,23 +1,25 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { openCaravanBookDb } from '../../connection';
-import type { CaravanBookDb } from '../../connection';
+import { BetterSqlite3CaravanDb } from '../../connection/BetterSqlite3CaravanDb';
 import { applyReviewTrust, backfillReviewTrust } from '../037_review_trust';
+import { runMigrations } from '../runner';
 
 /** migration 037（caravan_reviews.trust の追加と埋め戻し）。mcp-trail 要件 FR-22、提案 K3 */
 describe('migration 037: review_trust', () => {
   let tmpDir: string;
-  let handle: CaravanBookDb;
+  let handle: { db: BetterSqlite3CaravanDb };
   const NOW = '2026-11-30T00:00:00.000Z';
 
-  beforeEach(async () => {
+  beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mig037-test-'));
-    handle = await openCaravanBookDb(path.join(tmpDir, 'caravan-book.db'));
+    handle = { db: new BetterSqlite3CaravanDb({ filePath: path.join(tmpDir, 'caravan-book.db') }) };
+    // 054 がレビューの表を作り直す前の形で確かめる
+    runMigrations(handle.db, (version) => version < 54);
   });
 
   afterEach(() => {
-    handle.close();
+    handle.db.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
@@ -47,28 +49,12 @@ describe('migration 037: review_trust', () => {
     expect(trustOf('r-legacy')).toBe('external');
   });
 
-  it('埋め戻しは source_kind と reviewer から区分を決める', () => {
-    insertLegacyReview('r-session', 'session', 'pr-review-toolkit:code-reviewer');
-    insertLegacyReview('r-codex', 'review_doc', 'codex');
-    insertLegacyReview('r-claude', 'review_doc', 'claude (pr-review-toolkit:code-reviewer)');
-    insertLegacyReview('r-empty', 'review_doc', '');
-    insertLegacyReview('r-pr', 'pr_comment', 'octocat');
-    insertLegacyReview('r-agent', 'agent', 'qwen3:14b');
-
-    expect(backfillReviewTrust(handle.db)).toBe(3);
-    expect(trustOf('r-session')).toBe('agent');
-    expect(trustOf('r-codex')).toBe('external');
-    expect(trustOf('r-claude')).toBe('agent');
-    expect(trustOf('r-empty')).toBe('external');
-    expect(trustOf('r-pr')).toBe('external');
-    expect(trustOf('r-agent')).toBe('agent');
-    expect(backfillReviewTrust(handle.db)).toBe(0);
-  });
-
   it('列が既にあっても再適用できる（COMMIT と _migrations 記帳の間で落ちた後の再起動）', () => {
     insertLegacyReview('r-rerun', 'session', 'pr-review-toolkit:code-reviewer');
     expect(() => applyReviewTrust(handle.db)).not.toThrow();
-    expect(trustOf('r-rerun')).toBe('agent');
+    // 廃止した取り込みの種別は判別しない。054 が行ごと消す
+    expect(trustOf('r-rerun')).toBe('external');
+    expect(backfillReviewTrust(handle.db)).toBe(0);
   });
 
   it('区分以外の値は CHECK で拒否する', () => {

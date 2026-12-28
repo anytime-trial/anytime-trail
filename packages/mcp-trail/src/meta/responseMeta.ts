@@ -30,7 +30,7 @@ export type MetaSource =
   | { readonly kind: 'session_commits' }
   | { readonly kind: 'caravan_layout' };
 
-const REVIEW_SCOPES = ['review_incremental', 'review_session_incremental'] as const;
+const REVIEW_SCOPES = ['judgment_log_incremental'] as const;
 const BUG_SCOPES = ['bug_history_incremental'] as const;
 
 const ingest = (...scopes: readonly string[]): MetaSource => ({ kind: 'ingest', scopes });

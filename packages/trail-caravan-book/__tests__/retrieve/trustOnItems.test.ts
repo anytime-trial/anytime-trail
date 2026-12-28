@@ -50,13 +50,13 @@ function edge(id: string, s: string, p: string, o: string, sourceType: string): 
   );
 }
 
-function review(id: string, sourceKind: string, reviewer: string, trust: Trust): void {
+function review(id: string, reviewer: string, trust: Trust): void {
   entity(`ent-${id}`, 'Review', `review ${id}`);
   run(
     `INSERT INTO caravan_reviews
-       (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewer, reviewed_at, recorded_at, trust)
-     VALUES (?, ?, ?, ?, 'code', 'authguard review', ?, ?, ?, ?)`,
-    [id, sourceKind, `ref-${id}`, `ent-${id}`, reviewer, NOW, NOW, trust],
+       (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewer, reviewed_at, recorded_at, trust)
+     VALUES ('log.md', ?, ?, ?, ?, 'code', 'authguard review', ?, ?, ?, ?)`,
+    [id, 'judgment_log', `ref-${id}`, `ent-${id}`, reviewer, NOW, NOW, trust],
   );
 }
 
@@ -83,8 +83,8 @@ beforeAll(async () => {
   entity('dec', 'Decision', 'authguard を採用');
   entity('rule', 'Rule', 'authguard 入力検証');
 
-  review('r-session', 'session', 'pr-review-toolkit:code-reviewer', 'agent');
-  review('r-codex', 'review_doc', 'codex', 'external');
+  review('r-session', 'pr-review-toolkit:code-reviewer', 'agent');
+  review('r-codex', 'codex', 'external');
   finding('f-agent', 'r-session', 'parser:session');
   finding('f-ext', 'r-codex', 'parser:review_doc');
 

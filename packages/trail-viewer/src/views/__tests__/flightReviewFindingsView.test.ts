@@ -38,6 +38,8 @@ function finding(overrides: Partial<CaravanFlightReviewFindingRow> = {}): Carava
   };
 }
 
+const AT = '2026-08-06T00:00:00.000Z';
+
 const NO_FILTER: FindingFilter = { severity: '', category: '', status: '' };
 
 const t = (key: string): string => key;
@@ -45,7 +47,7 @@ const t = (key: string): string => key;
 describe('filterFindings', () => {
   const rows = [
     finding({ id: 'a', severity: 'error', category: 'logic', addressedCommitSha: null }),
-    finding({ id: 'b', severity: 'warn', category: 'a11y', addressedCommitSha: 'deadbee' }),
+    finding({ id: 'b', severity: 'warn', category: 'a11y', addressedCommitSha: 'deadbee', addressedAt: AT }),
     finding({ id: 'c', severity: 'info', category: 'logic', addressedCommitSha: '' }),
   ];
 
@@ -86,13 +88,18 @@ describe('filterFindings', () => {
 });
 
 describe('deriveFindingStatus', () => {
-  it('対処コミットがあれば対処済み', () => {
-    expect(deriveFindingStatus(finding({ addressedCommitSha: 'deadbee' }))).toBe('addressed');
+  it('対処の時刻があれば対処済み（コミットを書かない「直した」も含む）', () => {
+    expect(deriveFindingStatus(finding({ addressedCommitSha: 'deadbee', addressedAt: AT }))).toBe('addressed');
+    expect(deriveFindingStatus(finding({ addressedAt: AT, disposition: 'fixed' }))).toBe('addressed');
   });
 
-  it('空文字の SHA は対処済みにしない', () => {
-    // 空文字は「対処コミットが分からない」であって「対処済み」ではない。
-    expect(deriveFindingStatus(finding({ addressedCommitSha: '' }))).toBe('unaddressed');
+  it('対応しないと決めた指摘は、対処済みと分けて示す', () => {
+    expect(deriveFindingStatus(finding({ addressedAt: AT, disposition: 'dismissed' }))).toBe('dismissed');
+  });
+
+  it('後で対応する指摘と、空文字の時刻は未対処', () => {
+    expect(deriveFindingStatus(finding({ disposition: 'deferred' }))).toBe('unaddressed');
+    expect(deriveFindingStatus(finding({ addressedAt: '' }))).toBe('unaddressed');
   });
 
   it('severity=info は判定対象外（linkAddresses が母集合から外す）', () => {
@@ -116,7 +123,7 @@ describe('deriveFindingStatus', () => {
 
   it('対処済みの判定は severity・対象の欠落より優先する', () => {
     // 手動の対処（log.md の `レビュー対処`）は自動判定の母集合外の指摘にも付く。
-    const row = finding({ severity: 'info', targetFilePath: null, targetRepo: null, addressedCommitSha: 'cafe' });
+    const row = finding({ severity: 'info', targetFilePath: null, targetRepo: null, addressedCommitSha: 'cafe', addressedAt: AT });
     expect(deriveFindingStatus(row)).toBe('addressed');
   });
 });

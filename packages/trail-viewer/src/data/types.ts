@@ -165,6 +165,8 @@ export interface CaravanFlightReviewFindingRow {
   readonly findingText: string;
   readonly addressedCommitSha: string | null;
   readonly addressedAt: string | null;
+  /** log.md に書かれた対処の状態。未記入と、列の無い版のサーバーは null / undefined */
+  readonly disposition?: 'fixed' | 'dismissed' | 'deferred' | null;
 }
 
 /** 指示単位の指摘件数（SQL 集計。一覧の limit で欠けない）。 */

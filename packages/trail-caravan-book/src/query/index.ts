@@ -44,7 +44,7 @@ export type {
 export { getPlanContext, packPlanContext, collectPlanContext, estimateTokens } from '../retrieve/getPlanContext';
 export type { GetPlanContextInput, PlanContextResult, PlanContextSections } from '../retrieve/getPlanContext';
 export type { IncompleteReason, PipelineStateRow, IngestAsOf } from '../retrieve/incomplete';
-export { ingestErrorsFromRows, oldestIngest, truncationReasons } from '../retrieve/incomplete';
+export { ingestErrorsFromRows, JUDGMENT_LOG_STATE_SQL, oldestIngest, truncationReasons } from '../retrieve/incomplete';
 export type { Page } from '../retrieve/page';
 export type { SourceKind, SourceRef, CappedSources } from '../retrieve/sourceRef';
 export type { Trust } from '../retrieve/trust';

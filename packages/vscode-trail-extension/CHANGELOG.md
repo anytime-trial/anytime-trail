@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+
+- Reviews and review findings are now read only from the task records (`log.md`). A finding is ingested from a `指摘: #N` line, or from a `決定` / `却下` / `残り` line whose material starts with `レビュー指摘`. Findings written only in a conversation, in `review/*.md`, or in a GitHub pull request are no longer ingested.
+- Findings now have a disposition: fixed, will not fix, or deferred. The Flight Record shows "will not fix" separately from "addressed". Findings fixed without a commit hash also count as addressed.
+
 ### Fixed
 
 - Logs from earlier daemon sessions were never deleted. The retention periods (3 days for debug, 30 days for info, 90 days for warnings and errors) now apply to them as well.
@@ -26,6 +31,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - `drift 解決` entries in `log.md` are now only stored as records of a decision.
 - Bundled skill `anytime-dev-retro`: the drift metrics and the proposal conditions based on them.
 - The acceptance ledger and its endpoints (`/api/trail/acceptance` and `/api/trail/acceptance/miss-rate`). **The records (`caravan_acceptance_records` in `caravan-book.db`, and `acceptance_records` left in `activity.db` by older versions) are deleted when the databases are first opened with this version. This cannot be undone.** To keep them, quit VS Code and copy both `caravan-book.db` and `activity.db` before updating. The MCP tool `get_acceptance_review` does not use these records and is kept.
+- Ingestion of GitHub pull request reviews (`sources.github` in `lep.json`), the `ReviewFindingCaravanAnalyzer` analyzer, and `memory.workspaceScope`. If they remain in `lep.json`, they are ignored with a warning (no warning if `sources.github` is disabled).
+- The `purge-foreign-workspace` command.
+- All reviews and findings ingested so far. **They are deleted when the database is first opened with this version. This cannot be undone.** Findings recorded in `log.md` are ingested again. Back up `caravan-book.db` first if you need the rest.
 
 ## [2.4.2] - 2026-12-27
 

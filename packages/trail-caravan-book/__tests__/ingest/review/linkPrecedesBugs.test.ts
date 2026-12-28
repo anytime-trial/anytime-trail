@@ -101,8 +101,8 @@ async function buildSetup(opts: SetupOpts = {}): Promise<SetupResult> {
 
   db.run(
     `INSERT OR IGNORE INTO caravan_reviews
-       (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-     VALUES (?, 'review_doc', 'review/test.md', ?, 'code', 'Test Review', ?, ?)`,
+       (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
+     VALUES ('log.md', ?, 'judgment_log', 'review/test.md', ?, 'code', 'Test Review', ?, ?)`,
     [reviewId, reviewEntityId, TS_FINDING, TS_FINDING]
   );
 

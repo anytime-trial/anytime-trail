@@ -21,7 +21,7 @@
  * Review エンティティは **決定的に再生成できる**。id は `entityId('Review', source_ref)` で
  *   決まり、実測で 162 件すべてが保存済みの `review_entity_id` と一致した。同じ
  *   `canonical_name` を別 id で占有しているエンティティも 0 件だったので、取込経路
- *   （`upsertReviewSession` / `upsertReviewDoc`）が入れるはずだった行をそのまま復元できる。
+ *   （`upsertReviews`）が入れるはずだった行をそのまま復元できる。
  *   情報を捏造しないため、`display_name` は取込経路が同じ値を書いている `caravan_reviews.title`
  *   を使う。
  *
@@ -158,7 +158,7 @@ export function unsafeRepairDanglingReferences(
   db.run('BEGIN IMMEDIATE');
   try {
     for (const row of reconstructable) {
-      // INSERT OR IGNORE は取込経路 (upsertReviewSession / upsertReviewDoc) と同じ。
+      // INSERT OR IGNORE は取込経路 (upsertReviews) と同じ。
       // 握り潰しは直後の assert で検知するので、ここでは無視で先へ進む。
       db.run(
         `INSERT OR IGNORE INTO caravan_entities

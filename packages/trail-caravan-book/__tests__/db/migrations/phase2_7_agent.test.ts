@@ -37,48 +37,7 @@ describe('Phase 2.7 migration (007_phase2_7_agent)', () => {
     return openCaravanBookDb(tmpDb);
   }
 
-  // ── source_kind='agent' extension ──────────────────────────────────────────
-
-  test("caravan_reviews.source_kind accepts 'agent'", async () => {
-    const { db, close } = await openFresh();
-    insertEntity(db, 'ent-agent-1', 'agent-concept-1');
-    expect(() => {
-      db.run(
-        `INSERT INTO caravan_reviews
-           (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-         VALUES (?, 'agent', ?, ?, 'code', 'Agent Review', ?, ?)`,
-        ['rv-agent-1', 'agent-run/run-001', 'ent-agent-1', TS, TS],
-      );
-    }).not.toThrow();
-    const count = db.exec(
-      "SELECT COUNT(*) FROM caravan_reviews WHERE source_kind = 'agent'",
-    );
-    expect(count[0]?.values?.[0]?.[0] as number).toBe(1);
-    close();
-  }, 30000);
-
-  test("caravan_reviews.source_kind still accepts 'review_doc' and 'session'", async () => {
-    const { db, close } = await openFresh();
-    insertEntity(db, 'ent-src-1', 'src-concept-1');
-    insertEntity(db, 'ent-src-2', 'src-concept-2');
-    db.run(
-      `INSERT INTO caravan_reviews
-         (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-       VALUES (?, 'review_doc', 'docs/r.md', ?, 'code', 'Doc Review', ?, ?)`,
-      ['rv-doc-1', 'ent-src-1', TS, TS],
-    );
-    db.run(
-      `INSERT INTO caravan_reviews
-         (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-       VALUES (?, 'session', 'sess-001#msg-001', ?, 'code', 'Session Review', ?, ?)`,
-      ['rv-sess-1', 'ent-src-2', TS, TS],
-    );
-    const count = db.exec(
-      "SELECT COUNT(*) FROM caravan_reviews WHERE source_kind IN ('review_doc', 'session')",
-    );
-    expect(count[0]?.values?.[0]?.[0] as number).toBe(2);
-    close();
-  }, 30000);
+  // ── source_kind ─────────────────────────────────────────────────────────────
 
   test('caravan_reviews.source_kind rejects invalid value after migration', async () => {
     const { db, close } = await openFresh();
@@ -86,8 +45,8 @@ describe('Phase 2.7 migration (007_phase2_7_agent)', () => {
     expect(() => {
       db.run(
         `INSERT INTO caravan_reviews
-           (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-         VALUES (?, 'invalid_source', 'ref/x', ?, 'code', 'Bad', ?, ?)`,
+           (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
+         VALUES ('log.md', ?, 'invalid_source', 'ref/x', ?, 'code', 'Bad', ?, ?)`,
         ['rv-inv-1', 'ent-inv-1', TS, TS],
       );
     }).toThrow();

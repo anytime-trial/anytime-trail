@@ -8,19 +8,13 @@ import { CaravanBookService, PipelineRunLedger, createPipelineRunLedgerFactory }
 import {
   type CaravanBookLogSink,
   type LepStage,
-  applyRecoveredCategories,
-  attachTrailDbReadOnly,
-  countForeignWorkspaceMemory,
   countLlmGeneratedMemory,
   countRepairableDanglingReferences,
   countUndeterminedEntities,
-  findRecoverableCategories,
   getCaravanBookDbPath,
   getTrailHome,
   openCaravanBookDb,
-  ownWorkspaceScope,
   rebuildContentlessFtsIndexes,
-  unsafePurgeForeignWorkspaceMemory,
   unsafePurgeLlmGeneratedMemory,
   unsafeRepairDanglingReferences,
 } from '@anytime-markdown/trail-caravan-book';
@@ -33,13 +27,11 @@ import {
   migrateConfigJsonIntoLepJson,
   loadLepConfig,
   disabledAnalyzerIds,
-  resolveGitHubSource,
   resolveExcludeRoot,
   DEFAULT_LEP_CONFIG,
   type LepConfig,
 } from './runtime/LepConfig';
-import { AnalyzeAllRunner, type AnalyzeAllRunnerOptions } from './runner/AnalyzeAllRunner';
-import { createFetchGitHubReviewClient } from './lep/ingesters/github/GitHubReviewClient';
+import { AnalyzeAllRunner } from './runner/AnalyzeAllRunner';
 import { resolveDefaultTsconfig } from './analyze/analyzeUtils';
 import { CodeGraphService } from './analyze/CodeGraphService';
 import {
@@ -120,7 +112,7 @@ program
     // LEP 設定 (lep.json) — 唯一の設定ソース。旧 config.json は一度きり lep.json へ移行し以後読まない。
     // daemon は primary gitRoot を workspace とし、stage / schedule / memory を集約する。
     const lepWorkspaceRoot = effectiveGitRoots[0];
-    const { lepConfig, lepStage, lepDisabledAnalyzers, githubPrReview } = setupLepForDaemon(
+    const { lepConfig, lepStage, lepDisabledAnalyzers } = setupLepForDaemon(
       lepWorkspaceRoot,
       opts.scheduler,
       logger,
@@ -144,7 +136,6 @@ program
       docsRoot: lepConfig.sources.docs.root || undefined,
       trailDbPath: join(dbStorageDir, 'activity.db'),
       statePath: join(TRAIL_HOME, 'trail-caravan-book-runner.json'),
-      workspaceScopeMode: lepConfig.memory.workspaceScope,
       logger,
     });
 
@@ -207,7 +198,6 @@ program
       caravanBookService,
       stage: lepStage,
       disabledCaravanAnalyzers: lepDisabledAnalyzers,
-      githubPrReview,
       // per-phase の進捗を外部から読めるように書き出す
       importAllStatusFilePath: join(dbStorageDir, 'importall-phase-status.json'),
       // stage が memory を含まない run 後に memory scope を skipped 記録する宛先。
@@ -352,46 +342,6 @@ const caravanCmd = program
   .description('Maintenance commands for the caravan-book knowledge graph');
 
 caravanCmd
-  .command('purge-foreign-workspace')
-  .description(
-    '他ワークスペース由来のレビュー会話を数える。' +
-      '--apply を付けたときだけ削除する（既定は件数の表示のみ）',
-  )
-  .option('--apply', '実際に削除する（不可逆。事前にバックアップを取ること）', false)
-  .option('--repo <name>', '残す側の repo 名（既定は cwd の basename）')
-  .action(async (opts: { apply: boolean; repo?: string }) => {
-    const repoName = opts.repo ?? basename(process.cwd());
-    const memDb = await openCaravanBookDb(MEMORY_DB_PATH);
-    try {
-      const scope = ownWorkspaceScope(repoName);
-      const counts = countForeignWorkspaceMemory({ db: memDb.db, scope });
-      console.log(`repo=${repoName} / caravan-book=${MEMORY_DB_PATH}`);
-      console.log(JSON.stringify(counts, null, 2));
-      if (!opts.apply) {
-        console.log('（表示のみ。削除するには --apply を付ける。事前にバックアップを取ること）');
-        return;
-      }
-      const deleted = unsafePurgeForeignWorkspaceMemory({
-        db: memDb.db,
-        scope,
-        logger: { info: (m) => console.log(m), error: (m, e) => console.error(m, e) },
-      });
-      console.log('deleted:', JSON.stringify(deleted, null, 2));
-      // FTS5 索引の再構築は削除した側の責務。ここを飛ばすと消えた行が全文検索に残る。
-      // runRagFtsRebuild は現存行を入れ直すだけで削除済み rowid を落とさないため、
-      // 索引ごと作り直す専用の関数を使う。
-      const fts = rebuildContentlessFtsIndexes(memDb.db, {
-        info: (m) => console.log(m),
-        error: (m, e) => console.error(m, e),
-      });
-      console.log(`fts rebuild: entities=${fts.entities}`);
-      memDb.save();
-    } finally {
-      memDb.close();
-    }
-  });
-
-caravanCmd
   .command('repair-references')
   .description(
     '参照先を失った行（外部キー違反）を数える。--apply を付けたときだけ修復する' +
@@ -455,22 +405,10 @@ caravanCmd
       info: (m: string) => console.log(m),
       error: (m: string, e?: unknown) => console.error(m, e),
     };
-    // カテゴリの復元に原文（レビューのセッション）が要る。無いまま進めると、
-    // 明示されたカテゴリまで 'other' へ戻して失う。
-    const activityPath = join(TRAIL_HOME, 'db', 'activity.db');
-    if (!existsSync(activityPath)) {
-      console.error(`activity.db が見つかりません: ${activityPath}`);
-      process.exit(1);
-    }
-    const docsRoot =
-      loadLepConfig({ workspaceRoot: process.cwd(), logger: new ConsoleLogger('warn') }).config.sources.docs.root || undefined;
     const memDb = await openCaravanBookDb(MEMORY_DB_PATH);
     try {
-      await attachTrailDbReadOnly(memDb.db, activityPath);
-      const recoverable = findRecoverableCategories({ db: memDb.db, docsRoot, logger: { ...logger, info: () => {} } });
-      console.log(`caravan-book=${MEMORY_DB_PATH} docsRoot=${docsRoot ?? '(未設定)'}`);
+      console.log(`caravan-book=${MEMORY_DB_PATH}`);
       console.log(JSON.stringify(countLlmGeneratedMemory(memDb.db), null, 2));
-      console.log(`findingCategories のうち原文のカテゴリへ戻す: ${recoverable.length} 件`);
       console.log(`由来を確定できないため残す実体: ${countUndeterminedEntities(memDb.db)} 件`);
       if (!opts.apply) {
         console.log('（表示のみ。削除するには --apply を付ける）');
@@ -482,7 +420,6 @@ caravanCmd
       memDb.db.run('VACUUM INTO ?', [backupPath]);
       console.log(`backup=${backupPath}`);
 
-      applyRecoveredCategories(memDb.db, recoverable);
       unsafePurgeLlmGeneratedMemory(memDb.db, logger);
       rebuildContentlessFtsIndexes(memDb.db, logger);
 
@@ -555,7 +492,6 @@ interface DaemonLepSetup {
   readonly lepConfig: LepConfig;
   readonly lepStage: LepStage;
   readonly lepDisabledAnalyzers: readonly string[];
-  readonly githubPrReview: AnalyzeAllRunnerOptions['githubPrReview'] | undefined;
 }
 
 /**
@@ -570,7 +506,6 @@ function setupLepForDaemon(
   let lepConfig: LepConfig = DEFAULT_LEP_CONFIG;
   let lepStage: LepStage = schedulerEnabled ? 'primary+memory' : 'disabled';
   let lepDisabledAnalyzers: readonly string[] = [];
-  let githubPrReview: AnalyzeAllRunnerOptions['githubPrReview'] | undefined;
   if (lepWorkspaceRoot) {
     try {
       // config.json → lep.json 一度きり移行 (欠落セクションのみ gap-fill、完了後 rename)。
@@ -584,27 +519,11 @@ function setupLepForDaemon(
       lepStage = lep.config.stage;
       lepDisabledAnalyzers = disabledAnalyzerIds(lep.config);
       logger.info('lep.json loaded', { stage: lepStage, files: lep.loadedPaths.length });
-
-      // 新ソース参照実装 (Step 4b): GitHub PR review。opt-in (sources.github.enabled)。
-      const ghSource = resolveGitHubSource(lep.config);
-      if (ghSource.enabled) {
-        githubPrReview = {
-          client: ghSource.token
-            ? createFetchGitHubReviewClient({
-                token: ghSource.token,
-                logger: { info: (m) => logger.info(m), warn: (m) => logger.warn(m) },
-              })
-            : null,
-          since: ghSource.since,
-          maxPrs: ghSource.maxPrs,
-        };
-        logger.info('GitHub PR review source enabled', { hasToken: Boolean(ghSource.token) });
-      }
     } catch (err) {
       logger.warn(`lep.json load failed: ${err instanceof Error ? err.message : String(err)}; fallback stage=${lepStage}`);
     }
   }
-  return { lepConfig, lepStage, lepDisabledAnalyzers, githubPrReview };
+  return { lepConfig, lepStage, lepDisabledAnalyzers };
 }
 
 /**
@@ -710,7 +629,6 @@ function createCaravanBookService(args: {
   readonly docsRoot: string | undefined;
   readonly trailDbPath: string;
   readonly statePath: string;
-  readonly workspaceScopeMode: 'own' | 'all';
   readonly logger: Logger;
 }): CaravanBookService {
   const logSink: CaravanBookLogSink = {
@@ -722,7 +640,6 @@ function createCaravanBookService(args: {
     ...(args.gitRoot ? { gitRoot: args.gitRoot } : {}),
     ...(args.docsRoot ? { docsRoot: args.docsRoot } : {}),
     statePath: args.statePath,
-    workspaceScopeMode: args.workspaceScopeMode,
   });
   args.logger.info('trail-caravan-book service constructed (orchestrated by AnalyzeAllRunner)', {
     gitRoot: args.gitRoot ?? null,

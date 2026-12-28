@@ -57,7 +57,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 | 重大度別の対処率 `quality.bySeverity`（severity ごとの total / addressed / addressedPct） | memory | error・warn の `addressedPct` 低下（`info` は対処任意のため判定に使わない） |
 | reviewer 空 `quality.reviewerEmpty` | memory | 上昇 |
 | bug:review 比 `quality.bugToReviewRatio` | memory | 上昇 |
-| 観点の穴 `quality.checklistNone` / クラスタ `quality.checklistNoneClusters`（checklist_ref='none' のカテゴリ×パッケージ束・2 件以上） | memory | 新規クラスタ出現 / 増加（null は列未マイグレーション＝測定不能） |
+| 観点の穴 `quality.checklistNone` / クラスタ `quality.checklistNoneClusters`（checklist_ref='none' のカテゴリ×パッケージ束・2 件以上） | memory | 新規クラスタ出現 / 増加（null は測定不能。列が無いか、観点が 1 件も記録されていない。log.md の指摘の書式に観点は無い） |
 | 条文効果 `quality.checklistByRef30d`（章別・30 日窓の観点キー付き指摘件数） | memory | 条文化・改訂した章の件数が減らない（2 回連続はメタ還流対象） |
 | cc>15 関数数 `hotspotOver15` と `hotspots` top | trail | 上昇 / 新規高 cc 関数 |
 | SHORTCUT 技術負債 `techDebt.shortcutMarkers` / `techDebt.noTriggerMarkers` | source | 上昇 / no-trigger 増 |

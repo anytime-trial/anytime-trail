@@ -20,7 +20,6 @@ export type {
   MethodName,
   RunReason,
   SerializableAnalyzeAllConfig,
-  SerializableGitHubPrReviewConfig,
   SerializableCaravanBookConfig,
   SerializableHttpServerOptions,
   SerializableLogServiceConfig,

@@ -349,7 +349,7 @@ describe('interpretEntry: 承認の判断の材料と成果物版', () => {
 
 describe('interpretEntry: drift 解決', () => {
   it.each(['#drift-01 是正。理由: 直した', '設計書を直した'])('判断の記録として残し、書式を問わない: %s', (body) => {
-    expect(run('drift 解決', body)).toEqual({ detail: { kind: 'note', label: 'drift 解決' }, warnings: [] });
+    expect(run('drift 解決', body)).toEqual({ detail: { kind: 'note', label: 'drift 解決', review: null }, warnings: [] });
   });
 });
 

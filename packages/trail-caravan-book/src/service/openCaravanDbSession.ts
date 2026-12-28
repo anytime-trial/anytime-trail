@@ -114,6 +114,5 @@ export async function openCaravanDbSession(
     statusWriter,
     gitRoot: ctx.gitRoot ?? process.cwd(),
     docsRoot: ctx.docsRoot,
-    workspaceScopeMode: ctx.workspaceScopeMode,
   });
 }

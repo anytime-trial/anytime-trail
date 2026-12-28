@@ -70,18 +70,6 @@ jest.mock('../../analyze/CodeGraphService', () => ({
   })),
 }));
 
-jest.mock('../../lep/ingesters/github/GitHubReviewClient', () => ({
-  createFetchGitHubReviewClient: jest.fn(() => ({ kind: 'github-client' })),
-}));
-
-jest.mock('../../lep/ingesters/GitHubPrReviewIngester', () => {
-  const actual = jest.requireActual('../../lep/ingesters/GitHubPrReviewIngester');
-  return {
-    ...actual,
-    GitHubPrReviewIngester: jest.fn((opts: unknown) => new actual.GitHubPrReviewIngester(opts)),
-  };
-});
-
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 
 import { readLiveServerUrl } from '@anytime-markdown/trail-activity/serverEndpoint';
@@ -92,8 +80,6 @@ import { _getAnalyzeAllRunnerForTest, _resetForTest, dispatch } from '../trailDa
 import { runAnalyzeCurrentCodePipeline, runAnalyzeReleaseCodePipeline } from '../../analyze/AnalyzePipeline';
 import { TrailDataServer } from '../../server/TrailDataServer';
 import { TrailDatabase } from '@anytime-markdown/trail-db';
-import { createFetchGitHubReviewClient } from '../../lep/ingesters/github/GitHubReviewClient';
-import { GitHubPrReviewIngester } from '../../lep/ingesters/GitHubPrReviewIngester';
 
 // daemon は DB の隣へ接続先を書くため、実ディレクトリを使い捨てにする。
 const DB_DIR = mkdtempSync(join(tmpdir(), 'trail-daemon-entry-'));
@@ -501,36 +487,5 @@ describe('trailDaemonEntry — TrailDatabase の構築', () => {
         payload: expect.objectContaining({ level: 'warn', message: expect.stringContaining('snapshot failed') }),
       }),
     );
-  });
-});
-
-describe('trailDaemonEntry — GitHub PR レビュー取込の配線', () => {
-  beforeEach(() => _resetForTest());
-  const CFG = { ...MINIMAL_CFG, stage: 'primary' as const };
-
-  // 回帰: sources.github.enabled を有効にしても daemon が設定を捨て、取込が一度も走らなかった。
-  it.each([
-    ['トークンあり', 'tok', { kind: 'github-client' }],
-    ['トークンなし（Ingester が skip をログへ残す）', null, null],
-  ])('設定が Ingester まで届く: %s', async (_label, token, client) => {
-    (createFetchGitHubReviewClient as jest.Mock).mockClear();
-    await dispatch('configure', { ...CFG, githubPrReview: { token, since: '2026-01-01', maxPrs: 5 } });
-    await dispatch('startHttpServer', MINIMAL_HTTP_OPTS);
-
-    expect(_getAnalyzeAllRunnerForTest()?.getActiveAnalyzerIds()).toContain('GitHubPrReviewIngester');
-    expect((GitHubPrReviewIngester as unknown as jest.Mock).mock.calls.at(-1)?.[0]).toEqual(
-      expect.objectContaining({ client, since: '2026-01-01', maxPrs: 5 }),
-    );
-    if (token) {
-      expect(createFetchGitHubReviewClient).toHaveBeenCalledWith(expect.objectContaining({ token }));
-    } else {
-      expect(createFetchGitHubReviewClient).not.toHaveBeenCalled();
-    }
-  });
-
-  it('未指定なら無効のまま', async () => {
-    await dispatch('configure', CFG);
-    await dispatch('startHttpServer', MINIMAL_HTTP_OPTS);
-    expect(_getAnalyzeAllRunnerForTest()?.getActiveAnalyzerIds()).not.toContain('GitHubPrReviewIngester');
   });
 });

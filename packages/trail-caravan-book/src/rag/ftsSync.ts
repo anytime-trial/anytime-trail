@@ -62,9 +62,3 @@ export function upsertEntityFts(conn: CaravanDbConnection, entityId: string): vo
     ],
   );
 }
-
-export function deleteEntityFts(conn: CaravanDbConnection, entityId: string): void {
-  const rowid = getRowid(conn, 'caravan_entities', entityId);
-  if (rowid === null) return;
-  conn.run(`DELETE FROM caravan_entities_fts WHERE rowid = ?`, [rowid]);
-}

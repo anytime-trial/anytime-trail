@@ -5,7 +5,7 @@ import type { OperationKind } from '@anytime-markdown/trail-activity';
  * 書式の正本は spec `31.trail/24.judgment-log-ingest` §2 と、判断ログ定義書の「機械可読の書式」節。
  */
 
-/** 項目のラベル（spec §2.2）。この 11 種類以外は `unknown_label` で警告して取り込まない。 */
+/** 項目のラベル（spec §2.2）。この 12 種類以外は `unknown_label` で警告して取り込まない。 */
 export const JUDGMENT_LOG_LABELS = [
   '目的',
   '完了',
@@ -15,6 +15,7 @@ export const JUDGMENT_LOG_LABELS = [
   '訂正',
   '残り',
   'drift 解決',
+  '指摘',
   'レビュー対処',
   '緊急操作',
   '振り返り訂正',
@@ -88,7 +89,13 @@ export type JudgmentLogWarningKind =
    * caravan_failed_items には積むが、get_doctrine_agreement の unreadableDeclarations には数えない
    * （材料の規則より前の承認がすべて該当し、一致率の解釈が永久に保留になるため）
    */
-  | 'missing_materials';
+  | 'missing_materials'
+  /**
+   * レビュー指摘の書式で始まるのに、重大度かパスを読めない（§8.1 FR-JL-16）、または決定・却下・残りが
+   * 指す番号の指摘が、その行より前に無い（FR-JL-19）。caravan_failed_items には積むが、
+   * 承認の申告ではないので unreadableDeclarations には数えない
+   */
+  | 'unreadable_finding';
 
 /**
  * 判断ログの記録として書いてよいが、取り込みの対象にならない行の警告。
@@ -210,6 +217,40 @@ export interface ApprovalDetail {
   readonly artifactVersions: readonly ArtifactVersion[];
 }
 
+export type FindingSeverity = 'info' | 'warn' | 'error';
+export type FindingCategory = 'design' | 'a11y' | 'security' | 'perf' | 'naming' | 'spec' | 'logic' | 'other';
+/** 対処の状態（caravan_review_findings.disposition）。直した / 対応しない / 後で対応する */
+export type FindingDisposition = 'fixed' | 'dismissed' | 'deferred';
+
+export interface FindingTarget {
+  /** 書かれたままのパス。リポジトリの解決は取り込みの後段が行う */
+  readonly path: string;
+  readonly lineStart: number | null;
+  readonly lineEnd: number | null;
+}
+
+/** 指摘型の指摘（§8.1） */
+export interface FindingDetail {
+  readonly kind: 'finding';
+  readonly number: number;
+  readonly severity: FindingSeverity;
+  readonly category: FindingCategory;
+  readonly target: FindingTarget;
+  readonly text: string;
+  readonly suggestion: string;
+  readonly raisedByCodex: boolean;
+}
+
+/** 決定・却下・残りが、レビュー指摘について述べている内容（§8.1 の行型と §8.2 の番号の参照） */
+export interface NoteReviewReference {
+  readonly numbers: readonly number[];
+  /** 行型の指摘。番号の参照だけなら null */
+  readonly inline: { readonly severity: FindingSeverity; readonly target: FindingTarget; readonly text: string } | null;
+  readonly unreadable: boolean;
+  readonly disposition: FindingDisposition;
+  readonly commitSha: string | null;
+}
+
 export interface ReviewAddressDetail {
   readonly kind: 'review_address';
   readonly findingId: string;
@@ -248,9 +289,15 @@ export interface FlightReviewCorrectionDetail {
 export type JudgmentLogDetail =
   | { readonly kind: 'purpose' }
   | { readonly kind: 'completion' }
-  | { readonly kind: 'note'; readonly label: JudgmentLogNoteLabel }
+  | { readonly kind: 'note'; readonly label: JudgmentLogNoteLabel; readonly review: NoteReviewReference | null }
+  | FindingDetail
   | ApprovalDetail
   | ReviewAddressDetail
   | EmergencyDetail
   | FlightReviewCorrectionDetail
-  | { readonly kind: 'invalid'; readonly message: string };
+  | {
+      readonly kind: 'invalid';
+      readonly message: string;
+      /** 読めなかった `指摘: #N` の番号。後の参照が、前のレビューの同じ番号の指摘に付くのを防ぐ */
+      readonly findingNumber?: number;
+    };

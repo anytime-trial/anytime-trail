@@ -7,7 +7,6 @@
  *   line 358: analyzers non-object → warn
  *   line 369: analyzer toggle invalid format → warn
  *   line 378: sources non-object → warn
- *   line 390: sources.github non-object → warn
  *   line 398-399: logs.minLevel invalid string → warn
  *
  * loadLepConfig:
@@ -66,11 +65,6 @@ describe('validateLepConfigInput — additional warn branches', () => {
   it('warns when sources is not a plain object', () => {
     const { warnings } = validateLepConfigInput({ sources: 'bad' }, 'test');
     expect(warnings.some((w) => w.includes('sources'))).toBe(true);
-  });
-
-  it('warns when sources.github is not a plain object', () => {
-    const { warnings } = validateLepConfigInput({ sources: { github: 'bad' } }, 'test');
-    expect(warnings.some((w) => w.includes('sources.github'))).toBe(true);
   });
 
   it('warns when logs.minLevel is an invalid string', () => {

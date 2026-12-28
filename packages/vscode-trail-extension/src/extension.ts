@@ -13,7 +13,6 @@ import {
 	loadLepConfig,
 	migrateConfigJsonIntoLepJson,
 	resolveExcludeRoot,
-	resolveGitHubSource,
 	resolveWorkspaceConfigPath,
 } from '@anytime-markdown/trail-server/config';
 // AnalyzeAllRunner / CaravanBookService / TrailDataServer / CodeGraphService は
@@ -259,7 +258,6 @@ export async function activate(context: vscode.ExtensionContext) {
 	const lepLogger = { warn: (m: string) => TrailLogger.warn(m), info: (m: string) => TrailLogger.info(m) };
 	let lepConfig: LepConfig = DEFAULT_LEP_CONFIG;
 	let lepDisabledAnalyzers: readonly string[] = [];
-	let githubPrReview: SerializableAnalyzeAllConfig['githubPrReview'];
 	if (wsRootForDb) {
 		try {
 			// 旧 config.json → lep.json 一度きり移行 (欠落セクションのみ gap-fill、完了後 rename)。
@@ -289,19 +287,6 @@ export async function activate(context: vscode.ExtensionContext) {
 			TrailLogger.info(
 				`[LepConfig] lep.json stage=${lep.config.stage} (loaded ${lep.loadedPaths.length} file(s))`,
 			);
-
-			// 新ソース参照実装 (Step 4b): GitHub PR review。opt-in (sources.github.enabled)。
-			const ghSource = resolveGitHubSource(lep.config);
-			if (ghSource.enabled) {
-				githubPrReview = {
-					token: ghSource.token,
-					since: ghSource.since,
-					maxPrs: ghSource.maxPrs,
-				};
-				TrailLogger.info(
-					`[LepConfig] GitHub PR review source enabled (hasToken=${Boolean(ghSource.token)})`,
-				);
-			}
 		} catch (err) {
 			// version / stage 不正 (LepConfigError) は起動を止めず warn に留め、既定の lep.json 設定で
 			// 続行する (extension の activate を壊さないため)。
@@ -575,7 +560,6 @@ export async function activate(context: vscode.ExtensionContext) {
 					disabledCaravanAnalyzers: lepDisabledAnalyzers,
 					importAllStatusFilePath: path.join(dbStorageDir, 'importall-phase-status.json'),
 					pipelineStatusFilePath: path.join(dbStorageDir, 'pipeline-status.json'),
-					githubPrReview,
 					caravanBook: hostCaravanBookLocally
 						? {
 								trailDbPath,
@@ -583,7 +567,6 @@ export async function activate(context: vscode.ExtensionContext) {
 								nativeBinding: caravanBookNativeBinding,
 								gitRoot: wsRootForDb,
 								docsRoot: lepConfig.sources.docs.root || undefined,
-								workspaceScopeMode: lepConfig.memory.workspaceScope,
 								backupGenerations,
 								backupIntervalDays,
 							}

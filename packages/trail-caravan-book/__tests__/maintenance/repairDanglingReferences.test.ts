@@ -7,8 +7,7 @@
 
 import { BetterSqlite3CaravanDb } from '../../src/db/connection/BetterSqlite3CaravanDb';
 import { entityId } from '../../src/canonical/entityId';
-import { noopLogger } from '../../src/logger';
-import { upsertReviewSession } from '../../src/ingest/review/persist';
+import { upsertReviews } from '../../src/pipeline/judgmentLog/upsertReviews';
 import {
   countRepairableDanglingReferences,
   unsafeRepairDanglingReferences,
@@ -39,9 +38,9 @@ function insertReviewWithoutEntity(
 ): void {
   db.run(
     `INSERT INTO caravan_reviews
-       (id, source_kind, source_ref, review_entity_id, target_kind, title,
+       (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title,
         body_excerpt, reviewed_at, recorded_at, workspace)
-     VALUES (?, 'session', ?, ?, 'code', ?, '本文あり', ?, ?, 'anytime-markdown')`,
+     VALUES ('log.md', ?, 'judgment_log', ?, ?, 'code', ?, '本文あり', ?, ?, 'anytime-markdown')`,
     [id, sourceRef, reviewEntityId, title, TS, TS],
   );
 }
@@ -123,23 +122,14 @@ describe('unsafeRepairDanglingReferences', () => {
     db.close();
   });
 
-  it('取込経路が書く行と 1 列も違わない行を再生成する（session 経路）', async () => {
+  it('取込経路が書く行と 1 列も違わない行を再生成する', async () => {
     const db = await makeDb();
-    const session = {
-      session_id: '0da167f1-80db-4852-91df-662493591d23',
-      message_uuid_start: 'b01c0e4b-2ce1-4582-be0d-aa5d768d2ee0',
-      message_uuid_end: 'b01c0e4b-2ce1-4582-be0d-aa5d768d2ee0',
-      subagent_invocation_id: null,
-      reviewer: 'code-reviewer',
-      target_kind: 'code' as const,
-      target_refs: [],
-      body_excerpt: '本文',
-      summary: '指摘なし（本文 2 文字）',
-      full_body: '本文',
-      findings: [],
-      reviewed_at: TS,
+    const finding = {
+      lineNo: 5, number: 1, severity: 'warn' as const, category: 'logic' as const, path: 'src/a.ts', lineStart: 1, lineEnd: null,
+      text: '本文', suggestion: '', disposition: null, commitSha: null, resolvedAt: null,
     };
-    upsertReviewSession(db, session, TS, noopLogger);
+    const review = { sessionId: '0da167f1-80db-4852-91df-662493591d23', reviewedAt: TS, lineNo: 1, reviewer: 'claude', findings: [finding] };
+    upsertReviews({ db, sourcePath: 'log.md', now: TS }, 'TASK-20261228-x', [review]);
     const expected = db.exec(`SELECT * FROM caravan_entities WHERE type = 'Review'`)[0].values[0];
 
     // エンティティだけを失った状態を作る（今回直した本番の状態と同じ）
