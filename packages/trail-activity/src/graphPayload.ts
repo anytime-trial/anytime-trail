@@ -25,6 +25,9 @@ export async function encodeGraphPayload(json: string): Promise<string> {
 /** 保存値を JSON 文字列へ戻す。壊れた値は reject する。 */
 export async function decodeGraphPayload(stored: string): Promise<string> {
   if (!stored.startsWith(GZIP_PREFIX)) return stored;
-  const bytes = Uint8Array.from(atob(stored.slice(GZIP_PREFIX.length)), (c) => c.charCodeAt(0));
+  const binary = atob(stored.slice(GZIP_PREFIX.length));
+  // Uint8Array.from は 1 文字ずつ反復し、数 MB で 100 MB 級の一時メモリを使うため、添字で写す。
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 }
