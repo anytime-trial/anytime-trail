@@ -121,18 +121,6 @@ function clampInt(value: string | null, fallback: number, min: number, max: numb
   return Math.min(Math.max(n, min), max);
 }
 
-/**
- * URL.pathname does not percent-decode, so any `:id` carved out of the path
- * must be decoded before reaching the DB layer — IDs like
- * `drift:entity:pkg:foo:spec_vs_code` always contain `:` (encoded as `%3A`)
- * and may contain `/` (`%2F`), which otherwise won't match the stored value.
- */
-export function decodePathParam(pathname: string, prefix: string, suffix = ''): string {
-  let raw = pathname.slice(prefix.length);
-  if (suffix && raw.endsWith(suffix)) raw = raw.slice(0, -suffix.length);
-  return decodeURIComponent(raw);
-}
-
 /** @deprecated AnalyzeCurrentResult を直接使う */
 export type AnalyzePipelineResult = AnalyzeCurrentResult;
 
@@ -707,7 +695,7 @@ export class TrailDataServer {
     this.registerCommunityRoutes(table);
     this.registerCodeGraphRoutes(table);
     this.registerInsightRoutes(table);
-    this.registerCaravanDriftRoutes(table);
+    this.registerCaravanKnowledgeRoutes(table);
     this.registerCaravanInsightRoutes(table);
     this.routeTable = table;
     return table;
@@ -1001,8 +989,8 @@ export class TrailDataServer {
     });
   }
 
-  /** Caravan API: 状態・根拠・ドリフト。 */
-  private registerCaravanDriftRoutes(t: RouteTable): void {
+  /** Caravan API: 状態・根拠・知識グラフ。 */
+  private registerCaravanKnowledgeRoutes(t: RouteTable): void {
     t.exact('GET', '/api/caravan/rationale', (ctx) => {
       const sessionId = ctx.queryOpt('sessionId');
       if (!sessionId) {
@@ -1043,58 +1031,10 @@ export class TrailDataServer {
         }));
     });
 
-    t.exact('GET', '/api/caravan/drift/by-day', (ctx) => {
-      return this.caravanApi.listDriftHistoryByDay({
-        since: ctx.queryOpt('since'),
-        until: ctx.queryOpt('until'),
-        driftType: ctx.queryOpt('driftType'),
-        severity: ctx.queryOpt('severity'),
-      }).then((points) => {
-        ctx.res.writeHead(200, JSON_HEADERS);
-        ctx.res.end(JSON.stringify({ points }));
-      }).catch((err: unknown) => {
-        this.logger.error(`[/api/caravan/drift/by-day] ${String(err)}`);
-        ctx.res.writeHead(500, JSON_HEADERS);
-        ctx.res.end(JSON.stringify({ error: String(err) }));
-      });
-    });
-
-    t.exact('GET', '/api/caravan/drift/events', (ctx) =>
-      this.respondCaravanJson(ctx.res, '/api/caravan/drift/events', this.caravanApi.listDriftEvents({
-        unresolvedOnly: ctx.query('unresolvedOnly', '') === 'true',
-        severity: ctx.queryOpt('severity'),
-        driftType: ctx.queryOpt('driftType'),
-        since: ctx.queryOpt('since'),
-        workspace: ctx.queryOpt('workspace'),
-        limit: clampInt(ctx.url.searchParams.get('limit'), 50, 1, 200),
-      })));
-
-    t.prefix('GET', '/api/caravan/drift/events/', (ctx) => {
-      const eventId = decodePathParam(ctx.pathname, '/api/caravan/drift/events/');
-      return this.caravanApi.getDriftEventDetail(eventId).then((data) => {
-        if (!data) { ctx.res.writeHead(404); ctx.res.end(); return; }
-        ctx.res.writeHead(200, JSON_HEADERS);
-        ctx.res.end(JSON.stringify(data));
-      }).catch((err: unknown) => {
-        this.logger.error(`[/api/caravan/drift/events/:id] ${String(err)}`);
-        ctx.res.writeHead(500); ctx.res.end();
-      });
-    });
-
   }
 
   /** Caravan API: 不具合・レビュー・パイプライン・エンティティ。 */
   private registerCaravanInsightRoutes(t: RouteTable): void {
-    t.exact('GET', '/api/caravan/bugs/recurring', (ctx) =>
-      this.respondCaravanJson(ctx.res, '/api/caravan/bugs/recurring', this.caravanApi.listRecurringBugs({
-        package: ctx.queryOpt('pkg'),
-        windowDays: ctx.queryOpt('windowDays')
-          ? clampInt(ctx.url.searchParams.get('windowDays'), 90, 1, 365)
-          : undefined,
-        workspace: ctx.queryOpt('workspace'),
-        limit: clampInt(ctx.url.searchParams.get('limit'), 20, 1, 200),
-      })));
-
     t.exact('GET', '/api/caravan/bugs/history', (ctx) => {
       // sessionIds は「指定なし（絞り込み無し）」と「指定したが 0 件」を区別する。
       // パラメータ自体が無いときだけ undefined にする（空文字は 0 件の絞り込み）。

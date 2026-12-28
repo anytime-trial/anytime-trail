@@ -60,7 +60,6 @@ describe('purgeLlmGeneratedMemory', () => {
     entity('code-file', 'File', { repo: 'r', package: 'p' });
     entity('code-fn', 'Function');
     entity('bug', 'Bug');
-    entity('drifted', 'File');
 
     edge('e-conv1', 'conv-person', 'conv-task', 'conversation', 'ep');
     edge('e-conv2', 'code-fn', 'conv-task', 'conversation', 'ep');
@@ -72,11 +71,6 @@ describe('purgeLlmGeneratedMemory', () => {
       `INSERT INTO caravan_bug_fixes (id, commit_sha, bug_entity_id, package, category, subject_summary, affected_file_paths_json, committed_at, recorded_at)
        VALUES ('bf', 'sha', 'bug', 'p', 'logic', 's', '[]', ?, ?)`,
       [AT, AT],
-    );
-    db.run(
-      `INSERT INTO caravan_drift_events (id, subject_entity_id, predicate, drift_type, severity, detected_at)
-       VALUES ('d', 'drifted', 'p', 'review_unfixed', 'warn', ?)`,
-      [AT],
     );
     entity('rv', 'Review');
     db.run(
@@ -113,7 +107,7 @@ describe('purgeLlmGeneratedMemory', () => {
 
     expect(ids('SELECT id FROM caravan_edges ORDER BY id')).toEqual(['e-code']);
     expect(ids(`SELECT id FROM caravan_entities WHERE type NOT IN ('Review', 'ReviewFinding') ORDER BY id`)).toEqual(
-      ['bug', 'code-file', 'code-fn', 'drifted'],
+      ['bug', 'code-file', 'code-fn'],
     );
     expect(ids('SELECT id FROM caravan_bug_fixes')).toEqual(['bf']);
     expect(ids('SELECT category FROM caravan_review_findings ORDER BY id')).toEqual(['security', 'other', 'other']);

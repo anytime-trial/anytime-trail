@@ -11,12 +11,6 @@ jest.mock('@anytime-markdown/trail-activity/c4', () => {
 // (TrailDataServer が /tmp の nativeBinding を渡すと better-sqlite3 が解決失敗するため)
 jest.mock('../CaravanApiHandler', () => {
   const mockHandler = {
-    listDriftEvents: jest.fn().mockResolvedValue([{ id: 'drift-1', resolvedAt: null }]),
-    getDriftEventDetail: jest.fn().mockImplementation(async (id: string) => {
-      if (id === 'known-id') return { id: 'known-id', detailJson: { x: 1 } };
-      return null;
-    }),
-    listRecurringBugs: jest.fn().mockResolvedValue([]),
     getBugHistory: jest.fn().mockResolvedValue([{ commitSha: 'abc' }]),
     getBugCausalInfo: jest.fn().mockResolvedValue({ bugEntityId: 'ent-1' }),
     listUnaddressedReviewFindings: jest.fn().mockResolvedValue([{ id: 'rf-1' }]),
@@ -48,52 +42,6 @@ describe('Caravan API HTTP endpoints via TrailDataServer (routing tests)', () =>
   afterEach(async () => {
     await server.stop();
     trailDb.close();
-  });
-
-  it('GET /api/caravan/drift/events returns 200 with array', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/drift/events`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as unknown[];
-    expect(Array.isArray(body)).toBe(true);
-  });
-
-  it('GET /api/caravan/drift/events with query params passes them to handler', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/drift/events?severity=error&driftType=spec_vs_code&unresolvedOnly=true&limit=10`);
-    expect(res.status).toBe(200);
-  });
-
-  it('GET /api/caravan/drift/events/:id returns 200 for known id', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/drift/events/known-id`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as { id: string };
-    expect(body.id).toBe('known-id');
-  });
-
-  it('GET /api/caravan/drift/events/:id returns 404 for unknown id', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/drift/events/unknown-event`);
-    expect(res.status).toBe(404);
-  });
-
-  // drift の解決は判断ログ（log.md の `drift 解決`）から入る。書き込み API は spec 31.trail/24 FR-JL-9 で削除した
-  it('POST /api/caravan/drift/events/:id/resolve は無い', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/drift/events/drift-1/resolve`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ resolutionNote: 'n' }),
-    });
-    expect(res.status).toBe(404);
-  });
-
-  it('GET /api/caravan/bugs/recurring returns 200 with array', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/bugs/recurring`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as unknown[];
-    expect(Array.isArray(body)).toBe(true);
-  });
-
-  it('GET /api/caravan/bugs/recurring supports windowDays param', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/bugs/recurring?windowDays=30&limit=5`);
-    expect(res.status).toBe(200);
   });
 
   it('GET /api/caravan/bugs/history returns 200 with bug history', async () => {

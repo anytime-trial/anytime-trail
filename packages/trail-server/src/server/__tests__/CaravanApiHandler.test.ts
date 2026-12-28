@@ -30,32 +30,6 @@ function buildTestDb(dbPath: string): void {
     ['ent-1', 'Package', 'trail-viewer', 'trail-viewer', TS, TS, TS],
   );
 
-  // Seed: drift events
-  run(
-    `INSERT INTO caravan_drift_events (id, subject_entity_id, predicate, drift_type, severity, detected_at, resolved_at, resolution_note, detail_json)
-     VALUES (?, ?, ?, ?, ?, ?, NULL, '', '{"key":"val"}')`,
-    ['drift-1', 'ent-1', 'prefers', 'spec_vs_code', 'warn', TS],
-  );
-  run(
-    `INSERT INTO caravan_drift_events (id, subject_entity_id, predicate, drift_type, severity, detected_at, resolved_at, resolution_note, detail_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'fixed', '{}')`,
-    ['drift-2', 'ent-1', 'depends_on', 'conv_vs_code', 'error', TS2, TS2],
-  );
-
-  // Seed: recurring bug drift events
-  run(
-    `INSERT INTO caravan_drift_events (id, subject_entity_id, predicate, drift_type, severity, detected_at, resolved_at, resolution_note, detail_json)
-     VALUES (?, ?, ?, ?, ?, ?, NULL, '', '{}')`,
-    ['drift-3', 'ent-1', 'prefers', 'regression_cluster', 'error', TS],
-  );
-
-  // Seed: workspace 付きの drift / bug（ワークスペース絞り込みの検査用）
-  run(
-    `INSERT INTO caravan_drift_events (id, subject_entity_id, predicate, drift_type, severity, detected_at, resolved_at, resolution_note, detail_json, workspace)
-     VALUES (?, ?, ?, ?, ?, ?, NULL, '', '{}', ?)`,
-    ['drift-ws', 'ent-1', 'uses', 'review_unfixed', 'warn', TS, 'anytime-trade'],
-  );
-
   // Seed: bug fixes
   run(
     `INSERT INTO caravan_bug_fixes (id, commit_sha, bug_entity_id, package, category, subject_summary, committed_at, recorded_at, workspace)
@@ -154,64 +128,6 @@ describe('CaravanApiHandler', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  describe('listDriftEvents', () => {
-    it('returns only unresolved events by default', async () => {
-      const rows = await handler.listDriftEvents({});
-      expect(rows.length).toBeGreaterThanOrEqual(2); // drift-1, drift-3
-      expect(rows.every((r) => r.resolvedAt === null)).toBe(true);
-    });
-
-    it('returns all events when unresolvedOnly=false', async () => {
-      const rows = await handler.listDriftEvents({ unresolvedOnly: false });
-      expect(rows).toHaveLength(4);
-    });
-
-    it('workspace で絞ると他ワークスペースの乖離が落ちる', async () => {
-      const rows = await handler.listDriftEvents({ unresolvedOnly: false, workspace: 'anytime-trade' });
-      expect(rows.map((r) => r.id)).toEqual(['drift-ws']);
-    });
-
-    it('workspace 未指定なら絞り込まない（未解決の行も混在したまま返る）', async () => {
-      const rows = await handler.listDriftEvents({ unresolvedOnly: false });
-      expect(rows.map((r) => r.workspace)).toContain('anytime-trade');
-      expect(rows.map((r) => r.workspace)).toContain('');
-    });
-
-    it('filters by severity', async () => {
-      const rows = await handler.listDriftEvents({ unresolvedOnly: false, severity: 'error' });
-      expect(rows.every((r) => r.severity === 'error')).toBe(true);
-    });
-
-    it('returns empty array when db is absent', async () => {
-      const h = new CaravanApiHandler(makeMockLogger(), path.join(tmpDir, 'no-such.db'));
-      expect(await h.listDriftEvents({})).toEqual([]);
-    });
-  });
-
-  describe('getDriftEventDetail', () => {
-    it('returns drift event detail with parsed detailJson', async () => {
-      const detail = await handler.getDriftEventDetail('drift-1');
-      expect(detail).not.toBeNull();
-      expect(detail?.id).toBe('drift-1');
-      expect(detail?.driftType).toBe('spec_vs_code');
-      expect(detail?.detailJson).toEqual({ key: 'val' });
-    });
-
-    it('returns null for unknown id', async () => {
-      expect(await handler.getDriftEventDetail('nonexistent')).toBeNull();
-    });
-  });
-
-  describe('listRecurringBugs', () => {
-    it('returns only cluster-type drift events (unresolved)', async () => {
-      const rows = await handler.listRecurringBugs({});
-      expect(rows.length).toBeGreaterThanOrEqual(1);
-      const types = new Set(rows.map((r) => r.driftType));
-      const allowed = new Set(['regression_cluster', 'spec_violation_cluster']);
-      for (const t of types) expect(allowed.has(t)).toBe(true);
-    });
-  });
-
   describe('getBugHistory', () => {
     it('returns bug fix records', async () => {
       const rows = await handler.getBugHistory({ package: 'trail-viewer' });
@@ -264,8 +180,8 @@ describe('CaravanApiHandler', () => {
   });
 
   describe('listWorkspaces', () => {
-    it('レビュー・バグ・乖離の 3 テーブルから統合して重複なく返す', async () => {
-      expect(await handler.listWorkspaces()).toEqual(['anytime-lab', 'anytime-markdown', 'anytime-trade']);
+    it('レビュー・バグの 2 テーブルから統合して重複なく返す', async () => {
+      expect(await handler.listWorkspaces()).toEqual(['anytime-lab', 'anytime-markdown']);
     });
 
     it('未解決（空文字）は選択肢に出さない', async () => {

@@ -168,26 +168,26 @@ describe('PipelineRunLedger', () => {
   it('fail() は Error の stack を error_detail へ残す', () => {
     const ledger = new PipelineRunLedger({
       db,
-      scope: 'drift_detection',
+      scope: 'review_incremental',
       wave: 'memory',
       tier: 3,
       logger: silentLogger,
     });
     const runId = ledger.start('2026-08-05T00:00:00.000Z');
 
-    const err = new Error('drift detector exploded');
+    const err = new Error('review ingest exploded');
     ledger.fail(err, { items_failed: 1 });
     const row = readRun(db, runId);
 
     expect(row['status']).toBe('error');
-    expect(String(row['error_detail'])).toContain('drift detector exploded');
+    expect(String(row['error_detail'])).toContain('review ingest exploded');
     expect(row['items_failed']).toBe(1);
   });
 
   it('fail() は Error 以外の throw 値も文字列として残す', () => {
     const ledger = new PipelineRunLedger({
       db,
-      scope: 'drift_detection',
+      scope: 'review_incremental',
       wave: 'memory',
       tier: 3,
       logger: silentLogger,

@@ -47,7 +47,6 @@ import { CaravanReader } from '../data/readers/CaravanReader';
 import type { CaravanBugHistoryRow } from '../data/types';
 import { mountBugHistoryPanel } from './caravan/bugHistoryPanel';
 import { buildFlightRecordCsv, downloadCsv } from '../data/flightReviewCsv';
-import { mountDriftSection, type DriftSectionProps } from './caravan/driftSection';
 import { formatDurationSeconds, mountRetrospectiveView, type RetrospectiveViewProps } from './retrospectiveView';
 import type { TrailThemeTokens } from '../theme/designTokens';
 import { applyThinScrollbar } from '../theme/thinScrollbar';
@@ -57,7 +56,7 @@ export interface FlightRecordPanelProps {
   readonly tokens: TrailThemeTokens;
   readonly t: (key: string) => string;
   /**
-   * trail-caravan-book の API 基点。Bug Fixed / Drift サブタブが `CaravanReader` を作るために要る。
+   * trail-caravan-book の API 基点。Bug Fixed サブタブが `CaravanReader` を作るために要る。
    * 空文字なら取りに行かず空状態を出す（押せない画面を出さない）。
    */
   readonly serverUrl: string;
@@ -75,15 +74,13 @@ export interface FlightRecordPanelProps {
 }
 
 /**
- * Flight Record のサブタブ。指示（実行記録）・Bug Fixed（バグ修正履歴）・Review（指摘）・
- * Drift（会話 / 設計書 / コードの乖離）。
+ * Flight Record のサブタブ。指示（実行記録）・Bug Fixed（バグ修正履歴）・Review（指摘）。
  *
- * Bug Fixed / Drift は 2026-08-05 に Memory から移設した。「どの指示が何を潰したか」「何が
- * ずれたか」はいずれも実行記録の関心であり、指摘（Review）との相互リンクも同一パネル内で閉じる。
+ * Bug Fixed は 2026-08-05 に Memory から移設した。「どの指示が何を潰したか」は実行記録の関心であり、指摘（Review）との相互リンクも同一パネル内で閉じる。
  */
-export type FlightRecordTabValue = 'instruction' | 'bugfix' | 'review' | 'drift';
+export type FlightRecordTabValue = 'instruction' | 'bugfix' | 'review';
 
-const FLIGHT_TAB_VALUES: readonly FlightRecordTabValue[] = ['instruction', 'bugfix', 'review', 'drift'];
+const FLIGHT_TAB_VALUES: readonly FlightRecordTabValue[] = ['instruction', 'bugfix', 'review'];
 
 const STYLE_ID = 'am-flight-record-style';
 
@@ -122,8 +119,8 @@ function ensureStyle(doc: Document, tokens: TrailThemeTokens): void {
   display: flex; flex-direction: column; gap: 12px; padding: 12px; color: ${c.textPrimary};
   flex: 1 1 auto; min-height: 0; box-sizing: border-box; overflow: hidden;
 }
-/* ワークスペース選択。サブタブの上に置き、4 タブすべての絞り込みを兼ねる（1 つの選択が
-   一覧・バグ・指摘・乖離のどれにも同じように効くことを、位置で示す）。 */
+/* ワークスペース選択。サブタブの上に置き、3 タブすべての絞り込みを兼ねる（1 つの選択が
+   一覧・バグ・指摘のどれにも同じように効くことを、位置で示す）。 */
 [data-am-flight-scope] {
   display: flex; align-items: center; gap: 8px; font-size: 12px; color: ${c.textSecondary};
 }
@@ -161,10 +158,6 @@ function ensureStyle(doc: Document, tokens: TrailThemeTokens): void {
 [data-am-finding-summary-unavailable] { margin: 0 0 8px; font-size: 11px; color: ${c.textSecondary}; }
 /* 絞り込み後の表示件数。総件数と並べて「絞って消えた」を読み取れるようにする。 */
 [data-am-finding-shown] { margin-left: 8px; font-variant-numeric: tabular-nums; }
-/* Drift サブタブ。中身は memory 由来のドリフト一覧がそのまま描く。器の寸法はインラインで
-   置かず注入スタイルへ寄せる（インラインの display は末尾の [hidden] 打ち消しにも勝ってしまい、
-   「隠したはずの Drift が他タブの上に残る」形で現れる）。 */
-[data-am-flight-drift] { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 /* Bug Fixed サブタブ。中身は memory 由来のバグ履歴パネルがそのまま描く。 */
 [data-am-flight-bugfix] { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 /* 詳細ペインの Bug Fixed 節。指示が潰したバグを行で並べ、クリックでタブへ送る。 */
@@ -373,7 +366,6 @@ button[data-am-finding-open] {
 [data-am-flight-toolbar][hidden],
 [data-am-flight-body][hidden],
 [data-am-flight-bugfix][hidden],
-[data-am-flight-drift][hidden],
 [data-am-flight-review][hidden] { display: none; }
 `;
   doc.head.appendChild(style);
@@ -508,7 +500,7 @@ export function mountFlightRecordPanel(
   let workspaceOptionsKey = workspaceOptionsKeyOf(workspaceOptions());
   scopeBar.querySelector<HTMLElement>('[data-am-flight-scope-select]')?.appendChild(workspaceSelect.el);
 
-  /** 選択の変更を 4 タブすべてへ流す（指示一覧・指摘はサーバー側で絞り、残り 2 つは props 経由）。 */
+  /** 選択の変更を 3 タブすべてへ流す（指示一覧・指摘はサーバー側で絞り、バグは props 経由）。 */
   function applyWorkspace(): void {
     applyFilter();
     void props.findingStore.setWorkspace(workspaceFilter);
@@ -624,31 +616,6 @@ export function mountFlightRecordPanel(
   bugfixRegion.setAttribute('aria-labelledby', 'flight-tab-bugfix');
   bugfixRegion.hidden = true;
   root.appendChild(bugfixRegion);
-
-  // Drift サブタブ。こちらも開くまでマウントしない。一度マウントしたら破棄せず hidden で
-  // 切り替える（フィルタ・スクロール位置を保持する）。
-  const driftRegion = document.createElement('div');
-  driftRegion.dataset['amFlightDrift'] = '';
-  driftRegion.id = 'flight-panel-drift';
-  driftRegion.setAttribute('role', 'tabpanel');
-  driftRegion.setAttribute('aria-labelledby', 'flight-tab-drift');
-  driftRegion.hidden = true;
-  root.appendChild(driftRegion);
-
-  let driftHandle: VanillaViewHandle<DriftSectionProps> | null = null;
-
-  function driftSectionProps(): DriftSectionProps {
-    return { serverUrl: props.serverUrl, t: props.t, isDark: props.isDark, workspace: workspaceFilter };
-  }
-
-  /** Drift タブが可視になった時点で初回マウントし、以降は最新 props を流す。 */
-  function renderDriftTab(): void {
-    if (driftHandle === null) {
-      driftHandle = mountDriftSection(driftRegion, driftSectionProps());
-      return;
-    }
-    driftHandle.update(driftSectionProps());
-  }
 
   const sinceInput = toolbar.querySelector<HTMLInputElement>('[data-am-flight-filter-since]');
   const untilInput = toolbar.querySelector<HTMLInputElement>('[data-am-flight-filter-until]');
@@ -1366,7 +1333,6 @@ export function mountFlightRecordPanel(
     body.hidden = activeTab !== 'instruction';
     reviewRegion.hidden = activeTab !== 'review';
     bugfixRegion.hidden = activeTab !== 'bugfix';
-    driftRegion.hidden = activeTab !== 'drift';
   }
 
   function render(): void {
@@ -1380,14 +1346,8 @@ export function mountFlightRecordPanel(
       renderDetail();
     } else if (activeTab === 'bugfix') {
       renderBugfixTab();
-    } else if (activeTab === 'review') {
-      renderReviewTab();
     } else {
-      renderDriftTab();
-    }
-    // マウント済みなら非表示中も props（テーマ・言語）を流す。再表示時に古い文言で出さない。
-    if (activeTab !== 'drift' && driftHandle !== null) {
-      driftHandle.update(driftSectionProps());
+      renderReviewTab();
     }
   }
 
@@ -1459,8 +1419,6 @@ export function mountFlightRecordPanel(
       detailHandle = null;
       bugPanelHandle?.destroy();
       bugPanelHandle = null;
-      driftHandle?.destroy();
-      driftHandle = null;
       root.remove();
     },
   };

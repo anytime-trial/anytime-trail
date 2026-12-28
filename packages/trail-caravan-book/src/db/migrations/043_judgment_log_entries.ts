@@ -92,8 +92,8 @@ interface SourceColumn {
  * 導出先テーブルと、足す出所の列。caravan_drift_events と caravan_review_findings はこの runner が作る。
  *
  * resolution_source_path / addressed_source_path に「解決済み・対処済みの行に限る」CHECK を付けない。
- * ドリフト検出（drift/report.ts）は再発した行を resolved_at = NULL で開き直し、この列を知らないので、
- * CHECK があると開き直しの UPDATE が失敗して検出が止まる。開き直した行に残る出所の扱いは取り込み側の責務。
+ * 当時のドリフト検出（052 で表ごと廃止）は、再発した行をこの列を知らずに resolved_at = NULL で開き直したので、
+ * CHECK があると UPDATE が失敗して検出が止まった。開き直した行に残る出所の扱いは取り込み側の責務。
  */
 const SOURCE_COLUMNS: readonly SourceColumn[] = [
   { table: 'caravan_instructions', column: 'source_path', definition: JUDGMENT_LOG_SOURCE_PATH_COLUMN },

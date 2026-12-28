@@ -15,24 +15,24 @@ describe('topoSortByDependsOn', () => {
 
   it('orders dependencies before dependents', () => {
     const ns: Node[] = [
-      { id: 'embed', dependsOn: ['drift', 'code'] },
-      { id: 'drift', dependsOn: ['code'] },
+      { id: 'embed', dependsOn: ['review', 'code'] },
+      { id: 'review', dependsOn: ['code'] },
       { id: 'code' },
     ];
     const out = ids(topoSortByDependsOn(ns));
-    expect(out.indexOf('code')).toBeLessThan(out.indexOf('drift'));
-    expect(out.indexOf('drift')).toBeLessThan(out.indexOf('embed'));
+    expect(out.indexOf('code')).toBeLessThan(out.indexOf('review'));
+    expect(out.indexOf('review')).toBeLessThan(out.indexOf('embed'));
   });
 
   it('keeps independent nodes in stable input order', () => {
     const ns: Node[] = [
       { id: 'conv' },
       { id: 'code' },
-      { id: 'drift', dependsOn: ['conv', 'code'] },
+      { id: 'review', dependsOn: ['conv', 'code'] },
     ];
     const out = ids(topoSortByDependsOn(ns));
     expect(out.indexOf('conv')).toBeLessThan(out.indexOf('code')); // 入力順維持
-    expect(out[2]).toBe('drift');
+    expect(out[2]).toBe('review');
   });
 
   it('ignores dependencies that are not in the set', () => {

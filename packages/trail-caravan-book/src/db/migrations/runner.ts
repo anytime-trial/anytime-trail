@@ -81,7 +81,9 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 49, apply: applyDestructiveDropCodeAstIngest },
   // 49 が消したノードを索引から外すため、42 と同じ作り直しを必ず 49 の後に当てる
   { version: 50, apply: applyRebuildContentlessFts, requiresFts5: true },
-  // 51・52 は caravan_drift_events の廃止（refactor/drop-caravan-drift-events）が使う
+  { version: 51, file: '051_drop_drift_events_fts.sql', requiresFts5: true },
+  // 39・41・49 が触る表を消すので、どれより後に置く
+  { version: 52, file: '052_drop_drift_events.sql' },
   { version: 53, apply: applyDestructiveReviewFromJudgmentLog },
   // 53 が消したノードを索引から外す。必ず 53 の後に当てる
   { version: 54, apply: applyRebuildContentlessFts, requiresFts5: true },

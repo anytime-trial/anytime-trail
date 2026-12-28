@@ -89,15 +89,6 @@ export interface DerivedJudgment {
   readonly lineNo: number;
 }
 
-export interface DerivedDriftResolution {
-  readonly driftId: string;
-  readonly kind: 'fixed' | 'accepted_deviation';
-  readonly note: string;
-  /** 記入したブロックの見出しの時刻（分単位） */
-  readonly resolvedAt: string;
-  readonly lineNo: number;
-}
-
 /** 1 件の指摘（§8.1）。対処の状態は、後の行の決定・却下・残り・レビュー対処から決まる */
 export interface DerivedFinding {
   readonly lineNo: number;
@@ -148,7 +139,6 @@ export interface JudgmentLogDerivation {
   readonly instruction: DerivedInstruction | null;
   readonly sessions: readonly DerivedInstructionSession[];
   readonly judgments: readonly DerivedJudgment[];
-  readonly driftResolutions: readonly DerivedDriftResolution[];
   readonly reviews: readonly DerivedReview[];
   readonly reviewAddresses: readonly DerivedReviewAddress[];
   readonly flightCorrections: readonly DerivedFlightCorrection[];
@@ -177,7 +167,6 @@ export function deriveJudgmentLog(
     instruction: acc.instruction(parsed.taskId, options.indexSummary),
     sessions: acc.sessions(),
     judgments,
-    driftResolutions: [...acc.drifts.values()],
     reviews: acc.findings.reviews(),
     reviewAddresses: [...acc.reviewAddresses.values()],
     flightCorrections: [...acc.flights.values()],
@@ -273,7 +262,6 @@ function settle(f: FindingDraft, disposition: FindingDisposition, commitSha: str
 class DerivationAccumulator {
   readonly entries: DerivedEntryRow[] = [];
   readonly judgments = new Map<string, JudgmentDraft>();
-  readonly drifts = new Map<string, DerivedDriftResolution>();
   readonly findings = new FindingAccumulator();
   readonly warnings: JudgmentLogWarning[] = [];
   readonly reviewAddresses = new Map<string, DerivedReviewAddress>();
@@ -312,15 +300,6 @@ class DerivationAccumulator {
       case 'approval':
         this.addApproval(block, entry, detail);
         return;
-      case 'drift_resolution':
-        this.drifts.set(detail.driftId, {
-          driftId: detail.driftId,
-          kind: detail.resolutionKind,
-          note: detail.reason,
-          resolvedAt: block.headingAt,
-          lineNo: entry.lineNo,
-        });
-        return;
       case 'review_address':
         if (this.findings.address(detail.findingId, detail.commitSha, block.headingAt)) return;
         this.reviewAddresses.set(detail.findingId, {
@@ -347,7 +326,7 @@ class DerivationAccumulator {
         return;
       case 'emergency':
       case 'invalid':
-        // 緊急操作は項目表だけに入る。緊急操作の理由は activity.db にあり、
+        // 緊急操作・drift 解決は項目表だけに入る。緊急操作の理由は activity.db にあり、
         // この DB からは書けないので、読み手が項目表から引く（query/judgmentLogEmergencyReasons）
         return;
       default: {

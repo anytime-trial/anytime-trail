@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Removed
 
+- Removed the Drift tab and the recurring bugs strip of the Bug Fixed tab from Flight Record, along with `listDriftEvents`, `getDriftHistoryByDay`, `getDriftEventDetail`, and `listRecurringBugs` of `CaravanReader`.
 - Removed `listInvalidations` of `CaravanReader` and the `CaravanInvalidationRow` type.
 - Removed the Function Tree tab and the "Show function tree" button in the C4 model's function list, along with `onOpenFunctionTree`. `?tab=7` now opens the Activity tab.
 - Removed the Pipeline tab, along with `probe`, `listPipeline*`, and `listFailedItems` of `CaravanReader`. `?tab=6` now opens the Activity tab.

@@ -22,7 +22,6 @@ describe('migration 013 (rag_fts)', () => {
     );
     const names = (result[0]?.values ?? []).map((r) => r[0] as string);
     expect(names).toEqual([
-      'caravan_drift_events_fts',
       'caravan_entities_fts',
     ]);
 

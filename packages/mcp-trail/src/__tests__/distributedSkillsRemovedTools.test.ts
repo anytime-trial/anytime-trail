@@ -11,6 +11,8 @@ const REMOVED_TOOLS = [
   'record_delegated_approval',
   'resolve_underspecified_points',
   'resolve_drift',
+  'detect_drift',
+  'explain_drift',
   'link_review_to_commit',
 ] as const;
 

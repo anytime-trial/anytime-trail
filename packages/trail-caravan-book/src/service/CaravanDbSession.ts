@@ -5,7 +5,6 @@ import { runCodeIncremental } from '../pipeline/runCodeIncremental';
 import { runBugHistoryIncremental } from '../pipeline/runBugHistoryIncremental';
 import { runReviewLinks } from '../pipeline/runReviewLinks';
 import { JUDGMENT_LOG_SCOPE, runJudgmentLogIncremental } from '../pipeline/runJudgmentLogIncremental';
-import { runDriftDetection } from '../pipeline/runDriftDetection';
 import { resolveJudgmentLogTasksDir } from '../ingest/judgment-log/resolveTasksDir';
 import { resolveMainWorktreeRoot } from '../ingest/judgment-log/mainWorktreeRoot';
 import type { PipelineStatusWriter } from '../status/PipelineStatusWriter';
@@ -24,17 +23,15 @@ export interface ScopeResult {
 }
 
 /**
- * trail-caravan-book の 5 pipeline scope を 4 ドメインメソッドにグルーピングした実行 API。
+ * trail-caravan-book の 3 pipeline scope の実行 API。
  *
  * - `runCode`:         code incremental
  * - `runBugHistory`:   bug history incremental
- * - `runDrift`:        多源 drift detection
- * - `runJudgmentLog`:  判断ログ（log.md）の取り込み（drift の解決・レビュー対処を書くので review / drift の後）
+ * - `runJudgmentLog`:  判断ログ（log.md）の取り込み（指摘をバグ修正と結び付けるので bug history の後）
  */
 export interface CaravanBookScopeRunner {
   runCode(): Promise<ScopeResult>;
   runBugHistory(): Promise<ScopeResult>;
-  runDrift(): Promise<ScopeResult>;
   runJudgmentLog(): Promise<ScopeResult>;
 }
 
@@ -155,40 +152,7 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
     }
   }
 
-  // ── drift detection (純 SQL 多源照合) ───────────────────────────────────────
-  async runDrift(): Promise<ScopeResult> {
-    const { memDb } = this.deps;
-    const logger = this.logger;
-    this.status?.start('drift_detection');
-    try {
-      // 対象ファイル実在ゲート用の resolver。この daemon が管理するのは gitRoot の
-      // 1 リポジトリだけなので、repoName 一致以外は null（= 実在チェックせず fail-open）。
-      const gitRoot = this.deps.gitRoot;
-      const repoName = this.repoName;
-      const driftResult = await runDriftDetection({
-        db: memDb.db,
-        logger,
-        resolveRepoRoot: (repo) => (repo === repoName ? gitRoot : null),
-      });
-      // reopen（再発）も処理件数に含める。除くと再発だけの実行が 0 件処理に見える。
-      const driftProcessed =
-        driftResult.events_inserted + driftResult.events_updated + driftResult.events_reopened;
-      this.status?.finish('drift_detection', driftResult.status, driftProcessed, 0);
-      this.save();
-      return {
-        scope: 'drift_detection',
-        status: driftResult.status,
-        itemsProcessed: driftProcessed,
-        itemsFailed: 0,
-      };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.status?.finish('drift_detection', 'error', 0, 0, msg);
-      return { scope: 'drift_detection', status: 'error', itemsProcessed: 0, itemsFailed: 0, error: msg };
-    }
-  }
-
-  // ── judgment log (log.md → 判断・指示・drift の解決・レビュー対処・振り返りの訂正) ──────────
+  // ── judgment log (log.md → 判断・指示・レビュー指摘・レビュー対処・振り返りの訂正) ──────────
   runJudgmentLog(): Promise<ScopeResult> {
     // 取り込みは同期処理。executor 内の例外は reject になり、他の scope と同じ契約を保つ。
     return new Promise((resolve) => resolve(this.ingestJudgmentLog()));

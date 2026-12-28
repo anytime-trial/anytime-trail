@@ -10,7 +10,6 @@ import { mountBugHistoryPanel, type BugHistoryPanelProps } from '../bugHistoryPa
 import type { CaravanReader } from '../../../data/readers/CaravanReader';
 import type {
   CaravanBugHistoryRow,
-  CaravanRecurringBugRow,
   CaravanReviewHistoryRow,
   CaravanUnaddressedReviewFindingRow,
 } from '../../../data/types';
@@ -77,7 +76,6 @@ function makeReviewRow(over: Partial<CaravanReviewHistoryRow> = {}): CaravanRevi
 
 function makeReader(overrides: Partial<CaravanReader> = {}): CaravanReader {
   return {
-    listRecurringBugs: () => Promise.resolve([] as readonly CaravanRecurringBugRow[]),
     getBugHistory: () => Promise.resolve([] as readonly CaravanBugHistoryRow[]),
     getBugCausalInfo: () => Promise.resolve(null),
     listUnaddressedReviewFindings: () =>
@@ -96,7 +94,6 @@ describe('mountBugHistoryPanel — Fix A: destroy guard', () => {
     const { promise, resolve } = deferred<readonly CaravanBugHistoryRow[]>();
     const reader = makeReader({
       getBugHistory: () => promise,
-      listRecurringBugs: () => Promise.resolve([]),
     } as Partial<CaravanReader>);
 
     const c = document.createElement('div');
@@ -123,7 +120,6 @@ describe('mountBugHistoryPanel — ワークスペース切替の世代ガード
   it('切替前のワークスペースの応答が遅れて届いても表示に反映しない', async () => {
     const slowA = deferred<readonly CaravanBugHistoryRow[]>();
     const reader = makeReader({
-      listRecurringBugs: () => Promise.resolve([]),
       getBugHistory: (params?: { workspace?: string }) =>
         params?.workspace === 'ws-a'
           ? slowA.promise
@@ -167,7 +163,6 @@ describe('mountBugHistoryPanel — Fix B: row handle cleanup', () => {
     });
     const reader = makeReader({
       getBugHistory: () => Promise.resolve([row, makeBugRow({ id: 'b2', bugEntityId: 'e2', package: 'graph-core' })]),
-      listRecurringBugs: () => Promise.resolve([]),
     } as Partial<CaravanReader>);
 
     const c = document.createElement('div');

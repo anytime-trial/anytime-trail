@@ -86,10 +86,10 @@ export function interpretEntry(entry: JudgmentLogRawEntry): InterpretedEntry {
       return interpretNote(entry, entry.label);
     case '指摘':
       return interpretFinding(entry);
+    case 'drift 解決':
+      return ok({ kind: 'note', label: entry.label, review: null });
     case '承認':
       return interpretApproval(entry);
-    case 'drift 解決':
-      return interpretDriftResolution(entry);
     case 'レビュー対処':
       return interpretReviewAddress(entry);
     case '緊急操作':
@@ -381,25 +381,13 @@ function splitList(value: string): string[] {
     .filter((s) => s !== '');
 }
 
-// ── drift 解決・レビュー対処・緊急操作・振り返り訂正 ─────────────────────
+// ── レビュー対処・緊急操作・振り返り訂正 ─────────────────────
 
-const DRIFT_BODY = /^#(\S+) (是正|逸脱受容)。理由: (.+)$/;
 const REVIEW_ADDRESS_BODY = /^#(\S+) → ([0-9a-fA-F]{7,40})$/;
 const EMERGENCY_BODY = /^(\S+) (\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d{3})?)?Z?)。理由: (.+)$/;
 const FLIGHT_REVIEW_BODY = /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}) 結果=(success|partial|failed)$/;
 
 const FLIGHT_OUTCOMES = { success: 'achieved', partial: 'partial', failed: 'unachieved' } as const;
-
-function interpretDriftResolution(entry: JudgmentLogRawEntry): InterpretedEntry {
-  const m = DRIFT_BODY.exec(entry.body);
-  if (!m) return invalid(entry, 'drift 解決の本文は「#<drift ID> <是正 | 逸脱受容>。理由: <理由>」です');
-  return ok({
-    kind: 'drift_resolution',
-    driftId: m[1],
-    resolutionKind: m[2] === '是正' ? 'fixed' : 'accepted_deviation',
-    reason: m[3].trim(),
-  });
-}
 
 function interpretNote(entry: JudgmentLogRawEntry, label: JudgmentLogNoteLabel): InterpretedEntry {
   const review = parseNoteReviewReference(label, entry.body);

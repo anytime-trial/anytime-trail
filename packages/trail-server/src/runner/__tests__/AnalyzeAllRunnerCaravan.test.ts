@@ -17,7 +17,7 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('runs all 4 memory scopes in dependsOn order via Wave 3, then closes the session once', async () => {
+  it('runs all 3 memory scopes in dependsOn order via Wave 3, then closes the session once', async () => {
     const fake = makeFakeScopeSession();
     const runner = new AnalyzeAllRunner({
       logSink: makeLogSink(),
@@ -31,7 +31,6 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
     expect(fake.calls).toEqual([
       'runCode',
       'runBugHistory',
-      'runDrift',
       'runJudgmentLog',
     ]);
     expect(fake.closed).toBe(1);
@@ -50,7 +49,7 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
     expect(status.lastError).toContain('bug boom');
     expect(fake.closed).toBe(1);
     // 他 analyzer は独立なので bug history の失敗後も走る (LEP モデル)
-    expect(fake.calls).toContain('runDrift');
+    expect(fake.calls).toContain('runJudgmentLog');
   });
 
   it('disabledCaravanAnalyzers omits those scopes (lep.json analyzers.<id>.enabled:false)', async () => {
@@ -65,6 +64,6 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
     await runner.runOnce('manual');
     expect(fake.calls).not.toContain('runCode');
     expect(fake.calls).not.toContain('runBugHistory');
-    expect(fake.calls).toContain('runDrift');
+    expect(fake.calls).toContain('runJudgmentLog');
   });
 });

@@ -78,6 +78,14 @@ export function applyTablePrefixFts(conn: CaravanDbConnection): void {
     ? [`INSERT INTO caravan_episodes_fts (rowid, raw_excerpt)
        SELECT rowid, COALESCE(raw_excerpt, '') FROM caravan_episodes`]
     : [];
+  // caravan_drift_events も同じ理由で、有るときだけ読む（本体は 052、空の索引は 051 が消す）
+  const driftRows = tableExists(conn, 'caravan_drift_events')
+    ? [`INSERT INTO caravan_drift_events_fts
+         (rowid, predicate, conversation_value, spec_value, code_value, resolution_note)
+       SELECT rowid, COALESCE(predicate, ''), COALESCE(conversation_value, ''),
+              COALESCE(spec_value, ''), COALESCE(code_value, ''), COALESCE(resolution_note, '')
+       FROM caravan_drift_events`]
+    : [];
   conn.execMany(
     [
       'BEGIN',
@@ -108,11 +116,7 @@ export function applyTablePrefixFts(conn: CaravanDbConnection): void {
          END
        FROM caravan_entities`,
       ...episodeRows,
-      `INSERT INTO caravan_drift_events_fts
-         (rowid, predicate, conversation_value, spec_value, code_value, resolution_note)
-       SELECT rowid, COALESCE(predicate, ''), COALESCE(conversation_value, ''),
-              COALESCE(spec_value, ''), COALESCE(code_value, ''), COALESCE(resolution_note, '')
-       FROM caravan_drift_events`,
+      ...driftRows,
       'COMMIT',
     ].join(';\n'),
   );

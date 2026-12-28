@@ -1,5 +1,4 @@
 import type { CaravanDbConnection } from '../connection/types';
-import { tableExists } from '../tableExists';
 
 /**
  * 053: レビュー指摘の取り込み元を log.md だけにする（spec 31.trail/24 §8）。
@@ -32,14 +31,6 @@ export function applyDestructiveReviewFromJudgmentLog(conn: CaravanDbConnection)
        WHERE source_type = 'review'
           OR subject_entity_id IN (SELECT id FROM temp.mig053_entities)
           OR object_entity_id IN (SELECT id FROM temp.mig053_entities);
-    `);
-    // ドリフトの表は、別の移行で消えていることがある
-    if (tableExists(conn, 'caravan_drift_events')) {
-      conn.execMany(
-        'DELETE FROM caravan_drift_events WHERE subject_entity_id IN (SELECT id FROM temp.mig053_entities)',
-      );
-    }
-    conn.execMany(`
       DROP TABLE caravan_review_findings;
       DROP TABLE caravan_reviews;
       DELETE FROM caravan_entity_layout WHERE entity_id IN (SELECT id FROM temp.mig053_entities);

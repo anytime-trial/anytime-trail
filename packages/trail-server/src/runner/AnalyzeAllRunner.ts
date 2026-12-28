@@ -169,7 +169,7 @@ export interface AnalyzeAllRunnerOptions {
  *   - `SubagentTypeBackfiller`  ← meta_json / self-read (旧 Phase 8-B)
  *   - `MessageCommitMatcher`    ← commit_resolved (旧 Phase 8-C)
  * - Layer 3 (memory):  memory analyzer が `wave_start:memory` に応答して trail-caravan-book の
- *   各 scope を実行 (Code / BugHistory / Review / Drift)
+ *   各 scope を実行 (Code / BugHistory / Review / JudgmentLog)
  *
  * Wave 2 完了後に `trailDb.save()` を呼んで sql.js の in-memory DB をディスクへ永続化する
  * (旧 importAll() 末尾の save() の役割を引き継ぐ)。
@@ -297,7 +297,7 @@ export class AnalyzeAllRunner extends BaseRunner {
     this.messageCommitMatcher = core.messageCommitMatcher;
 
     // Layer 3 (memory): memory analyzer を dependsOn topo 順で subscribe
-    // (EventBus は subscribe 順に配信するため Drift は content の後)。
+    // (EventBus は subscribe 順に配信するため JudgmentLog は Review の後)。
     let caravanAnalyzerIds: readonly string[] = [];
     let caravanSessionProvider: CaravanWaveSessionProvider | null = null;
     if (opts.caravanBookService) {

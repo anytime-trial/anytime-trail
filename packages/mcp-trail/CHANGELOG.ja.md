@@ -9,7 +9,8 @@
 ### 削除
 
 - `list_review_target_hints` の `medium`（直近 7 日に変更）と `low`（90 日レビューなし）の候補を削除した。`priority` は常に `high` になる。
-- `explain_drift` のコードの根拠から import・呼び出しの行を削除した。イベントが持つ値だけを返す。
+- ツール `detect_drift` と `explain_drift` を、ドリフト検出の廃止に合わせて削除した。
+- `list_review_target_hints` から、未対処のレビュー指摘を根拠にした候補を削除した。直近 30 日の回帰修正が触ったファイルだけを返す。
 - ツール `check_alignment`（設計書追随チェック）を削除した。
 - `search_caravan_book` の応答の `episodes` と、`get_bug_causality` の `root_cause_episode` を削除した。会話の取り込みを廃止してから常に空だったため。
 - `search_caravan_book` のベクトル検索と環境変数 `OLLAMA_BASE_URL` を廃止し、キーワード検索だけにした。

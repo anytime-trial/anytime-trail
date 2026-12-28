@@ -22,7 +22,6 @@ export const LEP_CONFIG_VERSION = 1;
 export const MEMORY_ANALYZER_IDS = [
   'CodeCaravanAnalyzer',
   'BugHistoryCaravanAnalyzer',
-  'DriftCaravanAnalyzer',
   'JudgmentLogCaravanAnalyzer',
 ] as const;
 
@@ -340,6 +339,7 @@ const RETIRED_ANALYZER_IDS = new Set([
   'DoraMetricsAggregator',
   'CrossSourceCorrelator',
   'ReviewFindingCaravanAnalyzer',
+  'DriftCaravanAnalyzer',
 ]);
 
 function retiredKeyWarning(sourceLabel: string, key: string): string {
@@ -893,8 +893,7 @@ const LEP_TOP_COMMENT = {
 const LEP_ANALYZER_COMMENTS: Record<string, string> = {
   CodeCaravanAnalyzer: 'Layer3 memory。コードグラフ→記憶。',
   BugHistoryCaravanAnalyzer: 'Layer3 memory。バグ履歴→記憶。',
-  DriftCaravanAnalyzer: 'Layer3 memory。drift→記憶。',
-  JudgmentLogCaravanAnalyzer: 'Layer3 memory。判断ログ(log.md)→判断・指示・レビュー指摘・drift の解決・レビュー対処・振り返りの訂正。',
+  JudgmentLogCaravanAnalyzer: 'Layer3 memory。判断ログ(log.md)→判断・指示・レビュー指摘・レビュー対処・振り返りの訂正。',
   ReleaseResolver: 'Layer2 primary。git tag→releases 解決 + release codegraph 連動。無効化でリリース取込を停止。',
   CoverageImporter: 'Layer2 primary。カバレッジレポート取込。無効化でカバレッジ取込を停止。',
   BehaviorAnalyzer: 'Layer2 primary。ツール使用挙動の集計。無効化で behavior 解析を停止。',

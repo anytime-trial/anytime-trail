@@ -42,13 +42,6 @@ export {
 } from './defectRisk';
 
 export {
-  aggregateDriftByDay,
-  type AggregateDriftByDayOptions,
-  type DriftEventTimes,
-  type DriftHistoryPoint,
-} from './drift';
-
-export {
   computeBusFactor,
   normalizeAuthor,
   type BusFactorEntry,

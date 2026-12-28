@@ -175,13 +175,14 @@ describe('validateLepConfigInput', () => {
           DoraMetricsAggregator: { enabled: true },
           CrossSourceCorrelator: { enabled: false },
           ReviewFindingCaravanAnalyzer: { enabled: true },
+          DriftCaravanAnalyzer: { enabled: true },
         },
         sources: { github: { enabled: true, tokenEnv: 'GH_PAT' } },
       },
       'test',
     );
     expect(value).toEqual({ version: 1, memory: {}, analyzers: {} });
-    expect(warnings).toHaveLength(12);
+    expect(warnings).toHaveLength(13);
     expect(warnings.every((w) => w.includes('廃止された設定'))).toBe(true);
     expect(mergeLepConfig(DEFAULT_LEP_CONFIG, value)).toEqual(DEFAULT_LEP_CONFIG);
   });
@@ -201,12 +202,12 @@ describe('disabledCaravanAnalyzerIds', () => {
     const cfg = mergeLepConfig(DEFAULT_LEP_CONFIG, {
       analyzers: {
         CodeCaravanAnalyzer: { enabled: false },
-        DriftCaravanAnalyzer: { enabled: false },
+        ReviewFindingCaravanAnalyzer: { enabled: false },
       },
     });
     expect(disabledCaravanAnalyzerIds(cfg).sort()).toEqual([
       'CodeCaravanAnalyzer',
-      'DriftCaravanAnalyzer',
+      'ReviewFindingCaravanAnalyzer',
     ]);
   });
 });
@@ -259,9 +260,9 @@ describe('mergeLepConfig', () => {
 
   it('merges analyzers per-id (unspecified ids preserved)', () => {
     const merged = mergeLepConfig(DEFAULT_LEP_CONFIG, {
-      analyzers: { DriftCaravanAnalyzer: { enabled: false } },
+      analyzers: { ReviewFindingCaravanAnalyzer: { enabled: false } },
     });
-    expect(merged.analyzers['DriftCaravanAnalyzer']).toEqual({ enabled: false });
+    expect(merged.analyzers['ReviewFindingCaravanAnalyzer']).toEqual({ enabled: false });
     expect(merged.analyzers['CodeCaravanAnalyzer']).toEqual({ enabled: true });
   });
 

@@ -91,8 +91,7 @@ describe('migration 053・054: レビュー指摘の取り込み元を log.md �
     expect(() => finding(9, 'other')).toThrow(/CHECK/);
   });
 
-  it('ドリフトの表が別の移行で消えていても通り、記帳の前に落ちて当て直しても失敗しない', () => {
-    db.run('DROP TABLE caravan_drift_events');
+  it('記帳の前に落ちて当て直しても失敗しない', () => {
     applyDestructiveReviewFromJudgmentLog(db);
     expect(() => applyDestructiveReviewFromJudgmentLog(db)).not.toThrow();
     expect(ids(db, `SELECT id FROM caravan_judgment_log_entries`)).toEqual(['7']);

@@ -55,7 +55,7 @@ export class CaravanBookService extends BaseRunner {
   /**
    * LEP Wave 3 用に、scope 単位で実行できる {@link CaravanDbSession} を open する。
    *
-   * 5 個の memory analyzer がこの 1 セッションを共有して各 scope メソッドを呼ぶ。
+   * 4 個の memory analyzer がこの 1 セッションを共有して各 scope メソッドを呼ぶ。
    * activity.db 不在時は `null` を返す。終了時は呼び出し側で `session.close()` する。
    * 重い依存 (better-sqlite3) を eager load しないため遅延 require する。
    */

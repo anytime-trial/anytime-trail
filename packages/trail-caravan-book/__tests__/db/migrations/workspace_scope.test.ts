@@ -22,7 +22,8 @@ const MIGRATION_PATH = path.join(
 function makeDb(): BetterSqlite3CaravanDb {
   const db = BetterSqlite3CaravanDb.openInCaravan();
   db.run('PRAGMA foreign_keys = ON');
-  runMigrations(db);
+  // caravan_drift_events は 052 が消すので、その手前まで当てる
+  runMigrations(db, (version) => version < 51);
   return db;
 }
 
@@ -69,8 +70,8 @@ function insertReview(db: BetterSqlite3CaravanDb, id: string, workspace: string)
   insertEntity(db, `rev-ent-${id}`, 'Review');
   db.run(
     `INSERT INTO caravan_reviews
-       (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at, workspace)
-     VALUES ('log.md', ?, 'judgment_log', ?, ?, 'code', 'Test Review', ?, ?, ?)`,
+       (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at, workspace)
+     VALUES (?, 'review_doc', ?, ?, 'code', 'Test Review', ?, ?, ?)`,
     [id, id, `rev-ent-${id}`, TS, TS, workspace],
   );
   return id;

@@ -126,7 +126,8 @@ describe('migration 049・050: コード解析（AST）の取り込みが残し�
   });
 
   it('再適用しても失敗しない', () => {
-    runMigrations(db);
+    // 049 が読む caravan_drift_events は 052 が消すので、その手前まで当てる
+    runMigrations(db, (version) => version < 51);
     expect(() => applyDestructiveDropCodeAstIngest(db)).not.toThrow();
   });
 
