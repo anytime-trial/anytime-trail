@@ -1,5 +1,4 @@
 import type { CaravanDbConnection } from '../db/connection/types';
-import { PipelineRunLedger } from './PipelineRunLedger';
 import { parseFixCommit } from '../ingest/bug-history/parseFixCommit';
 import { readAffectedFilePaths } from '../ingest/bug-history/readAffectedFilePaths';
 import { inferIntroducedBy } from '../ingest/bug-history/inferIntroducedBy';
@@ -8,7 +7,6 @@ import { upsertBugFix } from '../ingest/bug-history/persist';
 import { entityId } from '../canonical/entityId';
 import { noopLogger, type CaravanLogger } from '../logger';
 
-const SCOPE = 'bug_history_incremental';
 const DEFAULT_SINCE = '1970-01-01T00:00:00.000Z';
 const MAX_CONSECUTIVE_FAILURES = 5;
 const PROGRESS_LOG_INTERVAL = 50;
@@ -27,33 +25,22 @@ export interface BugHistoryIncrementalResult {
   duration_ms: number;
 }
 
-function readPipelineState(db: CaravanDbConnection): string {
-  const stmt = db.prepare(`SELECT last_processed_at FROM caravan_pipeline_state WHERE scope = ?`);
+/**
+ * 再開位置。このリポジトリで取り込み済みの不具合修正のうち、最も新しいコミットの日時を返す。
+ *
+ * 専用の進捗の表は持たず、取り込んだ結果そのものから求める。位置はリポジトリごとに決まるので、
+ * 後から足したリポジトリの古いコミットも、ほかのリポジトリの進み具合に関係なく取り込まれる。
+ * `workspace` が空の行（列を足す前の行のうち、所属を埋められなかったもの）は数えない。
+ * その行のコミットは読み直されるが、取り込みは上書きなので重複しない。
+ */
+function readResumePosition(db: CaravanDbConnection, repoName: string): string {
+  const stmt = db.prepare(`SELECT MAX(committed_at) AS last FROM caravan_bug_fixes WHERE workspace = ?`);
   try {
-    const row = stmt.get(SCOPE);
-    if (row) return (row['last_processed_at'] as string) || DEFAULT_SINCE;
-    return DEFAULT_SINCE;
+    const row = stmt.get(repoName);
+    return (row?.['last'] as string | null) || DEFAULT_SINCE;
   } finally {
     stmt.free?.();
   }
-}
-
-function upsertPipelineState(
-  db: CaravanDbConnection,
-  opts: { status: string; last_processed_at?: string; error_detail?: string }
-): void {
-  db.run(
-    `INSERT INTO caravan_pipeline_state (scope, status, last_processed_at, error_detail)
-     VALUES (?, ?, ?, ?)
-     ON CONFLICT(scope) DO UPDATE SET
-       status            = excluded.status,
-       last_processed_at = CASE
-         WHEN excluded.last_processed_at = '' THEN last_processed_at
-         ELSE excluded.last_processed_at
-       END,
-       error_detail = excluded.error_detail`,
-    [SCOPE, opts.status, opts.last_processed_at ?? '', opts.error_detail ?? '']
-  );
 }
 
 interface CommitRow {
@@ -95,7 +82,7 @@ export function backfillBugFixWorkspace(db: CaravanDbConnection, repoName: strin
 }
 
 /**
- * last_processed_at より新しい fix コミットを読む。
+ * 再開位置より新しい fix コミットを読む。
  *
  * Phase H-4: trail.activity_session_commits から repo_name 列を撤去した。attach 済 trail スキーマの repos を
  * JOIN して repo_name → repo_id を解決し、repo フィルタ・射影とも repos.repo_name で行う (クロス DB JOIN)。
@@ -103,7 +90,7 @@ export function backfillBugFixWorkspace(db: CaravanDbConnection, repoName: strin
 function readFixCommits(
   db: CaravanDbConnection,
   repoName: string,
-  lastProcessedAt: string,
+  resumeFrom: string,
 ): CommitRow[] {
   const rows: CommitRow[] = [];
   const stmt = db.prepare(
@@ -113,7 +100,7 @@ function readFixCommits(
      WHERE r.repo_name = ? AND sc.committed_at > ? AND sc.commit_message LIKE 'fix%'
      ORDER BY sc.committed_at`
   );
-  for (const r of stmt.iterate(repoName, lastProcessedAt)) {
+  for (const r of stmt.iterate(repoName, resumeFrom)) {
     rows.push({
       commit_hash: String(r['commit_hash'] ?? ''),
       commit_message: String(r['commit_message'] ?? ''),
@@ -126,15 +113,12 @@ function readFixCommits(
   return rows;
 }
 
-/** 取込の進行状態。ループ制御（quarantine 判定・カーソル前進）と集計を 1 つに束ねる。 */
+/** 取込の進行状態。ループ制御（quarantine 判定）と集計を 1 つに束ねる。 */
 type BugHistoryState = {
   totals: { items_processed: number; entities_inserted: number };
   bugsInserted: number;
   consecutiveFailures: number;
-  maxCommittedAt: string;
   hasPartialFailure: boolean;
-  /** 失敗理由を run 行の error_detail へ残すため蓄積する。 */
-  failureDetails: string[];
 };
 
 /**
@@ -192,14 +176,11 @@ function ingestFixCommit(args: {
     totals.items_processed += 1;
     totals.entities_inserted += 1;
     state.bugsInserted += 1;
-    if (committedAt > state.maxCommittedAt) state.maxCommittedAt = committedAt;
     state.consecutiveFailures = 0;
   } catch (err) {
-    const detail = err instanceof Error ? (err.stack ?? err.message) : String(err);
     logger.error(
       `[anytime-memory] runBugHistoryIncremental: failed to process commit=${commitSha}`, err
     );
-    state.failureDetails.push(`commit=${commitSha}: ${detail}`);
     state.consecutiveFailures += 1;
     state.hasPartialFailure = true;
   }
@@ -213,41 +194,33 @@ export async function runBugHistoryIncremental(opts: {
 }): Promise<BugHistoryIncrementalResult> {
   const { db, repoName, repoRoot } = opts;
   const logger = opts.logger ?? noopLogger;
-  const startedAt = new Date().toISOString();
   const startMs = Date.now();
 
   // ── 0. workspace 列の backfill ───────────────────────────────────────────
-  // 020_workspace_scope.sql で足した列を既存行へ埋める。増分取込は last_processed_at より
-  // 新しいコミットしか見ないため、ここで埋めないと過去分（実測 1,361 件）は永久に未解決の
-  // ままになり、ワークスペースを指定した検索から漏れ続ける。
+  // 020_workspace_scope.sql で足した列を既存行へ埋める。再開位置は workspace の一致する行から
+  // 求めるため、ここで埋めないと過去分（実測 1,361 件）を毎回読み直すうえ、ワークスペースを
+  // 指定した検索からも漏れ続ける。
   // 埋めるのはこの repo のコミットに紐づく行だけ（他リポジトリの行には触らない）。
   backfillBugFixWorkspace(db, repoName, logger);
 
-  // ── 1. Read last_processed_at ────────────────────────────────────────────
-  const lastProcessedAt = readPipelineState(db);
+  // ── 1. 再開位置を求める ──────────────────────────────────────────────────
+  const resumeFrom = readResumePosition(db, repoName);
 
   // ── 2. Query fix commits from trail DB ─────────────────────────────────
-  const rows = readFixCommits(db, repoName, lastProcessedAt);
+  const rows = readFixCommits(db, repoName, resumeFrom);
 
   if (rows.length === 0) {
     return { status: 'success', items_processed: 0, bugs_inserted: 0, duration_ms: 0 };
   }
 
-  // ── 3. Insert pipeline_run (running) ─────────────────────────────────────
-  const ledger = new PipelineRunLedger({ db, scope: SCOPE, wave: 'memory', tier: 3, logger });
-  ledger.start(startedAt);
-  upsertPipelineState(db, { status: 'running' });
-
   const state: BugHistoryState = {
     totals: { items_processed: 0, entities_inserted: 0 },
     bugsInserted: 0,
     consecutiveFailures: 0,
-    maxCommittedAt: lastProcessedAt,
     hasPartialFailure: false,
-    failureDetails: [],
   };
 
-  // ── 4. Process each commit ────────────────────────────────────────────────
+  // ── 3. Process each commit ────────────────────────────────────────────────
   logger.info(`[anytime-memory] bug history incremental: ${rows.length} fix commits to process`);
   let commitProcessed = 0;
   for (const row of rows) {
@@ -260,7 +233,6 @@ export async function runBugHistoryIncremental(opts: {
     }
     if (state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
       logger.info(`[anytime-memory] runBugHistoryIncremental: quarantine threshold reached`);
-      state.failureDetails.push(`quarantine threshold reached after ${MAX_CONSECUTIVE_FAILURES} consecutive failures`);
       state.hasPartialFailure = true;
       break;
     }
@@ -275,12 +247,6 @@ export async function runBugHistoryIncremental(opts: {
   }
 
   const finalStatus = state.hasPartialFailure ? 'partial' : 'success';
-
-  // ── 5. Update pipeline_state ─────────────────────────────────────────────
-  upsertPipelineState(db, { status: 'idle', last_processed_at: state.maxCommittedAt });
-
-  // ── 6. Finalize pipeline_run ─────────────────────────────────────────────
-  ledger.finish(finalStatus, state.totals, state.failureDetails.join('\n'));
 
   return {
     status: finalStatus,

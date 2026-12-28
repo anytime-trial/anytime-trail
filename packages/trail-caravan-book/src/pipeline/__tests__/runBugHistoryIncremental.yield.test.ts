@@ -39,14 +39,14 @@ function makeDb(rowCount: number): CaravanDbConnection {
   }));
   return {
     prepare: (sql: string) => {
-      if (sql.includes('caravan_pipeline_state')) {
+      if (sql.includes('FROM caravan_bug_fixes')) {
         return {
-          get: () => ({ last_processed_at: '1970-01-01T00:00:00.000Z' }),
+          get: () => ({ last: null }),
           free: () => undefined,
         };
       }
       return {
-        // stmt.iterate(repoName, lastProcessedAt) は引数を無視して全 fake 行を返す。
+        // stmt.iterate(repoName, resumeFrom) は引数を無視して全 fake 行を返す。
         iterate: function* iterate() {
           yield* rows;
         },

@@ -287,7 +287,6 @@ describe('E2E Phase 2.5: runBugHistoryIncremental', () => {
    *   - caravan_bug_fixes has 6 rows
    *   - affected_file_paths_json of each row holds the files of its commit
    *   - feat commits do not produce caravan_bug_fixes rows
-   *   - pipeline_state advanced past last fix commit
    *   - duration_ms < 5000
    *
    * inferIntroducedBy fails gracefully because tmpDir has no real git history.
@@ -321,15 +320,6 @@ describe('E2E Phase 2.5: runBugHistoryIncremental', () => {
         // (feat commits must NOT appear)
         expect(readAffectedByCommit(memDb)).toEqual(expectedAffectedByCommit());
 
-        // pipeline_state advanced past last fix commit (2026-03-06)
-        const stateRows = memDb.db.exec(
-          `SELECT status, last_processed_at
-           FROM caravan_pipeline_state WHERE scope = 'bug_history_incremental'`
-        );
-        expect(stateRows[0]?.values?.length).toBe(1);
-        const [pipeStatus, lastAt] = stateRows[0].values[0] as [string, string];
-        expect(pipeStatus).toBe('idle');
-        expect(lastAt >= '2026-03-06T10:00:00.000Z').toBe(true);
       } finally {
         // better-sqlite3: trailHandle 不要
         memDb.close();
@@ -385,6 +375,64 @@ describe('E2E Phase 2.5: runBugHistoryIncremental', () => {
         expect(after).toEqual(before);
       } finally {
         // better-sqlite3: trailHandle 不要
+        memDb.close();
+      }
+    },
+    15000
+  );
+
+  // ── BP2b: resume position comes from caravan_bug_fixes ─────────────────────
+  /**
+   * Scenario BP2b – 再開位置は、取り込み済みの caravan_bug_fixes の committed_at の最大値から求める。
+   * 専用の進捗の表（caravan_pipeline_state）には依存しない。
+   *
+   * Verifies:
+   *   - 進捗の表が無くても、2 回目は 0 件（先頭から読み直さない）
+   *   - 取り込み済みより新しい fix コミットだけを取り込む
+   */
+  test(
+    'BP2b: resumes from the newest ingested bug fix without a pipeline state table',
+    async () => {
+      const repoName = 'e2e-bug-resume';
+      const older = COMMITS.filter((c) => c.committedAt < '2026-03-06T00:00:00.000Z');
+      expect(older.length).toBeGreaterThan(0);
+      expect(older.length).toBeLessThan(COMMITS.length);
+
+      const memDb = await makeCaravanDb();
+      memDb.db.run('DROP TABLE IF EXISTS caravan_pipeline_state');
+      const run = async (commits: typeof COMMITS, file: string) => {
+        const trailDb = makeTrailDb(repoName, commits);
+        const trailDbPath = exportToTempFile(trailDb, tmpDir, file);
+        trailDb.close();
+        await attachTrailDbReadOnly(memDb.db, trailDbPath);
+        try {
+          return await runBugHistoryIncremental({
+            db: memDb.db,
+            repoName,
+            repoRoot: tmpDir,
+            logger: { info: () => {}, error: () => {} },
+          });
+        } finally {
+          memDb.db.run('DETACH DATABASE trail');
+        }
+      };
+
+      try {
+        const olderFixes = older.filter((c) => c.commitMessage.startsWith('fix')).length;
+        const allFixes = COMMITS.filter((c) => c.commitMessage.startsWith('fix')).length;
+        const r1 = await run(older, 'bug-e2e-bp2b-1.db');
+        expect(r1.bugs_inserted).toBe(olderFixes);
+
+        // 同じ入力なら 0 件（進捗の表が無くても先頭から読み直さない）
+        const r2 = await run(older, 'bug-e2e-bp2b-2.db');
+        expect(r2.items_processed).toBe(0);
+
+        // 新しい fix コミットが増えたら、その分だけ取り込む
+        const r3 = await run(COMMITS, 'bug-e2e-bp2b-3.db');
+        expect(r3.status).toBe('success');
+        expect(r3.bugs_inserted).toBe(allFixes - olderFixes);
+        expect(readAffectedByCommit(memDb)).toEqual(expectedAffectedByCommit());
+      } finally {
         memDb.close();
       }
     },
