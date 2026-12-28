@@ -52,7 +52,7 @@ describe('packPlanContext', () => {
 });
 
 describe('getPlanContext (integration)', () => {
-  async function openSeededDb(extraFiles: ReadonlyArray<readonly [sha: string, path: string, repoId?: number]> = []) {
+  async function openSeededDb(extraFiles: ReadonlyArray<readonly [sha: string, path: string, repoId?: number]> = [], withRepos = true) {
     const tmpPath = makeTmpPath();
     const { db, close } = await openCaravanBookDb(tmpPath);
 
@@ -98,6 +98,10 @@ describe('getPlanContext (integration)', () => {
       id INTEGER PRIMARY KEY, commit_hash TEXT NOT NULL, repo_id INTEGER NOT NULL,
       file_path TEXT NOT NULL, change_type TEXT NOT NULL DEFAULT 'M'
     ) STRICT`);
+    if (withRepos) {
+      trailHandle.run(`CREATE TABLE activity_repos (repo_id INTEGER PRIMARY KEY, repo_name TEXT NOT NULL) STRICT`);
+      trailHandle.run(`INSERT INTO activity_repos VALUES (1, 'test-repo'), (2, 'other-repo')`);
+    }
     const files: Array<readonly [string, string, number?]> = [
       ['c1', 'packages/web-app/src/auth.ts'],
       ['c1', 'packages/web-app/src/login.ts'],
@@ -185,6 +189,31 @@ describe('getPlanContext (integration)', () => {
     expect(result.cochange_partners).toEqual([]);
     expect(result.recurring_bugs).toEqual([]);
     close();
+  }, 30000);
+
+  test('同じコミットを持つ別のリポジトリだけが改名したとき、不具合をその改名で引かない', async () => {
+    const { db, close } = await openSeededDb([
+      ['c9', 'packages/{web-app => portal}/src/auth.ts', 2],
+      ['sha1', 'packages/web-app/src/auth.ts', 2],
+      ['sha2', 'packages/web-app/src/auth.ts', 2],
+    ]);
+    const result = getPlanContext(db, { target_paths: ['packages/portal/src/auth.ts'] });
+    expect(result.recurring_bugs).toEqual([]);
+    close();
+  }, 30000);
+
+  test('改名前の不具合の照会に失敗しても、直接一致した分を返して申告する', async () => {
+    const { db, close } = await openSeededDb([['c9', 'packages/{old => web-app}/src/auth.ts']], false);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const result = getPlanContext(db, { target_paths: ['packages/web-app/src/auth.ts'] });
+      expect(result.recurring_bugs[0]).toMatchObject({ category: 'logic', count: 2 });
+      expect(result.cochange_partners.length).toBeGreaterThan(0);
+      expect(result.incomplete).toEqual([expect.objectContaining({ kind: 'renames_unavailable', sections: ['recurring_bugs'] })]);
+    } finally {
+      warn.mockRestore();
+      close();
+    }
   }, 30000);
 
   test('対象がワークスペースに無ければ、実在を確かめていないことを申告する', async () => {

@@ -323,8 +323,11 @@ function loadHistory(db: CaravanDbConnection, targetPaths: readonly string[], fi
 
 const BUG_COLUMNS = 'package, category, subject_summary, committed_at, commit_sha';
 
-/** 対象に触れた修正コミット（新しい順）。改名で広げた分は、そのリポジトリのコミットに限る */
-function readBugFixRows(db: CaravanDbConnection, loaded: LoadedHistory): unknown[][] {
+/** 対象に触れた修正コミット（新しい順）。改名で広げた分は、そのリポジトリの不具合に限る（SHA はフォークの間で共有され得るので使わない） */
+function readBugFixRows(
+  db: CaravanDbConnection,
+  loaded: LoadedHistory,
+): { readonly rows: unknown[][]; readonly renamesRead: boolean } {
   const touches = (targets: ExpandedTargets): string =>
     `EXISTS (SELECT 1 FROM json_each(caravan_bug_fixes.affected_file_paths_json) je WHERE ${targetMatch('je.value', targets)})`;
   const bySha = new Map<string, unknown[]>();
@@ -333,15 +336,23 @@ function readBugFixRows(db: CaravanDbConnection, loaded: LoadedHistory): unknown
     for (const r of rows[0]?.values ?? []) bySha.set(String(r[4]), [...r]);
   };
   collect(touches(loaded.baseTargets), targetParams(loaded.baseTargets));
-  for (const { repoId, targets } of loaded.scopes) {
-    if (targets.exact.length <= loaded.baseTargets.exact.length) continue;
-    collect(
-      `${touches(targets)} AND commit_sha IN
-         (SELECT commit_hash FROM trail.activity_commit_files WHERE repo_id = CAST(? AS INTEGER))`,
-      [...targetParams(targets), String(repoId)],
-    );
+  let renamesRead = loaded.error === undefined && isTrailDbAttached(db);
+  try {
+    for (const { repoId, targets } of loaded.scopes) {
+      if (targets.exact.length <= loaded.baseTargets.exact.length) continue;
+      collect(
+        `${touches(targets)} AND workspace =
+           (SELECT repo_name FROM trail.activity_repos WHERE repo_id = CAST(? AS INTEGER))`,
+        [...targetParams(targets), String(repoId)],
+      );
+    }
+  } catch (err) {
+    // 直接一致した分は信用できるので残し、改名の分が欠けたことを呼び出し側が申告する
+    warnQueryFailure('renamed bug', err);
+    renamesRead = false;
   }
-  return [...bySha.values()].sort((a, b) => compareCodeUnits(String(b[3]), String(a[3])));
+  const rows = [...bySha.values()].sort((a, b) => compareCodeUnits(String(b[3]), String(a[3])));
+  return { rows, renamesRead };
 }
 
 export function collectPlanContext(
@@ -395,8 +406,8 @@ export function collectPlanContext(
   // 2. 再発バグ（package × category で集計し、2 件以上を再発とする。ファイル照合は完全一致 or dir prefix）
   //    修正コミットは primary。primary を除外したら照会しない
   const primaryExcluded = isTrustExcluded('primary', excludeTrust);
-  const bugRows = primaryExcluded ? [] : readBugFixRows(db, loaded);
-  if (!primaryExcluded && (loaded.error !== undefined || !isTrailDbAttached(db))) {
+  const bugs = primaryExcluded ? { rows: [], renamesRead: true } : readBugFixRows(db, loaded);
+  if (!bugs.renamesRead) {
     incomplete.push({
       kind: 'renames_unavailable',
       sections: ['recurring_bugs'],
@@ -404,7 +415,7 @@ export function collectPlanContext(
     });
   }
   const bugGroups = new Map<string, PlanRecurringBugBase & { refs: SourceRef[] }>();
-  for (const r of bugRows) {
+  for (const r of bugs.rows) {
     const pkg = r[0] as string;
     const category = r[1] as string;
     const key = `${pkg}|${category}`;
