@@ -747,7 +747,7 @@ describe('flightRecordPanel', () => {
     describe('絞り込み', () => {
       const FINDINGS = [
         { ...FINDING, id: 'rf-1', severity: 'error', category: 'logic', addressedCommitSha: null },
-        { ...FINDING, id: 'rf-2', severity: 'warn', category: 'a11y', addressedCommitSha: 'deadbee' },
+        { ...FINDING, id: 'rf-2', severity: 'warn', category: 'a11y', addressedCommitSha: 'deadbee', addressedAt: '2026-08-06T00:00:00.000Z' },
         { ...FINDING, id: 'rf-3', severity: 'info', category: 'logic', addressedCommitSha: null },
       ];
 

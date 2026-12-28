@@ -223,19 +223,19 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
     reviewFindings,
     bugToReviewRatio: reviewFindings > 0 ? Math.round((bugFixes / reviewFindings) * 10) / 10 : null,
     findingsBySeverity: rows(q(db, 'SELECT severity, COUNT(*) c FROM caravan_review_findings GROUP BY severity')),
-    addressedFindings: num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE addressed_commit_sha IS NOT NULL'), 'c'),
+    addressedFindings: num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE addressed_at IS NOT NULL'), 'c'),
     // 重大度別の対処率。info は対処任意のため全体の対処率は実態より悪く出る。
     // 全体だけを見ると閾値が毎回発火し、提案の量産が issue の滞留を増やす。
     bySeverity: rows(q(db, `SELECT severity,
               COUNT(*) total,
-              SUM(CASE WHEN addressed_commit_sha IS NOT NULL THEN 1 ELSE 0 END) addressed
+              SUM(CASE WHEN addressed_at IS NOT NULL THEN 1 ELSE 0 END) addressed
             FROM caravan_review_findings GROUP BY severity ORDER BY total DESC`)).map((r) => ({
       severity: r.severity,
       total: r.total,
       addressed: r.addressed,
       addressedPct: pct(r.addressed, r.total),
     })),
-    unaddressedFindings: num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE addressed_commit_sha IS NULL'), 'c'),
+    unaddressedFindings: num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE addressed_at IS NULL'), 'c'),
     reviewsTotal: num(q(db, 'SELECT COUNT(*) c FROM caravan_reviews'), 'c'),
     reviewerEmpty: num(q(db, "SELECT COUNT(*) c FROM caravan_reviews WHERE reviewer = '' OR reviewer IS NULL"), 'c'),
     topBugFiles: rows(

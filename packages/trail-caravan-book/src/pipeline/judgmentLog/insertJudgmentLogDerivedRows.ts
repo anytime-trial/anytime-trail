@@ -11,7 +11,7 @@ import type {
 } from '../../ingest/judgment-log/deriveJudgmentLog';
 import { resolveJudgmentLogCitations } from '../../ingest/judgment-log/resolveJudgmentLogCitations';
 import type { CaravanLogger } from '../../logger';
-import { addressesEdgeId } from './clearJudgmentLogDerivedRows';
+import { insertAddressesEdge, upsertReviews } from './upsertReviews';
 
 /** 導出の途中で見つかった、取り込めなかった参照（caravan_failed_items へ積む）。 */
 export interface DerivationIssue {
@@ -73,6 +73,7 @@ export function insertJudgmentLogDerivedRows(ctx: InsertContext, d: JudgmentLogD
     for (const j of d.judgments) insertJudgment(ctx, d.taskId, j, withPoints, issues);
   }
   for (const r of d.driftResolutions) applyDriftResolution(ctx, r, issues);
+  upsertReviews(ctx, d.taskId, d.reviews);
   for (const r of d.reviewAddresses) applyReviewAddress(ctx, r, issues);
   if (d.flightCorrections.length > 0 && need('caravan_flight_reviews', 1)) {
     for (const c of d.flightCorrections) applyFlightCorrection(ctx, c, issues);
@@ -266,7 +267,7 @@ function applyDriftResolution(ctx: InsertContext, r: DerivedDriftResolution, iss
 }
 
 /**
- * レビュー対処。linkReviewToCommit の手動リンクと同じく、指摘の addressed_* と Commit → addresses →
+ * 同じ log.md の番号で指せなかったレビュー対処（別の log.md の指摘を ID で指す）。指摘の addressed_* と Commit → addresses →
  * ReviewFinding の辺（1.0 / EXTRACTED）を入れる。根拠は `judgment_log`。
  *
  * 別のコミットへ対処済み（自動リンク・MCP）の指摘は付け替えない。付け替えると前の辺を閉じる必要があり、
@@ -279,7 +280,7 @@ function applyReviewAddress(ctx: InsertContext, r: DerivedReviewAddress, issues:
     [r.findingId],
   )[0]?.values?.[0];
   if (row === undefined) {
-    issues.push({ lineNo: r.lineNo, reason: 'unknown_finding', message: `指摘 #${r.findingId} がありません`, retry: true });
+    issues.push({ lineNo: r.lineNo, reason: 'unknown_finding', message: `指摘 #${r.findingId} がありません`, retry: !/^\d{1,4}$/.test(r.findingId) });
     return;
   }
   const existingSha = typeof row[0] === 'string' ? row[0].toLowerCase() : null;
@@ -297,28 +298,12 @@ function applyReviewAddress(ctx: InsertContext, r: DerivedReviewAddress, issues:
   const signals = existingSha === null ? [] : readSignals(ctx, r.findingId, row[2]);
   ctx.db.run(
     `UPDATE caravan_review_findings
-        SET addressed_commit_sha = ?, addressed_at = ?, addressed_signals_json = ?, addressed_source_path = ?
+        SET addressed_commit_sha = ?, addressed_at = ?, addressed_signals_json = ?, addressed_source_path = ?,
+            disposition = 'fixed'
       WHERE id = ?`,
     [sha, r.addressedAt, JSON.stringify([...new Set([...signals, 'judgment_log'])]), ctx.sourcePath, r.findingId],
   );
-  const commitEntityId = entityId('Commit', sha);
-  ctx.db.run(
-    `INSERT INTO caravan_entities
-       (id, type, canonical_name, display_name, aliases_json, tags_json, attributes_json,
-        first_seen_at, last_updated_at, recorded_at)
-     VALUES (?, 'Commit', ?, ?, '[]', '[]', '{}', ?, ?, ?)
-     ON CONFLICT(id) DO NOTHING`,
-    [commitEntityId, sha, sha, ctx.now, ctx.now, ctx.now],
-  );
-  ctx.db.run(
-    `INSERT INTO caravan_edges
-       (id, subject_entity_id, predicate, object_entity_id, valid_from, valid_to, recorded_at,
-        source_type, source_ref, confidence, confidence_label, modality)
-     VALUES (?, ?, 'addresses', ?, ?, NULL, ?, 'review', ?, 1.0, 'EXTRACTED', 'asserted')
-     ON CONFLICT(id) DO UPDATE SET
-       confidence = 1.0, confidence_label = 'EXTRACTED', valid_to = NULL, source_ref = excluded.source_ref`,
-    [addressesEdgeId(sha, findingEntityId), commitEntityId, findingEntityId, r.addressedAt, ctx.now, `review_finding#${r.findingId}`],
-  );
+  insertAddressesEdge(ctx, sha, r.findingId, findingEntityId, r.addressedAt);
 }
 
 function readSignals(ctx: InsertContext, findingId: string, value: unknown): string[] {

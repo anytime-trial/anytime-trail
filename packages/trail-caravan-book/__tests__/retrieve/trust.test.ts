@@ -27,17 +27,10 @@ describe('weakestTrust / strongestTrust', () => {
 
 describe('reviewTrust', () => {
   it.each([
-    ['pr_comment', 'octocat', 'external'],
-    ['agent', 'qwen3:14b', 'agent'],
-    ['session', 'pr-review-toolkit:code-reviewer', 'agent'],
-    ['session', '', 'agent'],
-    ['review_doc', 'codex', 'external'],
-    ['review_doc', 'Claude Code / Codex', 'external'],
-    ['review_doc', 'claude+codex', 'external'],
-    ['review_doc', 'claude (pr-review-toolkit:code-reviewer)', 'agent'],
-    ['review_doc', 'Claude (parity audit, 6 並列サブエージェント + 親検証)', 'agent'],
-    ['review_doc', '', 'external'],
-    ['review_doc', 'someone', 'external'],
+    ['judgment_log', 'claude', 'agent'],
+    ['judgment_log', 'claude+codex', 'external'],
+    ['judgment_log', 'Codex', 'external'],
+    ['session', 'claude', 'external'],
     ['unknown_kind', 'claude', 'external'],
   ] as const)('%s / %s → %s', (kind, reviewer, expected) => {
     expect(reviewTrust(kind, reviewer)).toBe(expected);

@@ -90,9 +90,9 @@ function insertFinding(id: string, addressedSha: string | null = null): string {
   );
   db.run(
     `INSERT OR IGNORE INTO caravan_reviews
-       (id, source_kind, source_ref, source_hash, review_entity_id, target_kind, target_refs_json,
+       (source_path, id, source_kind, source_ref, review_entity_id, target_kind, target_refs_json,
         title, reviewer, severity_overall, summary, body_excerpt, reviewed_at, recorded_at)
-     VALUES (?, 'session', 'r1', '', ?, 'code', '[]', 't', 'x', 'info', '', '', ?, ?)`,
+     VALUES ('log.md', ?, 'judgment_log', 'r1', ?, 'code', '[]', 't', 'x', 'info', '', '', ?, ?)`,
     [reviewId, reviewId, T0, T0],
   );
   const fe = entityId('ReviewFinding', id);

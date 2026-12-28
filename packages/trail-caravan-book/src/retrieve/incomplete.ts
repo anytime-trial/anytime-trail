@@ -96,15 +96,29 @@ export function oldestIngest(rows: readonly PipelineStateRow[], scopes: readonly
   return oldest === null ? null : { asOf: oldest.row.last_processed_at, asOfSource: oldest.row.scope };
 }
 
-/** caravan_pipeline_state の全行。テーブルが無い DB（取込を一度も走らせていない）は空を返す */
+/**
+ * 判断ログの取り込み（レビュー指摘を含む）の状態を、caravan_pipeline_state と同じ列で返す SQL。
+ * この取り込みはファイルごとのカーソルを持ち、caravan_pipeline_state には行が無いので、実行の台帳から読む。
+ * 時点は最後に終わった取り込みの時刻。実行中とスキップは状態に数えない。
+ */
+export const JUDGMENT_LOG_STATE_SQL = `
+  SELECT scope, status,
+         COALESCE((SELECT MAX(finished_at) FROM caravan_pipeline_runs
+                    WHERE scope = 'judgment_log_incremental' AND status IN ('success', 'partial')), '') AS last_processed_at,
+         error_detail
+    FROM caravan_pipeline_runs
+   WHERE scope = 'judgment_log_incremental' AND status NOT IN ('running', 'skipped')
+   ORDER BY started_at DESC LIMIT 1`;
+
+/** caravan_pipeline_state の全行と、判断ログの取り込みの状態。テーブルが無い DB（取込を一度も走らせていない）は空を返す */
 export function readPipelineState(db: CaravanDbConnection): PipelineStateRow[] {
-  if (!tableExists(db, 'caravan_pipeline_state')) return [];
-  const rows = db.exec(
+  const state = !tableExists(db, 'caravan_pipeline_state') ? [] : db.exec(
     `SELECT scope, status, COALESCE(last_processed_at, ''), COALESCE(error_detail, '')
        FROM caravan_pipeline_state
       ORDER BY scope`,
   );
-  return (rows[0]?.values ?? []).map((r) => ({
+  const log = tableExists(db, 'caravan_pipeline_runs') ? db.exec(JUDGMENT_LOG_STATE_SQL) : [];
+  return [...(state[0]?.values ?? []), ...(log[0]?.values ?? [])].map((r) => ({
     scope: String(r[0]),
     status: String(r[1]),
     last_processed_at: String(r[2]),

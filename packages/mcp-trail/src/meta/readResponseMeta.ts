@@ -1,5 +1,5 @@
 import type { Database } from 'better-sqlite3';
-import { ingestErrorsFromRows, oldestIngest, type PipelineStateRow } from '@anytime-markdown/trail-caravan-book/query';
+import { ingestErrorsFromRows, JUDGMENT_LOG_STATE_SQL, oldestIngest, type PipelineStateRow } from '@anytime-markdown/trail-caravan-book/query';
 import { resolveCaravanDbPath, resolveDbPath } from '../dbPath';
 import { resolveDefaultRepoName, resolveRepoName } from '../repoName';
 import { isHttpOnlyTool } from '../router';
@@ -22,12 +22,14 @@ function errorMessage(err: unknown): string {
 }
 
 function readPipelineRows(db: Database): PipelineStateRow[] {
-  if (!tableExists(db, 'caravan_pipeline_state')) return [];
-  return all<PipelineStateRow>(
+  const log = tableExists(db, 'caravan_pipeline_runs') ? all<PipelineStateRow>(db, JUDGMENT_LOG_STATE_SQL) : [];
+  if (!tableExists(db, 'caravan_pipeline_state')) return log;
+  const state = all<PipelineStateRow>(
     db,
     `SELECT scope, status, COALESCE(last_processed_at, '') AS last_processed_at, COALESCE(error_detail, '') AS error_detail
        FROM caravan_pipeline_state ORDER BY scope`,
   );
+  return [...state, ...log];
 }
 
 async function withCaravanDb<T>(ctx: MetaContext, fn: (db: Database) => T): Promise<T> {

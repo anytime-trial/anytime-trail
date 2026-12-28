@@ -17,13 +17,14 @@ import {
 } from './judgmentLog/clearJudgmentLogDerivedRows';
 import { ensureJudgmentLogTargetTables } from './judgmentLog/ensureJudgmentLogTargetTables';
 import { type DerivationIssue,insertJudgmentLogDerivedRows } from './judgmentLog/insertJudgmentLogDerivedRows';
+import { deleteReviewsOfSource } from './judgmentLog/upsertReviews';
 import { PipelineRunLedger } from './PipelineRunLedger';
 
 /**
  * 解釈の規則の版。内容ハッシュに含め、規則（見出しの種類・必須の子項目・代行の条件・警告の分類）を変えたら上げる。
  * 上げないと、本文の変わらない取り込み済みの log.md は読み直されず、古い規則の解釈が DB に残る。
  */
-export const JUDGMENT_LOG_INTERPRETER_VERSION = 'judgment-log-interpreter/3';
+export const JUDGMENT_LOG_INTERPRETER_VERSION = 'judgment-log-interpreter/4';
 
 /**
  * 判断ログ（`<docsRoot>/records/tasks/<タスク ID>/log.md`）の取り込み（spec 31.trail/24 FR-JL-1〜5）。
@@ -56,8 +57,8 @@ export interface JudgmentLogIncrementalResult {
 export interface RunJudgmentLogIncrementalInput {
   db: CaravanDbConnection;
   /**
-   * `<docsRoot>/records/tasks`。**必須**（runReviewIncremental の reviewDir と同じ理由で、
-   * 特定ワークスペースの既定へ倒さない）。
+   * `<docsRoot>/records/tasks`。**必須**。既定を持つと、渡し忘れた経路が
+   * 特定ワークスペースのパスを黙って読み、0 件のまま成功して見える。
    */
   tasksDir: string;
   /** 指示の workspace_path に入れる、取り込みを実行しているワークスペースのルート */
@@ -355,6 +356,7 @@ function removeVanishedSources(
       db.run('BEGIN IMMEDIATE');
       begun = true;
       clearJudgmentLogDerivedRows(db, sourcePath, existingTables(db), now);
+      deleteReviewsOfSource(db, sourcePath);
       db.run(`DELETE FROM caravan_judgment_log_sources WHERE source_path = ?`, [sourcePath]);
       db.run('COMMIT');
       totals.removed += 1;

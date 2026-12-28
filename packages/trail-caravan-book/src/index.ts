@@ -21,25 +21,6 @@ export type {
 export type { CaravanLogger } from './logger';
 export { noopLogger } from './logger';
 export {
-  allWorkspacesScope,
-  ownWorkspaceScope,
-  resolveWorkspaceScope,
-  workspaceScopeSql,
-} from './ingest/workspaceScope';
-export type {
-  MemoryWorkspaceScope,
-  SqlPredicate as WorkspaceScopeSqlPredicate,
-  WorkspaceScopeMode,
-} from './ingest/workspaceScope';
-export {
-  countForeignWorkspaceMemory,
-  unsafePurgeForeignWorkspaceMemory,
-} from './maintenance/purgeForeignWorkspaceMemory';
-export type {
-  ForeignWorkspaceMemoryCounts,
-  ForeignWorkspaceMemoryInput,
-} from './maintenance/purgeForeignWorkspaceMemory';
-export {
   countForeignKeyViolations,
   countRepairableDanglingReferences,
   unsafeRepairDanglingReferences,
@@ -51,7 +32,6 @@ export {
   unsafePurgeLlmGeneratedMemory,
 } from './maintenance/purgeLlmGeneratedMemory';
 export type { LlmGeneratedMemoryCounts } from './maintenance/purgeLlmGeneratedMemory';
-export { applyRecoveredCategories, findRecoverableCategories } from './maintenance/recoverInferredCategories';
 export { rebuildContentlessFtsIndexes } from './maintenance/rebuildContentlessFts';
 export type { RebuildContentlessFtsResult } from './maintenance/rebuildContentlessFts';
 export { runPipelineWatchdog } from './pipeline/pipelineWatchdog';
@@ -62,24 +42,11 @@ export type { BugHistoryIncrementalResult } from './pipeline/runBugHistoryIncrem
 export type { IngestDecisionCommentsInput, ExtractCommentsStats, DecisionCommentItem } from './ingest/code/extractComments';
 export { extractCommitRationale } from './ingest/code/extractCommitRationale';
 export type { ExtractRationaleInput, ExtractRationaleStats } from './ingest/code/extractCommitRationale';
-export { runReviewIncremental } from './pipeline/runReviewIncremental';
-export type { ReviewIncrementalResult } from './pipeline/runReviewIncremental';
 export { runJudgmentLogIncremental, JUDGMENT_LOG_SCOPE } from './pipeline/runJudgmentLogIncremental';
 export type { JudgmentLogIncrementalResult } from './pipeline/runJudgmentLogIncremental';
 export { JUDGMENT_LOG_FAILED_SCOPE } from './pipeline/judgmentLog/clearJudgmentLogDerivedRows';
 export { listJudgmentLogEmergencyReasons, matchEmergencyReason } from './retrieve/judgmentLogEmergencyReasons';
 export type { JudgmentLogEmergencyReason } from './retrieve/judgmentLogEmergencyReasons';
-export { ingestPrReview, buildPrReviewSourceRef, parsePrReviewSourceRef } from './ingest/pr-review/ingestPrReview';
-export type {
-  PrReviewIngestInput,
-  PrReviewIngestResult,
-  PrReviewFindingInput,
-  ParsedPrReviewSourceRef,
-} from './ingest/pr-review/ingestPrReview';
-
-export { runReviewBackfill } from './pipeline/runReviewBackfill';
-export type { ReviewBackfillResult } from './pipeline/runReviewBackfill';
-
 export { listRecurringBugs } from './retrieve/listRecurringBugs';
 export type { RecurringBugGroup, BugFixSummary } from './retrieve/listRecurringBugs';
 export { getBugHistory } from './retrieve/getBugHistory';

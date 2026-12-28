@@ -1,15 +1,9 @@
 import * as path from 'node:path';
 
 import type { CaravanBookDb } from '../db/connection';
-import {
-  resolveWorkspaceScope,
-  type MemoryWorkspaceScope,
-  type WorkspaceScopeMode,
-} from '../ingest/workspaceScope';
 import { runCodeIncremental } from '../pipeline/runCodeIncremental';
 import { runBugHistoryIncremental } from '../pipeline/runBugHistoryIncremental';
-import { runReviewIncremental } from '../pipeline/runReviewIncremental';
-import { runReviewBackfill } from '../pipeline/runReviewBackfill';
+import { runReviewLinks } from '../pipeline/runReviewLinks';
 import { JUDGMENT_LOG_SCOPE, runJudgmentLogIncremental } from '../pipeline/runJudgmentLogIncremental';
 import { runDriftDetection } from '../pipeline/runDriftDetection';
 import { resolveJudgmentLogTasksDir } from '../ingest/judgment-log/resolveTasksDir';
@@ -34,14 +28,12 @@ export interface ScopeResult {
  *
  * - `runCode`:         code incremental
  * - `runBugHistory`:   bug history incremental
- * - `runReview`:       review incremental
  * - `runDrift`:        多源 drift detection
  * - `runJudgmentLog`:  判断ログ（log.md）の取り込み（drift の解決・レビュー対処を書くので review / drift の後）
  */
 export interface CaravanBookScopeRunner {
   runCode(): Promise<ScopeResult>;
   runBugHistory(): Promise<ScopeResult>;
-  runReview(): Promise<ScopeResult>;
   runDrift(): Promise<ScopeResult>;
   runJudgmentLog(): Promise<ScopeResult>;
 }
@@ -63,15 +55,6 @@ export interface CaravanDbSessionDeps {
    * (2026-08-21 anytime-trade 実測)。
    */
   docsRoot?: string;
-  /**
-   * activity.db から記憶へ昇格させる対象ワークスペース (lep.json `memory.workspaceScope`)。
-   *
-   * `import_sessions` は `~/.claude/projects/` 配下の全プロジェクトを取り込むため、
-   * activity.db には他ワークスペースのセッションも入っている。既定の `'own'` は
-   * `basename(gitRoot)` に一致するリポジトリのセッションだけを記憶へ入れる
-   * (code / bug history / review が既に使っている repoName と同じ値)。
-   */
-  workspaceScopeMode?: WorkspaceScopeMode;
 }
 
 /**
@@ -104,35 +87,9 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
   }
 
   /**
-   * レビュー会話の取込対象ワークスペース。
-   *
-   * 未指定を `'own'` へ倒すのは、activity.db が複数ワークスペース分を持つ器であり、
-   * 「設定を書き忘れた」が「他ワークスペースの会話まで記憶へ入る」を意味しないように
-   * するため（広い側を既定にすると、限定の意図が配線 1 本の欠落で無言に消える）。
-   */
-  private get workspaceScope(): MemoryWorkspaceScope {
-    return resolveWorkspaceScope(this.deps.workspaceScopeMode ?? 'own', this.repoName);
-  }
-
-  /**
-   * docs リポジトリ配下のサブディレクトリを解決する。
-   *
-   * 優先順は env > lep.json の docsRoot > `<gitRoot>/docs`。env を最優先に残すのは
-   * 既存環境の上書き手段を壊さないため。内蔵既定として他ワークスペースの絶対パスを
-   * 持たせないのが本メソッドの主目的で、フォールバック先は必ず自分の作業ツリー内にする。
-   */
-  private resolveDocsSubdir(envKey: string, subdir: string): string {
-    const fromEnv = process.env[envKey];
-    if (fromEnv) return fromEnv;
-    const docsRoot = this.deps.docsRoot?.trim();
-    if (docsRoot) return path.join(docsRoot, subdir);
-    return path.join(this.deps.gitRoot, 'docs', subdir);
-  }
-
-  /**
    * 判断ログの置き場所 `<docsRoot>/records/tasks`。
    *
-   * 優先順は env > lep.json の docsRoot（review と同じ値）> `<gitRoot>/CLAUDE.md` の `- docsRoot:` 行
+   * 優先順は env > lep.json の docsRoot > `<gitRoot>/CLAUDE.md` の `- docsRoot:` 行
    * （spec 31.trail/24 FR-JL-1。anytime-dev-cycle の preflight・agent-core の findTaskRecordsDir と同じ行）>
    * `<gitRoot>/docs`。CLAUDE.md を読むのは、lep.json に docsRoot を書いていない環境でも log.md が
    * 取り込めるようにするため（log.md の置き場所は CLAUDE.md の docsRoot が正）。
@@ -198,104 +155,6 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
     }
   }
 
-  // ── review ──────────────────────────────────────────────────────────────────
-  /**
-   * runReviewBackfill を 1 回だけ実行する。
-   *
-   * 完了印は caravan_pipeline_state の専用スコープに置く。毎回走らせないのは、
-   * 全期間のメッセージ再走査が数十秒かかるため。失敗しても取込本体は止めない
-   * （是正は次回に持ち越せる）。
-   */
-  private runReviewBackfillOnce(): void {
-    const { memDb } = this.deps;
-    // **本スコープに限り** last_processed_at は前進カーソルではなく一回限りの完了印。
-    // 他スコープ（code_incremental / rag_fts_rebuild 等）では
-    // 「一度でも走った時刻」で、毎回更新される。同じ列に逆の意味を載せているため、
-    // last_processed_at を一括操作する処理（例: 本ファイルの backfill window 拡張検知）へ
-    // 本スコープを含めてはならない（含めると是正が黙って再実行される）。
-    // status に専用値を足さないのは CHECK が idle/running/quarantine/error のため。
-    // scope 自体は migration 021 で CHECK へ追加済み。
-    //
-    // 再実行したいときは `DELETE FROM caravan_pipeline_state WHERE scope='review_body_backfill'`。
-    // runReviewBackfill は冪等（空欄のみ補完・削除は対象消滅で 0 件）なので再実行は安全。
-    const scope = 'review_body_backfill';
-    const stmt = memDb.db.prepare(
-      'SELECT last_processed_at FROM caravan_pipeline_state WHERE scope = ?',
-    );
-    let done = false;
-    try {
-      done = String(stmt.get(scope)?.['last_processed_at'] ?? '') !== '';
-    } finally {
-      stmt.free?.();
-    }
-    if (done) return;
-
-    const recordedAt = new Date().toISOString();
-    try {
-      const result = runReviewBackfill({ db: memDb.db, recordedAt, logger: this.logger });
-      if (result.status !== 'success') {
-        this.logger.error(
-          `[${recordedAt}] [ERROR] [anytime-memory] runReviewBackfillOnce: ${result.error_detail}`,
-        );
-        return;
-      }
-      // 走査対象が 0 件のときは印を打たない。activity.db の差し替え直後・取込ラグ中は
-      // ブロックが 0 件で「成功」を返すため、ここで印を打つと**何も是正しないまま
-      // 一回限りの機会を消費**し、旧行が永久に空のまま残る（失敗ではないのでログにも
-      // 出ない）。次回へ持ち越す。
-      if (result.parsed_blocks === 0) {
-        this.logger.info(
-          `[${recordedAt}] [INFO] [anytime-memory] runReviewBackfillOnce: ` +
-            `走査対象 0 件のため完了印を保留（次回再試行）`,
-        );
-        return;
-      }
-      memDb.db.run(
-        `INSERT INTO caravan_pipeline_state (scope, status, last_processed_at, error_detail)
-         VALUES (?, 'idle', ?, '')
-         ON CONFLICT(scope) DO UPDATE SET last_processed_at = excluded.last_processed_at`,
-        [scope, recordedAt],
-      );
-      this.logger.info(
-        `[${recordedAt}] [INFO] [anytime-memory] runReviewBackfillOnce: ` +
-          `bodies_filled=${result.bodies_filled} shells_removed=${result.shells_removed}`,
-      );
-    } catch (err) {
-      this.logger.error(
-        `[${recordedAt}] [ERROR] [anytime-memory] runReviewBackfillOnce: 失敗（取込は継続）`,
-        err,
-      );
-    }
-  }
-
-  async runReview(): Promise<ScopeResult> {
-    const { memDb } = this.deps;
-    const logger = this.logger;
-    const reviewDir = this.resolveDocsSubdir('MEMORY_CORE_REVIEW_DIR', 'review');
-    this.status?.start('review_incremental');
-    try {
-      // カーソルより古い session review 行の是正。runReviewIncremental は
-      // last_processed_at 以降しか読まないため、過去行はこの経路でしか埋まらない。
-      // 1 回で収束するので、完了を pipeline_state に記録して以後は走らせない。
-      this.runReviewBackfillOnce();
-
-      const reviewResult = await runReviewIncremental({
-        db: memDb.db,
-        repoName: this.repoName,
-        workspaceScope: this.workspaceScope,
-        reviewDir,
-        logger,
-      });
-      this.status?.finish('review_incremental', reviewResult.status, reviewResult.items_processed, 0);
-      this.save();
-      return { scope: 'review_incremental', status: reviewResult.status, itemsProcessed: reviewResult.items_processed, itemsFailed: 0 };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.status?.finish('review_incremental', 'error', 0, 0, msg);
-      return { scope: 'review_incremental', status: 'error', itemsProcessed: 0, itemsFailed: 0, error: msg };
-    }
-  }
-
   // ── drift detection (純 SQL 多源照合) ───────────────────────────────────────
   async runDrift(): Promise<ScopeResult> {
     const { memDb } = this.deps;
@@ -347,11 +206,13 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
         workspacePath: resolveMainWorktreeRoot(this.deps.gitRoot),
         logger: this.logger,
       });
-      this.status?.finish(JUDGMENT_LOG_SCOPE, result.status, result.items_processed, result.items_failed);
+      const links = runReviewLinks({ db: memDb.db, logger: this.logger });
+      const status = links.failures > 0 && result.status === 'success' ? 'partial' : result.status;
+      this.status?.finish(JUDGMENT_LOG_SCOPE, status, result.items_processed, result.items_failed);
       this.save();
       return {
         scope: JUDGMENT_LOG_SCOPE,
-        status: result.status,
+        status,
         itemsProcessed: result.items_processed,
         itemsFailed: result.items_failed,
       };

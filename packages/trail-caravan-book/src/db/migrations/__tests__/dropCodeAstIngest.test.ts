@@ -119,9 +119,9 @@ describe('migration 049・050: コード解析（AST）の取り込みが残し�
       [AT, AT],
     );
     runMigrations(db);
+    // review_incremental の行は 053 が消す
     expect(ids(db, `SELECT scope || ' ' || last_processed_at FROM caravan_pipeline_state ORDER BY scope`)).toEqual([
       'code_incremental 1970-01-01T00:00:00.000Z',
-      `review_incremental ${AT}`,
     ]);
   });
 

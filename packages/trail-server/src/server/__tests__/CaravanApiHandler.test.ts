@@ -70,9 +70,9 @@ function buildTestDb(dbPath: string): void {
 
   // Seed: reviews and findings
   run(
-    `INSERT INTO caravan_reviews (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at, workspace)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ['rev-1', 'review_doc', 'doc/r1.md', 'ent-1', 'code', 'Code Review 1', TS, TS, 'anytime-lab'],
+    `INSERT INTO caravan_reviews (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at, workspace)
+     VALUES ('log.md', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ['rev-1', 'judgment_log', 'doc/r1.md', 'ent-1', 'code', 'Code Review 1', TS, TS, 'anytime-lab'],
   );
   run(
     `INSERT INTO caravan_review_findings (id, review_id, finding_entity_id, finding_index, target_file_path, category, severity, finding_text, addressed_at, recorded_at)
@@ -338,8 +338,8 @@ describe('CaravanApiHandler', () => {
       );
       for (const [id, workspace] of [['rev-s', 'anytime-markdown'], ['rev-t', 'anytime-trade']] as const) {
         db.run(
-          `INSERT INTO caravan_reviews (id, source_kind, source_ref, review_entity_id, target_kind, title, workspace, reviewed_at, recorded_at)
-           VALUES (?, 'session', ?, 'ent-1', 'code', 'Session review', ?, ?, ?)`,
+          `INSERT INTO caravan_reviews (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, workspace, reviewed_at, recorded_at)
+           VALUES ('log.md', ?, 'judgment_log', ?, 'ent-1', 'code', 'Session review', ?, ?, ?)`,
           [id, `sess-${id}#0`, workspace, TS, TS],
         );
       }

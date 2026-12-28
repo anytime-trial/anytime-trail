@@ -5,6 +5,5 @@ export {
   loadLepConfig,
   migrateConfigJsonIntoLepJson,
   resolveExcludeRoot,
-  resolveGitHubSource,
   resolveWorkspaceConfigPath,
 } from './runtime/LepConfig';

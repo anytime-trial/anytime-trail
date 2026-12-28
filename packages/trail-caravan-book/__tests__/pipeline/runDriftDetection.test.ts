@@ -180,8 +180,8 @@ describe('runDriftDetection', () => {
       insertEntity(db, reviewEntity, 'ReviewEntity');
       db.run(
         `INSERT INTO caravan_reviews
-           (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at, workspace)
-         VALUES ('rev-gone', 'review_doc', 'rev-gone', ?, 'code', 'Test Review', ?, ?, 'ws-a')`,
+           (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at, workspace)
+         VALUES ('log.md', 'rev-gone', 'judgment_log', 'rev-gone', ?, 'code', 'Test Review', ?, ?, 'ws-a')`,
         [reviewEntity, now, now],
       );
       for (const fid of ['rf-gone-1', 'rf-gone-2']) {

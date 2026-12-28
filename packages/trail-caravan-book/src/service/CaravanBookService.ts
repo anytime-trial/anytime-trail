@@ -47,7 +47,6 @@ export class CaravanBookService extends BaseRunner {
       nativeBinding: this.serviceOpts.nativeBinding,
       gitRoot: this.serviceOpts.gitRoot,
       docsRoot: this.serviceOpts.docsRoot,
-      workspaceScopeMode: this.serviceOpts.workspaceScopeMode,
       backupGenerations: this.serviceOpts.backupGenerations,
       backupIntervalDays: this.serviceOpts.backupIntervalDays,
     };

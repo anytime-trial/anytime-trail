@@ -31,8 +31,8 @@ function insertReview(id: string, trust: Trust): void {
   insertEntity(`ent-${id}`, 'Review');
   handle.db.run(
     `INSERT INTO caravan_reviews
-       (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at, trust)
-     VALUES (?, 'session', ?, ?, 'code', 't', ?, ?, ?)`,
+       (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at, trust)
+     VALUES ('log.md', ?, 'judgment_log', ?, ?, 'code', 't', ?, ?, ?)`,
     [id, `ref-${id}`, `ent-${id}`, NOW, NOW, trust],
   );
 }

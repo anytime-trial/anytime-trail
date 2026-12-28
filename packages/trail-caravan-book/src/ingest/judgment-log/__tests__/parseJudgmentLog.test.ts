@@ -41,7 +41,7 @@ describe('parseJudgmentLog: 骨格', () => {
       lineNo: 5,
       detail: { kind: 'purpose' },
     });
-    expect(b.entries[1].detail).toEqual({ kind: 'note', label: '決定' });
+    expect(b.entries[1].detail).toEqual({ kind: 'note', label: '決定', review: null });
     expect(b.entries[5].detail).toEqual({ kind: 'completion' });
   });
 

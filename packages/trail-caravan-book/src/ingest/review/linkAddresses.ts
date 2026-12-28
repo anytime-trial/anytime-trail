@@ -200,8 +200,8 @@ type FindingRow = {
   finding_text: string;
   reviewed_at: string;
   /**
-   * レビューを取り込んだセッション。`source_kind='session'` の `source_ref`
-   * （`<session_id>#<message_uuid>`）から取る。他経路（review_doc / agent）は null で、
+   * レビューを取り込んだセッション。`source_kind='judgment_log'` の `source_ref`
+   * （`<session_id>#<task_id>:L<行>`）から取る。それ以外の経路は null で、
    * 同一セッション加点が単に付かない（例外にも「全部一致」にもしない）。
    */
   review_session_id: string | null;
@@ -404,12 +404,12 @@ function loadUnlinkedFindings(
     // caravan_review_findings.recorded_at は ingest 時刻なので、一括 re-ingest 後に
     // 全 finding が「今日」付けとなり、reviewed_at 直後の修正コミットを取りこぼす（誤り）。
     // linkPrecedesBugs と同じ修正。
+    // log.md に「直した」「対応しない」と書かれた指摘は、取り込みが addressed_at を入れるので対象にならない。
     // target_repo が NULL の行は照合対象から外す（fail-closed）。NULL は
     // 「対象がどのリポジトリのものか確認できなかった」を意味し、ここで単一の
     // repoName を仮定して照合すると別リポジトリの同名ファイルへ誤リンクする。
-    // source_kind='session' の source_ref は `<session_id>#<message_uuid>`。SQL 側で切り出さず
-    // 生値を取り、経路の判別と分解は TypeScript 側で行う（他経路の source_ref はセッション ID
-    // ではないため、SQL で一律 substr すると review_doc のパス断片がセッション ID に化ける）。
+    // source_kind='judgment_log' の source_ref は `<session_id>#<task_id>:L<行>`。SQL 側で切り出さず
+    // 生値を取り、経路の判別と分解は TypeScript 側で行う。
     const result = db.exec(`
       SELECT mrf.id, mrf.finding_entity_id, mrf.target_file_path, mrf.target_repo,
              mrf.finding_text, r.reviewed_at, r.source_kind, r.source_ref
@@ -541,14 +541,14 @@ export function linkAddresses(input: LinkAddressesInput): LinkAddressesResult {
 }
 
 /**
- * レビューの取込元セッションを返す。`source_kind='session'` 以外は null。
+ * レビューの取込元セッションを返す。`source_kind='judgment_log'` 以外は null。
  *
- * `source_ref` は `<session_id>#<message_uuid>` 形式。`#` を含まない値は形式外なので
+ * `source_ref` は `<session_id>#<task_id>:L<行>` 形式。`#` を含まない値は形式外なので
  * 推測せず null にする（壊れた値からセッション ID を捏造すると、無関係なコミットが
  * 同一セッション扱いで加点される）。
  */
 function reviewSessionId(sourceKind: string, sourceRef: string): string | null {
-  if (sourceKind !== 'session') return null;
+  if (sourceKind !== 'judgment_log') return null;
   const separator = sourceRef.indexOf('#');
   if (separator <= 0) return null;
   return sourceRef.slice(0, separator);

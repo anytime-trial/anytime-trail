@@ -17,7 +17,7 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('runs all 5 memory scopes in dependsOn order via Wave 3, then closes the session once', async () => {
+  it('runs all 4 memory scopes in dependsOn order via Wave 3, then closes the session once', async () => {
     const fake = makeFakeScopeSession();
     const runner = new AnalyzeAllRunner({
       logSink: makeLogSink(),
@@ -31,7 +31,6 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
     expect(fake.calls).toEqual([
       'runCode',
       'runBugHistory',
-      'runReview',
       'runDrift',
       'runJudgmentLog',
     ]);
@@ -39,7 +38,7 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
   });
 
   it('surfaces a scope error as lastError and still closes the session', async () => {
-    const fake = makeFakeScopeSession({ errorOnScope: 'runReview', errorMessage: 'review boom' });
+    const fake = makeFakeScopeSession({ errorOnScope: 'runBugHistory', errorMessage: 'bug boom' });
     const runner = new AnalyzeAllRunner({
       logSink: makeLogSink(),
       statePath: join(dir, 'runner.json'),
@@ -48,9 +47,9 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
 
     const status = await runner.runOnce('manual');
 
-    expect(status.lastError).toContain('review boom');
+    expect(status.lastError).toContain('bug boom');
     expect(fake.closed).toBe(1);
-    // 他 analyzer は独立なので review 失敗後も走る (LEP モデル)
+    // 他 analyzer は独立なので bug history の失敗後も走る (LEP モデル)
     expect(fake.calls).toContain('runDrift');
   });
 
@@ -66,7 +65,6 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
     await runner.runOnce('manual');
     expect(fake.calls).not.toContain('runCode');
     expect(fake.calls).not.toContain('runBugHistory');
-    expect(fake.calls).toContain('runReview');
     expect(fake.calls).toContain('runDrift');
   });
 });

@@ -22,23 +22,13 @@ export interface SerializableCaravanBookConfig {
   /** 設計書リポジトリのルート (lep.json `sources.docs.root`)。review / spec の取込元。 */
   readonly docsRoot?: string;
   readonly statePath?: string;
-  /** 記憶へ昇格させる対象ワークスペース ('own' = gitRoot のリポジトリのみ・既定 / 'all')。 */
-  readonly workspaceScopeMode?: 'own' | 'all';
   readonly backupGenerations?: number;
   readonly backupIntervalDays?: number;
 }
 
-/** daemon が GitHubReviewClient を構築するのに必要な設定。対象リポジトリは gitRoots の remote から決まる。 */
-export interface SerializableGitHubPrReviewConfig {
-  /** null でも取込は登録され、トークンが無いことをログに残して skip する。 */
-  readonly token: string | null;
-  readonly since?: string;
-  readonly maxPrs?: number;
-}
-
 /** daemon が AnalyzeAllRunner を構築するのに必要なシリアライズ設定全部。
  * 非シリアライズ要素 (logSink / trailDb handle / caravanBookService instance /
- * callbacks / analyzeReleaseFn / githubPrReview.client)
+ * callbacks / analyzeReleaseFn)
  * は daemon 側で構築 or イベントで bridge する。 */
 export interface SerializableAnalyzeAllConfig {
   readonly trailDbPath: string;
@@ -56,7 +46,6 @@ export interface SerializableAnalyzeAllConfig {
   readonly disabledCaravanAnalyzers?: readonly string[];
   readonly importAllStatusFilePath: string;
   readonly pipelineStatusFilePath: string;
-  readonly githubPrReview?: SerializableGitHubPrReviewConfig;
   /** null なら memory pipeline をスキップ (Wave 1/2 のみ実行)。 */
   readonly caravanBook: SerializableCaravanBookConfig | null;
 }

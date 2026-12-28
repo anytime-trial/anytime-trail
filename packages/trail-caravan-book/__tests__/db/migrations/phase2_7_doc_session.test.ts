@@ -162,8 +162,8 @@ describe('Phase 2.7 migration (005_phase2_7_doc_session)', () => {
     expect(() => {
       db.run(
         `INSERT INTO caravan_reviews
-           (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+           (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
+         VALUES ('log.md', ?, ?, ?, ?, ?, ?, ?, ?)`,
         ['rv-invalid-sk', 'invalid_value', 'ref/001', 'ent-src-kind-1', 'code', 'Bad kind', TS, TS]
       );
     }).toThrow();
@@ -184,9 +184,9 @@ describe('Phase 2.7 migration (005_phase2_7_doc_session)', () => {
     expect(() => {
       db.run(
         `INSERT INTO caravan_reviews
-           (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        ['rv-invalid-ts', 'review_doc', 'ref/002', 'ent-ts-check-1', 'code', 'Bad ts', '2026-01-01', TS]
+           (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
+         VALUES ('log.md', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ['rv-invalid-ts', 'judgment_log', 'ref/002', 'ent-ts-check-1', 'code', 'Bad ts', '2026-01-01', TS]
       );
     }).toThrow();
 
@@ -212,17 +212,17 @@ describe('Phase 2.7 migration (005_phase2_7_doc_session)', () => {
 
     db.run(
       `INSERT INTO caravan_reviews
-         (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ['rv-uniq-1', 'review_doc', 'ref/same', 'ent-uniq-1', 'code', 'First', TS, TS]
+         (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
+       VALUES ('log.md', ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ['rv-uniq-1', 'judgment_log', 'ref/same', 'ent-uniq-1', 'code', 'First', TS, TS]
     );
 
     expect(() => {
       db.run(
         `INSERT INTO caravan_reviews
-           (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        ['rv-uniq-2', 'review_doc', 'ref/same', 'ent-uniq-2', 'code', 'Second', TS, TS]
+           (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
+         VALUES ('log.md', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ['rv-uniq-2', 'judgment_log', 'ref/same', 'ent-uniq-2', 'code', 'Second', TS, TS]
       );
     }).toThrow();
 
@@ -235,9 +235,9 @@ describe('Phase 2.7 migration (005_phase2_7_doc_session)', () => {
     expect(() => {
       db.run(
         `INSERT INTO caravan_reviews
-           (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        ['rv-fk-1', 'review_doc', 'ref/fk-test', 'nonexistent-entity-id', 'code', 'FK test', TS, TS]
+           (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
+         VALUES ('log.md', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ['rv-fk-1', 'judgment_log', 'ref/fk-test', 'nonexistent-entity-id', 'code', 'FK test', TS, TS]
       );
     }).toThrow();
 
@@ -266,9 +266,9 @@ describe('Phase 2.7 migration (005_phase2_7_doc_session)', () => {
     // Insert a caravan_reviews row
     db.run(
       `INSERT INTO caravan_reviews
-         (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ['rv-1', 'review_doc', 'review/2026-01-01.md', 'ent-review-1', 'code', 'Test Review', TS, TS]
+         (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
+       VALUES ('log.md', ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ['rv-1', 'judgment_log', 'review/2026-01-01.md', 'ent-review-1', 'code', 'Test Review', TS, TS]
     );
 
     // Insert a linked finding

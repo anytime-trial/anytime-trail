@@ -645,6 +645,7 @@ export const ja: TrailI18n = {
   'flightRecord.findings.targetUnresolved': '対象ファイル未解決',
   'flightRecord.findings.openFile': 'ファイルを開く',
   'flightRecord.findings.addressed': '対処済み',
+  'flightRecord.findings.dismissed': '対応しない',
   'flightRecord.findings.notAddressed': '未対処',
   'flightRecord.findings.notLinkable': '判定対象外',
   'flightRecord.findings.notLinkableHint':
@@ -680,7 +681,7 @@ export const ja: TrailI18n = {
   'flightRecord.findings.summary.total': '全指摘',
   'flightRecord.findings.summary.unavailable': '対処率の集計を取得できません。',
   'flightRecord.findings.summary.scopeHint':
-    '全経路（セッション・レビュー文書）の指摘の集計。下の一覧（セッション経路のみ）より範囲が広い。',
+    'log.md にある指摘全体の集計。下の一覧（この指示で記録された指摘のみ）より範囲が広い。',
   'flightRecord.detail.title': 'ふりかえり',
   'flightRecord.detail.close': '閉じる',
   'flightRecord.detail.keyEvents': '主要イベント',

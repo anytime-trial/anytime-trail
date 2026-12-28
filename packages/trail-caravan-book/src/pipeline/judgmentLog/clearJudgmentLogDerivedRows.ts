@@ -107,7 +107,7 @@ function resetReviewAddresses(db: CaravanDbConnection, sourcePath: string): void
     db.run(
       `UPDATE caravan_review_findings
           SET addressed_commit_sha = NULL, addressed_at = NULL, addressed_signals_json = NULL,
-              addressed_source_path = NULL
+              addressed_source_path = NULL, disposition = NULL
         WHERE id = ?`,
       [findingId],
     );

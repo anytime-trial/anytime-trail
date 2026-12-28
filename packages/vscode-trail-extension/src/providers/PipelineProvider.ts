@@ -54,7 +54,6 @@ export const WAVE1_SOURCE_IDS: readonly string[] = [
   'JsonlIngester',
   'GitIngester',
   'CoverageIngester',
-  'GitHubPrReviewIngester',
   'MetaJsonIngester',
 ];
 

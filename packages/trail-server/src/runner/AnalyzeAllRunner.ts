@@ -12,7 +12,6 @@ import {
   topoSortByDependsOn,
   type LepStage,
   type CaravanBookService,
-  type CaravanDbConnection,
   type RunReason,
   type RunnerLogSink,
   type Analyzer,
@@ -24,16 +23,6 @@ import {
   createCaravanAnalyzers,
   type CaravanWaveSessionProvider,
 } from '../lep/analyzers/caravan';
-import {
-  PrReviewImporter,
-  PrReviewFindingAnalyzer,
-  readPrReviewSourceHash,
-} from '../lep/analyzers/prreview';
-import {
-  GitHubPrReviewIngester,
-  type GitRemoteReader,
-} from '../lep/ingesters/GitHubPrReviewIngester';
-import type { GitHubReviewClient } from '../lep/ingesters/github/GitHubReviewClient';
 import { BehaviorAnalyzer } from '../lep/analyzers/primary/BehaviorAnalyzer';
 import { CodeGraphBuilder } from '../lep/analyzers/primary/CodeGraphBuilder';
 import { CommitFilesBackfiller } from '../lep/analyzers/primary/CommitFilesBackfiller';
@@ -104,18 +93,6 @@ export interface AnalyzeAllRunnerOptions {
   /** trail-caravan-book ingest pipeline を実行する service (省略時は trail-caravan-book ステップをスキップ) */
   caravanBookService?: CaravanBookService;
   /**
-   * caravan-book.db パス (Step 5: PR review analyzer 群 (`PrReviewImporter` /
-   * `PrReviewFindingAnalyzer`) が caravan_reviews /
-   * caravan_review_findings へ読み書きするために使う)。ログ・診断専用で接続そのものは
-   * 開かない — 実接続は呼び出し側が `trailDaemonEntry` の LogService 配線
-   * (`openCaravanBookDb(caravanDbPath, { nativeBinding })`) と同じ前例で開き、`caravanDb` に
-   * 渡す。片方だけの指定 (`caravanDbPath` のみ / `caravanDb` のみ) は未構成扱いにする。
-   * 両方省略時は PR review analyzer 群を生成せず info ログを残す (silent skip 禁止)。
-   */
-  caravanDbPath?: string;
-  /** {@link caravanDbPath} に対応する、呼び出し側が開いた caravan-book.db 接続。 */
-  caravanDb?: CaravanDbConnection;
-  /**
    * Wave 1/2/4 の analyzer 実行を `caravan_pipeline_runs` へ記録するファクトリ。
    * 未指定なら記録しない (既存の呼び出し元は挙動不変)。
    */
@@ -136,17 +113,6 @@ export interface AnalyzeAllRunnerOptions {
    * 通常 `disabledCaravanAnalyzers` と同じ「全 disabled id」リストを渡してよい。
    */
   disabledPrimaryAnalyzers?: readonly string[];
-  /**
-   * GitHub PR review source (Step 4b)。opt-in。指定時のみ `GitHubPrReviewIngester` を
-   * Layer 1 に登録する。`client=null` (token なし) でも登録され、Ingester が skip ログを出す。
-   * 未指定なら GitHub source は完全に無効で既存挙動は変わらない。
-   */
-  githubPrReview?: {
-    client: GitHubReviewClient | null;
-    gitRemoteReader?: GitRemoteReader;
-    since?: string;
-    maxPrs?: number;
-  };
   /**
    * 指定時、import の per-phase 進捗を JSON ファイルに書き出す
    * (外部から polling で読めるようにするため)。
@@ -399,7 +365,6 @@ export class AnalyzeAllRunner extends BaseRunner {
     });
     const costRebuilder = new CostRebuilder({ trailDb, onPhase, onProgress });
     const countsRebuilder = new CountsRebuilder({ trailDb, onPhase, onProgress });
-    const prReview = this.buildPrReviewAnalyzers(opts);
     // PersistAnalyzer は tier=2 の最後に置く (他全 analyzer の DB 書込後に save)
     const persistAnalyzer = new PersistAnalyzer({ trailDb });
 
@@ -414,7 +379,7 @@ export class AnalyzeAllRunner extends BaseRunner {
     });
 
     // 登録順は従来どおり (PersistAnalyzer は最後)。disabled な toggle analyzer は null で
-    // 除外する。core/PR は常時含める。
+    // 除外する。core は常時含める。
     const primaryAnalyzers: Analyzer[] = ([
       sessionImporter,
       commitResolver,
@@ -427,8 +392,6 @@ export class AnalyzeAllRunner extends BaseRunner {
       toggles.commitFilesBackfiller,
       toggles.subagentTypeBackfiller,
       toggles.messageCommitMatcher,
-      prReview.importer,
-      prReview.findingAnalyzer,
       persistAnalyzer,
     ] as Array<Analyzer | null>).filter((a): a is Analyzer => a !== null);
     // subscribes=[] の analyzer (CountsRebuilder / PersistAnalyzer) は EventBus.subscribe が
@@ -449,39 +412,9 @@ export class AnalyzeAllRunner extends BaseRunner {
     };
   }
 
-  /**
-   * Step 5: github_pr_review → caravan_reviews / caravan_review_findings (caravan-book.db)。
-   * GitHub source 未設定時は対応 event が来ないため no-op。caravanDbPath / caravanDb が
-   * 揃っていない場合は analyzer 自体を生成しない (silent skip を避けて info ログ)。
-   */
-  private buildPrReviewAnalyzers(opts: AnalyzeAllRunnerOptions): {
-    importer: PrReviewImporter | null;
-    findingAnalyzer: PrReviewFindingAnalyzer | null;
-  } {
-    if (opts.caravanDbPath && opts.caravanDb) {
-      const caravanDb = opts.caravanDb;
-      return {
-        importer: new PrReviewImporter({
-          caravanDb: {
-            getReviewSourceHash: (sourceRef) => readPrReviewSourceHash(caravanDb, sourceRef),
-          },
-        }),
-        findingAnalyzer: new PrReviewFindingAnalyzer({ caravanDb }),
-      };
-    }
-    if (opts.caravanDbPath && !opts.caravanDb) {
-      this.log(
-        `[PrReview] caravanDbPath is set (${opts.caravanDbPath}) but no caravanDb connection was provided — skipping PrReviewImporter / PrReviewFindingAnalyzer`,
-      );
-    } else {
-      this.log('[PrReview] caravanDbPath not configured — skipping PrReviewImporter / PrReviewFindingAnalyzer');
-    }
-    return { importer: null, findingAnalyzer: null };
-  }
-
-  /** Layer 1 ingesters (sources) を生成する。GitHub PR source は opt-in。 */
+  /** Layer 1 ingesters (sources) を生成する。 */
   private buildIngesters(opts: AnalyzeAllRunnerOptions, gitRoots: readonly string[]): Analyzer[] {
-    const ingesters: Analyzer[] = [
+    return [
       // Codex セッションの repo 帰属は rollout の cwd から決まるため、ワークスペースを
       // 特定する情報は渡さない (ワークスペースによる絞り込みをしない)。
       new JsonlIngester({
@@ -492,19 +425,6 @@ export class AnalyzeAllRunner extends BaseRunner {
       new CoverageIngester({ gitRoots }),
       new MetaJsonIngester({ claudeProjectsDir: opts.claudeProjectsDir }),
     ];
-    // 新ソース参照実装 (Step 4b): GitHub PR review。opt-in (githubPrReview 指定時のみ)。
-    if (opts.githubPrReview) {
-      ingesters.push(
-        new GitHubPrReviewIngester({
-          client: opts.githubPrReview.client,
-          gitRoots,
-          since: opts.githubPrReview.since,
-          maxPrs: opts.githubPrReview.maxPrs,
-          gitRemoteReader: opts.githubPrReview.gitRemoteReader,
-        }),
-      );
-    }
-    return ingesters;
   }
 
   protected override async runImpl(reason: RunReason): Promise<void> {

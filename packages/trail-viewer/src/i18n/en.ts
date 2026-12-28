@@ -646,6 +646,7 @@ export const en: TrailI18n = {
   'flightRecord.findings.targetUnresolved': 'target file unresolved',
   'flightRecord.findings.openFile': 'Open file',
   'flightRecord.findings.addressed': 'Addressed',
+  'flightRecord.findings.dismissed': 'Dismissed',
   'flightRecord.findings.notAddressed': 'Not addressed',
   'flightRecord.findings.notLinkable': 'Not tracked',
   'flightRecord.findings.notLinkableHint':
@@ -675,7 +676,7 @@ export const en: TrailI18n = {
   'flightRecord.findings.summary.total': 'All findings',
   'flightRecord.findings.summary.unavailable': 'Addressed-rate summary is unavailable.',
   'flightRecord.findings.summary.scopeHint':
-    'Aggregated over findings from all routes (sessions and review docs) — broader than the table below, which shows the session route only.',
+    'Aggregated over all findings in the task logs (log.md) — broader than the table below, which shows only findings recorded in this instruction.',
   'flightRecord.findings.filter.severity': 'Severity',
   'flightRecord.findings.filter.severityAll': 'All severities',
   'flightRecord.findings.filter.category': 'Category',

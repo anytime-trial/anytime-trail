@@ -29,11 +29,12 @@ export async function runCaravanBookPipeline(ctx: PipelineRunnerContext): Promis
   };
 
   try {
-    // 実行順は drift の依存に従う: code / bug / review → drift。
+    // 実行順は drift の依存に従う: code / bug → drift → 判断ログ。
     assertOk(await session.runCode());
     assertOk(await session.runBugHistory());
-    assertOk(await session.runReview());
     assertOk(await session.runDrift());
+    // 指摘と、drift の解決を書くので最後に走らせる
+    assertOk(await session.runJudgmentLog());
   } finally {
     session.close();
   }

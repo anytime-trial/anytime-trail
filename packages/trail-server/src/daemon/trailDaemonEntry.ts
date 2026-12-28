@@ -25,7 +25,6 @@ import { type DbLogger, resolveBundledNativeBinding, TrailDatabase } from '@anyt
 import { AnalyzeAllRunner, type AnalyzeAllRunnerOptions } from '../runner/AnalyzeAllRunner';
 import { TrailDataServer } from '../server/TrailDataServer';
 import { CodeGraphService } from '../analyze/CodeGraphService';
-import { createFetchGitHubReviewClient } from '../lep/ingesters/github/GitHubReviewClient';
 import { RebuildScheduler } from '../caravan-chat/rebuildScheduler';
 import { LogService } from '../services/LogService';
 import { DaemonScheduler } from '../runtime/DaemonScheduler';
@@ -53,7 +52,6 @@ import type {
   SerializableAnalyzeAllConfig,
   SerializableAnalyzeCurrentCodeRequest,
   SerializableAnalyzeReleaseCodeRequest,
-  SerializableGitHubPrReviewConfig,
   SerializableHttpServerOptions,
   SerializableSetDocsPathRequest,
 } from './trailDaemonProtocol';
@@ -109,23 +107,6 @@ const childAnalyzeFn = makeChildAnalyzeFn(analyzeChildPath, {
 
 let caravanBookService: CaravanBookService | null = null;
 let analyzeAllRunner: AnalyzeAllRunner | null = null;
-/**
- * AnalyzeAllRunner の PR レビュー系（PrReviewImporter / PrReviewFindingAnalyzer）が読む caravan-book.db 接続。PR レビューの永続化先を
- * caravan_reviews へ統合（2026-08-07）した配線で、LogService と同じ openCaravanBookDb 前例。
- * 接続の所有は daemon 側（rebuild ごとに開き直し、disposeAll で閉じる）。
- */
-let analyzeCaravanBookDb: CaravanBookDb | null = null;
-
-function closeAnalyzeCaravanBookDb(): void {
-  if (analyzeCaravanBookDb) {
-    try {
-      analyzeCaravanBookDb.close();
-    } catch (err) {
-      daemonLogger.error(`[daemon] analyze caravan-book.db close error: ${formatError(err)}`);
-    }
-    analyzeCaravanBookDb = null;
-  }
-}
 /**
  * 直近 configure() で受け取った import パイプライン設定。
  *
@@ -263,7 +244,6 @@ async function configure(cfg: SerializableAnalyzeAllConfig): Promise<void> {
       nativeBinding: cfg.caravanBook.nativeBinding,
       gitRoot: cfg.caravanBook.gitRoot,
       docsRoot: cfg.caravanBook.docsRoot,
-      workspaceScopeMode: cfg.caravanBook.workspaceScopeMode,
       backupGenerations: cfg.caravanBook.backupGenerations,
       backupIntervalDays: cfg.caravanBook.backupIntervalDays,
     });
@@ -274,14 +254,6 @@ async function configure(cfg: SerializableAnalyzeAllConfig): Promise<void> {
   // まだ null のため trailDb=undefined となり、startHttpServer() 側で trailDb 付きに再構築される。
   lastAnalyzeAllCfg = cfg;
   await rebuildAnalyzeAllRunner(httpTrailDb ?? undefined);
-}
-
-function buildGitHubPrReview(cfg: SerializableGitHubPrReviewConfig): AnalyzeAllRunnerOptions['githubPrReview'] {
-  return {
-    client: cfg.token ? createFetchGitHubReviewClient({ token: cfg.token, logger: daemonLogger }) : null,
-    since: cfg.since,
-    maxPrs: cfg.maxPrs,
-  };
 }
 
 /**
@@ -301,19 +273,6 @@ async function rebuildAnalyzeAllRunner(trailDb: TrailDatabase | undefined): Prom
   const cfg = lastAnalyzeAllCfg;
   if (!cfg) return;
 
-  // PR レビュー系 analyzer 用の caravan-book.db 接続（開けない場合は analyzer 側が
-  // 「caravanDb connection 無し」の info ログを出して skip する — silent skip にしない）
-  closeAnalyzeCaravanBookDb();
-  if (cfg.caravanBook) {
-    try {
-      analyzeCaravanBookDb = await openCaravanBookDb(cfg.caravanBook.dbPath, {
-        nativeBinding: cfg.caravanBook.nativeBinding,
-      });
-    } catch (err) {
-      daemonLogger.error(`[daemon] analyze caravan-book.db open failed: ${formatError(err)}`);
-    }
-  }
-
   analyzeAllRunner = new AnalyzeAllRunner({
     logSink: { appendLine: (m: string) => daemonLogger.info(`[runner] ${m}`) },
     gitRoot: cfg.gitRoot,
@@ -329,11 +288,6 @@ async function rebuildAnalyzeAllRunner(trailDb: TrailDatabase | undefined): Prom
     // 拡張は disabledCaravanAnalyzers に「全 disabled id」を渡すため (memory/primary
     // を区別せず disabledAnalyzerIds の結果)、Layer 2 toggle 用にも同じ全リストを流用する。
     disabledPrimaryAnalyzers: cfg.disabledCaravanAnalyzers,
-    githubPrReview: cfg.githubPrReview ? buildGitHubPrReview(cfg.githubPrReview) : undefined,
-    caravanDbPath: cfg.caravanBook?.dbPath,
-    // openCaravanBookDb は conn と db に同一参照を入れる。?? で併記すると「2 つの供給元」に
-    // 誤読されるため db（常に存在する側）に一本化する
-    caravanDb: analyzeCaravanBookDb ? analyzeCaravanBookDb.db : undefined,
     importAllStatusFilePath: cfg.importAllStatusFilePath,
     pipelineStatusFilePath: cfg.pipelineStatusFilePath,
     // startHttpServer() 後に呼び直される再構築で確定する (LogService と同じ接続)。
@@ -749,7 +703,6 @@ async function disposeAll(): Promise<void> {
     await analyzeAllRunner.dispose();
     analyzeAllRunner = null;
   }
-  closeAnalyzeCaravanBookDb();
   lastAnalyzeAllCfg = null;
   if (caravanBookService) {
     await caravanBookService.dispose();

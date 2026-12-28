@@ -2,34 +2,16 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import {
-  BetterSqlite3CaravanDb,
-  ingestPrReview,
-  runMigrations,
-  type CaravanDbConnection,
-  type PipelineStatusFile,
-} from '@anytime-markdown/trail-caravan-book';
+import type { PipelineStatusFile } from '@anytime-markdown/trail-caravan-book';
 import type { TrailDatabase } from '@anytime-markdown/trail-db';
 
 import { AnalyzeAllRunner } from '../AnalyzeAllRunner';
 import { makeFakeScopeSession, makeCaravanBookWithSession } from './fakeCaravanScopeSession';
 
 /**
- * Step 5 (caravan-book.db 付け替え) の PR review analyzer 群 (`PrReviewImporter` /
- * `PrReviewFindingAnalyzer`) が使う実 caravan-book.db を
- * `runMigrations` で組み立てる (`~/.claude/rules/bugfix-workflow.md` 系の方針: fake DB でなく
- * 実 SQLite の in-memory/一時ファイルを使う)。
- */
-function buildTestCaravanDb(dir: string): CaravanDbConnection {
-  const db = new BetterSqlite3CaravanDb({ filePath: join(dir, 'caravan-book.db') });
-  runMigrations(db);
-  return db;
-}
-
-/**
  * LEP 経由で AnalyzeAllRunner.runImpl() が委譲動作することを確認する統合テスト。
  *
- * Step 3d 以降: Layer 3 は 7 個の memory analyzer が `wave_start:memory` に応答して
+ * Step 3d 以降: Layer 3 は 4 個の memory analyzer が `wave_start:memory` に応答して
  * `CaravanBookService.openScopeSession()` の scope メソッドを呼ぶ。本 test は LEP wave モデルの
  * 不変条件 (save → memory 順序、Wave 2→3 barrier 等) を fake scope session で直接確認する。
  */
@@ -55,24 +37,8 @@ function makeFakeTrailDb(save: jest.Mock = jest.fn(), extra: Partial<Record<stri
     backfillCommitFilesPublic: () => undefined,
     backfillSubagentTypePublic: () => undefined,
     backfillMessageCommits: () => 0,
-    // Step 5: PR review (pr_reviews / pr_review_findings) は caravan-book.db へ移設済み。
-    // trailDb 側の pr 系メソッドは呼ばれなくなったが TrailDatabase から未削除 (別作業者管轄)
-    // のため、fake にも残す必要はない。
     ...extra,
   } as unknown as TrailDatabase;
-}
-
-/** github_pr_review を 1 件返す fake GitHub client。 */
-function makeFakeGitHubClient(): unknown {
-  return {
-    listPullNumbers: async () => [{ number: 7, updatedAt: '2026-01-10T00:00:00Z' }],
-    listReviews: async () => [
-      { id: 100, author: 'alice', state: 'CHANGES_REQUESTED', submittedAt: '2026-01-10T00:00:00Z', body: 'fix' },
-    ],
-    listReviewComments: async () => [
-      { reviewId: 100, path: 'a.ts', line: 12, body: 'null check' },
-    ],
-  };
 }
 
 describe('AnalyzeAllRunner (LEP integration)', () => {
@@ -147,7 +113,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     });
 
     await runner.runOnce('manual');
-    expect(fake.calls).toHaveLength(5); // 5 scope すべて実行
+    expect(fake.calls).toHaveLength(4); // 4 scope すべて実行
   });
 
   it('getLastImportResult aggregates analyzer counters (empty mock → all zero)', async () => {
@@ -183,7 +149,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     });
 
     await runner.runOnce('manual');
-    expect(fake.calls).toHaveLength(5);
+    expect(fake.calls).toHaveLength(4);
   });
 
   it('activity.db missing → session unavailable → memory scopes skipped (no crash)', async () => {
@@ -252,7 +218,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     expect(save).not.toHaveBeenCalled();
     expect(runner.getLastImportResult()).toBeNull();
     // memory は走る
-    expect(fake.calls).toHaveLength(5);
+    expect(fake.calls).toHaveLength(4);
   });
 
   it('stage=primary skips Wave 3 (memory not run)', async () => {
@@ -307,7 +273,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     // memory wave を含む stage では runner は skipped を書かない (Wave 3 側 writer に委ねる)。
     // fake session は status を書かないため、ファイルは作られない。
     expect(existsSync(statusPath)).toBe(false);
-    expect(fake.calls).toHaveLength(5); // memory は走る
+    expect(fake.calls).toHaveLength(4); // memory は走る
   });
 
   it('stage=disabled also marks memory scopes skipped when status path given', async () => {
@@ -339,96 +305,8 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
       stage: 'memory',
     });
     await runner.runOnce('manual');
-    expect(fake.calls).toHaveLength(5); // memory は走る
+    expect(fake.calls).toHaveLength(4); // memory は走る
     expect(save).not.toHaveBeenCalled(); // Wave 2 (PersistAnalyzer) は走らない
-  });
-
-  it('Step 5: github_pr_review → PrReviewImporter → PrReviewFindingAnalyzer → caravan_reviews/caravan_review_findings', async () => {
-    const fake = makeFakeScopeSession();
-    const logSink = makeLogSink();
-    const caravanDb = buildTestCaravanDb(dir);
-
-    const runner = new AnalyzeAllRunner({
-      logSink,
-      statePath: join(dir, 'analyze-all-runner.json'),
-      trailDb: makeFakeTrailDb(),
-      caravanBookService: makeCaravanBookWithSession(dir, fake.session),
-      caravanDbPath: join(dir, 'caravan-book.db'),
-      caravanDb,
-      gitRoots: ['/repo'],
-      githubPrReview: {
-        client: makeFakeGitHubClient() as never,
-        gitRemoteReader: { getRemoteUrl: () => 'https://github.com/acme/widget.git' },
-      },
-    });
-
-    await runner.runOnce('manual');
-
-    const allLines = logSink.lines.join('\n');
-    expect(allLines).toContain('[GitHubPrReviewIngester] emitted 1 reviews');
-    expect(allLines).toContain('[PrReviewImporter] done (imported=1');
-    expect(allLines).toContain('[PrReviewFindingAnalyzer] done (reviews=1, findings=1)');
-
-    // caravan_reviews / caravan_review_findings に実際に書き込まれたことを実測で確認する。
-    const reviewRows = caravanDb.exec(
-      `SELECT source_ref, reviewer, severity_overall FROM caravan_reviews WHERE source_kind='pr_comment'`,
-    );
-    expect(reviewRows[0]?.values).toEqual([['widget#pr7#100', 'alice', 'info']]);
-    const findingRows = caravanDb.exec(
-      `SELECT target_file_path, target_line_start, finding_text
-         FROM caravan_review_findings f JOIN caravan_reviews r ON r.id = f.review_id
-        WHERE r.source_kind='pr_comment'`,
-    );
-    expect(findingRows[0]?.values).toEqual([['a.ts', 12, 'null check']]);
-
-    caravanDb.close();
-  });
-
-  it('Step 5: PR review pipeline is a no-op when GitHub source is unconfigured', async () => {
-    const fake = makeFakeScopeSession();
-    const logSink = makeLogSink();
-    const caravanDb = buildTestCaravanDb(dir);
-    const runner = new AnalyzeAllRunner({
-      logSink,
-      statePath: join(dir, 'analyze-all-runner.json'),
-      trailDb: makeFakeTrailDb(),
-      caravanBookService: makeCaravanBookWithSession(dir, fake.session),
-      caravanDbPath: join(dir, 'caravan-book.db'),
-      caravanDb,
-      gitRoots: ['/repo'],
-      // githubPrReview 未指定 → ingester 登録なし
-    });
-
-    await runner.runOnce('manual');
-    const reviewRows = caravanDb.exec(`SELECT COUNT(*) FROM caravan_reviews WHERE source_kind='pr_comment'`);
-    caravanDb.close();
-
-    expect(logSink.lines.join('\n')).not.toContain('[GitHubPrReviewIngester]');
-    expect(reviewRows[0]?.values?.[0]?.[0]).toBe(0);
-  });
-
-  it('Step 5: caravanDbPath not configured → PrReviewImporter / PrReviewFindingAnalyzer are not built (info log, no silent skip)', async () => {
-    const fake = makeFakeScopeSession();
-    const logSink = makeLogSink();
-    const runner = new AnalyzeAllRunner({
-      logSink,
-      statePath: join(dir, 'analyze-all-runner.json'),
-      trailDb: makeFakeTrailDb(),
-      caravanBookService: makeCaravanBookWithSession(dir, fake.session),
-      gitRoots: ['/repo'],
-      githubPrReview: {
-        client: makeFakeGitHubClient() as never,
-        gitRemoteReader: { getRemoteUrl: () => 'https://github.com/acme/widget.git' },
-      },
-      // caravanDbPath / caravanDb 未指定
-    });
-
-    await runner.runOnce('manual');
-
-    const allLines = logSink.lines.join('\n');
-    expect(allLines).toContain('[PrReview] caravanDbPath not configured — skipping PrReviewImporter / PrReviewFindingAnalyzer');
-    expect(allLines).not.toContain('[PrReviewImporter] done');
-    expect(allLines).not.toContain('[PrReviewFindingAnalyzer] done');
   });
 
   it('stage=disabled runs nothing', async () => {

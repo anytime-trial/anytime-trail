@@ -37,8 +37,8 @@ beforeAll(async () => {
   insertEntity('rev1', 'Review');
   db.run(
     `INSERT INTO caravan_reviews
-       (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-     VALUES ('r1', 'review_doc', 'test.md', 'rev1', 'code', 'test review', ?, ?)`,
+       (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
+     VALUES ('log.md', 'r1', 'judgment_log', 'test.md', 'rev1', 'code', 'test review', ?, ?)`,
     [NOW, NOW],
   );
   for (let i = 0; i < 3; i++) {

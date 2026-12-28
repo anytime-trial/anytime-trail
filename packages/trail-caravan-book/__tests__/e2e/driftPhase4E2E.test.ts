@@ -95,8 +95,8 @@ function insertReview(d: BetterSqlite3CaravanDb): string {
   insertEntity(d, rentId, 'Review');
   d.run(
     `INSERT INTO caravan_reviews
-       (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-     VALUES (?, 'review_doc', ?, ?, 'code', 'Test Review', ?, ?)`,
+       (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
+     VALUES ('log.md', ?, 'judgment_log', ?, ?, 'code', 'Test Review', ?, ?)`,
     [rid, rid, rentId, NOW, NOW],
   );
   return rid;

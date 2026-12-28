@@ -39,9 +39,17 @@ function writeCaravanDb(rows: Array<[string, string, string, string]>, layoutAt?
   const db = openBetterSqlite3(path.join(dbDir(), 'caravan-book.db'), { readonly: false });
   db.exec(`
     CREATE TABLE caravan_pipeline_state (scope TEXT PRIMARY KEY, status TEXT, last_processed_at TEXT, error_detail TEXT);
+    CREATE TABLE caravan_pipeline_runs (scope TEXT, status TEXT, started_at TEXT, finished_at TEXT, error_detail TEXT);
     CREATE TABLE caravan_entity_layout (entity_id TEXT PRIMARY KEY, community_id INTEGER, graph_version TEXT, recorded_at TEXT);
   `);
-  for (const r of rows) db.prepare('INSERT INTO caravan_pipeline_state VALUES (?, ?, ?, ?)').run(...r);
+  for (const [scope, status, at, detail] of rows) {
+    // 判断ログの取り込みは caravan_pipeline_state に行を持たず、実行の台帳にだけ残る
+    if (scope === 'judgment_log_incremental') {
+      db.prepare('INSERT INTO caravan_pipeline_runs VALUES (?, ?, ?, ?, ?)').run(scope, status, at, at, detail);
+    } else {
+      db.prepare('INSERT INTO caravan_pipeline_state VALUES (?, ?, ?, ?)').run(scope, status, at, detail);
+    }
+  }
   if (layoutAt) db.prepare("INSERT INTO caravan_entity_layout VALUES ('e1', 0, 'v1', ?)").run(layoutAt);
   db.close();
 }
@@ -65,12 +73,12 @@ describe('readResponseMeta: R2（取込の時点）', () => {
   it('ツールが依存する取込スコープのうち最も古い時点を返す', async () => {
     writeActivityDb();
     writeCaravanDb([
-      ['review_session_incremental', 'idle', '2026-11-27T04:23:54.445Z', ''],
-      ['review_incremental', 'idle', '', ''],
+      ['judgment_log_incremental', 'success', '2026-11-27T04:23:54.445Z', ''],
+      ['bug_history_incremental', 'idle', '2026-11-01T00:00:00.000Z', ''],
       ['code_incremental', 'idle', '2026-09-30T02:39:50.833Z', ''],
     ]);
     const meta = await readResponseMeta('get_review_history', { workspacePath: ws });
-    expect(meta).toEqual({ asOf: '2026-11-27T04:23:54.445Z', asOfSource: 'review_session_incremental' });
+    expect(meta).toEqual({ asOf: '2026-11-27T04:23:54.445Z', asOfSource: 'judgment_log_incremental' });
   });
 
   it('依存スコープが止まっていれば ingest_error を incomplete に載せる。依存しないスコープの停止は載せない', async () => {

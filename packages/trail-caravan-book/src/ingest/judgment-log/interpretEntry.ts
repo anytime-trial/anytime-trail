@@ -8,6 +8,7 @@ import {
   type MaterialsAccumulator,
   missingMaterials,
 } from './approvalMaterials';
+import { parseFindingBody, parseNoteReviewReference } from './reviewFindings';
 import {
   APPROVAL_MATERIAL_KEYS,
   EMERGENCY_EVENT_KINDS,
@@ -22,6 +23,7 @@ import {
   type JudgmentCoverage,
   type JudgmentLogChild,
   type JudgmentLogDetail,
+  type JudgmentLogNoteLabel,
   type JudgmentLogRawEntry,
   type JudgmentLogWarning,
   type JudgmentLogWarningKind,
@@ -59,6 +61,7 @@ export const CHILD_KEYS_BY_LABEL: Readonly<Record<JudgmentLogRawEntry['label'], 
   訂正: [],
   残り: [],
   'drift 解決': [],
+  指摘: ['問題', '提案', '判定'],
   レビュー対処: [],
   緊急操作: [],
   振り返り訂正: ['タグ', 'メモ'],
@@ -80,7 +83,9 @@ export function interpretEntry(entry: JudgmentLogRawEntry): InterpretedEntry {
     case '却下':
     case '訂正':
     case '残り':
-      return ok({ kind: 'note', label: entry.label });
+      return interpretNote(entry, entry.label);
+    case '指摘':
+      return interpretFinding(entry);
     case '承認':
       return interpretApproval(entry);
     case 'drift 解決':
@@ -394,6 +399,23 @@ function interpretDriftResolution(entry: JudgmentLogRawEntry): InterpretedEntry 
     resolutionKind: m[2] === '是正' ? 'fixed' : 'accepted_deviation',
     reason: m[3].trim(),
   });
+}
+
+function interpretNote(entry: JudgmentLogRawEntry, label: JudgmentLogNoteLabel): InterpretedEntry {
+  const review = parseNoteReviewReference(label, entry.body);
+  const warnings = review?.unreadable ? [unreadableFinding(entry.lineNo)] : [];
+  return ok({ kind: 'note', label, review }, warnings);
+}
+
+function interpretFinding(entry: JudgmentLogRawEntry): InterpretedEntry {
+  const detail = parseFindingBody(entry.body, entry.children);
+  if (detail !== null) return ok(detail);
+  const w = unreadableFinding(entry.lineNo);
+  return { detail: { kind: 'invalid', message: w.message }, warnings: [w] };
+}
+
+function unreadableFinding(lineNo: number): JudgmentLogWarning {
+  return warning(lineNo, 'unreadable_finding', 'レビュー指摘の重大度（error / warn / info）か対象のパスを読めません。指摘として取り込みません');
 }
 
 function interpretReviewAddress(entry: JudgmentLogRawEntry): InterpretedEntry {

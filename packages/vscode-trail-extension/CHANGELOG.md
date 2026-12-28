@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+
+- Reviews and review findings are now read only from the task records (`log.md`). A finding is ingested from a `指摘: #N` line, or from a `決定` / `却下` / `残り` line whose material starts with `レビュー指摘`. Findings written only in a conversation, in `review/*.md`, or in a GitHub pull request are no longer ingested.
+- Findings now have a disposition: fixed, will not fix, or deferred. The Flight Record shows "will not fix" separately from "addressed". Findings fixed without a commit hash also count as addressed.
+
 ### Fixed
 
 - Logs from earlier daemon sessions were never deleted. The retention periods (3 days for debug, 30 days for info, 90 days for warnings and errors) now apply to them as well.
@@ -22,6 +27,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The "code changed in last 7 days" and "no review in last 90 days" candidates in `list_review_target_hints`. It now returns only unresolved review findings and regression fixes from the last 30 days. The code evidence in `explain_drift` is now only the value stored in the event.
 - The data left by that ingestion: the `caravan_code_facts` table, function nodes, and relations. **It is deleted when the database is first opened with this version. This cannot be undone.**
 - Tables in `caravan-book.db` that are no longer written: conversation episodes, review runs, edge invalidations, and design documents. **They are deleted, including any rows left in them, when the database is first opened with this version. This cannot be undone.** Back up `caravan-book.db` first if you need the old conversation excerpts. To also remove the entities extracted from conversations, run `purge-llm-generated --apply` before updating; afterwards their origin can no longer be determined.
+- Ingestion of GitHub pull request reviews (`sources.github` in `lep.json`), the `ReviewFindingCaravanAnalyzer` analyzer, and `memory.workspaceScope`. If they remain in `lep.json`, they are ignored with a warning (no warning if `sources.github` is disabled).
+- The `purge-foreign-workspace` command.
+- All reviews and findings ingested so far. **They are deleted when the database is first opened with this version. This cannot be undone.** Findings recorded in `log.md` are ingested again. Back up `caravan-book.db` first if you need the rest.
 
 ## [2.4.2] - 2026-12-27
 

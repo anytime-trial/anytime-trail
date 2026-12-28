@@ -184,6 +184,8 @@ export interface FlightReviewFindingRow {
   findingText: string;
   addressedCommitSha: string | null;
   addressedAt: string | null;
+  /** log.md に書かれた対処の状態。未記入は null */
+  disposition: 'fixed' | 'dismissed' | 'deferred' | null;
 }
 
 /** 指示単位の指摘件数。一覧の列に出すため SQL 側で集計する（limit で欠けさせない）。 */
@@ -1065,7 +1067,7 @@ export class CaravanApiHandler {
       const where = conditions.length > 0 ? `AND ${conditions.join(' AND ')}` : '';
       bindValues.push(limit);
       const sessionModelExpr = this.trailDbAttached
-        ? `CASE WHEN r.source_kind = 'session' THEN (
+        ? `CASE WHEN r.source_kind = 'judgment_log' THEN (
              SELECT msg.model FROM trail.activity_messages msg
              WHERE msg.session_id = substr(r.source_ref, 1, instr(r.source_ref, '#') - 1)
                AND msg.type = 'assistant' AND msg.model IS NOT NULL AND msg.model != ''
@@ -1078,7 +1080,7 @@ export class CaravanApiHandler {
         `SELECT rf.id, rf.review_id, rf.finding_entity_id, r.title, r.reviewer, r.source_kind,
                 ${sessionModelExpr} AS model,
                 CASE
-                  WHEN r.source_kind = 'session' AND instr(r.source_ref, '#') > 1
+                  WHEN r.source_kind = 'judgment_log' AND instr(r.source_ref, '#') > 1
                     THEN substr(r.source_ref, 1, instr(r.source_ref, '#') - 1)
                   ELSE NULL
                 END AS session_id,
@@ -1131,9 +1133,9 @@ export class CaravanApiHandler {
   }
 
   /**
-   * session 経路のレビューを指示（Flight Record の行の単位）へ畳む副問い合わせ。
+   * レビューを、ブロックを書いたセッションの指示（Flight Record の行の単位）へ畳む副問い合わせ。
    *
-   * `review_doc` / `agent` 経路は session_id を持たないため対象外。SQLite は WHERE 句で
+   * SQLite は WHERE 句で
    * SELECT のエイリアスを参照できないので、instruction_id は必ずこの副問い合わせの
    * 外側で絞り込む。
    */
@@ -1147,12 +1149,12 @@ export class CaravanApiHandler {
             FROM (
               SELECT rf.id, rf.finding_entity_id, rf.review_id, rf.target_file_path, rf.target_repo,
                      rf.category, rf.severity, rf.finding_text,
-                     rf.addressed_commit_sha, rf.addressed_at,
+                     rf.addressed_commit_sha, rf.addressed_at, rf.disposition,
                      r.title, r.reviewer, r.reviewed_at, r.workspace,
                      substr(r.source_ref, 1, instr(r.source_ref, '#') - 1) AS session_id
               FROM caravan_review_findings rf
               JOIN caravan_reviews r ON r.id = rf.review_id
-              WHERE r.source_kind = 'session' AND instr(r.source_ref, '#') > 1
+              WHERE r.source_kind = 'judgment_log' AND instr(r.source_ref, '#') > 1
             ) f`;
   }
 
@@ -1201,7 +1203,7 @@ export class CaravanApiHandler {
 
   /**
    * 対処率の分母別集計。全経路（source_kind 問わず）の caravan_review_findings を
-   * SQL で数える。一覧（source_kind='session' 限定・limit 付き）から数えると母集合を
+   * SQL で数える。一覧（limit 付き）から数えると母集合を
    * 誤るため専用クエリにする。DB を開けない・失敗時は null（0 件と区別する）。
    */
   async getFlightReviewFindingSummary(
@@ -1237,7 +1239,8 @@ export class CaravanApiHandler {
                 SUM(CASE WHEN ${tracked} AND f.target_inferred_by IS NOT NULL THEN 1 ELSE 0 END) AS inferred,
                 SUM(CASE WHEN ${tracked} AND f.addressed_at IS NOT NULL
                           AND f.addressed_signals_json IS NOT NULL
-                          AND f.addressed_signals_json NOT LIKE '%"text"%' THEN 1 ELSE 0 END) AS weak_linked
+                          AND f.addressed_signals_json NOT LIKE '%"text"%'
+                          AND f.addressed_signals_json NOT LIKE '%"judgment_log"%' THEN 1 ELSE 0 END) AS weak_linked
          FROM caravan_review_findings f
          JOIN caravan_reviews r ON r.id = f.review_id
          ${where}`,
@@ -1322,6 +1325,7 @@ export class CaravanApiHandler {
           findingText: toStr(r['finding_text']),
           addressedCommitSha: toNullStr(r['addressed_commit_sha']),
           addressedAt: toNullStr(r['addressed_at']),
+          disposition: toNullStr(r['disposition']) as FlightReviewFindingRow['disposition'],
         };
       });
     } catch (err) {

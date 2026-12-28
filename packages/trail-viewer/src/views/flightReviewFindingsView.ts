@@ -27,7 +27,7 @@ const SEVERITY_ORDER: Record<string, number> = { error: 0, warn: 1, info: 2 };
  * この 2 つを同じ「未対処」で出すと、実測 947 件中 889 件（94%）が判定対象外なのに
  * 全部が放置扱いに見え、本当に対処されていない指摘が埋もれる。
  */
-export type FindingStatus = 'addressed' | 'unaddressed' | 'notLinkable';
+export type FindingStatus = 'addressed' | 'dismissed' | 'unaddressed' | 'notLinkable';
 
 /** 絞り込みの対処状態。空文字は「すべて」（絞り込みなし）。 */
 export type FindingStatusFilter = '' | FindingStatus;
@@ -45,10 +45,10 @@ export interface FindingFilter {
 
 /**
  * 対処済みかどうか。表の状態セルと絞り込みが同じ述語を使うための単一の正本。
- * 空文字の SHA は「対処コミットが分からない」であって対処済みではない。
+ * コミットを書かずに「直した」とだけ記録された指摘もあるので、SHA ではなく対処の時刻で決める。
  */
 function isAddressed(row: CaravanFlightReviewFindingRow): boolean {
-  return row.addressedCommitSha !== null && row.addressedCommitSha !== '';
+  return !isBlank(row.addressedAt);
 }
 
 /** null と空文字を同じ「未解決」として扱う（DB は経路によってどちらも入る）。 */
@@ -65,6 +65,7 @@ function isBlank(value: string | null): boolean {
  * 「判定対象なのに永久に未対処」あるいは「対象外なのに未対処表示」が生まれる。
  */
 export function deriveFindingStatus(row: CaravanFlightReviewFindingRow): FindingStatus {
+  if (row.disposition === 'dismissed') return 'dismissed';
   if (isAddressed(row)) return 'addressed';
   if (row.severity === 'info') return 'notLinkable';
   if (isBlank(row.targetFilePath) || isBlank(row.targetRepo)) return 'notLinkable';
@@ -132,6 +133,7 @@ function targetCell(t: FindingsTranslate, row: CaravanFlightReviewFindingRow, li
 /** 状態値 → 表示文言の i18n キー。表と絞り込みで同じ文言を使うための単一の正本。 */
 export const FINDING_STATUS_LABEL_KEY: Record<FindingStatus, string> = {
   addressed: 'flightRecord.findings.addressed',
+  dismissed: 'flightRecord.findings.dismissed',
   unaddressed: 'flightRecord.findings.notAddressed',
   notLinkable: 'flightRecord.findings.notLinkable',
 };

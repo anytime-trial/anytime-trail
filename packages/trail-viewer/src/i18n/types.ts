@@ -652,6 +652,7 @@ export interface TrailI18n {
   'flightRecord.findings.targetUnresolved': string;
   'flightRecord.findings.openFile': string;
   'flightRecord.findings.addressed': string;
+  'flightRecord.findings.dismissed': string;
   'flightRecord.findings.notAddressed': string;
   'flightRecord.findings.notLinkable': string;
   'flightRecord.findings.notLinkableHint': string;

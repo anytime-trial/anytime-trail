@@ -54,9 +54,7 @@ async function buildSetup(opts: {
   targetRepo?: string | null;
   /** コミットを記録したセッション。既定は 'sess-other'（レビュー元と別セッション）。 */
   commitSessionId?: string;
-  /** レビューの取込経路。'session' のとき source_ref が '<sessionId>#<msg>' になる。 */
-  reviewSourceKind?: 'review_doc' | 'session';
-  /** reviewSourceKind='session' のときのレビュー元セッション。 */
+  /** レビューを書いたセッション。source_ref は '<sessionId>#<task>:L<行>' になる。 */
   reviewSessionId?: string;
 }): Promise<SetupResult> {
   const {
@@ -72,7 +70,6 @@ async function buildSetup(opts: {
     findingRecordedAt = TS_BASE,
     targetRepo = repoName ?? REPO_NAME,
     commitSessionId = 'sess-other',
-    reviewSourceKind = 'review_doc',
     reviewSessionId = 'sess-review',
   } = opts;
 
@@ -136,12 +133,12 @@ async function buildSetup(opts: {
 
   // 4. Insert caravan_reviews
   const reviewId = 'rv-test-1';
-  const sourceRef = reviewSourceKind === 'session' ? `${reviewSessionId}#msg-1` : 'review/test.md';
+  const sourceRef = `${reviewSessionId}#TASK-1:L1`;
   db.run(
     `INSERT OR IGNORE INTO caravan_reviews
-       (id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-     VALUES (?, ?, ?, ?, 'code', 'Test Review', ?, ?)`,
-    [reviewId, reviewSourceKind, sourceRef, reviewEntityId, reviewedAt, TS_BASE]
+       (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
+     VALUES ('log.md', ?, ?, ?, ?, 'code', 'Test Review', ?, ?)`,
+    [reviewId, 'judgment_log', sourceRef, reviewEntityId, reviewedAt, TS_BASE]
   );
 
   // 5. Insert caravan_entities for finding entity (using Concept as allowed type)
@@ -769,7 +766,6 @@ describe('linkAddresses: セッションとマーカーのシグナル', () => {
       commitMessage: 'fix(x): レビュー指摘対応',
       commitAt: TS_PLUS_1,
       commitSessionId: 'sess-review',
-      reviewSourceKind: 'session',
       reviewSessionId: 'sess-review',
     });
 
@@ -795,7 +791,6 @@ describe('linkAddresses: セッションとマーカーのシグナル', () => {
       commitMessage: 'fix(x): レビュー指摘対応',
       commitAt: TS_PLUS_1,
       commitSessionId: 'sess-other',
-      reviewSourceKind: 'session',
       reviewSessionId: 'sess-review',
     });
 
@@ -806,23 +801,6 @@ describe('linkAddresses: セッションとマーカーのシグナル', () => {
 
   // レビュー文書経由の指摘にはセッションが無い。シグナルが取れないだけで、
   // 例外にも「全部同一セッション扱い」にもしてはならない。
-  it('セッションを持たない経路（review_doc）では同一セッション加点をしない', async () => {
-    setup = await buildSetup({
-      findingText: '握りつぶしている箇所がある',
-      severity: 'warn',
-      targetFilePath: 'src/foo.ts',
-      commitFile: 'src/foo.ts',
-      commitMessage: 'fix(x): レビュー指摘対応',
-      commitAt: TS_PLUS_1,
-      commitSessionId: 'sess-other',
-      reviewSourceKind: 'review_doc',
-    });
-
-    const result = linkAddresses({ db: setup.db, logger: makeLogger() });
-
-    expect(result.findings_linked).toBe(0);
-  });
-
   it('テキスト一致だけで成立したリンクの根拠は text になる', async () => {
     setup = await buildSetup({
       findingText: 'silent catch が握りつぶしている',
@@ -832,7 +810,6 @@ describe('linkAddresses: セッションとマーカーのシグナル', () => {
       commitMessage: 'fix: silent catch を握りつぶしている箇所を直す',
       commitAt: TS_PLUS_1,
       commitSessionId: 'sess-other',
-      reviewSourceKind: 'review_doc',
     });
 
     const result = linkAddresses({ db: setup.db, logger: makeLogger() });
@@ -857,7 +834,6 @@ describe('linkAddresses: セッションとマーカーのシグナル', () => {
       commitMessage: 'fix(x): レビュー指摘対応',
       commitAt: TS_PLUS_1,
       commitSessionId: 'sess-review',
-      reviewSourceKind: 'session',
       reviewSessionId: 'sess-review',
     });
 
@@ -877,7 +853,6 @@ describe('linkAddresses: セッションとマーカーのシグナル', () => {
       commitMessage: 'fix(x): レビュー指摘対応',
       commitAt: TS_PLUS_31,
       commitSessionId: 'sess-review',
-      reviewSourceKind: 'session',
       reviewSessionId: 'sess-review',
     });
 
@@ -895,7 +870,6 @@ describe('linkAddresses: セッションとマーカーのシグナル', () => {
       commitMessage: 'fix(x): レビュー指摘対応',
       commitAt: TS_PLUS_1,
       commitSessionId: 'sess-review',
-      reviewSourceKind: 'session',
       reviewSessionId: 'sess-review',
     });
 
