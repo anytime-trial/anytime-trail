@@ -19,6 +19,12 @@
 
 ### 削除
 
+- 承認の論点への回答の表（`caravan_doctrine_point_resolutions`）と、取り込みの失敗・警告の表（`caravan_failed_items`）を廃止しました。**この版で DB を最初に開いたときに、表ごと消えます。元には戻せません。** 残したい場合は、更新の前に `caravan-book.db` を複製してください。
+  - MCP ツール `get_acceptance_review` は、指示から定まらない論点を「解消済み / 未解消」に分けず、回答も出しません。回答はタスクの記録（`log.md`）の `論点: <論点> → <回答>` で確かめてください。
+  - MCP ツール `get_doctrine_agreement` から `underspecifiedResolved`・`judgmentLogWarnings`・`missingMaterials` がなくなります。論点を申告した判断は、回答した後も一致率の分母に入りません。`unreadableDeclarations` は、申告列を読めなかった件数だけになります。
+  - `log.md` の書式の警告と取り込みの失敗は、取り込みのログにだけ出ます。出るのは、そのファイルを読み直した回だけです。
+  - ゲート（`evaluate_doctrine_gate`）は `log.md` を直接読むので、変わりません。
+- リリース間の変更ファイルの表（`activity_release_files`）と、その取り込み・同期を廃止しました。DB の初期化時に表ごと消えます。画面と MCP からは読まれていませんでした。Supabase に残っているテーブルを消すには、`DROP TABLE IF EXISTS trail_release_files CASCADE;` を実行してください。`001_schema.sql` の再適用でも消えますが、同期用の全テーブルを作り直すので、同期済みのデータもすべて消えます。
 - 知識グラフを廃止しました。Trail Viewer の「知識グラフ」タブ、MCP ツール `search_caravan_book`・`list_caravan_communities`・`upsert_caravan_community_summaries`、API `/api/caravan/knowledge-graph` と `/api/caravan/knowledge-graph/search`、コマンド「CaravanBook インデックスを再構築」、解析処理 `CodeCaravanAnalyzer`、`lep.json` の `memory.fts.rebuildIntervalMinutes`、CLI の `caravan repair-references` と `caravan purge-llm-generated` を削除しました。`lep.json` に設定が残っていても、警告を出して無視します。
 - 知識グラフのデータ（`caravan-book.db` のノード・辺・配置・コミュニティの要約・全文索引、`activity.db` の理由コメント）を削除しました。**この版で最初にデータベースを開いたときに消えます。元に戻せません。** 残したい場合は、更新の前に `caravan-book.db` をコピーしてください。レビューと指摘、不具合修正の記録は残ります。
 - 不具合とレビューの MCP ツールから、知識グラフを読んでいた項目を削除しました。`get_bug_history` の `caused_by`、`get_bug_causality` の「先行したレビュー指摘」と「関連する決定」、`list_recurring_bugs` の引数 `caused_by_entity_id`、`get_plan_context` の決定と制約、`get_review_history` の引数 `include_precedes_bugs` と後続の不具合です。

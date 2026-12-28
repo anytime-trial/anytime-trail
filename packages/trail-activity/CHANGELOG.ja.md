@@ -8,6 +8,8 @@
 
 ### 削除
 
+- 論点への回答のテーブル `caravan_doctrine_point_resolutions` の DDL（`CREATE_DOCTRINE_POINT_RESOLUTIONS`）を削除しました。テーブルは caravan-book の移行 059 が消します。
+- リリース間の変更ファイルの型 `ReleaseFileRow`、DDL `CREATE_RELEASE_FILES`、`IGitService.getFileStatsByRange` を削除しました。`activity_release_files` は、DB の初期化時に消します。
 - 受入台帳の型（`AcceptanceRecord` など）、`IAcceptanceRepository`、`caravan_acceptance_records` の DDL を削除しました。`activity.db` に旧テーブル `acceptance_records` が残っていれば、DB の初期化時に消します。
 - 緊急イベントの型（`EmergencyEvent` など）、修正指示の型（`UserFeedbackEntry` など）、`IUserFeedbackRepository`、2 つのテーブルの DDL を削除しました。`activity_emergency_log` と `activity_user_feedback_entries` は、DB の初期化時に消します。
 - セーフポイント、振り返り（Flight Review）、指示一覧、境界ドリフトの型・判定と、`IEmergencyRepository`、`IFlightReviewRepository` を削除しました。`activity_safe_points`、`activity_boundary_drift_runs`、`activity_boundary_drift_warnings`、`activity_commit_code_graphs`、`caravan_flight_reviews` の DDL もなくなり、`activity.db` に残る表は DB の初期化時に消します。

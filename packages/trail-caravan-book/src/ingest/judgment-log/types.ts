@@ -88,22 +88,19 @@ export type JudgmentLogWarningKind =
   | 'invalid_delegation'
   /**
    * 人の承認に判断の材料（根拠・却下案・想定失敗）か成果物版が欠けている。承認そのものは取り込む。
-   * caravan_failed_items には積むが、get_doctrine_agreement の unreadableDeclarations には数えない
-   * （材料の規則より前の承認がすべて該当し、一致率の解釈が永久に保留になるため）
+   * 取り込みのログに警告として出す
    */
   | 'missing_materials'
   /**
    * レビュー指摘の書式で始まるのに、重大度かパスを読めない（§8.1 FR-JL-16）、または決定・却下・残りが
-   * 指す番号の指摘が、その行より前に無い（FR-JL-19）。caravan_failed_items には積むが、
-   * 承認の申告ではないので unreadableDeclarations には数えない
+   * 指す番号の指摘が、その行より前に無い（FR-JL-19）。取り込みのログに警告として出す
    */
   | 'unreadable_finding';
 
 /**
  * 判断ログの記録として書いてよいが、取り込みの対象にならない行の警告。
  * log.md は人とエージェントが自由に書く記録でもあり、書式外のラベル（`事実:` など）や見出し・散文は正当に現れる。
- * これらを読めない申告として数えると get_doctrine_agreement の unreadableDeclarations が恒常的に 0 にならず、
- * 一致率の解釈が永久に保留になるため、パーサの戻り値には残すが caravan_failed_items へは書かない。
+ * これらを警告として出すと取り込みのログが埋まるため、パーサの戻り値には残すがログへは出さない。
  */
 const INFORMATIONAL_WARNING_KINDS: ReadonlySet<JudgmentLogWarningKind> = new Set<JudgmentLogWarningKind>([
   'unknown_label',
@@ -113,7 +110,7 @@ const INFORMATIONAL_WARNING_KINDS: ReadonlySet<JudgmentLogWarningKind> = new Set
   'orphan_child',
 ]);
 
-/** 取り込みの失敗として記録すべき警告か（導出対象の項目が読めなかったことを示すか） */
+/** 取り込みのログに出すべき警告か（導出対象の項目が読めなかったことを示すか） */
 export function isRecordableJudgmentLogWarning(kind: JudgmentLogWarningKind): boolean {
   return !INFORMATIONAL_WARNING_KINDS.has(kind);
 }

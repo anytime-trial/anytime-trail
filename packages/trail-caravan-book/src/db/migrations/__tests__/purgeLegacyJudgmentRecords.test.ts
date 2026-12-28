@@ -1,6 +1,5 @@
 import {
   CREATE_DOCTRINE_JUDGMENTS,
-  CREATE_DOCTRINE_POINT_RESOLUTIONS,
   CREATE_INSTRUCTION_SESSIONS,
   CREATE_INSTRUCTIONS,
 } from '@anytime-markdown/trail-activity';
@@ -8,6 +7,7 @@ import { BetterSqlite3CaravanDb } from '../../connection/BetterSqlite3CaravanDb'
 import { entityId } from '../../../canonical/entityId';
 import { applyDestructivePurgeLegacyJudgmentRecords } from '../044_purge_legacy_judgment_records';
 import { runMigrations } from '../runner';
+import { LEGACY_CREATE_DOCTRINE_POINT_RESOLUTIONS } from './legacyPointResolutions';
 
 // 044（未登録）: MCP が書いた判断記録を消し、log.md 由来の行だけを残す（spec 31.trail/24 §4.1）
 
@@ -23,7 +23,7 @@ function ids(db: BetterSqlite3CaravanDb, sql: string): string[] {
 }
 
 function seedJudgmentTables(db: BetterSqlite3CaravanDb): void {
-  for (const ddl of [CREATE_INSTRUCTIONS, CREATE_INSTRUCTION_SESSIONS, CREATE_DOCTRINE_JUDGMENTS, CREATE_DOCTRINE_POINT_RESOLUTIONS]) {
+  for (const ddl of [CREATE_INSTRUCTIONS, CREATE_INSTRUCTION_SESSIONS, CREATE_DOCTRINE_JUDGMENTS, LEGACY_CREATE_DOCTRINE_POINT_RESOLUTIONS]) {
     db.run(ddl);
   }
   for (const [id, src] of [['legacy', null], ['TASK-20261221-x', LOG]] as const) {

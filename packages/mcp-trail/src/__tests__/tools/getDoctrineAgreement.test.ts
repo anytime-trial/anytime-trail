@@ -76,7 +76,7 @@ describe('handleGetDoctrineAgreement degradation visibility', () => {
     expect(result.sourceErrors).toEqual([]);
   });
 
-  test('判断ログの取り込み警告（caravan_failed_items の scope = judgment_log）を unreadableDeclarations に数える', async () => {
+  test('旧版が残した取り込み警告の表（caravan_failed_items）を読まず、unreadableDeclarations に数えない', async () => {
     writeEmptyValidDb('activity.db');
     const db = new Database(path.join(dbDir(), 'caravan-book.db'));
     insertJudgmentRow(db, {
@@ -92,7 +92,6 @@ describe('handleGetDoctrineAgreement degradation visibility', () => {
       '/docs/records/tasks/TASK-20261221-x/log.md#L12:missing_materials',
       'missing_materials',
     );
-    // 読めないレビュー指摘は承認の申告ではないので、どちらにも数えない（spec 31.trail/24 FR-JL-16）
     db.prepare(`INSERT INTO caravan_failed_items (scope, item_key, reason) VALUES (?, ?, ?)`).run(
       'judgment_log',
       '/docs/records/tasks/TASK-20261221-x/log.md#L20:unreadable_finding',
@@ -103,10 +102,9 @@ describe('handleGetDoctrineAgreement degradation visibility', () => {
     const result = await handleGetDoctrineAgreement({ workspacePath: ws });
 
     expect(result.total).toBe(1);
-    expect(result.judgmentLogWarnings).toBe(2);
-    expect(result.unreadableDeclarations).toBe(2);
-    // 材料の欠けた人の承認は読めない申告に数えず、別に数える（材料の規則より前の承認がすべて該当するため）
-    expect(result.missingMaterials).toBe(1);
+    expect(result.unreadableDeclarations).toBe(0);
+    expect(result).not.toHaveProperty('judgmentLogWarnings');
+    expect(result).not.toHaveProperty('missingMaterials');
     expect(result.sourceErrors).toEqual([]);
   });
 });

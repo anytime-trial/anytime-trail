@@ -1,7 +1,6 @@
-// DCT-19「未確定論点の解消経路」の読み手側。解消は判断ログ（log.md）の `論点: <点> → <回答>` から
-// 取り込みが caravan_doctrine_point_resolutions に書く（書き込みの規則は trail-caravan-book 側のテスト）。
-// ここでは、全論点解消済みの判断が agreementRate の分母へ戻り、instructionGapRate は従来どおり
-// 申告非空を数え、underspecifiedResolved が件数を返すことを検査する。
+// 論点への回答の表（caravan_doctrine_point_resolutions）は 2026-12-28 に廃止した。
+// 読み手は回答を見ない。旧版が残した表に回答があっても、論点を申告した判断は申告ありのまま扱い、
+// agreementRate の分母へ戻さないことを検査する。
 
 import BetterSqlite3, { type Database } from 'better-sqlite3';
 import {
@@ -10,7 +9,7 @@ import {
   listDoctrineJudgmentsBySession,
 } from '../../sqlite/doctrineJudgments';
 import type { ResolvedCitation } from '../../doctrine/resolveCitations';
-import { insertJudgmentRow, insertPointResolution, setHumanDecision, type JudgmentRowInput } from '../helpers/judgmentFixtures';
+import { insertJudgmentRow, setHumanDecision, type JudgmentRowInput } from '../helpers/judgmentFixtures';
 
 function citation(): ResolvedCitation {
   return {
@@ -35,7 +34,22 @@ function judgment(overrides: Partial<JudgmentRowInput> = {}): JudgmentRowInput {
   };
 }
 
-describe('doctrine judgments: point resolutions (DCT-19)', () => {
+/** 旧版の取り込みが残した表に、全論点への回答を入れる。 */
+function seedLegacyResolutions(db: Database, judgmentId: number): void {
+  db.exec(
+    `CREATE TABLE caravan_doctrine_point_resolutions (
+       id INTEGER PRIMARY KEY, judgment_id INTEGER NOT NULL, point_text TEXT NOT NULL,
+       answer_text TEXT NOT NULL, resolved_at TEXT NOT NULL)`,
+  );
+  const insert = db.prepare(
+    `INSERT INTO caravan_doctrine_point_resolutions (judgment_id, point_text, answer_text, resolved_at)
+     VALUES (?, ?, ?, '2026-08-15T00:00:00.000Z')`,
+  );
+  insert.run(judgmentId, '論点A', '回答A');
+  insert.run(judgmentId, '論点B', '回答B');
+}
+
+describe('doctrine judgments: 論点への回答を読まない', () => {
   let db: Database;
 
   beforeEach(() => {
@@ -48,43 +62,35 @@ describe('doctrine judgments: point resolutions (DCT-19)', () => {
     db.close();
   });
 
-  it('listDoctrineJudgmentsBySession が解消記録（論点・回答）を返す', () => {
-    const id = insertJudgmentRow(db, judgment());
-    insertPointResolution(db, id, '論点A', '回答A');
-    const views = listDoctrineJudgmentsBySession(db, 'session-1');
-    expect(views[0]?.pointResolutions).toEqual([
-      expect.objectContaining({ point: '論点A', answer: '回答A' }),
-    ]);
+  it('ensureDoctrineJudgmentsTable は回答の表を作らない', () => {
+    const tables = db
+      .prepare(`SELECT name FROM sqlite_master WHERE name = 'caravan_doctrine_point_resolutions'`)
+      .all();
+    expect(tables).toEqual([]);
   });
 
-  describe('集計への反映', () => {
-    it('全論点解消済みの判断は agreementRate の分母へ戻る', () => {
-      const id = insertJudgmentRow(db, judgment());
-      insertPointResolution(db, id, '論点A', '回答A');
-      insertPointResolution(db, id, '論点B', '回答B');
-      setHumanDecision(db, { sessionId: 'session-1', subject: judgment().subject }, 'approve');
-      const metrics = getDoctrineAgreementDirect(db);
-      // 解消済みでなければ分母 0 で null になる（DCT-14 の従来動作）。1.0 は分母復帰の証拠
-      expect(metrics.agreementRate).toBe(1);
-      expect(metrics.underspecifiedResolved).toBe(1);
-    });
+  it('listDoctrineJudgmentsBySession は申告した論点だけを返し、回答を返さない', () => {
+    const id = insertJudgmentRow(db, judgment());
+    seedLegacyResolutions(db, id);
+    const views = listDoctrineJudgmentsBySession(db, 'session-1');
+    expect(views[0]?.underspecifiedPoints).toEqual(['論点A', '論点B']);
+    expect(views[0]).not.toHaveProperty('pointResolutions');
+  });
 
-    it('未解消の論点が残る判断は従来どおり分母から外れる', () => {
-      const id = insertJudgmentRow(db, judgment());
-      insertPointResolution(db, id, '論点A', '回答A');
-      setHumanDecision(db, { sessionId: 'session-1', subject: judgment().subject }, 'approve');
-      const metrics = getDoctrineAgreementDirect(db);
-      expect(metrics.agreementRate).toBeNull();
-      expect(metrics.underspecifiedResolved).toBe(0);
-    });
+  it('全論点に回答があっても agreementRate の分母へ戻らない', () => {
+    const id = insertJudgmentRow(db, judgment());
+    seedLegacyResolutions(db, id);
+    setHumanDecision(db, { sessionId: 'session-1', subject: judgment().subject }, 'approve');
+    const metrics = getDoctrineAgreementDirect(db);
+    expect(metrics.agreementRate).toBeNull();
+    expect(metrics).not.toHaveProperty('underspecifiedResolved');
+  });
 
-    it('instructionGapRate は解消後も申告非空を数える（指示が不足していた事実は変わらない）', () => {
-      const id = insertJudgmentRow(db, judgment());
-      insertPointResolution(db, id, '論点A', '回答A');
-      insertPointResolution(db, id, '論点B', '回答B');
-      const metrics = getDoctrineAgreementDirect(db);
-      expect(metrics.instructionGapRate).toBe(1);
-      expect(metrics.underspecified).toBe(1);
-    });
+  it('instructionGapRate は回答の有無によらず申告非空を数える', () => {
+    const id = insertJudgmentRow(db, judgment());
+    seedLegacyResolutions(db, id);
+    const metrics = getDoctrineAgreementDirect(db);
+    expect(metrics.instructionGapRate).toBe(1);
+    expect(metrics.underspecified).toBe(1);
   });
 });

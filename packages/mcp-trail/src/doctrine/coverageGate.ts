@@ -133,7 +133,7 @@ export function evaluateCoverageGate(input: CoverageGateInput): CoverageGateResu
     return escalate('underspecified_unknown');
   }
   // DCT-19: 人の回答が記録された論点は解消済みとして除き、未解消の残りだけで判定する。
-  // 申告列（underspecifiedPoints）自体は書き換えない — 解消は別テーブルの加算のみで
+  // 申告列（underspecifiedPoints）自体は書き換えない — 解消は log.md の回答の追記だけで
   // 表現し、「論点が無かった」状態にはならない（ラチェットと監査可能性の維持）
   const resolved = new Set(input.resolvedPoints ?? []);
   if (input.underspecifiedPoints.some((point) => !resolved.has(point))) {
