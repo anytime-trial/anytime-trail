@@ -16,16 +16,18 @@ export type IncompleteReason =
   | { readonly kind: 'renames_unavailable'; readonly sections: readonly string[]; readonly detail: string }
   /** 対象のパスがどれもワークスペースに無く、返したファイルの実在を確かめていない */
   | { readonly kind: 'existence_unchecked'; readonly sections: readonly string[]; readonly detail: string }
+  /** 現存しないファイルへの記録として除いた件数 */
+  | { readonly kind: 'missing_files_excluded'; readonly unit: string; readonly count: number }
+  /** レビュー指摘への対処とみなして数えなかった修正コミットの件数 */
+  | { readonly kind: 'review_fixes_excluded'; readonly unit: string; readonly count: number }
   /**
    * 上限（limit）で打ち切った。unit は数えた単位（bug_fixes・review_findings など）、total は切る前の件数。
-   * total_is_lower_bound は、取得の途中にも上限があり total が実際の件数の下限でしかないことを示す
    */
   | {
       readonly kind: 'truncated_by_limit';
       readonly unit: string;
       readonly returned: number;
       readonly total: number;
-      readonly total_is_lower_bound?: true;
     };
 
 /** detail の上限。DB の error_detail や例外文は長いことがあり、token_budget 付き応答を押し広げるため切る */
@@ -51,11 +53,6 @@ export function truncationReasons(
   unit: string,
   returned: number,
   total: number,
-  opts: { readonly totalIsLowerBound?: boolean } = {},
 ): IncompleteReason[] {
-  // total が下限なら、total <= returned でも数えていない候補が残っている
-  if (opts.totalIsLowerBound === true) {
-    return [{ kind: 'truncated_by_limit', unit, returned, total, total_is_lower_bound: true }];
-  }
   return total > returned ? [{ kind: 'truncated_by_limit', unit, returned, total }] : [];
 }

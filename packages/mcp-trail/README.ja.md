@@ -112,37 +112,27 @@ VS Code 拡張のコマンド（`Anytime Trail: コード解析` 等）と同じ
 > 書き込み完了後、TrailDataServer は `model-updated` を WebSocket 通知するため、Trail Viewer 側のキャッシュも自動再取得される（Reload Window 不要）。
 
 
-### 4.4 レビュー対象の優先順位付け（trail-caravan-book）
+### 4.4 バグ履歴（trail-caravan-book）
 
-| ツール | 主要パラメータ | 用途 |
-| --- | --- | --- |
-| `list_review_target_hints` | `limit?` | 直近 30 日の回帰修正に基づく優先レビュー対象候補を返す。読めなかったときは `meta.incomplete`（`section_failed`）で申告する |
-
-> [!NOTE]
-> レビューの実行そのものはエージェント側（`code-reviewer` subagent 経由）が担います。MCP からの実行登録（旧 `run_review_agent` / `get_review_run_status` / `list_review_runs`）は 2026-08-19 に削除しました。
-
-
-### 4.5 バグ履歴（trail-caravan-book）
-
-コミット単位のバグ修正履歴と繰り返しバグのパターン分析。
+コミット単位のバグ修正履歴と、繰り返し直した場所の一覧。
 
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |
 | `get_bug_history` | `package?` / `file_path?` / `category?` / `limit?` | バグ修正履歴（影響ファイルパス・導入コミット付き）を取得する |
-| `list_recurring_bugs` | `package` か `file_path` のどちらか（必須）/ `windowDays?` / `minCount?` / `limit?`（既定 20） | 一定期間内に繰り返し発生しているバググループを一覧する。`bugs` は `limit` 件で切り、`bug_count` は切る前の件数。切ったら `meta.incomplete` で申告する |
+| `list_recurring_bugs` | `package` か `file_path` のどちらか（必須）/ `windowDays?` / `minCount?` / `limit?`（既定 20） | 期間内に `minCount` 回以上直したファイルを、回数の多い順に返す。レビュー指摘への対処は数えない。`package` は `packages/` 直下のフォルダ名。まとまりの数と `bugs` は `limit` 件で切り、`bug_count` は切る前の件数。切った件数と数えなかった件数は `meta.incomplete` で申告する |
 
 
-### 4.6 レビュー所見（trail-caravan-book）
+### 4.5 レビュー所見（trail-caravan-book）
 
 レビュー結果の追跡と対応済みコミットのリンク管理。
 
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |
-| `list_unaddressed_review_findings` | `severity?` / `daysSinceMin?` / `target_file_path?` / `category?` / `limit?` | 未対応のレビュー所見を severity・経過日数・カテゴリでフィルタして一覧する |
+| `list_unaddressed_review_findings` | `severity?` / `daysSinceMin?` / `target_file_path?` / `category?` / `handling?` / `include_missing_files?` / `limit?` | 未対応のレビュー所見を一覧する。`handling` は、後で対応と決めたもの（`deferred`）と、対処の記録が無いもの（`unrecorded`。直し済みのこともある）を分ける。現存しないファイルへの所見は除き、件数を `meta.incomplete` で申告する |
 | `get_review_history` | `target_file_path?` / `package?` / `category?` / `limit?` | レビュー履歴（所見付き）を取得する。`package` はパッケージのディレクトリ名で、`target_file_path` が `packages/<package>/` で始まる所見に絞る |
 
 
-### 4.7 コード構造 discovery（読み取り）
+### 4.6 コード構造 discovery（読み取り）
 
 コードグラフの事前計算結果を低トークンで返し、`Read` / `Grep` での構造把握を畳む。`TrailDataServer` 起動が前提（未起動時はエラー）。グラフ未解析時は先に `analyze_current_code` を実行する。
 

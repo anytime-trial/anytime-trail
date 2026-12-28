@@ -11,7 +11,6 @@ import * as path from 'node:path';
 import { openCaravanBookDb } from '../../src/db/connection';
 import type { CaravanDbConnection } from '../../src/db/connection/types';
 import { listRecurringBugs } from '../../src/retrieve/listRecurringBugs';
-import { listReviewTargetHintsPage } from '../../src/retrieve/listReviewTargetHints';
 import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
 
 const NOW = new Date().toISOString();
@@ -58,13 +57,13 @@ let tmpDir: string;
 let handle: Awaited<ReturnType<typeof openCaravanBookDb>>;
 let db: CaravanDbConnection;
 
-function insertBugFix(i: number, pkg: string, committedAt: string): void {
+function insertBugFix(i: number, pkg: string, committedAt: string, file = `f${i}`): void {
   db.run(
     `INSERT INTO caravan_bug_fixes
        (id, commit_sha, package, category, subject_summary,
         affected_file_paths_json, committed_at, recorded_at, workspace)
      VALUES (?, ?, ?, 'logic', 'fix', ?, ?, ?, 'test-repo')`,
-    [`bf${i}`, `sha${i}`, pkg, JSON.stringify([`packages/${pkg}/src/f${i}.ts`]), committedAt, NOW],
+    [`bf${i}`, `sha${i}`, pkg, JSON.stringify([`packages/${pkg}/src/${file}.ts`]), committedAt, NOW],
   );
 }
 
@@ -118,7 +117,7 @@ describe('listRecurringBugs', () => {
 
   test('bugs を limit で新しい順に切り、bug_count は切る前の件数を残す', () => {
     for (let i = 0; i < 5; i++) {
-      insertBugFix(i, 'web-app', new Date(Date.now() - i * 60_000).toISOString());
+      insertBugFix(i, 'web-app', new Date(Date.now() - i * 60_000).toISOString(), 'same');
     }
 
     const [group] = listRecurringBugs({ db, package: 'web-app', limit: 2, logger });
@@ -128,34 +127,12 @@ describe('listRecurringBugs', () => {
   });
 
   test('limit を省くと 20 件で切る', () => {
-    for (let i = 0; i < 22; i++) insertBugFix(i, 'web-app', NOW);
+    for (let i = 0; i < 22; i++) insertBugFix(i, 'web-app', NOW, 'same');
 
     const [group] = listRecurringBugs({ db, package: 'web-app', logger });
 
     expect(group?.bugs).toHaveLength(20);
     expect(group?.bug_count).toBe(22);
-  });
-});
-
-describe('listReviewTargetHintsPage', () => {
-  test('読めなかったら空の一覧に畳まず section_failed で申告する', () => {
-    insertBugFix(1, 'web-app', NOW);
-
-    const page = listReviewTargetHintsPage({ db: failingOn(db, /caravan_bug_fixes/), logger });
-
-    expect(page.items).toEqual([]);
-    expect(page.incomplete).toEqual([
-      expect.objectContaining({ kind: 'section_failed', sections: ['regression_fixes'] }),
-    ]);
-  });
-
-  test('経路が失敗したら total は下限として扱う（読めなかった経路の候補数は分からない）', () => {
-    const page = listReviewTargetHintsPage({ db: failingOn(db, /caravan_bug_fixes/), logger });
-    expect(page.total_is_lower_bound).toBe(true);
-  });
-
-  test('全経路が読めたら incomplete を付けない', () => {
-    expect(listReviewTargetHintsPage({ db, logger }).incomplete).toBeUndefined();
   });
 });
 

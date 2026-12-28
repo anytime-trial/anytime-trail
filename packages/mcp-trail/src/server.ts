@@ -24,7 +24,6 @@ import {
 import { GetBugHistoryInputSchema, handleGetBugHistory } from './tools/getBugHistory.js';
 import { GetReviewHistoryInputSchema, handleGetReviewHistory } from './tools/getReviewHistory.js';
 import { handleListRecurringBugs,ListRecurringBugsInputSchema } from './tools/listRecurringBugs.js';
-import { handleListReviewTargetHints,ListReviewTargetHintsInputSchema } from './tools/listReviewTargetHints.js';
 import { handleListUnaddressedReviewFindings,ListUnaddressedReviewFindingsInputSchema } from './tools/listUnaddressedReviewFindings.js';
 import { toCodeGraphNodeId } from './tools/nodeId.js';
 import { handleListOpenInstructions, ListOpenInstructionsInputSchema } from './tools/listOpenInstructions.js';
@@ -301,25 +300,12 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   );
 
   // -------------------------------------------------------------------------
-  //  Review agent tools (trail-caravan-book)
-  // -------------------------------------------------------------------------
-
-  server.registerTool(
-    'list_review_target_hints',
-    { description: 'List prioritized review target candidates based on regression fixes in the last 30 days. If the read fails, it is reported in meta.incomplete as section_failed' + INCOMPLETE_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, exclude_trust: ListReviewTargetHintsInputSchema.shape.exclude_trust, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
-    async (args) => {
-      const result = await handleListReviewTargetHints(args);
-      return metaContent(result, NO_AS_OF_META);
-    },
-  );
-
-  // -------------------------------------------------------------------------
   //  Bug history tools (trail-caravan-book)
   // -------------------------------------------------------------------------
 
   server.registerTool(
     'list_recurring_bugs',
-    { description: 'List recurring bug groups for a package or a file path (one is required) within a time window. bugs is capped by limit (default 20) and bug_count keeps the full count; a cap is reported in meta.incomplete. A database failure is an error, never an empty list' + INCOMPLETE_NOTE, inputSchema: {
+    { description: 'List files that were fixed repeatedly (minCount or more fix commits, default 2) within a time window, for a package or a file path (one is required). Commits that only address review findings are not counted (reported as review_fixes_excluded). With package, changelogs, READMEs, manifests and tests are skipped. Groups and the bugs in each are capped by limit (default 20) and bug_count keeps the full count; a cap is reported in meta.incomplete. A database failure is an error, never an empty list' + INCOMPLETE_NOTE, inputSchema: {
       package: ListRecurringBugsInputSchema.shape.package,
       file_path: ListRecurringBugsInputSchema.shape.file_path,
       windowDays: ListRecurringBugsInputSchema.shape.windowDays,
@@ -356,12 +342,14 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_unaddressed_review_findings',
-    { description: 'List review findings that have not yet been addressed, with optional severity/age/category filters' + INCOMPLETE_NOTE, inputSchema: {
+    { description: 'List review findings that have not yet been addressed, with optional severity/age/category/handling filters. handling tells findings deferred on purpose from those with no recorded handling, which may already be fixed: check the code first. Findings on files missing from the workspace are left out and counted in meta.incomplete (missing_files_excluded)' + INCOMPLETE_NOTE, inputSchema: {
       severity: ListUnaddressedReviewFindingsInputSchema.shape.severity,
       daysSinceMin: ListUnaddressedReviewFindingsInputSchema.shape.daysSinceMin,
       target_file_path: ListUnaddressedReviewFindingsInputSchema.shape.target_file_path,
       category: ListUnaddressedReviewFindingsInputSchema.shape.category,
       checklist_ref: ListUnaddressedReviewFindingsInputSchema.shape.checklist_ref,
+      handling: ListUnaddressedReviewFindingsInputSchema.shape.handling,
+      include_missing_files: ListUnaddressedReviewFindingsInputSchema.shape.include_missing_files,
       limit: ListUnaddressedReviewFindingsInputSchema.shape.limit,
       exclude_trust: ListUnaddressedReviewFindingsInputSchema.shape.exclude_trust,
       workspacePath: ListUnaddressedReviewFindingsInputSchema.shape.workspacePath,

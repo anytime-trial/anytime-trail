@@ -35,8 +35,6 @@ export { getReviewHistory } from './retrieve/getReviewHistory';
 export { packagePathCondition } from './retrieve/packagePathSql';
 export type { ReviewHistoryEntry, ReviewFindingSummary } from './retrieve/getReviewHistory';
 
-export { listReviewTargetHints } from './retrieve/listReviewTargetHints';
-export type { ReviewTargetHint } from './retrieve/listReviewTargetHints';
 
 
 

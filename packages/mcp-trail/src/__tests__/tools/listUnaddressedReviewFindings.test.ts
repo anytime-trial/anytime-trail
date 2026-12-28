@@ -1,10 +1,13 @@
 import { handleListUnaddressedReviewFindings } from '../../tools/listUnaddressedReviewFindings';
 
+const mockWorkspace = process.cwd();
+
 // resolveCaravanDbPath は実ファイルの存在を検査する（不在なら throw）。ここでは
 // openCaravanBookDb をモックしているため、パス解決も併せてモックする。
 jest.mock('../../dbPath', () => ({
   ...jest.requireActual('../../dbPath'),
   resolveCaravanDbPath: () => '/tmp/mcp-trail-test/caravan-book.db',
+  resolveWorkspacePath: () => ({ path: mockWorkspace }),
 }));
 
 jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
@@ -26,7 +29,7 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
       target_symbol: null,
       recorded_at: '2026-03-01T00:00:00.000Z',
     },
-  ], total: 1 }),
+  ], total: 1, missingFilesExcluded: 0 }),
 }));
 
 describe('handleListUnaddressedReviewFindings', () => {
@@ -67,6 +70,29 @@ describe('handleListUnaddressedReviewFindings', () => {
     expect(mockFn).toHaveBeenCalledWith(expect.objectContaining({
       checklist_ref: 'none',
     }));
+  });
+
+  test('既定ではワークスペースでの実在を渡し、除いた件数を missing_files_excluded で申告する', async () => {
+    const { listUnaddressedReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    mockFn.mockReturnValueOnce({ items: [], total: 0, missingFilesExcluded: 3 });
+
+    const result = await handleListUnaddressedReviewFindings({ handling: 'deferred' });
+
+    const { fileExists, handling } = mockFn.mock.calls[0][0];
+    expect(handling).toBe('deferred');
+    expect(fileExists('package.json')).toBe(true);
+    expect(fileExists('no/such/file.ts')).toBe(false);
+    expect(fileExists('../../package.json')).toBe(false);
+    expect(result.incomplete).toEqual([{ kind: 'missing_files_excluded', unit: 'review_findings', count: 3 }]);
+  });
+
+  test('include_missing_files なら実在を渡さない', async () => {
+    const { listUnaddressedReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+
+    const result = await handleListUnaddressedReviewFindings({ include_missing_files: true });
+
+    expect(mockFn.mock.calls[0][0].fileExists).toBeUndefined();
+    expect(result.incomplete).toBeUndefined();
   });
 
   test('closes db handle after call', async () => {

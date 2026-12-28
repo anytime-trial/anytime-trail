@@ -10,16 +10,16 @@
 
 - `get_plan_context` の `cochange_partners` が、削除済み・改名前のファイルを返していた。改名をたどって現在のパスにまとめ、現存しないファイルは除いて件数を `missing_files_excluded` に返す。変更予定のパスの配下にあるファイルも、共変更の相手に含めない。
 - `get_plan_context` の `recurring_bugs` が、1 回だけの不具合を含んでいた。2 件以上のまとまりだけを返す。改名前のパスに付いた不具合も数える。
+- `list_recurring_bugs` が、同じパッケージの修正コミットをすべて「再発」として返していた。期間内に 2 回以上直したファイルごとに返し、レビュー指摘への対処は数えずに件数を `meta.incomplete` の `review_fixes_excluded` に返す。`package` は `packages/` 直下のフォルダ名で引く。`grouping` は常に `file_path` になる。
+- `list_unaddressed_review_findings` が、別のリポジトリへ移したファイルなど、現存しないファイルへの指摘を返していた。除いて件数を `meta.incomplete` の `missing_files_excluded` に返す（`include_missing_files` で含められる）。後で対応と決めた指摘と、対処の記録が無い指摘を `handling` で区別し、`target_repo` も返す。
 
 ### 削除
 
 - `get_bug_history`・`list_recurring_bugs`・`get_bug_causality`・`list_review_target_hints`・`get_review_history`・`list_unaddressed_review_findings`・`get_plan_context` の `meta` から、`asOf`・`asOfSource` と `incomplete` の `ingest_error` を削除した。元の表 `caravan_pipeline_state` と `caravan_pipeline_runs` の廃止による。これらのツールの `meta` は `incomplete` だけを持ち、理由が無ければ空のオブジェクトになる。コードグラフ系のツールの `meta` は変わらない。
-- MCP ツール `evaluate_approval_policy`・`get_odd_policy`・`record_plan_snapshot`・`verify_plan_snapshot`・`get_threat_framework`・`get_doctrine_agreement`・`list_instruction_judgments`・`evaluate_doctrine_gate`・`get_acceptance_review` を削除した。`odd.json` は読まなくなる。プランの指紋のテーブル `caravan_plan_snapshots` は消さない。
-- `list_review_target_hints` の `medium`（直近 7 日に変更）と `low`（90 日レビューなし）の候補を削除した。`priority` は常に `high` になる。
+- MCP ツール `evaluate_approval_policy`・`get_odd_policy`・`record_plan_snapshot`・`verify_plan_snapshot`・`get_threat_framework`・`get_doctrine_agreement`・`list_instruction_judgments`・`evaluate_doctrine_gate`・`get_acceptance_review`・`list_review_target_hints` を削除した。`odd.json` は読まなくなる。プランの指紋のテーブル `caravan_plan_snapshots` は消さない。
 - ツール `detect_drift` と `explain_drift` を、ドリフト検出の廃止に合わせて削除した。
 - ツール `list_boundary_drift` を、境界ドリフト検出の廃止に合わせて削除した。
 - ツール `get_important_files` を、元データの解析結果の廃止に合わせて削除した。
-- `list_review_target_hints` から、未対処のレビュー指摘を根拠にした候補を削除した。直近 30 日の回帰修正が触ったファイルだけを返す。
 - ツール `check_alignment`（設計書追随チェック）を削除した。
 - `search_caravan_book` の応答の `episodes` と、`get_bug_causality` の `root_cause_episode` を削除した。会話の取り込みを廃止してから常に空だったため。
 - `search_caravan_book` のベクトル検索と環境変数 `OLLAMA_BASE_URL` を廃止し、キーワード検索だけにした。

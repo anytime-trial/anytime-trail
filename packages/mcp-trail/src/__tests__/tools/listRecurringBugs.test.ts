@@ -15,7 +15,7 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
     db: {},
     close: jest.fn(),
   }),
-  listRecurringBugs: jest.fn().mockReturnValue([
+  listRecurringBugsPage: jest.fn().mockReturnValue({ total: 1, reviewFixesExcluded: 0, items: [
     {
       grouping: 'file_path',
       grouping_value: 'src/foo.ts',
@@ -25,7 +25,7 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
         { bug_fix_id: 'bf-2', commit_sha: 'sha2', subject: 'fix regression again', committed_at: '2026-04-10T00:00:00.000Z' },
       ],
     },
-  ]),
+  ] }),
 }));
 
 describe('handleListRecurringBugs', () => {
@@ -34,7 +34,7 @@ describe('handleListRecurringBugs', () => {
   });
 
   test('calls listRecurringBugs with correct input', async () => {
-    const { listRecurringBugs: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    const { listRecurringBugsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
     const result = await handleListRecurringBugs({ file_path: 'src/foo.ts', windowDays: 90, minCount: 2 });
 
@@ -49,7 +49,7 @@ describe('handleListRecurringBugs', () => {
   });
 
   test('passes package filter through', async () => {
-    const { listRecurringBugs: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    const { listRecurringBugsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
     await handleListRecurringBugs({ package: 'web-app' });
 
@@ -57,22 +57,26 @@ describe('handleListRecurringBugs', () => {
   });
 
   test('絞り込み条件なしは空を返さず例外にする（K9・FR-23）', async () => {
-    const { listRecurringBugs: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    const { listRecurringBugsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
     await expect(handleListRecurringBugs({})).rejects.toThrow(/requires package or file_path/);
     expect(mockFn).not.toHaveBeenCalled();
   });
 
-  test('bugs を limit で切ったら truncated_by_limit を申告する（K9・FR-21）', async () => {
-    const { listRecurringBugs: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
-    mockFn.mockReturnValueOnce([
-      { grouping: 'package', grouping_value: 'web-app', bug_count: 5, bugs: [{ bug_fix_id: 'bf-1' }, { bug_fix_id: 'bf-2' }] },
-    ]);
+  test('limit で切った数と、数えなかったレビュー対処の件数を申告する（FR-21・FR-23）', async () => {
+    const { listRecurringBugsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    mockFn.mockReturnValueOnce({ total: 3, reviewFixesExcluded: 4, items: [
+      { grouping: 'file_path', grouping_value: 'packages/web-app/src/a.ts', bug_count: 5, bugs: [{ bug_fix_id: 'bf-1' }, { bug_fix_id: 'bf-2' }] },
+    ] });
 
     const result = await handleListRecurringBugs({ package: 'web-app', limit: 2 });
 
     expect(mockFn).toHaveBeenCalledWith(expect.objectContaining({ limit: 2 }));
-    expect(result.incomplete).toEqual([{ kind: 'truncated_by_limit', unit: 'bug_fixes', returned: 2, total: 5 }]);
+    expect(result.incomplete).toEqual([
+      { kind: 'review_fixes_excluded', unit: 'bug_fixes', count: 4 },
+      { kind: 'truncated_by_limit', unit: 'bug_groups', returned: 1, total: 3 },
+      { kind: 'truncated_by_limit', unit: 'bug_fixes', returned: 2, total: 5 },
+    ]);
   });
 
   test('closes db handle after call', async () => {
