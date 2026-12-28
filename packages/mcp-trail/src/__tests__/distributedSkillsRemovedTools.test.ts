@@ -17,6 +17,13 @@ const REMOVED_TOOLS = [
   'search_caravan_book',
   'list_caravan_communities',
   'upsert_caravan_community_summaries',
+  'list_instruction_judgments',
+  'record_plan_snapshot',
+  'verify_plan_snapshot',
+  'get_odd_policy',
+  'get_threat_framework',
+  'evaluate_approval_policy',
+  'get_doctrine_agreement',
 ] as const;
 
 const PACKAGES_DIR = resolve(__dirname, '../../..');

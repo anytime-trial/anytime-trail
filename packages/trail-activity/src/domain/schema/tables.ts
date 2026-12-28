@@ -385,7 +385,7 @@ export const CREATE_PR_REVIEW_FINDINGS_INDEXES = [
 export const JUDGMENT_LOG_SOURCE_PATH_COLUMN = `source_path TEXT CHECK (source_path IS NULL OR length(source_path) > 0)`;
 
 // ドクトリン接地判断の並走記録 (D1)。中間承認の直前のエージェント判断と人の判断を
-// 突合し一致率を計測する。session_id は sessions(id) への FK を張らない
+// 1 行に持つ。session_id は sessions(id) への FK を張らない
 // (セッション取込は import ラグで数十分遅延し、判断記録が先行するため)。
 /**
  * `delegated_at` の CHECK 式。CREATE と ALTER の**両方**がこの 1 つを参照する。
@@ -575,22 +575,4 @@ export const CREATE_INSTRUCTION_INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_instructions_started_at ON caravan_instructions(started_at)`,
   `CREATE INDEX IF NOT EXISTS idx_instructions_workspace_open ON caravan_instructions(workspace_path, closed_at)`,
   `CREATE INDEX IF NOT EXISTS idx_instruction_sessions_instruction ON caravan_instruction_sessions(instruction_id, sequence)`,
-];
-
-// プラン指紋（共用 UI 優先 3・FR-11/12）: 着手時にプランファイルの見出し節ごとのハッシュを
-// 記録し、着手前の照合で人間の改変（changed / removed / added）を検知する。
-// 1 行 = 1 回の記録（sections_json に [{ heading, occurrence, hash }] を持つ）。
-// instruction_id は caravan_instruction_sessions からセッション経由で解決し、未宣言は NULL。
-// FK は張らない（判断記録と同じく、宣言・取込のラグに耐える）。
-export const CREATE_PLAN_SNAPSHOTS = `CREATE TABLE IF NOT EXISTS caravan_plan_snapshots (
-  id INTEGER PRIMARY KEY,
-  session_id TEXT NOT NULL,
-  instruction_id TEXT,
-  plan_path TEXT NOT NULL,
-  sections_json TEXT NOT NULL CHECK (json_valid(sections_json)),
-  recorded_at TEXT NOT NULL CHECK (recorded_at GLOB ${TS_GLOB_MS} OR recorded_at GLOB ${TS_GLOB_NO_MS})
-) STRICT`;
-
-export const CREATE_PLAN_SNAPSHOT_INDEXES = [
-  `CREATE INDEX IF NOT EXISTS idx_plan_snapshots_plan_recorded ON caravan_plan_snapshots(plan_path, recorded_at)`,
 ];

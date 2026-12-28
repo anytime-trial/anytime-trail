@@ -143,7 +143,7 @@ function decisionColumns(j: DerivedJudgment): {
     case 'delegated':
       return { humanDecision: null, decidedAt: null, delegatedAt: j.decision.delegatedAt, humanReason: null };
     case 'invalid_delegation':
-      // 代行に数えず、人の判断も入れない。get_doctrine_agreement では pending（判断待ち）に入る
+      // 代行に数えず、人の判断も入れない。判断待ちとして残る
       return { humanDecision: null, decidedAt: null, delegatedAt: null, humanReason: null };
     default: {
       const exhaustive: never = j.decision;

@@ -7,7 +7,7 @@ description: "手動起動専用（`/anytime-dev-retro`。モデルは自動起�
 
 # anytime-dev-retro — 開発のふりかえり（定期分析＋インシデント要件化＋doctrine 抽出）
 
-更新日: 2026-12-28（ドリフトの集計を廃止。振り返りの表の廃止に合わせ、指示の件数だけで読み先を選ぶ。2026-12-25: スナップショットと健全性レポートの出力先を、タスクのフォルダと log.md に変更。2026-12-23: 改善提案の起票先を GitHub issue に変更。2026-12-22: 振り返りの自動記録の廃止に合わせ、`flightRecord.reviews30d` と `staleDays` の指標を削除。2026-12-20: Anytime Markdown の文書検索の廃止に合わせ、`docCore` の指標を削除。2026-09-29: チケットリポジトリの既定値の記述を削除し、チケットを使わない運用を `ticketStatus: "not-used"` として未起票と区別。2026-08-22 に旧 `anytime-reverse-doctrine` を doctrine 抽出モードとして統合）
+更新日: 2026-12-28（MCP ツールの削除に合わせ、観測経路の突合スモークを廃止。ドリフトの集計を廃止。振り返りの表の廃止に合わせ、指示の件数だけで読み先を選ぶ。2026-12-25: スナップショットと健全性レポートの出力先を、タスクのフォルダと log.md に変更。2026-12-23: 改善提案の起票先を GitHub issue に変更。2026-12-22: 振り返りの自動記録の廃止に合わせ、`flightRecord.reviews30d` と `staleDays` の指標を削除。2026-12-20: Anytime Markdown の文書検索の廃止に合わせ、`docCore` の指標を削除。2026-09-29: チケットリポジトリの既定値の記述を削除し、チケットを使わない運用を `ticketStatus: "not-used"` として未起票と区別。2026-08-22 に旧 `anytime-reverse-doctrine` を doctrine 抽出モードとして統合）
 
 Trail が蓄積する 2 つのローカル DB を横断分析し、**前回からの変化（デルタ）に基づく**健全性レポートを出力する。変化が閾値を超えたシグナルだけ改善提案に昇格させ、提案書に加えて GitHub issue を起票する（毎回同じ指摘を繰り返さないのが本スキルの肝）。
 
@@ -36,8 +36,6 @@ node .claude/skills/anytime-dev-retro/grounding.cjs > <docsRoot>/records/tasks/T
 # (2) セッション粒度のコスト grounding（旧 anytime-token-budget）
 node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/records/tasks/TASK-<YYYYMMDD>-dev-retro/signals.token-budget.json
 ```
-
-- **(3) 観測経路の突合スモーク**（MCP が使えるセッションのみ。headless ならスキップし、その旨をレポートへ明記する）: mcp-trail `get_doctrine_agreement`（範囲指定なし）を呼び、(a) 返り値の `sourceErrors` が空であること、(b) `total` が DB 直読カウント（`node:sqlite` readOnly で `SELECT COUNT(*) FROM caravan_doctrine_judgments`）と一致することを確認する。`sourceErrors` 非空・件数乖離は**観測経路の故障**としてレポート冒頭に明記し、doctrine 系指標は測定不能として扱う（誤った 0 を真値にしない）。DB が壊れると MCP が全指標 0 を返すことがあるため、件数を突き合わせる。
 
 - `<YYYYMMDD>` は snapshot の `generatedAt` を JST に変換した日付。タスクのフォルダは上記 `mkdir -p` で必ず先に用意する。同じ日に 2 回実行したら、スナップショットは上書きし、`log.md` には追記する。
 - コスト grounding が cwd 相対で DB を見つけられない場合は引数で明示: `node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs <workspace>/.anytime/trail/db`。
@@ -134,7 +132,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 - **指示の台帳**（`flightRecord`・30 日窓）: 滞留指示（openOver7d）と、指示単位コスト上位 `topInstructionsByCost30d`（caravan_instruction_sessions × trail.activity_session_costs の突合。セッション粒度のコスト分析を「1 指示にいくら掛かったか」の作業単位へ引き上げる）。`source` が `trail(legacy)` の場合は、旧版が `activity.db` に残した記録だけを数えたと明記する。`residualTrail` は、数えていない旧版の記録の件数である。
 - **具体化観点の候補**（`doctrineGap`）: `missedCount` が 1 件以上なら `missedSamples` を**毎回列挙**する（subject / promptShape / originPrompt）。各件は「着手前に聞けたはずの論点」で、§4 の閾値を満たしたら具体化観点への昇格提案＋issueへ回す。`available: false`（DCT-14 未マイグレーション）・`missedCount` が 0 のときもその旨を明記する（沈黙させない）。`unreadableDeclarations` が 1 件以上なら申告率の解釈を保留する旨を添える。
 - **評価ケース層**（§4.2）: `grep -rhoE "EVAL-[0-9]+" packages/*/__tests__ | sort -u | wc -l` の件数と前回比、`test.failing`（昇格待ち）の件数。2 回連続で増分 0 なら §4.2 の抽出運用見直しを提案候補にする。
-- **grounding errors**（あれば）: 測定不能だったシグナル。手順 1 (3) の突合スモークで検出した観測経路の故障もここへ含める。
+- **grounding errors**（あれば）: 測定不能だったシグナル。
 - 末尾に「次アクション候補」を箇条書き（提案に昇格したものは proposal へのリンク）。
 
 `log.md` は追記のみなので、ブロックは一時ファイルに書き上げてから追記する。

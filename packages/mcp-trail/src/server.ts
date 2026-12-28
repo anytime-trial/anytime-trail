@@ -1,12 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { handleListInstructionJudgments, ListInstructionJudgmentsInputSchema } from './tools/listInstructionJudgments';
-import {
-  handleRecordPlanSnapshot,
-  handleVerifyPlanSnapshot,
-  RecordPlanSnapshotInputSchema,
-  VerifyPlanSnapshotInputSchema,
-} from './tools/planSnapshot';
 
 import { analyzeCurrentCodeWithProgress } from './client.js';
 import { probeServerAlive } from './probe.js';
@@ -36,14 +29,6 @@ import { handleListUnaddressedReviewFindings,ListUnaddressedReviewFindingsInputS
 import { toCodeGraphNodeId } from './tools/nodeId.js';
 import { handleListOpenInstructions, ListOpenInstructionsInputSchema } from './tools/listOpenInstructions.js';
 import { EvaluateDoctrineGateInputSchema, handleEvaluateDoctrineGate } from './tools/evaluateDoctrineGate.js';
-import {
-  handleGetOddPolicy,
-  handleEvaluateApprovalPolicy,
-  GetOddPolicyInputSchema,
-  EvaluateApprovalPolicyInputSchema,
-} from './tools/oddPolicy.js';
-import { handleGetDoctrineAgreement, GetDoctrineAgreementInputSchema } from './tools/getDoctrineAgreement.js';
-import { handleGetThreatFramework, GetThreatFrameworkInputSchema } from './tools/getThreatFramework.js';
 import { handleGetAcceptanceReview, GetAcceptanceReviewInputSchema } from './tools/getAcceptanceReview.js';
 import { handleGetBugCausality, GetBugCausalityInputSchema } from './tools/getBugCausality.js';
 import { handleGetPlanContext, GetPlanContextInputSchema } from './tools/getPlanContext.js';
@@ -321,42 +306,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   // -------------------------------------------------------------------------
 
   server.registerTool(
-    'list_instruction_judgments',
-    {
-      description: 'Return grounding judgments belonging to one instruction in chronological order (subject / tool_name / action_scope / gate_verdict / human_decision / delegated_at / materials / artifactVersions; the last two are null when the 承認 entry has no such children). Lets humans audit whether MCP tool calls at the always stage stayed within the original instruction scope (DCT-13). unrecordedApprovals lists the 承認 entries of the task log that could not be ingested as judgments (e.g. written without "（人: 承認）"), so judgments alone is not the full approval history when it is non-empty; null means it could not be checked. Read-only.',
-      inputSchema: { ...ListInstructionJudgmentsInputSchema.shape },
-    },
-    async (args) => {
-      const result = await handleListInstructionJudgments(args);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'record_plan_snapshot',
-    {
-      description: 'Record a fingerprint of every heading section of a plan markdown file (sha256 per section) linked to this session\'s instruction. Call it when you start executing a plan; before each task call verify_plan_snapshot and, if the human edited the plan since, stop and re-confirm the changed sections instead of continuing.',
-      inputSchema: { ...RecordPlanSnapshotInputSchema.shape },
-    },
-    async (args) => {
-      const result = await handleRecordPlanSnapshot(args);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'verify_plan_snapshot',
-    {
-      description: 'Compare the current plan markdown file with its latest recorded snapshot and return the sections the human changed / removed / added since (heading line + occurrence). recorded=false means no snapshot exists yet (distinct from an empty diff). Read-only.',
-      inputSchema: { ...VerifyPlanSnapshotInputSchema.shape },
-    },
-    async (args) => {
-      const result = await handleVerifyPlanSnapshot(args);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
     'list_open_instructions',
     { description: 'List instructions that are still open in this workspace, newest first. Instructions are tasks ingested from the judgment logs <docsRoot>/records/tasks/<task_id>/log.md: instruction_id is the task ID (TASK-YYYYMMDD-<slug>), the summary comes from its 目的 entry, and a task closes when its log has a 完了 entry. Nothing is declared through MCP — to continue a task, append a "## YYYY-MM-DD HH:MM 判断ログ" block with this session\'s ID to its log.md. Rows lag the log by one ingest run. Returns instruction_id, summary, the opening prompt (empty for log-derived tasks) and how many sessions it already spans.', inputSchema: {
       limit: ListOpenInstructionsInputSchema.shape.limit,
@@ -364,56 +313,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     }, },
     async (args) => {
       const result = await handleListOpenInstructions(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'get_odd_policy',
-    { description: "Resolve the ODD (Operational Design Domain) policy registry for the workspace and report where it came from: 'registry' (.anytime/trail/odd.json parsed), 'derived' (no registry file — built-in default, identical to pre-registry behaviour), or 'invalid' (the file exists but is broken). An invalid registry is NOT silently replaced by the default: a protection someone tried to add must not disappear because of a syntax error. Returns both `registry` (the resolved internal shape) and `registrySource` (the same policy in odd.json file format). Use `registrySource` — not `registry` — when seeding or editing .anytime/trail/odd.json: the internal shape differs at `narrowing` and `godNodePercentile`, and copying it produces a registry that is either rejected as invalid or silently falls back to the default percentile.", inputSchema: {
-      workspacePath: GetOddPolicyInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = handleGetOddPolicy(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'get_threat_framework',
-    { description: "Return the agentic threat framework (5 tactics, 17 techniques ADR.T0001-T0017) ported from Uber's ADR (Apache-2.0). Read-only static data compiled into trail-activity — no DB or network access. Use it to ground threat analysis of agent sessions: pass `tactic` to narrow to one tactic's techniques, omit it for the full framework. Each technique carries id / name / jaName / description.", inputSchema: {
-      tactic: GetThreatFrameworkInputSchema.shape.tactic,
-    }, },
-    async (args) => {
-      const result = handleGetThreatFramework(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'evaluate_approval_policy',
-    { description: "Evaluate whether an operation is allow / confirm / deny under the ODD policy registry (Phase 7-A Approval Rule Engine). Rules, in order: broken registry, ODD boundary / restricted area, language outside ODD, dynamic narrowing (release freeze / incident), God Node impact, then the declared per-operation policy. An operation kind with no declared policy resolves to confirm, never allow. declaredVerdict reports what the registry said even when a higher rule overrode it.", inputSchema: {
-      operation_kind: EvaluateApprovalPolicyInputSchema.shape.operation_kind,
-      target_paths: EvaluateApprovalPolicyInputSchema.shape.target_paths,
-      language: EvaluateApprovalPolicyInputSchema.shape.language,
-      is_god_node: EvaluateApprovalPolicyInputSchema.shape.is_god_node,
-      workspacePath: EvaluateApprovalPolicyInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = handleEvaluateApprovalPolicy(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'get_doctrine_agreement',
-    { description: 'Aggregate doctrine judgment metrics: agreement rate (covered + human-decided, escalate excluded), escalation rate, citation resolution rate, canon-grounded rate (covered judgments citing at least one approved clause), delegable rate (coverage gate verdicts that would have allowed delegation), delegated / delegatedAudited counts (D2 delegations and their sampling audits), and pending (neither decided nor delegated) count. Also instructionGapRate / underspecified (DCT-14 declarations of points the instruction did not determine; denominator = all judgments; a judgment with declared points stays out of the agreement-rate denominator even after the human answers them) and unreadableDeclarations (unreadable declaration columns). unrecordedApprovals is the number of 承認 entries in the task logs that could not be ingested as judgments and are therefore missing from every metric (null = could not be checked; list_instruction_judgments shows them per task). Other judgment-log ingest warnings are not counted here; they go to the ingest log. Judgments are ingested from the task judgment logs (<docsRoot>/records/tasks/*/log.md) and lag them by one ingest run; log-derived rows carry model_id only when the 承認 entry has a モデル child, and never tool_name / action_scope. Judgments recorded before 2026-08-07 were backfilled as empty declarations and stay in the agreement-rate denominator, so pass since="2026-08-07" when reading instructionGapRate as a live signal. A non-zero unreadableDeclarations means the other two rates are not yet interpretable. The result also carries sourceErrors: per-DB read failures (empty when both activity.db and caravan-book.db were readable). When sourceErrors is non-empty the metrics are degraded (built from the remaining source only) — treat zeros as unmeasurable, not as truth.', inputSchema: {
-      since: GetDoctrineAgreementInputSchema.shape.since,
-      until: GetDoctrineAgreementInputSchema.shape.until,
-      workspacePath: GetDoctrineAgreementInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleGetDoctrineAgreement(args);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     },
   );

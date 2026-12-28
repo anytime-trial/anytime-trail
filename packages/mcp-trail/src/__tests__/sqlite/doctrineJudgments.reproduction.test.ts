@@ -88,7 +88,7 @@ describe('doctrineJudgments: 再現用の列（K5）', () => {
     expect(() => db.exec(`UPDATE caravan_doctrine_judgments SET human_premises_json = 'not json'`)).toThrow();
   });
 
-  it('一覧（list_instruction_judgments の供給元）に再現用の値を載せ、未記録は null で返す', () => {
+  it('一覧に再現用の値を載せ、未記録は null で返す', () => {
     insertJudgmentRow(db, {
       ...judgment(),
       gateInputs: {

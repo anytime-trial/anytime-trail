@@ -65,64 +65,6 @@ export interface StoredArtifactVersion {
   readonly version: string;
 }
 
-export interface DoctrineAgreementMetrics {
-  readonly total: number;
-  /**
-   * 人の判断が記録されている件数。**代行後の抜き取り監査を含む**ため `delegated` と
-   * 重なる。`decided + pending = total` は成り立たない
-   * （`total = decided + delegated - delegatedAudited + pending`）。
-   */
-  readonly decided: number;
-  /**
-   * 人の判断も代行の記録も無い件数。代行済み (D2) を含めると「人が答えていない」件数と
-   * 「人に聞かなかった」件数が混ざり、どちらの意味でも読めなくなるため分ける。
-   */
-  readonly pending: number;
-  /** D2 でエージェントが代行した件数 */
-  readonly delegated: number;
-  /** 代行のうち、人が後から抜き取り監査で判断した件数（一致率の入力になる） */
-  readonly delegatedAudited: number;
-  /**
-   * covered かつ人の判断記録済み かつ agent != escalate **かつ未確定論点の申告が空**を
-   * 分母とする一致率。
-   *
-   * 申告が非空の判断を分母から外すのは、そこでの不一致が「較正の失敗」ではなく
-   * 「指示の不足」だから (DCT-14)。両者を畳むと、D1 差し戻しでは減らない失敗を
-   * 理由に D1 へ戻すことになる。指示の不足側は `instructionGapRate` が測る。
-   */
-  readonly agreementRate: number | null;
-  /** 未確定論点を申告した件数 (DCT-14)。人が回答した論点も含む — 申告の事実は消えない */
-  readonly underspecified: number;
-  /**
-   * 申告列を配列として読めなかった件数 (DCT-14)。0 でない間は `agreementRate` /
-   * `instructionGapRate` の解釈を保留する。破損行は「申告あり」に畳まず分母に残す
-   * ため一致率は下がる方向にしか動かないが、原因が破損か実態かは本件数でしか判らない。
-   */
-  readonly unreadableDeclarations: number;
-  /**
-   * 指示不足率 (DCT-14)。未確定論点の申告が非空だった割合 (分母 = total)。
-   * 高いときの是正は D1 差し戻しではなく、What 承認を出す前に不足論点を洗い出す運用の側。
-   * 不自然に 0 へ張り付く場合は「代行したいから空で出す」申告の形骸化を疑う。
-   */
-  readonly instructionGapRate: number | null;
-  /** escalate または coverage != covered の割合（分母 = total） */
-  readonly escalationRate: number | null;
-  /** 解決検査を通過した引用の割合 */
-  readonly citationResolutionRate: number | null;
-  /**
-   * canon 接地率 (DCT-3)。covered 判断のうち、承認済み条項 (canon) または明文規約
-   * (canon_by_document) の引用を 1 件以上持つものの割合。一致率が高くても未承認条項に
-   * 依存した判断は代行根拠にならないため、D2 昇格ゲートは本指標を併せて見る。
-   */
-  readonly canonGroundedRate: number | null;
-  /**
-   * 代行可能率 (DCT-10〜12)。カバレッジゲートが `delegable` と判定した割合。分母は
-   * ゲート判定を持つレコードのみ (ゲート導入前のレコードは判定していないため除く)。
-   * D2 昇格時に「どれだけの What 承認が代行に置き換わるか」の見積りになる。
-   */
-  readonly delegableRate: number | null;
-}
-
 /**
  * テーブルは拡張 (TrailDatabase) 側でも作成されるが、拡張の再ビルド・再配布より
  * 先に本ツールが動けるよう、書込前に冪等作成する (DDL は trail-activity が単一の正)。
@@ -303,24 +245,7 @@ export function listDoctrineJudgmentsBySession(
   db: Database,
   sessionId: string,
 ): DoctrineJudgmentView[] {
-  return listDoctrineJudgments(db, 'session_id', sessionId);
-}
-
-/** Read instruction judgments without creating or migrating tables. */
-export function listDoctrineJudgmentsByInstruction(
-  db: Database,
-  instructionId: string,
-): DoctrineJudgmentView[] {
-  return listDoctrineJudgments(db, 'instruction_id', instructionId);
-}
-
-function listDoctrineJudgments(
-  db: Database,
-  filterColumn: 'session_id' | 'instruction_id',
-  filterValue: string,
-): DoctrineJudgmentView[] {
   const columns = tableColumns(db, 'caravan_doctrine_judgments');
-  if (!columns.has(filterColumn)) return [];
   const metadataExpr = ['instruction_id', 'tool_name', 'action_scope', ...REPRODUCTION_COLUMN_NAMES, ...MATERIALS_COLUMN_NAMES]
     .map(column => columns.has(column) ? column : `NULL AS ${column}`)
     .join(', ');
@@ -343,10 +268,10 @@ function listDoctrineJudgments(
               ${gateVerdictExpr}, ${gateReasonsExpr}, human_decision, judged_at, decided_at,
               ${delegatedAtExpr}, ${underspecifiedExpr}, ${metadataExpr}
          FROM caravan_doctrine_judgments
-        WHERE ${filterColumn} = ?
+        WHERE session_id = ?
         ORDER BY judged_at ASC, id ASC`,
     )
-    .all(filterValue) as Array<{
+    .all(sessionId) as Array<{
     instruction_id: string | null;
     tool_name: string | null;
     action_scope: string | null;
@@ -448,162 +373,4 @@ function listDoctrineJudgments(
       parseError: errors.length === 0 ? null : errors.join('; '),
     };
   });
-}
-
-/**
- * 承認済み条項 (canon) または明文規約 (canon_by_document) の引用を 1 件以上持つか。
- * 本機能より前に記録されたレコードは approval を持たないため canon 接地なしと数える
- * (記録時点で承認状態を検査していないものを遡って canon 扱いにしない)。
- */
-function hasCanonCitation(citationsJson: string): boolean {
-  const citations = JSON.parse(citationsJson) as ReadonlyArray<{ approval?: string }>;
-  return citations.some((c) => c.approval === 'canon' || c.approval === 'canon_by_document');
-}
-
-/** 一致率集計の入力行。(session_id, subject) は過渡期の memory / trail 重複排除キー。 */
-export interface DoctrineAgreementRow {
-  readonly session_id: string;
-  readonly subject: string;
-  readonly agent_judgment: AgentJudgment;
-  readonly coverage: Coverage;
-  readonly human_decision: HumanDecision | null;
-  readonly citation_count: number;
-  readonly resolved_count: number;
-  readonly citations_json: string;
-  readonly gate_verdict: 'delegable' | 'escalate' | null;
-  readonly delegated_at: string | null;
-  readonly underspecified_points_json: string;
-}
-
-/**
- * 一致率集計の入力行を読む（**読み取り専用**。ensure も DDL も行わない）。
- * テーブル不在は空配列、後付け列（gate_verdict / delegated_at）の不在は NULL 扱い
- * （listDoctrineJudgmentsBySession と同じ縮退耐性）。
- */
-export function fetchDoctrineAgreementRows(
-  db: Database,
-  range: { readonly since?: string; readonly until?: string } = {},
-): DoctrineAgreementRow[] {
-  const columns = tableColumns(db, 'caravan_doctrine_judgments');
-  if (columns.size === 0) return [];
-  const gateVerdictExpr = columns.has('gate_verdict') ? 'gate_verdict' : 'NULL AS gate_verdict';
-  const delegatedAtExpr = columns.has('delegated_at') ? 'delegated_at' : 'NULL AS delegated_at';
-  // 移行過渡期の activity.db 側は列を持たない。空の申告に倒すことで、旧レコードは
-  // 従来どおり一致率の分母に入る（遡って分母から外し、自分に有利に再計算しない）
-  const underspecifiedExpr = columns.has('underspecified_points_json')
-    ? 'underspecified_points_json'
-    : `'[]' AS underspecified_points_json`;
-  const conditions: string[] = [];
-  const params: string[] = [];
-  if (range.since !== undefined) {
-    conditions.push('judged_at >= ?');
-    params.push(range.since);
-  }
-  if (range.until !== undefined) {
-    conditions.push('judged_at <= ?');
-    params.push(range.until);
-  }
-  const where = conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '';
-  return db
-    .prepare(
-      `SELECT session_id, subject, agent_judgment, coverage, human_decision, citation_count, resolved_count, citations_json, ${gateVerdictExpr}, ${delegatedAtExpr}, ${underspecifiedExpr} FROM caravan_doctrine_judgments${where}`,
-    )
-    .all(...params) as DoctrineAgreementRow[];
-}
-
-/**
- * memory 側と trail 側（移行過渡期の残存）の行を (session_id, subject) で重複排除して結合する。
- * memory 側優先 — 移設後の新規記録・マージ済みの人の判断が正のため。
- */
-export function mergeDoctrineAgreementRows(
-  caravanRows: readonly DoctrineAgreementRow[],
-  trailRows: readonly DoctrineAgreementRow[],
-): DoctrineAgreementRow[] {
-  const seen = new Set(caravanRows.map((r) => `${r.session_id}\u0000${r.subject}`));
-  const merged = [...caravanRows];
-  for (const row of trailRows) {
-    if (!seen.has(`${row.session_id}\u0000${row.subject}`)) merged.push(row);
-  }
-  return merged;
-}
-
-/**
- * 未確定論点の申告の読み取り結果 (DCT-14)。**破損を「申告あり」に畳まない**。
- *
- * 破損を申告ありに倒すと当該行が一致率の分母から外れ、**破損が起きるほど
- * `agreementRate` が良く出る**（差し戻しを駆動する指標が壊れる方向に動く）。
- * かといって空扱いにすると指示不足を較正の失敗として数えてしまう。
- * どちらにも倒さず、分母には残しつつ (= 一致率は下がる方向にしか動かない)
- * 別カウントで可視化する。
- */
-type DeclarationState = 'empty' | 'declared' | 'unreadable';
-
-function readDeclaration(row: DoctrineAgreementRow): DeclarationState {
-  const parsed = parseJsonArrayColumn<string>(
-    'underspecified_points_json',
-    row.underspecified_points_json,
-  );
-  if (parsed.error !== null) {
-    return 'unreadable';
-  }
-  // 論点への回答は DB に持たない（2026-12-28 廃止）。回答済みでも申告ありのまま扱い、一致率の分母へ戻さない
-  return parsed.value.length === 0 ? 'empty' : 'declared';
-}
-
-export function aggregateDoctrineAgreement(rows: readonly DoctrineAgreementRow[]): DoctrineAgreementMetrics {
-  const total = rows.length;
-  const declarations = new Map(rows.map((r) => [r, readDeclaration(r)] as const));
-  const underspecifiedRows = rows.filter((r) => declarations.get(r) === 'declared');
-  const unreadableDeclarations = rows.filter((r) => declarations.get(r) === 'unreadable').length;
-  const decided = rows.filter((r) => r.human_decision !== null).length;
-  const delegatedRows = rows.filter((r) => r.delegated_at !== null);
-  const delegatedAudited = delegatedRows.filter((r) => r.human_decision !== null).length;
-  const pending = rows.filter(
-    (r) => r.human_decision === null && r.delegated_at === null,
-  ).length;
-  const agreementTargets = rows.filter(
-    (r) =>
-      r.coverage === 'covered' &&
-      r.human_decision !== null &&
-      r.agent_judgment !== 'escalate' &&
-      declarations.get(r) !== 'declared',
-  );
-  const matched = agreementTargets.filter(
-    (r) =>
-      (r.agent_judgment === 'approve' && r.human_decision === 'approve') ||
-      (r.agent_judgment === 'reject' && r.human_decision === 'reject'),
-  ).length;
-  const escalations = rows.filter(
-    (r) => r.agent_judgment === 'escalate' || r.coverage !== 'covered',
-  ).length;
-  const citationTotal = rows.reduce((sum, r) => sum + r.citation_count, 0);
-  const citationResolved = rows.reduce((sum, r) => sum + r.resolved_count, 0);
-  const coveredRows = rows.filter((r) => r.coverage === 'covered');
-  const canonGrounded = coveredRows.filter((r) => hasCanonCitation(r.citations_json)).length;
-  const gatedRows = rows.filter((r) => r.gate_verdict !== null);
-  const delegable = gatedRows.filter((r) => r.gate_verdict === 'delegable').length;
-
-  return {
-    total,
-    decided,
-    pending,
-    delegated: delegatedRows.length,
-    delegatedAudited,
-    agreementRate: agreementTargets.length > 0 ? matched / agreementTargets.length : null,
-    underspecified: underspecifiedRows.length,
-    unreadableDeclarations,
-    instructionGapRate: total > 0 ? underspecifiedRows.length / total : null,
-    escalationRate: total > 0 ? escalations / total : null,
-    citationResolutionRate: citationTotal > 0 ? citationResolved / citationTotal : null,
-    canonGroundedRate: coveredRows.length > 0 ? canonGrounded / coveredRows.length : null,
-    delegableRate: gatedRows.length > 0 ? delegable / gatedRows.length : null,
-  };
-}
-
-/** 互換 API: 単一 DB の読み + 集計。**読み取り専用**（ensure・移行を行わない）。 */
-export function getDoctrineAgreementDirect(
-  db: Database,
-  range: { readonly since?: string; readonly until?: string } = {},
-): DoctrineAgreementMetrics {
-  return aggregateDoctrineAgreement(fetchDoctrineAgreementRows(db, range));
 }

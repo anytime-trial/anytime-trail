@@ -58,22 +58,6 @@ export function ensureInstructionTables(db: Database): void {
   db.exec(CREATE_INSTRUCTION_SESSIONS);
   for (const idx of CREATE_INSTRUCTION_INDEXES) db.exec(idx);
 }
-/**
- * セッションが属する指示（タスク）ID を返す。対応は判断ログ（log.md）の取り込みが
- * caravan_instruction_sessions に書く（spec 31.trail/24）。未対応・台帳未作成は null。
- *
- * ensure（CREATE TABLE）を呼ばない: 台帳の不在を「対応なし」に縮退させる（readonly 接続でも安全）。
- */
-export function findInstructionIdForSession(db: Database, sessionId: string): string | null {
-  const exists = db
-    .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'caravan_instruction_sessions'`)
-    .get() as { name: string } | undefined;
-  if (exists === undefined) return null;
-  const row = db
-    .prepare('SELECT instruction_id FROM caravan_instruction_sessions WHERE session_id = ?')
-    .get(sessionId) as { instruction_id: string } | undefined;
-  return row?.instruction_id ?? null;
-}
 
 /**
  * 未完了の指示（log.md 由来のタスク）。started_at 降順。

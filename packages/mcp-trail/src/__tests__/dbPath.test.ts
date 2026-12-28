@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { resolveDbPath, resolveCaravanDbPath, resolveCaravanDbPathForWrite, resolveWorkspacePath } from '../dbPath';
+import { resolveDbPath, resolveCaravanDbPath, resolveWorkspacePath } from '../dbPath';
 
 describe('resolveDbPath', () => {
   let tmpDir: string;
@@ -271,19 +271,5 @@ describe('DB ファイル名変更のレガシーフォールバック（サイ�
     const legacy = path.join(dbDir, 'memory-core.db');
     fs.writeFileSync(legacy, '');
     expect(resolveCaravanDbPath({ workspacePath: tmpDir })).toBe(legacy);
-  });
-
-  it('resolveCaravanDbPathForWrite: 旧名の実 DB が残る間は旧名へ直書きする（台帳の split-brain 防止）', () => {
-    const legacy = path.join(dbDir, 'memory-core.db');
-    fs.writeFileSync(legacy, '');
-    fs.writeFileSync(path.join(dbDir, 'trail.db'), '');
-    expect(resolveCaravanDbPathForWrite({ workspacePath: tmpDir })).toBe(legacy);
-  });
-
-  it('resolveCaravanDbPathForWrite: 旧名 trail.db しか無いワークスペースも初期化済みとして新名パスを返す', () => {
-    fs.writeFileSync(path.join(dbDir, 'trail.db'), '');
-    expect(resolveCaravanDbPathForWrite({ workspacePath: tmpDir })).toBe(
-      path.join(dbDir, 'caravan-book.db'),
-    );
   });
 });

@@ -1,15 +1,13 @@
 // 論点への回答の表（caravan_doctrine_point_resolutions）は 2026-12-28 に廃止した。
-// 読み手は回答を見ない。旧版が残した表に回答があっても、論点を申告した判断は申告ありのまま扱い、
-// agreementRate の分母へ戻さないことを検査する。
+// 読み手は回答を見ない。旧版が残した表に回答があっても、申告した論点だけを返すことを検査する。
 
 import BetterSqlite3, { type Database } from 'better-sqlite3';
 import {
   ensureDoctrineJudgmentsTable,
-  getDoctrineAgreementDirect,
   listDoctrineJudgmentsBySession,
 } from '../../sqlite/doctrineJudgments';
 import type { ResolvedCitation } from '../../doctrine/resolveCitations';
-import { insertJudgmentRow, setHumanDecision, type JudgmentRowInput } from '../helpers/judgmentFixtures';
+import { insertJudgmentRow, type JudgmentRowInput } from '../helpers/judgmentFixtures';
 
 function citation(): ResolvedCitation {
   return {
@@ -75,22 +73,5 @@ describe('doctrine judgments: 論点への回答を読まない', () => {
     const views = listDoctrineJudgmentsBySession(db, 'session-1');
     expect(views[0]?.underspecifiedPoints).toEqual(['論点A', '論点B']);
     expect(views[0]).not.toHaveProperty('pointResolutions');
-  });
-
-  it('全論点に回答があっても agreementRate の分母へ戻らない', () => {
-    const id = insertJudgmentRow(db, judgment());
-    seedLegacyResolutions(db, id);
-    setHumanDecision(db, { sessionId: 'session-1', subject: judgment().subject }, 'approve');
-    const metrics = getDoctrineAgreementDirect(db);
-    expect(metrics.agreementRate).toBeNull();
-    expect(metrics).not.toHaveProperty('underspecifiedResolved');
-  });
-
-  it('instructionGapRate は回答の有無によらず申告非空を数える', () => {
-    const id = insertJudgmentRow(db, judgment());
-    seedLegacyResolutions(db, id);
-    const metrics = getDoctrineAgreementDirect(db);
-    expect(metrics.instructionGapRate).toBe(1);
-    expect(metrics.underspecified).toBe(1);
   });
 });

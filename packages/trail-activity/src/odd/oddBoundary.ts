@@ -41,8 +41,8 @@ function isWithin(target: string, root: string): boolean {
  * ODD 境界の判定（全体要件 §3.2 / DCT-12）。制限領域は ODD 内であっても対象外の
  * ため、対象リポジトリ内かどうかより先に判定する。
  *
- * カバレッジゲート（代行可否）と承認ルールエンジン（操作可否）の両方が本関数を
- * 使う。境界の解釈が 2 箇所に分かれると、片方だけ緩い経路ができる。
+ * カバレッジゲート（代行可否）が使う。境界の解釈は本関数だけに置く（2 箇所に
+ * 分かれると、片方だけ緩い経路ができる）。
  */
 export function evaluateOddBoundary(
   registry: OddRegistry,
