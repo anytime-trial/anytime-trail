@@ -76,7 +76,8 @@ export const CARAVAN_FLIGHT_RECORD_RENAMES: readonly TableRename[] = withPrefix(
  * - 旧名が実在し新名が不在 → ALTER を生成
  * - 旧名が不在（改名済み・未作成）→ スキップ（冪等）
  * - 新旧が同時に実在 → スキップ（旧ビルドの IF NOT EXISTS が新名側を先に作った
- *   衝突状態。データを壊さないため触らず、解消は上位のログ・手動判断に委ねる）
+ *   衝突状態。データを壊さないため触らず、解消は上位のログ・手動判断に委ねる。
+ *   指示の 2 表だけは、caravan-book の移行 056 が条件付きで旧名側を消す）
  */
 export function planTableRenames(
   existingTables: ReadonlySet<string>,
