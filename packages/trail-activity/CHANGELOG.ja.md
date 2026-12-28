@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 削除
+
+- 承認ルールの評価（`evaluateApprovalPolicy` とその型）、`serializeOddRegistry`、脅威分類（`getThreatFramework`・検知プロンプト・応答の解析）、`caravan_plan_snapshots` の DDL を削除しました。使っていた MCP ツールの削除によるものです。既存の DB のテーブルは消しません。
+
 ## [2.5.0] - 2026-12-28
 
 ### 削除

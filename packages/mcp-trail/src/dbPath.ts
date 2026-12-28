@@ -82,30 +82,3 @@ export function resolveCaravanDbPath(opts: { workspacePath?: string }): string {
   }
   return dbPath;
 }
-
-/**
- * caravan-book.db へ書くツール（record_plan_snapshot）用の caravan-book.db 解決。
- *
- * 読み取り系の resolveCaravanDbPath と異なり、**同ディレクトリに activity.db が実在する
- * 既存ワークスペースに限り、caravan-book.db 未作成でもパスを返す**（作成は
- * openCaravanDb の readwrite が行う）。拡張が caravan-book.db を作るより先に
- * 書き込みが届くと記録が落ちる、という移設起因の隙間を塞ぐ。
- * activity.db も無いディレクトリは未初期化ワークスペースなので従来どおり throw する
- * （場所違いに空 DB を作る偽陰性を防ぐ fail-closed は維持）。
- */
-export function resolveCaravanDbPathForWrite(opts: { workspacePath?: string }): string {
-  const dbDir = path.join(resolveTrailHome(opts.workspacePath), 'db');
-  // 旧名の実 DB が残る移行前ワークスペースでは旧名へ直書きする（新名で空 DB を作って
-  // 台帳が二分される split-brain を防ぐ）。
-  const dbPath = preferExistingDbFile(dbDir, 'caravan-book.db', 'memory-core.db');
-  if (!fs.existsSync(dbPath)) {
-    const initialized =
-      fs.existsSync(path.join(dbDir, 'activity.db')) || fs.existsSync(path.join(dbDir, 'trail.db'));
-    if (!initialized) {
-      throw new Error(
-        `caravan-book.db not found at ${dbPath} (and no activity.db beside it — workspace not initialized)`,
-      );
-    }
-  }
-  return dbPath;
-}

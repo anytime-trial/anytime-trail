@@ -6,15 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-### Added
-
-- Added `unrecordedApprovals` to `get_doctrine_agreement` (a count) and `list_instruction_judgments` (a list with location and text). It shows the `承認` entries in `log.md` that could not be ingested as judgments because of their format. It is `null` when they could not be counted.
-
 ### Fixed
 
 - An `承認` entry in the task records whose reason is written inside the parentheses (`（人: 承認。<reason>）`) was not ingested. Existing `log.md` files are read again on the next ingest. Delegated approvals still require the exact format.
 - `cochange_partners` of `get_plan_context` returned deleted files and paths from before a rename. Renames are now followed to the current path, and files that no longer exist are left out and counted in `missing_files_excluded`. Files under the target paths are no longer listed as partners.
 - `recurring_bugs` of `get_plan_context` included bugs that occurred only once. It now returns only groups of 2 or more, and also counts bugs recorded under the path from before a rename.
+
+### Removed
+
+- Removed the MCP tools `evaluate_approval_policy`, `get_odd_policy`, `record_plan_snapshot`, `verify_plan_snapshot`, `get_threat_framework`, `get_doctrine_agreement`, and `list_instruction_judgments`. `odd.json` is still used by `evaluate_doctrine_gate`, but its `operations`, `languages`, and `narrowing` no longer affect any decision. The plan fingerprint table `caravan_plan_snapshots` is not dropped.
 
 ## [2.5.0] - 2026-12-28
 

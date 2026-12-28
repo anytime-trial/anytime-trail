@@ -102,19 +102,6 @@ export function setHumanDecision(
   if (changed !== 1) throw new Error(`fixture: judgment not found: ${key.sessionId} ${key.subject}`);
 }
 
-/** log.md の `承認（代行: 承認）` に当たる代行の時刻を付ける。 */
-export function setDelegated(
-  db: Database,
-  key: { readonly sessionId: string; readonly subject: string },
-  delegatedAt = NOW,
-): void {
-  db.prepare(`UPDATE caravan_doctrine_judgments SET delegated_at = ? WHERE session_id = ? AND subject = ?`).run(
-    delegatedAt,
-    key.sessionId,
-    key.subject,
-  );
-}
-
 export interface InstructionRowInput {
   readonly id: string;
   readonly sessionIds: readonly string[];

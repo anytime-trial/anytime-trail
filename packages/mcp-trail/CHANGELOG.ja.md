@@ -6,10 +6,6 @@
 
 ## [Unreleased]
 
-### 追加
-
-- `get_doctrine_agreement` に `unrecordedApprovals`（件数）、`list_instruction_judgments` に `unrecordedApprovals`（場所と本文の一覧）を追加した。`log.md` に「承認」と書かれたが、書式が合わず判断として取り込めなかったものを示す。数えられなければ `null` になる。
-
 ### 修正
 
 - `get_plan_context` の `cochange_partners` が、削除済み・改名前のファイルを返していた。改名をたどって現在のパスにまとめ、現存しないファイルは除いて件数を `missing_files_excluded` に返す。変更予定のパスの配下にあるファイルも、共変更の相手に含めない。
@@ -18,7 +14,7 @@
 ### 削除
 
 - `get_bug_history`・`list_recurring_bugs`・`get_bug_causality`・`list_review_target_hints`・`get_review_history`・`list_unaddressed_review_findings`・`get_plan_context` の `meta` から、`asOf`・`asOfSource` と `incomplete` の `ingest_error` を削除した。元の表 `caravan_pipeline_state` と `caravan_pipeline_runs` の廃止による。これらのツールの `meta` は `incomplete` だけを持ち、理由が無ければ空のオブジェクトになる。コードグラフ系のツールの `meta` は変わらない。
-- `get_doctrine_agreement` から `underspecifiedResolved`・`judgmentLogWarnings`・`missingMaterials` を削除した。元の表 `caravan_doctrine_point_resolutions` と `caravan_failed_items` の廃止による。論点を申告した判断は、回答後も一致率の分母に入らない。`unreadableDeclarations` は申告列を読めなかった件数だけになる。
+- MCP ツール `evaluate_approval_policy`・`get_odd_policy`・`record_plan_snapshot`・`verify_plan_snapshot`・`get_threat_framework`・`get_doctrine_agreement`・`list_instruction_judgments` を削除した。`odd.json` は、代行の可否の判定（`evaluate_doctrine_gate`）で引き続き使うが、`operations`・`languages`・`narrowing` は判定に使わなくなる。プランの指紋のテーブル `caravan_plan_snapshots` は消さない。
 - `get_acceptance_review` の判断から `pointResolutions` を削除した。Markdown は、指示から定まらない論点を「解消済み / 未解消」に分けず、回答も出さない。
 - `list_review_target_hints` の `medium`（直近 7 日に変更）と `low`（90 日レビューなし）の候補を削除した。`priority` は常に `high` になる。
 - ツール `detect_drift` と `explain_drift` を、ドリフト検出の廃止に合わせて削除した。

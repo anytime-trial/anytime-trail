@@ -1,6 +1,5 @@
 /**
- * ODD (Operational Design Domain) Policy Registry と承認ルールの型
- * (Phase 7-A。管制塔要件 §3.1 / §3.2)。
+ * ODD (Operational Design Domain) Policy Registry の型 (Phase 7-A。管制塔要件 §3.1)。
  *
  * 本モジュールは純粋な型と判定だけを持ち、ファイル I/O を含まない。読み込みは
  * 呼び出し側 (mcp-trail / 拡張) が行い、内容を文字列として渡す。
@@ -25,8 +24,7 @@ export type OperationKind = (typeof OPERATION_KINDS)[number];
  * ポリシーの宣言によらず必ず人へ聞く操作種別。global `CLAUDE.md`「承認の対象」の
  * 例外項目に対応する。
  *
- * **代行可否（カバレッジゲート）と操作可否（承認ルール）の両方がこの 1 つを見る。**
- * 片方にしか無いと、機体がもう片方を信じたときに規約が機構上バイパスされる。
+ * 代行可否（カバレッジゲート）が見る。
  */
 export const ALWAYS_HUMAN_OPERATIONS: ReadonlySet<OperationKind> = new Set<OperationKind>([
   'dependency_change',
@@ -57,17 +55,16 @@ export interface OddRegistry {
    * 未指定 (null) が「制限しない」。書き忘れが黙って全許可になるのを避けるため区別する。
    */
   readonly languages: readonly string[] | null;
-  /** 操作種別ごとの承認ポリシー。書かれていない種別は confirm (§4.2 規則 8) */
+  /**
+   * 操作種別ごとの承認ポリシー。`languages`・`narrowing` と同じく、検証して保持するだけで判定には
+   * 使わない（評価器は 2026-12-28 に廃止。既存の `odd.json` を invalid にしないため受理は続ける）。
+   */
   readonly operations: Readonly<Partial<Record<OperationKind, ApprovalVerdict>>>;
   readonly narrowing: NarrowingState;
   /**
    * 影響度ベース承認の閾値 (中心性スコアの上位パーセンタイル)。
    *
-   * SHORTCUT: 値を保持するだけで評価器は読まない.
-   * ceiling: God Node 判定は呼び出し側が渡す `isGodNode` で決まり、閾値を変えても
-   * 挙動は変わらない.
-   * upgrade: `isGodNode` を導く中心性スコアの算出（旧実装は 2026-12-28 に廃止）を用意したら、
-   * この閾値をその導出で消費する.
+   * 値を保持するだけで、判定には使わない（評価器は 2026-12-28 に廃止）。
    */
   readonly godNodePercentile: number;
 }
@@ -83,47 +80,3 @@ export type OddResolution =
   | { readonly kind: 'registry'; readonly registry: OddRegistry }
   | { readonly kind: 'derived'; readonly registry: OddRegistry }
   | { readonly kind: 'invalid'; readonly reason: string };
-
-export type ApprovalReason =
-  | 'registry_invalid'
-  | 'odd_unknown'
-  | 'odd_out'
-  | 'restricted_area'
-  | 'language_out_of_odd'
-  | 'language_unknown'
-  | 'always_human_operation'
-  | 'narrowed_release_freeze'
-  | 'narrowed_incident'
-  | 'god_node_impact'
-  | 'impact_unknown'
-  | 'policy_deny'
-  | 'policy_confirm'
-  | 'policy_allow'
-  | 'policy_unspecified';
-
-export interface ApprovalEvaluation {
-  readonly verdict: ApprovalVerdict;
-  readonly reasons: readonly ApprovalReason[];
-  /** operations に書かれていた判定。上位規則で上書きされた場合も宣言を残す */
-  readonly declaredVerdict: ApprovalVerdict | null;
-  readonly source: OddResolution['kind'];
-}
-
-export interface ApprovalRequest {
-  readonly operationKind: OperationKind;
-  /**
-   * 影響する変更対象 (絶対パス)。空・未指定は ODD 判定不能。
-   *
-   * **パスを申告できない操作 (push・リリース) は常に `odd_unknown` で `confirm` に
-   * なる。** これらは `ALWAYS_HUMAN_OPERATIONS` でもあるため結論は変わらないが、
-   * 「`allow` を宣言しても到達しない組み合わせがある」ことは意図した挙動である。
-   */
-  readonly targetPaths: readonly string[];
-  /** 対象言語。未指定 (null) は言語判定を行わない */
-  readonly language: string | null;
-  /**
-   * 対象が God Node かどうか。**null は「中心性データが無い」**（未解析）で、
-   * false（データはあるが God Node ではない）と区別する。
-   */
-  readonly isGodNode: boolean | null;
-}
