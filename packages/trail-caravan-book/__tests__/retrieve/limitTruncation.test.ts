@@ -11,7 +11,6 @@ import { openCaravanBookDb } from '../../src/db/connection';
 import { getBugCausalityPage } from '../../src/retrieve/getBugCausality';
 import { getBugHistory, getBugHistoryPage } from '../../src/retrieve/getBugHistory';
 import { getReviewHistoryPage } from '../../src/retrieve/getReviewHistory';
-import { listReviewTargetHintsPage } from '../../src/retrieve/listReviewTargetHints';
 import { listUnaddressedReviewFindingsPage } from '../../src/retrieve/listUnaddressedReviewFindings';
 import { truncationReasons } from '../../src/retrieve/incomplete';
 
@@ -82,13 +81,6 @@ describe('*Page は上限で切る前の総件数を返す', () => {
     const page = getBugCausalityPage(handle.db, { file_path: FILE, limit: 1 });
     expect(page.cards).toHaveLength(1);
     expect(page.total).toBe(3);
-  });
-
-  it('list_review_target_hints は候補の総数を返す', () => {
-    const page = listReviewTargetHintsPage({ db: handle.db, limit: 1, logger });
-    expect(page.items).toHaveLength(1);
-    expect(page.total).toBeGreaterThan(1);
-    expect(page.total_is_lower_bound).toBeUndefined();
   });
 });
 

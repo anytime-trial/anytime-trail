@@ -6,6 +6,7 @@ import { join, relative, resolve } from 'node:path';
 
 const REMOVED_TOOLS = [
   'record_instruction',
+  'list_review_target_hints',
   'record_doctrine_judgment',
   'record_human_decision',
   'record_delegated_approval',

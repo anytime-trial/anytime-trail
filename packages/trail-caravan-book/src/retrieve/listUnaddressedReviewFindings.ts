@@ -1,7 +1,8 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
 import { sourceRef, type SourceRef } from './sourceRef';
-import { totalOf, type Page } from './page';
+import type { Page } from './page';
+import { PathHistory, type FileExists } from './pathHistory';
 import type { Trust } from './trust';
 import { findingTrustSql, toTrust, trustExclusionSql } from './trustSql';
 
@@ -13,6 +14,10 @@ export type UnaddressedReviewFinding = {
   finding_text: string;
   suggestion_text: string;
   target_file_path: string | null;
+  /** 指摘が属するリポジトリ。記録に無ければ null */
+  target_repo: string | null;
+  /** 'deferred' = 後で対応と決めた指摘。'unrecorded' = 対処の記録が無く、直し済みのこともある */
+  handling: 'deferred' | 'unrecorded';
   target_symbol: string | null;
   checklist_ref: string | null;
   /** 抽出元。'' = 書式準拠のパーサ、'llm:<model>' = LLM 再抽出（精度が劣る） */
@@ -34,9 +39,19 @@ export interface ListUnaddressedReviewFindingsInput {
   limit?: number;
   /** 除外する信頼区分（FR-22）。省略時は何も除外しない */
   exclude_trust?: readonly Trust[];
+  /** 対処の状態で絞る */
+  handling?: UnaddressedReviewFinding['handling'];
+  /**
+   * ファイルの実在（ワークスペースからの相対パス）。渡すと、現存しないファイルへの指摘を除く。
+   * パスの無い指摘は残す。target_file_path を指定したときは除かない
+   */
+  fileExists?: FileExists;
   /** 現在は使わない（失敗は投げる）。既存の呼び出し側との互換のため受け取る */
   logger?: CaravanLogger;
 }
+
+/** missingFilesExcluded は、現存しないファイルへの指摘として除いた件数。total には含めない */
+export type UnaddressedReviewFindingsPage = Page<UnaddressedReviewFinding> & { readonly missingFilesExcluded: number };
 
 const TRUST_EXPR = findingTrustSql('r', 'rf');
 
@@ -47,7 +62,7 @@ export function listUnaddressedReviewFindings(input: ListUnaddressedReviewFindin
 /** listUnaddressedReviewFindings に、上限で切る前の件数（total）を添える（FR-21） */
 export function listUnaddressedReviewFindingsPage(
   input: ListUnaddressedReviewFindingsInput,
-): Page<UnaddressedReviewFinding> {
+): UnaddressedReviewFindingsPage {
   const { db, limit = 50 } = input;
 
   const conditions: string[] = ['rf.addressed_at IS NULL'];
@@ -73,8 +88,11 @@ export function listUnaddressedReviewFindingsPage(
     conditions.push('rf.checklist_ref = ?');
     params.push(input.checklist_ref);
   }
+  if (input.handling != null) {
+    conditions.push(input.handling === 'deferred' ? `rf.disposition = 'deferred'` : 'rf.disposition IS NULL');
+  }
   const exclusion = trustExclusionSql(TRUST_EXPR, input.exclude_trust);
-  params.push(...exclusion.params, limit);
+  params.push(...exclusion.params);
 
   const where = conditions.join(' AND ') + exclusion.sql;
   // SQL 例外は投げる。空配列に畳むと「未対処の指摘なし」と読まれ、ゲートが素通りする（FR-23）
@@ -83,16 +101,16 @@ export function listUnaddressedReviewFindingsPage(
               rf.finding_text, rf.suggestion_text,
               rf.target_file_path, rf.target_symbol, rf.checklist_ref,
               rf.extracted_by, rf.recorded_at, ${TRUST_EXPR},
-              COUNT(*) OVER () AS total
+              rf.target_repo, rf.disposition
        FROM caravan_review_findings rf
        LEFT JOIN caravan_reviews r ON r.id = rf.review_id
        WHERE ${where}
-       ORDER BY rf.recorded_at ASC
-       LIMIT ?`,
+       ORDER BY rf.recorded_at ASC`,
       params,
     );
 
-  const items = (rows[0]?.values ?? []).map((row) => ({
+  const history = input.target_file_path == null && input.fileExists ? new PathHistory([], input.fileExists) : null;
+  const all = (rows[0]?.values ?? []).map((row): UnaddressedReviewFinding => ({
     finding_id: row[0] as string,
     review_id: row[1] as string,
     category: row[2] as string,
@@ -100,6 +118,8 @@ export function listUnaddressedReviewFindingsPage(
     finding_text: row[4] as string,
     suggestion_text: row[5] as string,
     target_file_path: row[6] as string | null,
+    target_repo: row[12] as string | null,
+    handling: row[13] === 'deferred' ? 'deferred' : 'unrecorded',
     target_symbol: row[7] as string | null,
     checklist_ref: row[8] as string | null,
     extracted_by: (row[9] as string | null) ?? '',
@@ -107,5 +127,6 @@ export function listUnaddressedReviewFindingsPage(
     source: sourceRef('finding', row[0] as string),
     trust: toTrust(row[11]),
   }));
-  return { items, total: totalOf(rows) };
+  const present = all.filter((f) => history === null || f.target_file_path === null || history.toCurrent(f.target_file_path) !== null);
+  return { items: present.slice(0, limit), total: present.length, missingFilesExcluded: all.length - present.length };
 }

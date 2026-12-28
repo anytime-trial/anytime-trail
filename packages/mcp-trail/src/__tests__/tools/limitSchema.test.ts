@@ -5,14 +5,12 @@
 import { GetBugCausalityInputSchema } from '../../tools/getBugCausality';
 import { GetBugHistoryInputSchema } from '../../tools/getBugHistory';
 import { GetReviewHistoryInputSchema } from '../../tools/getReviewHistory';
-import { ListReviewTargetHintsInputSchema } from '../../tools/listReviewTargetHints';
 import { ListUnaddressedReviewFindingsInputSchema } from '../../tools/listUnaddressedReviewFindings';
 
 const SCHEMAS = {
   get_bug_history: GetBugHistoryInputSchema,
   get_review_history: GetReviewHistoryInputSchema,
   list_unaddressed_review_findings: ListUnaddressedReviewFindingsInputSchema,
-  list_review_target_hints: ListReviewTargetHintsInputSchema,
   get_bug_causality: GetBugCausalityInputSchema,
 };
 

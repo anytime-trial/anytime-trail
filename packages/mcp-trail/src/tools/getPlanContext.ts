@@ -1,6 +1,3 @@
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-
 import { z } from 'zod';
 import { workspacePathParam } from './workspaceParam';
 import { excludeTrustParam } from './trustParam';
@@ -11,6 +8,7 @@ import {
 } from '@anytime-markdown/trail-caravan-book/query';
 import type { PlanContextResult } from '@anytime-markdown/trail-caravan-book/query';
 import { resolveCaravanDbPath, resolveDbPath, resolveWorkspacePath } from '../dbPath';
+import { workspaceFileExists } from '../workspaceFiles';
 
 export const GetPlanContextInputSchema = z.object({
   workspacePath: workspacePathParam,
@@ -26,15 +24,6 @@ export const GetPlanContextInputSchema = z.object({
 });
 
 export type GetPlanContextToolInput = z.infer<typeof GetPlanContextInputSchema>;
-
-/** ワークスペース直下からの相対パスの実在。外へ出るパスは在るとみなさない */
-function workspaceFileExists(workspacePath: string): (relativePath: string) => boolean {
-  const root = path.resolve(workspacePath);
-  return (relativePath) => {
-    const full = path.resolve(root, relativePath);
-    return full.startsWith(root + path.sep) && fs.existsSync(full);
-  };
-}
 
 export async function handleGetPlanContext(input: GetPlanContextToolInput): Promise<PlanContextResult> {
   const memHandle = await openCaravanBookDb(resolveCaravanDbPath({ workspacePath: input.workspacePath }));

@@ -6,11 +6,10 @@ import { GetBugHistoryInputSchema } from '../../tools/getBugHistory';
 import { GetPlanContextInputSchema } from '../../tools/getPlanContext';
 import { GetReviewHistoryInputSchema } from '../../tools/getReviewHistory';
 import { ListRecurringBugsInputSchema } from '../../tools/listRecurringBugs';
-import { ListReviewTargetHintsInputSchema } from '../../tools/listReviewTargetHints';
 import { ListUnaddressedReviewFindingsInputSchema } from '../../tools/listUnaddressedReviewFindings';
 
 /**
- * FR-22（提案 K3）: R2 の 7 本が `exclude_trust` を受け取り、取得関数まで渡すことを固定する。
+ * FR-22（提案 K3）: R2 の 6 本が `exclude_trust` を受け取り、取得関数まで渡すことを固定する。
  * 除外の効き方そのものは trail-caravan-book の trustOnItems.test.ts（AC-10）が確かめる。
  * ここで塞ぐのは配線の抜け（schema にはあるが server.ts の inputSchema に載らない、handler が詰め替えで落とす）。
  */
@@ -21,7 +20,6 @@ const R2_TOOLS = {
   get_review_history: ['getReviewHistory.ts', GetReviewHistoryInputSchema],
   list_unaddressed_review_findings: ['listUnaddressedReviewFindings.ts', ListUnaddressedReviewFindingsInputSchema],
   list_recurring_bugs: ['listRecurringBugs.ts', ListRecurringBugsInputSchema],
-  list_review_target_hints: ['listReviewTargetHints.ts', ListReviewTargetHintsInputSchema],
 } as const;
 
 const SRC_DIR = path.join(__dirname, '..', '..');
@@ -35,7 +33,7 @@ function registrationBlock(name: string): string {
   return serverText.slice(start, next < 0 ? undefined : next);
 }
 
-describe('exclude_trust の配線（R2 の 8 本）', () => {
+describe('exclude_trust の配線（R2 の 6 本）', () => {
   it.each(Object.entries(R2_TOOLS))('%s: schema が区分の配列を受け、未知の区分を拒否する', (_name, [, schema]) => {
     expect(schema.shape.exclude_trust.safeParse(['agent', 'external']).success).toBe(true);
     expect(schema.shape.exclude_trust.safeParse(undefined).success).toBe(true);
@@ -50,6 +48,4 @@ describe('exclude_trust の配線（R2 の 8 本）', () => {
     const text = fs.readFileSync(path.join(SRC_DIR, 'tools', file), 'utf-8');
     expect(/\.\.\.input\b/.test(text) || text.includes('exclude_trust: input.exclude_trust')).toBe(true);
   });
-
-
 });

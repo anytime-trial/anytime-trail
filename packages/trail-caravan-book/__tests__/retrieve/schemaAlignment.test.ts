@@ -8,7 +8,6 @@ import { getPlanContext } from '../../src/retrieve/getPlanContext';
 import { getBugHistory } from '../../src/retrieve/getBugHistory';
 import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
 import { listRecurringBugs } from '../../src/retrieve/listRecurringBugs';
-import { listReviewTargetHints } from '../../src/retrieve/listReviewTargetHints';
 import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
 
 /**
@@ -53,11 +52,6 @@ describe('retrieve クエリとスキーマの整合', () => {
       `SELECT name FROM sqlite_master WHERE name IN ('caravan_entities', 'caravan_edges')`,
     );
     expect(rows[0]?.values ?? []).toEqual([]);
-  });
-
-  it('listReviewTargetHints の全クエリがスキーマに通る', () => {
-    listReviewTargetHints({ db: handle.db, logger });
-    expect(errors).toEqual([]);
   });
 
   it('getBugHistory / listRecurringBugs がスキーマに通る', () => {

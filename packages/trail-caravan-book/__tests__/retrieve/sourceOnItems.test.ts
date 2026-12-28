@@ -12,7 +12,6 @@ import { getBugCausality } from '../../src/retrieve/getBugCausality';
 import { getBugHistory } from '../../src/retrieve/getBugHistory';
 import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
 import { listRecurringBugs } from '../../src/retrieve/listRecurringBugs';
-import { listReviewTargetHints } from '../../src/retrieve/listReviewTargetHints';
 import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
 
 const NOW = new Date().toISOString();
@@ -75,12 +74,6 @@ describe('R2 の各項目に出典がある（AC-09）', () => {
     expect([...group.sources].sort()).toEqual(['commit:sha1', 'commit:sha2']);
     expect(group.sources_omitted).toBeUndefined();
     expect(group.bugs.every((b) => b.source.startsWith('commit:'))).toBe(true);
-  });
-
-  it('list_review_target_hints: 候補に挙げた根拠（直近の regression 修正）を sources に並べる', () => {
-    const hint = listReviewTargetHints({ db: handle.db, logger }).find((h) => h.target_ref === FILE);
-    expect(hint?.reason).toBe('regression fix in last 30 days');
-    expect([...(hint?.sources ?? [])].sort()).toEqual(['commit:sha1', 'commit:sha2']);
   });
 
   it('get_bug_causality: カードは修正コミット', () => {

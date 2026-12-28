@@ -1,4 +1,4 @@
-import { handleListReviewTargetHints } from '../../tools/listReviewTargetHints';
+import { handleGetBugHistory } from '../../tools/getBugHistory';
 
 /**
  * ツール引数の `workspacePath` が DB パス解決まで届くことを固定する。
@@ -18,7 +18,7 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
   noopLogger: { info: () => {}, error: () => {}, warn: () => {} },
   openCaravanBookDb: jest.fn().mockResolvedValue({ db: {}, close: jest.fn() }),
   truncationReasons: jest.requireActual('@anytime-markdown/trail-caravan-book/query').truncationReasons,
-  listReviewTargetHintsPage: jest.fn().mockReturnValue({ items: [], total: 0 }),
+  getBugHistoryPage: jest.fn().mockReturnValue({ items: [], total: 0 }),
 }));
 
 describe('workspacePath の受け渡し', () => {
@@ -26,14 +26,14 @@ describe('workspacePath の受け渡し', () => {
     jest.clearAllMocks();
   });
 
-  test('読み取り系ツール（list_review_target_hints）が workspacePath を解決へ渡す', async () => {
-    await handleListReviewTargetHints({ workspacePath: '/ws/alpha' });
+  test('読み取り系ツール（get_bug_history）が workspacePath を解決へ渡す', async () => {
+    await handleGetBugHistory({ workspacePath: '/ws/alpha' });
 
     expect(mockResolveCaravanDbPath).toHaveBeenCalledWith({ workspacePath: '/ws/alpha' });
   });
 
   test('省略時は undefined を渡し、解決側（resolveWorkspacePath）へ委ねる', async () => {
-    await handleListReviewTargetHints({});
+    await handleGetBugHistory({});
 
     expect(mockResolveCaravanDbPath).toHaveBeenCalledWith({ workspacePath: undefined });
   });

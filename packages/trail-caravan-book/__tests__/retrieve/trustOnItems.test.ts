@@ -12,7 +12,6 @@ import { getBugHistory } from '../../src/retrieve/getBugHistory';
 import { getPlanContext } from '../../src/retrieve/getPlanContext';
 import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
 import { listRecurringBugs } from '../../src/retrieve/listRecurringBugs';
-import { listReviewTargetHints } from '../../src/retrieve/listReviewTargetHints';
 import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
 import { TRUSTS, type Trust } from '../../src/retrieve/trust';
 
@@ -96,7 +95,6 @@ function callAll(exclude: Trust[] | undefined): Record<string, unknown> {
       ...listRecurringBugs({ db, package: 'web-app', logger, exclude_trust: exclude }),
       ...listRecurringBugs({ db, file_path: FILE, logger, exclude_trust: exclude }),
     ],
-    list_review_target_hints: listReviewTargetHints({ db, logger, exclude_trust: exclude }),
     get_bug_causality: getBugCausality(db, { file_path: FILE, exclude_trust: exclude }),
     get_plan_context: getPlanContext(db, { target_paths: [FILE], exclude_trust: exclude }),
   };
@@ -132,7 +130,7 @@ describe('R2 の各項目に信頼区分がある（AC-10 前半）', () => {
     });
     const groups = r['list_recurring_bugs'] as Array<{ grouping: string; trust: Trust }>;
     expect(groups.map((g) => [g.grouping, g.trust])).toEqual([
-      ['package', 'primary'],
+      ['file_path', 'primary'],
       ['file_path', 'primary'],
     ]);
     const history = r['get_bug_history'] as Array<{ trust: Trust }>;

@@ -1,5 +1,9 @@
+import { compareCodeUnits } from '@anytime-markdown/trail-activity/compareCodeUnits';
+
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
+import { packagePathCondition } from './packagePathSql';
+import type { Page } from './page';
 import { capSources, sourceRef, type CappedSources, type SourceRef } from './sourceRef';
 import { isTrustExcluded, type Trust } from './trust';
 
@@ -14,14 +18,122 @@ export type BugFixSummary = {
   trust: Trust;
 };
 
+/** 同じファイルを繰り返し直した修正のまとまり */
 export type RecurringBugGroup = {
-  grouping: 'file_path' | 'package';
+  grouping: 'file_path';
   grouping_value: string;
   bug_count: number;
   bugs: BugFixSummary[];
   /** 信頼区分（FR-22）。まとまりは修正コミットだけで決まるので primary */
   trust: Trust;
 } & CappedSources;
+
+/** total は limit で切る前のまとまりの数 */
+export type RecurringBugsPage = Page<RecurringBugGroup> & {
+  /** レビュー指摘への対処とみなして数えなかった修正コミットの件数 */
+  readonly reviewFixesExcluded: number;
+};
+
+/** まとまりの数と、まとまり内の bugs の既定の上限（FR-21） */
+export const DEFAULT_RECURRING_BUGS_LIMIT = 20;
+
+/**
+ * レビュー指摘への対処か。マージ前の手直しで、利用者に届いた不具合の再発ではない。
+ * 「レビュー」と「指摘」の片方だけでは除かない（指摘を扱う機能そのものの不具合があるため）
+ */
+export function isReviewFixSubject(subject: string): boolean {
+  return /レビュー[^、。]{0,20}指摘|(?:独立|相互|マージ前)レビュー|SonarCloud|review (?:finding|comment|feedback)/i.test(subject);
+}
+
+/** どの修正でも一緒に変わるため、package で引くときに再発の場所とみなさないファイル */
+function isCompanionFile(filePath: string): boolean {
+  const name = filePath.slice(filePath.lastIndexOf('/') + 1);
+  return (
+    /^(?:CHANGELOG|README)\b.*\.md$/i.test(name) ||
+    /^package(?:-lock|\.nls(?:\.[\w-]+)?)?\.json$/.test(name) ||
+    /\.(?:test|spec)\.\w+$/.test(name) ||
+    filePath.includes('/__tests__/')
+  );
+}
+
+interface ListRecurringBugsInput {
+  db: CaravanDbConnection;
+  /** `packages/` 直下のフォルダ名。配下のファイルごとにまとめる */
+  package?: string;
+  file_path?: string;
+  windowDays?: number;
+  minCount?: number;
+  /** まとまりの数と、まとまり内の bugs の上限（既定 20）。bug_count は切る前の件数 */
+  limit?: number;
+  /** 除外する信頼区分（FR-22）。省略時は何も除外しない */
+  exclude_trust?: readonly Trust[];
+  /** 現在は使わない（失敗は投げる）。既存の呼び出し側との互換のため受け取る */
+  logger?: CaravanLogger;
+}
+
+export function listRecurringBugs(input: ListRecurringBugsInput): RecurringBugGroup[] {
+  return listRecurringBugsPage(input).items;
+}
+
+/**
+ * 期間内に minCount 回以上直したファイルを、回数の多い順に返す。package か file_path のどちらかが要る
+ * （両方あれば package を使う）。条件なしは例外にする — 以前は黙って空を返し、「再発なし」と区別できなかった（FR-23）。
+ * SQL 例外も投げる。
+ */
+export function listRecurringBugsPage(input: ListRecurringBugsInput): RecurringBugsPage {
+  const { package: pkg, file_path: filePath } = input;
+  if (pkg == null && filePath == null) {
+    throw new Error('listRecurringBugs requires package or file_path');
+  }
+  // まとまりを構成する修正コミットはすべて primary。primary を除外したら返す項目は無い
+  if (isTrustExcluded('primary', input.exclude_trust)) return { items: [], total: 0, reviewFixesExcluded: 0 };
+
+  const target = pkg == null ? { sql: 'je.value = ?', params: [filePath as string] } : packagePathCondition('je.value', pkg);
+  const rows = input.db.exec(
+    `SELECT DISTINCT b.id, b.commit_sha, b.subject_summary, b.committed_at, je.value
+       FROM caravan_bug_fixes b, json_each(b.affected_file_paths_json) je
+      WHERE ${target.sql}
+        AND b.committed_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-' || ? || ' days')
+      ORDER BY b.committed_at DESC`,
+    [...target.params, input.windowDays ?? 90],
+  );
+
+  const byFile = new Map<string, BugFixSummary[]>();
+  const reviewFixes = new Set<string>();
+  for (const row of rows[0]?.values ?? []) {
+    const file = row[4] as string;
+    if (pkg != null && isCompanionFile(file)) continue;
+    const bug = toBugFixSummary(row);
+    if (isReviewFixSubject(bug.subject)) {
+      reviewFixes.add(bug.bug_fix_id);
+      continue;
+    }
+    const bugs = byFile.get(file);
+    if (bugs) bugs.push(bug);
+    else byFile.set(file, [bug]);
+  }
+
+  const minCount = input.minCount ?? 2;
+  const limit = Math.max(0, Math.floor(input.limit ?? DEFAULT_RECURRING_BUGS_LIMIT));
+  const groups = [...byFile]
+    .filter(([, bugs]) => bugs.length >= minCount)
+    .sort(
+      ([fileA, a], [fileB, b]) =>
+        b.length - a.length || compareCodeUnits(b[0].committed_at, a[0].committed_at) || compareCodeUnits(fileA, fileB),
+    );
+  return {
+    items: groups.slice(0, limit).map(([file, bugs]) => ({
+      grouping: 'file_path',
+      grouping_value: file,
+      bug_count: bugs.length,
+      bugs: bugs.slice(0, limit),
+      trust: 'primary',
+      ...capSources(bugs.map((b) => b.source)),
+    })),
+    total: groups.length,
+    reviewFixesExcluded: reviewFixes.size,
+  };
+}
 
 function toBugFixSummary(row: readonly unknown[]): BugFixSummary {
   return {
@@ -32,99 +144,4 @@ function toBugFixSummary(row: readonly unknown[]): BugFixSummary {
     source: sourceRef('commit', row[1] as string),
     trust: 'primary',
   };
-}
-
-/** bugs の既定の上限（FR-21）。bug_count は上限で切る前の件数を持つ */
-export const DEFAULT_RECURRING_BUGS_LIMIT = 20;
-
-/**
- * グループの出典は構成する修正コミット（新しい順に最大 MAX_SOURCES 件。FR-20）。
- * bugs は新しい順に limit 件で切り、bug_count には切る前の件数を残す（再発の回数は切らない）
- */
-function toGroup(
-  grouping: RecurringBugGroup['grouping'],
-  value: string,
-  bugs: BugFixSummary[],
-  limit: number,
-): RecurringBugGroup {
-  return {
-    grouping,
-    grouping_value: value,
-    bug_count: bugs.length,
-    bugs: bugs.slice(0, limit),
-    trust: 'primary',
-    ...capSources(bugs.map((b) => b.source)),
-  };
-}
-
-interface GroupQuery {
-  readonly db: CaravanDbConnection;
-  readonly windowDays: number;
-  readonly minCount: number;
-  readonly limit: number;
-}
-
-// 各クエリの SQL 例外は投げる。null（該当なし）に畳むと「再発なし」と読まれる（FR-23）
-
-function queryPackageBugs(q: GroupQuery, pkg: string): RecurringBugGroup | null {
-  const rows = q.db.exec(
-    `SELECT id, commit_sha, subject_summary, committed_at
-     FROM caravan_bug_fixes
-     WHERE package = ?
-       AND committed_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-' || ? || ' days')
-     ORDER BY committed_at DESC`,
-    [pkg, q.windowDays],
-  );
-  const bugs = (rows[0]?.values ?? []).map(toBugFixSummary);
-  return bugs.length >= q.minCount ? toGroup('package', pkg, bugs, q.limit) : null;
-}
-
-function queryFilePathBugs(q: GroupQuery, filePath: string): RecurringBugGroup | null {
-  const rows = q.db.exec(
-    `SELECT caravan_bug_fixes.id, commit_sha, subject_summary, committed_at
-     FROM caravan_bug_fixes, json_each(affected_file_paths_json)
-     WHERE json_each.value = ?
-       AND committed_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-' || ? || ' days')
-     ORDER BY committed_at DESC`,
-    [filePath, q.windowDays],
-  );
-  const bugs = (rows[0]?.values ?? []).map(toBugFixSummary);
-  return bugs.length >= q.minCount ? toGroup('file_path', filePath, bugs, q.limit) : null;
-}
-
-/**
- * 再発しているバグのまとまりを返す。package か file_path のどちらかが要る
- * （両方あれば package を使う）。条件なしは例外にする — 以前は黙って空を返し、
- * 「再発なし」と区別できなかった（FR-23）。
- */
-export function listRecurringBugs(input: {
-  db: CaravanDbConnection;
-  package?: string;
-  file_path?: string;
-  windowDays?: number;
-  minCount?: number;
-  /** グループ内の bugs の上限（既定 20）。bug_count は切る前の件数 */
-  limit?: number;
-  /** 除外する信頼区分（FR-22）。省略時は何も除外しない */
-  exclude_trust?: readonly Trust[];
-  /** 現在は使わない（失敗は投げる）。既存の呼び出し側との互換のため受け取る */
-  logger?: CaravanLogger;
-}): RecurringBugGroup[] {
-  const { package: pkg, file_path: filePath } = input;
-  if (pkg == null && filePath == null) {
-    throw new Error('listRecurringBugs requires package or file_path');
-  }
-  // まとまりを構成する修正コミットはすべて primary。primary を除外したら返す項目は無い
-  if (isTrustExcluded('primary', input.exclude_trust)) return [];
-
-  const q: GroupQuery = {
-    db: input.db,
-    windowDays: input.windowDays ?? 90,
-    minCount: input.minCount ?? 2,
-    limit: Math.max(0, Math.floor(input.limit ?? DEFAULT_RECURRING_BUGS_LIMIT)),
-  };
-  let group: RecurringBugGroup | null = null;
-  if (pkg != null) group = queryPackageBugs(q, pkg);
-  else if (filePath != null) group = queryFilePathBugs(q, filePath);
-  return group ? [group] : [];
 }

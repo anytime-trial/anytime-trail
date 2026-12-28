@@ -11,16 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - `cochange_partners` of `get_plan_context` returned deleted files and paths from before a rename. Renames are now followed to the current path, and files that no longer exist are left out and counted in `missing_files_excluded`. Files under the target paths are no longer listed as partners.
 - `recurring_bugs` of `get_plan_context` included bugs that occurred only once. It now returns only groups of 2 or more, and also counts bugs recorded under the path from before a rename.
+- `list_recurring_bugs` returned every fix commit in a package as recurring. It now returns each file fixed two or more times within the window. Commits that only address review findings are not counted and are reported as `review_fixes_excluded` in `meta.incomplete`. `package` is matched as a folder name under `packages/`, and `grouping` is always `file_path`.
+- `list_unaddressed_review_findings` returned findings on files that no longer exist, such as files moved to another repository. They are now left out and counted as `missing_files_excluded` in `meta.incomplete` (pass `include_missing_files` to include them). `handling` tells deferred findings from those with no recorded handling, and `target_repo` is returned.
 
 ### Removed
 
 - Removed `asOf`, `asOfSource`, and the `ingest_error` entry of `incomplete` from the `meta` of `get_bug_history`, `list_recurring_bugs`, `get_bug_causality`, `list_review_target_hints`, `get_review_history`, `list_unaddressed_review_findings`, and `get_plan_context`, because the tables `caravan_pipeline_state` and `caravan_pipeline_runs` were retired. The `meta` of these tools now carries only `incomplete`, and is an empty object when there is nothing to report. The `meta` of the code graph tools is unchanged.
-- Removed the MCP tools `evaluate_approval_policy`, `get_odd_policy`, `record_plan_snapshot`, `verify_plan_snapshot`, `get_threat_framework`, `get_doctrine_agreement`, `list_instruction_judgments`, `evaluate_doctrine_gate`, and `get_acceptance_review`. `odd.json` is no longer read. The plan fingerprint table `caravan_plan_snapshots` is not dropped.
-- Removed the `medium` (code changed in last 7 days) and `low` (no review in last 90 days) candidates from `list_review_target_hints`. `priority` is now always `high`.
+- Removed the MCP tools `evaluate_approval_policy`, `get_odd_policy`, `record_plan_snapshot`, `verify_plan_snapshot`, `get_threat_framework`, `get_doctrine_agreement`, `list_instruction_judgments`, `evaluate_doctrine_gate`, `get_acceptance_review`, and `list_review_target_hints`. `odd.json` is no longer read. The plan fingerprint table `caravan_plan_snapshots` is not dropped.
 - Removed the `detect_drift` and `explain_drift` tools, as drift detection was discontinued.
 - Removed the `list_boundary_drift` tool, as boundary drift detection was discontinued.
 - Removed the `get_important_files` tool, as the analysis results it read were discontinued.
-- Removed candidates based on unaddressed review findings from `list_review_target_hints`. It returns only files touched by regression fixes in the last 30 days.
 - Removed the `check_alignment` tool (spec alignment check).
 - Removed `episodes` from the `search_caravan_book` response and `root_cause_episode` from `get_bug_causality`. Both were always empty after conversation ingestion was removed.
 - Dropped vector search and the `OLLAMA_BASE_URL` variable from `search_caravan_book`, which is now keyword search only.
