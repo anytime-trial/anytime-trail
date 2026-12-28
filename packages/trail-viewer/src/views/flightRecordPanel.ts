@@ -119,8 +119,8 @@ function ensureStyle(doc: Document, tokens: TrailThemeTokens): void {
   display: flex; flex-direction: column; gap: 12px; padding: 12px; color: ${c.textPrimary};
   flex: 1 1 auto; min-height: 0; box-sizing: border-box; overflow: hidden;
 }
-/* ワークスペース選択。サブタブの上に置き、4 タブすべての絞り込みを兼ねる（1 つの選択が
-   一覧・バグ・指摘・乖離のどれにも同じように効くことを、位置で示す）。 */
+/* ワークスペース選択。サブタブの上に置き、3 タブすべての絞り込みを兼ねる（1 つの選択が
+   一覧・バグ・指摘のどれにも同じように効くことを、位置で示す）。 */
 [data-am-flight-scope] {
   display: flex; align-items: center; gap: 8px; font-size: 12px; color: ${c.textSecondary};
 }
@@ -499,7 +499,7 @@ export function mountFlightRecordPanel(
   let workspaceOptionsKey = workspaceOptionsKeyOf(workspaceOptions());
   scopeBar.querySelector<HTMLElement>('[data-am-flight-scope-select]')?.appendChild(workspaceSelect.el);
 
-  /** 選択の変更を 4 タブすべてへ流す（指示一覧・指摘はサーバー側で絞り、残り 2 つは props 経由）。 */
+  /** 選択の変更を 3 タブすべてへ流す（指示一覧・指摘はサーバー側で絞り、バグは props 経由）。 */
   function applyWorkspace(): void {
     applyFilter();
     void props.findingStore.setWorkspace(workspaceFilter);

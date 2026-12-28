@@ -22,7 +22,7 @@
 - `list_review_target_hints` の候補から「直近 7 日に変更」「90 日レビューなし」「未解決のレビュー指摘」を削除しました。直近 30 日の回帰修正が触ったファイルだけを返します。
 - 上の取り込みが残したデータ（`caravan_code_facts` テーブル、関数のノード、関係）を削除しました。**この版で最初にデータベースを開いたときに消えます。元に戻せません。**
 - `caravan-book.db` の、書き込まれなくなったテーブル（会話エピソード、レビューの実行、辺の無効化、設計書）を削除しました。**この版で最初にデータベースを開いたときに、残っている行ごと消えます。元に戻せません。** 過去の会話の抜粋が必要なら、先に `caravan-book.db` を退避してください。会話から作られたエンティティも消したい場合は、更新前に `purge-llm-generated --apply` を実行してください。更新後は由来を判別できません。
-- ドリフト検出を廃止しました。対処済みの古いレビュー指摘を未解決として出し続けていたためです。「フライトレコード」の Drift タブ、Bug Fixed タブの「繰り返しバグ」、MCP ツール `detect_drift` と `explain_drift`、API `/api/caravan/drift/*` と `/api/caravan/bugs/recurring`、解析処理 `DriftCaravanAnalyzer` を削除しました。`list_review_target_hints` は、未対処のレビュー指摘を根拠にした候補を返さなくなります。**検出の記録（`caravan_drift_events`）は、この版で最初にデータベースを開いたときに消えます。元に戻せません。** レビュー指摘とバグ修正の記録、パッケージ境界の警告（`list_boundary_drift`）は残ります。
+- ドリフト検出を廃止しました。対処済みの古いレビュー指摘を未解決として出し続けていたためです。「フライトレコード」の Drift タブ、Bug Fixed タブの「繰り返しバグ」、MCP ツール `detect_drift` と `explain_drift`、API `/api/caravan/drift/*` と `/api/caravan/bugs/recurring`、解析処理 `DriftCaravanAnalyzer` を削除しました。**検出の記録（`caravan_drift_events`）は、この版で最初にデータベースを開いたときに消えます。元に戻せません。** 以前の版で手で付けた解決のメモも消えます。残したい場合は、更新の前に `caravan-book.db` をコピーしてください。レビュー指摘とバグ修正の記録、パッケージ境界の警告（`list_boundary_drift`）は残ります。
 - `log.md` の `drift 解決` は、判断の記録としてだけ取り込みます。
 - 同梱スキル `anytime-dev-retro`: ドリフトの集計と、それを使った提案の条件を削除しました。
 

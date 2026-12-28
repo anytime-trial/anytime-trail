@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Removed
 
 - Removed the `medium` (code changed in last 7 days) and `low` (no review in last 90 days) candidates from `list_review_target_hints`. `priority` is now always `high`.
-- Removed import and call rows from the code evidence in `explain_drift`. It returns only the value stored in the event.
+- Removed the `detect_drift` and `explain_drift` tools, as drift detection was discontinued.
+- Removed candidates based on unaddressed review findings from `list_review_target_hints`. It returns only files touched by regression fixes in the last 30 days.
 - Removed the `check_alignment` tool (spec alignment check).
 - Removed `episodes` from the `search_caravan_book` response and `root_cause_episode` from `get_bug_causality`. Both were always empty after conversation ingestion was removed.
 - Dropped vector search and the `OLLAMA_BASE_URL` variable from `search_caravan_book`, which is now keyword search only.

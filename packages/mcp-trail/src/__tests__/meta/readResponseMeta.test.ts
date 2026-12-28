@@ -86,6 +86,17 @@ describe('readResponseMeta: R2（取込の時点）', () => {
     ]);
   });
 
+  it('list_review_target_hints は修正コミットだけを読むので、レビュー取込の停止と時点に影響されない', async () => {
+    writeActivityDb();
+    writeCaravanDb([
+      ['bug_history_incremental', 'idle', '2026-11-29T09:12:18.000Z', ''],
+      ['review_incremental', 'quarantine', '2026-11-01T00:00:00.000Z', 'bad review'],
+      ['review_session_incremental', 'error', '2026-11-02T00:00:00.000Z', 'parse failed'],
+    ]);
+    const meta = await readResponseMeta('list_review_target_hints', { workspacePath: ws });
+    expect(meta).toEqual({ asOf: '2026-11-29T09:12:18.000Z', asOfSource: 'bug_history_incremental' });
+  });
+
   it('依存スコープに時点が 1 つも無ければ asOf: null と理由を返す', async () => {
     writeActivityDb();
     writeCaravanDb([['review_incremental', 'idle', '', '']]);

@@ -65,5 +65,3 @@ export { packagePathCondition } from '../retrieve/packagePathSql';
 export type { ReviewHistoryEntry, ReviewFindingSummary } from '../retrieve/getReviewHistory';
 export { listReviewTargetHints, listReviewTargetHintsPage } from '../retrieve/listReviewTargetHints';
 export type { ReviewTargetHint } from '../retrieve/listReviewTargetHints';
-
-// ドリフト

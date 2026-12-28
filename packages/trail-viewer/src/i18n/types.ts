@@ -562,7 +562,7 @@ export interface TrailI18n {
   'flightRecord.filter.since': string;
   'flightRecord.filter.until': string;
   'flightRecord.filter.tag': string;
-  /** サブタブ上のワークスペース選択（4 タブ共通の絞り込み）。 */
+  /** サブタブ上のワークスペース選択（3 タブ共通の絞り込み）。 */
   'flightRecord.filter.workspace': string;
   'flightRecord.filter.workspaceAll': string;
   'flightRecord.filter.workspacePartial': string;

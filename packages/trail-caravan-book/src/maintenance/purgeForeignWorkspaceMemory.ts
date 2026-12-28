@@ -27,8 +27,8 @@ export interface ForeignWorkspaceMemoryCounts {
   /** 上記エンティティを端点に持っていたエッジ（`addresses` / `precedes` / `flagged` 等）。 */
   reviewEdges: number;
   /**
-   * owner を失っているが、まだbug_fixes
-   * から参照されているため**残した** Review / ReviewFinding エンティティ。
+   * owner を失っているが、まだ bug_fixes から
+   * 参照されているため**残した** Review / ReviewFinding エンティティ。
    * これらの FK は ON DELETE 指定を持たないので、消すと参照側が壊れる。
    */
   retainedReviewEntities: number;
