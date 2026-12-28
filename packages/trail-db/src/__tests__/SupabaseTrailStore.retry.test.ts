@@ -236,8 +236,7 @@ describe('SupabaseTrailStore の洗い替えクリア', () => {
 
     await expect(store.unsafeClearAll()).resolves.toBeUndefined();
     expect(calls.map((c) => [c.table, c.filter])).toEqual([
-      ['trail_release_files', 'release_id >= 0'],
-      ['trail_release_files', 'release_id >= 0'],
+      ['trail_release_features', 'release_id >= 0'],
       ['trail_release_features', 'release_id >= 0'],
       ['trail_daily_counts', 'date >= 0000-01-01'],
     ]);

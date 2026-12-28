@@ -1,4 +1,4 @@
-import type { SessionRow, MessageRow, SessionCommitRow, ReleaseFileRow, ReleaseRow } from './TrailDatabase';
+import type { SessionRow, MessageRow, SessionCommitRow, ReleaseRow } from './TrailDatabase';
 
 export interface IRemoteTrailStore {
   connect(): Promise<void>;
@@ -37,7 +37,6 @@ export interface IRemoteTrailStore {
    * 重い release graph を先に消してから親を消す。
    */
   unsafePruneReleases(keepReleaseIds: ReadonlySet<number>): Promise<void>;
-  upsertReleaseFiles(rows: readonly ReleaseFileRow[]): Promise<void>;
   upsertSessionCosts(sessionId: string, costs: readonly {
     model: string;
     input_tokens: number;

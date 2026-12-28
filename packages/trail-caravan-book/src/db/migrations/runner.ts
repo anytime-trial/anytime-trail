@@ -94,6 +94,8 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 57, file: '057_drop_flight_reviews.sql' },
   // 23〜55 が触るノード・辺・全文索引を消すので、どれより後に置く
   { version: 58, apply: applyDestructiveDropKnowledgeGraph },
+  // 41・54・58 が行を消す caravan_failed_items を表ごと消すので、どれより後に置く
+  { version: 59, file: '059_drop_point_resolutions_failed_items.sql' },
 ]
 // 未登録の migration（ファイルはあるが、まだ MIGRATIONS に入れない）:
 //   44: 044_purge_legacy_judgment_records.ts の applyDestructivePurgeLegacyJudgmentRecords（MCP が書いた

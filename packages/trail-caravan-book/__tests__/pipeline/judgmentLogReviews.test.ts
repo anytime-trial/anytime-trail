@@ -85,7 +85,6 @@ it('レビュー対処の番号が、同じ log.md の指摘を対処済みに�
   expect(query(`SELECT addressed_signals_json, addressed_source_path FROM caravan_review_findings WHERE finding_index = 5`)).toEqual([
     ['["judgment_log"]', file],
   ]);
-  expect(query(`SELECT COUNT(*) FROM caravan_failed_items`)).toEqual([[0]]);
 });
 
 it('直した・却下した指摘は未対処の一覧に出ず、残りは出る', async () => {

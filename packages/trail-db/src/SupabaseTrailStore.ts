@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { SessionRow, MessageRow, SessionCommitRow, ReleaseFileRow, ReleaseRow } from './TrailDatabase';
+import type { SessionRow, MessageRow, SessionCommitRow, ReleaseRow } from './TrailDatabase';
 import type { IRemoteTrailStore } from './IRemoteTrailStore';
 import { type DbLogger, noopDbLogger } from './DbLogger';
 import { isRetryableRemoteError, isStatementTimeout, summarizeRemoteError, type RemoteErrorLike } from './remoteRetry';
@@ -147,7 +147,6 @@ export class SupabaseTrailStore implements IRemoteTrailStore {
     // 行の軽い files / features は従来どおり洗い替える (coverage / code graphs は各同期ステップで洗い替える)。
     await this.deleteAllPaged('trail_messages', 'uuid');
     await this.deleteAllPaged('trail_sessions', 'id');
-    await this.unsafeDeleteAllRows('trail_release_files', 'release_id', 0);
     await this.unsafeDeleteAllRows('trail_release_features', 'release_id', 0);
     await this.unsafeDeleteAllRows('trail_daily_counts', 'date', '0000-01-01');
   }
@@ -496,24 +495,6 @@ export class SupabaseTrailStore implements IRemoteTrailStore {
     await this.runWithRetry('upsert trail_releases', () =>
       this.ensureClient().from('trail_releases').upsert(mapped, { onConflict: 'release_id' }),
     );
-  }
-
-  async upsertReleaseFiles(rows: readonly ReleaseFileRow[]): Promise<void> {
-    if (rows.length === 0) return;
-    const { failed } = await this.upsertChunked(
-      'upsert activity_release_files',
-      'trail_release_files',
-      rows,
-      (r) => ({
-        release_id: r.release_id ?? 0,
-        file_path: r.file_path,
-        lines_added: r.lines_added,
-        lines_deleted: r.lines_deleted,
-        change_type: r.change_type,
-      }),
-      { onConflict: 'release_id,file_path' },
-    );
-    SupabaseTrailStore.throwIfAnyFailed('activity_release_files', failed, rows.length);
   }
 
   /**

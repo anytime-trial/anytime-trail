@@ -251,16 +251,6 @@ export const CREATE_RELEASES = `CREATE TABLE IF NOT EXISTS activity_releases (
   UNIQUE (repo_id, tag)
 ) STRICT`;
 
-export const CREATE_RELEASE_FILES = `CREATE TABLE IF NOT EXISTS activity_release_files (
-  release_id INTEGER NOT NULL REFERENCES activity_releases(release_id) ON DELETE CASCADE,
-  file_path TEXT NOT NULL,
-  lines_added INTEGER NOT NULL DEFAULT 0,
-  lines_deleted INTEGER NOT NULL DEFAULT 0,
-  change_type TEXT NOT NULL DEFAULT 'modified'
-    CHECK (change_type IN ('added', 'modified', 'deleted', 'renamed', 'copied')),
-  PRIMARY KEY (release_id, file_path)
-) STRICT`;
-
 export const CREATE_RELEASE_COVERAGE = `CREATE TABLE IF NOT EXISTS activity_release_coverage (
   release_id         INTEGER NOT NULL REFERENCES activity_releases(release_id) ON DELETE CASCADE,
   package            TEXT    NOT NULL,
@@ -585,21 +575,6 @@ export const ALTER_DOCTRINE_JUDGMENTS_ADD_UNDERSPECIFIED_POINTS = `ALTER TABLE c
 export const CREATE_DOCTRINE_JUDGMENT_INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_doctrine_judgments_judged_at ON caravan_doctrine_judgments(judged_at)`,
 ];
-
-// DCT-19: 未確定論点の解消記録（1 行 = 1 論点への人の回答）。申告列
-// (underspecified_points_json) は解消後も書き換えず、解消はこのテーブルへの加算のみで
-// 表現する（ラチェット維持・監査可能性）。point_text は申告配列の要素と逐語一致で突合する。
-// answer_text の空文字を CHECK で拒否するのは、回答の無い「解消」がラチェットの実質的な
-// 迂回になるため（coverage-gate 仕様 §9.2）。
-export const CREATE_DOCTRINE_POINT_RESOLUTIONS = `CREATE TABLE IF NOT EXISTS caravan_doctrine_point_resolutions (
-  id INTEGER PRIMARY KEY,
-  judgment_id INTEGER NOT NULL REFERENCES caravan_doctrine_judgments(id) ON DELETE CASCADE,
-  point_text TEXT NOT NULL CHECK (length(point_text) > 0),
-  answer_text TEXT NOT NULL CHECK (length(answer_text) > 0),
-  resolved_at TEXT NOT NULL CHECK (resolved_at GLOB ${TS_GLOB_MS} OR resolved_at GLOB ${TS_GLOB_NO_MS}),
-  ${JUDGMENT_LOG_SOURCE_PATH_COLUMN},
-  UNIQUE (judgment_id, point_text)
-) STRICT`;
 
 // 「指示（instruction）」の台帳と、指示 : セッションの対応。
 //

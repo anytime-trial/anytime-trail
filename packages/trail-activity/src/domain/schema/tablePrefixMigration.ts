@@ -41,7 +41,7 @@ export const ACTIVITY_TABLE_RENAMES: readonly TableRename[] = withPrefix('activi
   'release_code_graph_communities',
   'release_code_graphs',
   'release_coverage',
-  'release_files',
+  // release_files は対象外: 2026-12-28 に廃止した（RETIRED_ACTIVITY_TABLES が新旧の名前とも DROP する）。
   'release_graphs',
   'releases',
   'repos',

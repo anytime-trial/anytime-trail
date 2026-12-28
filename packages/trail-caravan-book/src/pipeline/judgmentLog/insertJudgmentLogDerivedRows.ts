@@ -11,7 +11,7 @@ import { resolveJudgmentLogCitations } from '../../ingest/judgment-log/resolveJu
 import type { CaravanLogger } from '../../logger';
 import { upsertReviews } from './upsertReviews';
 
-/** 導出の途中で見つかった、取り込めなかった参照（caravan_failed_items へ積む）。 */
+/** 導出の途中で見つかった、取り込めなかった参照（取り込みのログに警告として出す）。 */
 export interface DerivationIssue {
   readonly lineNo: number;
   readonly reason:
@@ -65,8 +65,7 @@ export function insertJudgmentLogDerivedRows(ctx: InsertContext, d: JudgmentLogD
     if (need('caravan_instruction_sessions', d.sessions.length)) insertSessions(ctx, d, issues);
   }
   if (d.judgments.length > 0 && need('caravan_doctrine_judgments', 1)) {
-    const withPoints = ctx.tables.has('caravan_doctrine_point_resolutions');
-    for (const j of d.judgments) insertJudgment(ctx, d.taskId, j, withPoints, issues);
+    for (const j of d.judgments) insertJudgment(ctx, d.taskId, j, issues);
   }
   upsertReviews(ctx, d.taskId, d.reviews);
   for (const r of d.reviewAddresses) applyReviewAddress(ctx, r, issues);
@@ -157,7 +156,6 @@ function insertJudgment(
   ctx: InsertContext,
   taskId: string,
   j: DerivedJudgment,
-  withPoints: boolean,
   issues: DerivationIssue[],
 ): void {
   const citations = resolveJudgmentLogCitations(j.citations, ctx.readDoc);
@@ -200,23 +198,6 @@ function insertJudgment(
   );
   if (changes(ctx.db) === 0) {
     issues.push(ownedByOther(j.lineNo, `承認「${j.subject}」（セッション ${j.sessionId}）`));
-    return;
-  }
-  if (!withPoints) return;
-  const row = ctx.db.exec(`SELECT id FROM caravan_doctrine_judgments WHERE session_id = ? AND subject = ?`, [
-    j.sessionId,
-    j.subject,
-  ])[0]?.values?.[0];
-  const judgmentId = Number(row?.[0]);
-  // 引き取った MCP 由来の行に付いていた回答は、log.md の回答で置き換える
-  ctx.db.run(`DELETE FROM caravan_doctrine_point_resolutions WHERE judgment_id = ? AND source_path IS NULL`, [judgmentId]);
-  for (const p of j.points) {
-    if (p.answer === null || p.answeredAt === null) continue;
-    ctx.db.run(
-      `INSERT INTO caravan_doctrine_point_resolutions (judgment_id, point_text, answer_text, resolved_at, source_path)
-       VALUES (?, ?, ?, ?, ?)`,
-      [judgmentId, p.point, p.answer, p.answeredAt, ctx.sourcePath],
-    );
   }
 }
 

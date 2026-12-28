@@ -1,6 +1,5 @@
 import {
   CREATE_DOCTRINE_JUDGMENTS,
-  CREATE_DOCTRINE_POINT_RESOLUTIONS,
   CREATE_INSTRUCTION_SESSIONS,
   CREATE_INSTRUCTIONS,
 } from '@anytime-markdown/trail-activity';
@@ -100,6 +99,7 @@ describe('ensureJudgmentLogSourceColumns: 他所が作るテーブル', () => {
       db.run(`CREATE TABLE caravan_instructions (id TEXT PRIMARY KEY) STRICT`);
       db.run(`CREATE TABLE caravan_instruction_sessions (session_id TEXT PRIMARY KEY) STRICT`);
       db.run(`CREATE TABLE caravan_doctrine_judgments (id INTEGER PRIMARY KEY) STRICT`);
+      // 059 で廃止した表。059 より前の DB に残るぶんを 044 が出所の列で消すので、列は足す
       db.run(`CREATE TABLE caravan_doctrine_point_resolutions (id INTEGER PRIMARY KEY) STRICT`);
       ensureJudgmentLogSourceColumns(db);
       ensureJudgmentLogSourceColumns(db);
@@ -124,13 +124,11 @@ describe('ensureJudgmentLogSourceColumns: 他所が作るテーブル', () => {
         CREATE_INSTRUCTIONS,
         CREATE_INSTRUCTION_SESSIONS,
         CREATE_DOCTRINE_JUDGMENTS,
-        CREATE_DOCTRINE_POINT_RESOLUTIONS,
       ]) {
         db.run(ddl);
       }
       runMigrations(db);
       expect(columns(db, 'caravan_instructions')).toContain('source_path');
-      expect(columns(db, 'caravan_doctrine_point_resolutions')).toContain('source_path');
       expect(() =>
         db.run(
           `INSERT INTO caravan_instructions (id, origin_session_id, started_at, created_at, updated_at, source_path)

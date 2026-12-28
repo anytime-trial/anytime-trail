@@ -29,7 +29,6 @@ export const CREATE_INDEXES = [
 export const CREATE_RELEASE_INDEXES = [
   'CREATE INDEX IF NOT EXISTS idx_releases_released_at ON activity_releases(released_at)',
   // Phase B-2b-iii flip: 子テーブルの FK 列は release_id へ移行。命名は新 FK 列に合わせる。
-  'CREATE INDEX IF NOT EXISTS idx_release_files_release_id ON activity_release_files(release_id)',
   'CREATE INDEX IF NOT EXISTS idx_release_coverage_release_id ON activity_release_coverage(release_id)',
   'CREATE INDEX IF NOT EXISTS idx_release_code_graphs_release_id ON activity_release_code_graphs(release_id)',
   'CREATE INDEX IF NOT EXISTS idx_release_code_graph_communities_release_id ON activity_release_code_graph_communities(release_id)',

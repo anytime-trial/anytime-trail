@@ -61,8 +61,6 @@ export type DerivedDecision =
 export interface DerivedPoint {
   readonly point: string;
   readonly answer: string | null;
-  /** 回答が最初に書かれたブロックの時刻。回答が無ければ null */
-  readonly answeredAt: string | null;
 }
 
 export interface DerivedJudgment {
@@ -167,7 +165,7 @@ export function deriveJudgmentLog(
 interface JudgmentDraft {
   latest: { readonly block: JudgmentLogBlock; readonly entry: JudgmentLogEntry; readonly detail: ApprovalDetail };
   /** 論点の和集合。挿入順を保つ */
-  readonly points: Map<string, { answer: string | null; answeredAt: string | null }>;
+  readonly points: Map<string, { answer: string | null }>;
 }
 
 type FindingDraft = { -readonly [K in keyof DerivedFinding]: DerivedFinding[K] };
@@ -332,15 +330,14 @@ class DerivationAccumulator {
 
   private addApproval(block: JudgmentLogBlock, entry: JudgmentLogEntry, detail: ApprovalDetail): void {
     const draft = this.judgments.get(detail.subject);
-    const points = draft?.points ?? new Map<string, { answer: string | null; answeredAt: string | null }>();
+    const points = draft?.points ?? new Map<string, { answer: string | null }>();
     for (const p of detail.points) {
       const known = points.get(p.point);
       if (known === undefined) {
-        points.set(p.point, { answer: p.answer, answeredAt: p.answer === null ? null : block.headingAt });
+        points.set(p.point, { answer: p.answer });
       } else if (p.answer !== null && p.answer !== known.answer) {
         // 回答の書き直しは後が勝つ。回答の無い再掲は既存の回答を消さない
         known.answer = p.answer;
-        known.answeredAt ??= block.headingAt;
       }
     }
     this.judgments.set(detail.subject, { latest: { block, entry, detail }, points });
@@ -372,7 +369,7 @@ class DerivationAccumulator {
  */
 function finishJudgment(draft: JudgmentDraft, warnings: JudgmentLogWarning[]): DerivedJudgment {
   const { block, entry, detail } = draft.latest;
-  const points = [...draft.points.entries()].map(([point, v]) => ({ point, answer: v.answer, answeredAt: v.answeredAt }));
+  const points = [...draft.points.entries()].map(([point, v]) => ({ point, answer: v.answer }));
   let decision = toDecision(detail, block.headingAt);
   if (decision.kind === 'delegated' && hasUnansweredPoint(points)) {
     decision = { kind: 'invalid_delegation' };

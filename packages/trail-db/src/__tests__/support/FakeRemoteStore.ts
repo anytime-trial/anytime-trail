@@ -101,7 +101,6 @@ export class FakeRemoteStore implements IRemoteTrailStore {
       }
     });
   }
-  async upsertReleaseFiles(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
   async upsertSessionCosts(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
 
   async upsertAllSessionCosts(rows: readonly SessionCostRow[]): Promise<void> {

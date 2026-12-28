@@ -39,7 +39,6 @@ import {
   CREATE_RELEASE_CODE_GRAPHS,
   CREATE_RELEASE_COVERAGE,
   REDUNDANT_INDEXES,
-  CREATE_RELEASE_FILES,
   CREATE_RELEASE_GRAPHS,
   CREATE_RELEASE_INDEXES,
   CREATE_RELEASES,
@@ -81,7 +80,6 @@ import {
   type MessageCommitInput,
   type PricingSource,
   type ReleaseCoverageRow,
-  type ReleaseFileRow,
   type ReleaseRow,
   type SessionFileRow,
   type SubagentTypeFileRow,
@@ -199,7 +197,7 @@ import { JsonlSessionReader } from './JsonlSessionReader';
 import type { RawLine } from './rawLine';
 import { CLAUDE_SESSION_ID_PATTERN, collectClaudeCodeSessionDirs, type ImportAllSessionDir } from './sessionDirs';
 import { buildMessageInsertParams, extractAgentInfo, extractSessionMetaFromLines, parseJsonlLines, readSubagentMeta, type SessionRowMeta, toResponseUsageRow } from './sessionImport';
-export type { ReleaseCoverageRow, ReleaseFileRow, ReleaseRow } from '@anytime-markdown/trail-activity';
+export type { ReleaseCoverageRow, ReleaseRow } from '@anytime-markdown/trail-activity';
 
 declare const __non_webpack_require__: (id: string) => unknown;
 
@@ -285,7 +283,6 @@ function columnExists(db: Database, table: string, column: string): boolean {
 // migrateReleasesFlip の 12-step 再構築で `<table>__new` を作る際に使う。
 const RELEASE_CHILD_DDL: Readonly<Record<string, string>> = {
   activity_release_graphs: CREATE_RELEASE_GRAPHS,
-  activity_release_files: CREATE_RELEASE_FILES,
   activity_release_coverage: CREATE_RELEASE_COVERAGE,
   activity_release_code_graphs: CREATE_RELEASE_CODE_GRAPHS,
   activity_release_code_graph_communities: CREATE_RELEASE_CODE_GRAPH_COMMUNITIES,
@@ -1802,7 +1799,6 @@ export class TrailDatabase {
   // activity_release_graphs / activity_release_code_graphs は旧 PK が tag / release_tag だった。
   private static readonly RELEASE_CHILD_FLIP: ReadonlyArray<{ table: string; oldTagCol: string }> = [
     { table: 'activity_release_graphs', oldTagCol: 'tag' },
-    { table: 'activity_release_files', oldTagCol: 'release_tag' },
     { table: 'activity_release_coverage', oldTagCol: 'release_tag' },
     { table: 'activity_release_code_graphs', oldTagCol: 'release_tag' },
     { table: 'activity_release_code_graph_communities', oldTagCol: 'release_tag' },
@@ -2902,7 +2898,6 @@ export class TrailDatabase {
   // release 子テーブルと、releases へ JOIN する際の tag 列名 (activity_release_graphs のみ tag)。
   private static readonly RELEASE_CHILD_TABLES: ReadonlyArray<{ table: string; tagCol: string }> = [
     { table: 'activity_release_graphs', tagCol: 'tag' },
-    { table: 'activity_release_files', tagCol: 'release_tag' },
     { table: 'activity_release_coverage', tagCol: 'release_tag' },
     { table: 'activity_release_code_graphs', tagCol: 'release_tag' },
     { table: 'activity_release_code_graph_communities', tagCol: 'release_tag' },
@@ -3091,7 +3086,6 @@ export class TrailDatabase {
     // 新規 DB / 撤去済 DB では no-op。
     this.migrateDropReleaseSubtreeRepoName(db);
     db.run(CREATE_RELEASES);
-    db.run(CREATE_RELEASE_FILES);
     db.run(CREATE_RELEASE_COVERAGE);
     db.run(CREATE_CURRENT_COVERAGE);
     for (const idx of CREATE_CURRENT_COVERAGE_INDEXES) {
@@ -9380,31 +9374,11 @@ export class TrailDatabase {
   //  Releases
   // -------------------------------------------------------------------------
 
-  private insertReleaseFiles(
-    db: Database,
-    git: ExecFileGitService,
-    prevTag: string,
-    tag: string,
-    relId: number,
-  ): void {
-    const fileStats = git.getFileStatsByRange(prevTag, tag);
-    for (const f of fileStats) {
-      try {
-        db.run(
-          `INSERT OR IGNORE INTO activity_release_files (release_id, file_path, lines_added, lines_deleted, change_type)
-           VALUES (?, ?, ?, ?, ?)`,
-          [relId, f.filePath, f.linesAdded, f.linesDeleted, f.changeType],
-        );
-      } catch { /* ignore */ }
-    }
-  }
-
   private backfillExistingRelease(
     db: Database,
     git: ExecFileGitService,
     relId: number,
     tag: string,
-    prevTag: string | null,
   ): boolean {
     let updated = false;
     const totalLinesResult = db.exec('SELECT total_lines FROM activity_releases WHERE release_id = ?', [relId]);
@@ -9418,14 +9392,6 @@ export class TrailDatabase {
         } catch {
           // ignore backfill failures
         }
-      }
-    }
-    if (prevTag) {
-      const filesExist = db.exec('SELECT COUNT(*) FROM activity_release_files WHERE release_id = ?', [relId]);
-      if ((filesExist[0]?.values?.[0]?.[0] as number) <= 0) {
-        const fileStats = git.getFileStatsByRange(prevTag, tag);
-        this.insertReleaseFiles(db, git, prevTag, tag, relId);
-        if (fileStats.length > 0) updated = true;
       }
     }
     return updated;
@@ -9476,11 +9442,6 @@ export class TrailDatabase {
         JSON.stringify(release.affectedPackages), release.durationDays,
       ],
     );
-
-    const newRelId = this.releaseIdForTag(db, release.tag);
-    if (prevTag && newRelId != null) {
-      this.insertReleaseFiles(db, git, prevTag, tag, newRelId);
-    }
   }
 
   resolveReleases(gitRoot: string): number {
@@ -9500,8 +9461,8 @@ export class TrailDatabase {
       const existingRes = db.exec('SELECT release_id FROM activity_releases WHERE tag = ? LIMIT 1', [tag]);
       const existingReleaseId = existingRes[0]?.values?.[0]?.[0];
       if (existingReleaseId != null) {
-        // Release exists — backfill activity_release_files/total_lines if missing
-        const updated = this.backfillExistingRelease(db, git, Number(existingReleaseId), tag, prevTag);
+        // Release exists — backfill total_lines if missing
+        const updated = this.backfillExistingRelease(db, git, Number(existingReleaseId), tag);
         if (updated) count++;
         continue;
       }
@@ -9853,28 +9814,6 @@ export class TrailDatabase {
     );
     if (!res[0]) return [];
     return res[0].values.map((row) => ({ tag: row[0] as string, released_at: row[1] as string }));
-  }
-
-  getReleaseFiles(releaseTag: string): ReleaseFileRow[] {
-    const db = this.ensureDb();
-    const releaseId = this.releaseIdForTag(db, releaseTag);
-    if (releaseId == null) return [];
-    // flip 後 activity_release_files は release_id FK。外部 I/F は release_tag を期待するため
-    // パラメータ tag をそのまま row に詰め直す (data 列のみ DB から取得)。
-    const result = db.exec(
-      `SELECT file_path, lines_added, lines_deleted, change_type
-         FROM activity_release_files WHERE release_id = ?`,
-      [releaseId],
-    );
-    if (!result[0]?.values) return [];
-    return result[0].values.map((row) => ({
-      release_tag: releaseTag,
-      release_id: releaseId,
-      file_path: asText(row[0] ?? ''),
-      lines_added: Number(row[1] ?? 0),
-      lines_deleted: Number(row[2] ?? 0),
-      change_type: asText(row[3] ?? 'modified'),
-    }));
   }
 
   getCoverageByTag(releaseTag: string): ReleaseCoverageRow[] {

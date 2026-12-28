@@ -9,12 +9,8 @@ import { ensureJudgmentMaterialsColumns } from '../db/migrations/046_judgment_ma
 import { deriveJudgmentLog, parseTaskIndex } from '../ingest/judgment-log/deriveJudgmentLog';
 import { parseJudgmentLog } from '../ingest/judgment-log/parseJudgmentLog';
 import { isRecordableJudgmentLogWarning, type JudgmentLogWarning } from '../ingest/judgment-log/types';
-import { type CaravanLogger,noopLogger } from '../logger';
-import {
-  clearJudgmentLogDerivedRows,
-  existingTables,
-  JUDGMENT_LOG_FAILED_SCOPE,
-} from './judgmentLog/clearJudgmentLogDerivedRows';
+import { type CaravanLogger, noopLogger, warnOrInfo } from '../logger';
+import { clearJudgmentLogDerivedRows, existingTables } from './judgmentLog/clearJudgmentLogDerivedRows';
 import { ensureJudgmentLogTargetTables } from './judgmentLog/ensureJudgmentLogTargetTables';
 import { type DerivationIssue,insertJudgmentLogDerivedRows } from './judgmentLog/insertJudgmentLogDerivedRows';
 import { deleteReviewsOfSource } from './judgmentLog/upsertReviews';
@@ -50,7 +46,7 @@ export interface JudgmentLogIncrementalResult {
   files_removed: number;
   items_failed: number;
   entries_inserted: number;
-  /** caravan_failed_items へ積んだ警告の数（書式外の行・欠けた代行・見つからない参照） */
+  /** 取り込みのログに出した警告の数（書式外の行・欠けた代行・見つからない参照）。読み直したファイルの分だけを数える */
   warnings: number;
   duration_ms: number;
 }
@@ -108,7 +104,7 @@ export function runJudgmentLogIncremental(input: RunJudgmentLogIncrementalInput)
       for (const file of files) {
         processFile({ db, file, index, states, input, readDoc, now: now(), logger, totals });
       }
-      removeVanishedSources(db, tasksDir, new Set(files), states, now(), logger, totals);
+      removeVanishedSources(db, tasksDir, new Set(files), states, logger, totals);
     } else {
       dirMissing = true;
       logger.error(`[judgment-log] runJudgmentLogIncremental: tasksDir does not exist, skip (dir=${tasksDir})`);
@@ -223,7 +219,6 @@ function processFile(args: ProcessFileArgs): void {
     content = fs.readFileSync(file, 'utf8');
   } catch (err) {
     logger.error(`[judgment-log] failed to read ${file}`, err);
-    recordFailure(db, `${file}#read`, 'read_error', errorDetail(err), now, logger);
     totals.failed += 1;
     return;
   }
@@ -257,7 +252,6 @@ function processFile(args: ProcessFileArgs): void {
             { db, sourcePath: file, tables, now, workspacePath: args.input.workspacePath, readDoc: args.readDoc, logger },
             derivation,
           );
-    const warnings = recordWarnings(db, file, [...parsed.warnings, ...(derivation?.warnings ?? [])], inserted.issues, now);
     const pendingRefs = inserted.issues.filter((i) => i.retry).length + inserted.missingTargets;
     db.run(
       `INSERT INTO caravan_judgment_log_sources (source_path, content_hash, pending_refs, ingested_at)
@@ -269,7 +263,8 @@ function processFile(args: ProcessFileArgs): void {
     db.run('COMMIT');
     totals.processed += 1;
     totals.entries += inserted.entriesInserted;
-    totals.warnings += warnings;
+    // 巻き戻した回の警告を出さないよう、COMMIT の後に出す
+    totals.warnings += logWarnings(file, [...parsed.warnings, ...(derivation?.warnings ?? [])], inserted.issues, logger);
     if (inserted.missingTargets > 0) {
       logger.info(`[judgment-log] ${file}: ${inserted.missingTargets} derivation(s) waiting for target tables`);
     }
@@ -277,18 +272,22 @@ function processFile(args: ProcessFileArgs): void {
     // BEGIN が失敗したならトランザクションは無い。ROLLBACK すると別の接続の状態に触れずに投げるだけになる
     if (begun) rollback(db, file, logger);
     logger.error(`[judgment-log] failed to ${begun ? 'ingest' : 'begin transaction for'} ${file}`, err);
-    recordFailure(db, `${file}#ingest`, begun ? 'ingest_error' : 'begin_error', errorDetail(err), now, logger);
     totals.failed += 1;
   }
 }
 
-/** 警告を caravan_failed_items へ積む（FR-JL-5）。キーは `<path>#L<行>:<種類>`。 */
-function recordWarnings(
-  db: CaravanDbConnection,
+
+/**
+ * 警告を取り込みのログへ出す（FR-JL-5）。1 件を `<path>#L<行>:<種類> <内容>` の 1 行にする。
+ * 書式に無いラベルや散文（isRecordableJudgmentLogWarning が外す種類）は出さない。
+ *
+ * @returns 出した警告の数
+ */
+function logWarnings(
   file: string,
   warnings: readonly JudgmentLogWarning[],
   issues: readonly DerivationIssue[],
-  now: string,
+  logger: CaravanLogger,
 ): number {
   const items = [
     ...warnings
@@ -297,36 +296,9 @@ function recordWarnings(
     ...issues.map((i) => ({ lineNo: i.lineNo, reason: i.reason as string, message: i.message })),
   ];
   for (const w of items) {
-    db.run(
-      `INSERT INTO caravan_failed_items (scope, item_key, failed_at, reason, detail, attempt_count)
-       VALUES (?, ?, ?, ?, ?, 1)
-       ON CONFLICT(scope, item_key) DO UPDATE SET
-         attempt_count = attempt_count + 1, failed_at = excluded.failed_at, detail = excluded.detail`,
-      [JUDGMENT_LOG_FAILED_SCOPE, `${file}#L${w.lineNo}:${w.reason}`, now, w.reason, w.message],
-    );
+    warnOrInfo(logger, `[judgment-log] ${file}#L${w.lineNo}:${w.reason} ${w.message}`);
   }
   return items.length;
-}
-
-function recordFailure(
-  db: CaravanDbConnection,
-  itemKey: string,
-  reason: string,
-  detail: string,
-  now: string,
-  logger: CaravanLogger,
-): void {
-  try {
-    db.run(
-      `INSERT INTO caravan_failed_items (scope, item_key, failed_at, reason, detail, attempt_count)
-       VALUES (?, ?, ?, ?, ?, 1)
-       ON CONFLICT(scope, item_key) DO UPDATE SET
-         attempt_count = attempt_count + 1, failed_at = excluded.failed_at, detail = excluded.detail`,
-      [JUDGMENT_LOG_FAILED_SCOPE, itemKey, now, reason, detail],
-    );
-  } catch (err) {
-    logger.error(`[judgment-log] failed to record failure item=${itemKey}`, err);
-  }
 }
 
 function rollback(db: CaravanDbConnection, file: string, logger: CaravanLogger): void {
@@ -338,17 +310,12 @@ function rollback(db: CaravanDbConnection, file: string, logger: CaravanLogger):
   }
 }
 
-function errorDetail(err: unknown): string {
-  return err instanceof Error ? (err.stack ?? err.message) : String(err);
-}
-
 /** tasksDir 配下にあったが今は無いファイルの派生行を消す。 */
 function removeVanishedSources(
   db: CaravanDbConnection,
   tasksDir: string,
   present: ReadonlySet<string>,
   states: ReadonlyMap<string, SourceState>,
-  now: string,
   logger: CaravanLogger,
   totals: Totals,
 ): void {
@@ -368,7 +335,6 @@ function removeVanishedSources(
     } catch (err) {
       if (begun) rollback(db, sourcePath, logger);
       logger.error(`[judgment-log] failed to remove derived rows of ${sourcePath}`, err);
-      recordFailure(db, `${sourcePath}#remove`, begun ? 'remove_error' : 'begin_error', errorDetail(err), now, logger);
       totals.failed += 1;
     }
   }

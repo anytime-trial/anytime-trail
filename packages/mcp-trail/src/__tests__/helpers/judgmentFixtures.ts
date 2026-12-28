@@ -115,13 +115,6 @@ export function setDelegated(
   );
 }
 
-/** log.md の `論点: <点> → <回答>` に当たる解消を入れる。 */
-export function insertPointResolution(db: Database, judgmentId: number, point: string, answer: string, resolvedAt = NOW): void {
-  db.prepare(
-    `INSERT INTO caravan_doctrine_point_resolutions (judgment_id, point_text, answer_text, resolved_at) VALUES (?, ?, ?, ?)`,
-  ).run(judgmentId, point, answer, resolvedAt);
-}
-
 export interface InstructionRowInput {
   readonly id: string;
   readonly sessionIds: readonly string[];

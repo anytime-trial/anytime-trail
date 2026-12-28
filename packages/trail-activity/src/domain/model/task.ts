@@ -1,16 +1,6 @@
-// domain/model/task.ts — Release file and feature row types
+// domain/model/task.ts — Release coverage and release row types
 
 // Database row types (snake_case, maps to SQLite columns)
-
-export interface ReleaseFileRow {
-  readonly release_tag: string;
-  // Supabase 正規化ミラー用 (additive)。release_id 代理キー。拡張ローカル UI 向けに release_tag も保持。
-  readonly release_id?: number;
-  readonly file_path: string;
-  readonly lines_added: number;
-  readonly lines_deleted: number;
-  readonly change_type: string;
-}
 
 export interface ReleaseCoverageRow {
   readonly release_tag: string;

@@ -103,10 +103,6 @@ export class SyncService {
       const keep = new Set(releases.flatMap((r) => (r.release_id == null ? [] : [r.release_id])));
       await this.store.unsafePruneReleases(keep);
       await this.store.upsertReleases(releases);
-      await this.forEachIsolated('activity_release_files', releases, (r) => `release ${r.tag}`, async (release) => {
-        const files = this.trailDb.getReleaseFiles(release.tag);
-        if (files.length > 0) await this.store.upsertReleaseFiles(files);
-      });
     }, 'Failed to sync releases');
 
     errors += await this.syncStep(null, onProgress, async () => {

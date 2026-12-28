@@ -12,19 +12,10 @@
  * どちらの関数も「解決できたものだけ埋める」。推測で埋めない。
  */
 import type { CaravanDbConnection } from '../../db/connection/types';
-import type { CaravanLogger } from '../../logger';
+import { type CaravanLogger, warnOrInfo as warn } from '../../logger';
 import { extractBasenameCandidates } from './findingHelpers';
 import { normalizeTargetPath } from './normalizeTargetPath';
 import { resolveByBasename, resolveTargetRepo } from './resolveTargetRepo';
-
-/**
- * CaravanLogger の `warn` は optional なので、未実装なら `info` へ落とす。
- * `logger.warn?.(...)` だと未実装環境で警告が黙って消える（silent catch と同じ害）。
- */
-function warn(logger: CaravanLogger, message: string): void {
-  if (logger.warn) logger.warn(message);
-  else logger.info(message);
-}
 
 export interface ResolveReviewTargetsResult {
   /** workspace を新たに埋めた caravan_reviews の行数。 */

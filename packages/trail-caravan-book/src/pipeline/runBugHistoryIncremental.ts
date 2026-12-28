@@ -56,18 +56,6 @@ function upsertPipelineState(
   );
 }
 
-function recordFailedItem(db: CaravanDbConnection, itemKey: string, reason: string, detail: string): void {
-  db.run(
-    `INSERT INTO caravan_failed_items (scope, item_key, failed_at, reason, detail, attempt_count)
-     VALUES (?, ?, ?, ?, ?, 1)
-     ON CONFLICT(scope, item_key) DO UPDATE SET
-       attempt_count = attempt_count + 1,
-       failed_at     = excluded.failed_at,
-       detail        = excluded.detail`,
-    [SCOPE, itemKey, new Date().toISOString(), reason, detail]
-  );
-}
-
 interface CommitRow {
   commit_hash: string;
   commit_message: string;
@@ -151,7 +139,7 @@ type BugHistoryState = {
 
 /**
  * fix コミット 1 件を取り込む。
- * 失敗は failed_items へ記録して連続失敗数を進め、成功で 0 へ戻す（quarantine 判定の入力）。
+ * 失敗はログに出して連続失敗数を進め、成功で 0 へ戻す（quarantine 判定の入力）。
  */
 function ingestFixCommit(args: {
   db: CaravanDbConnection;
@@ -211,7 +199,6 @@ function ingestFixCommit(args: {
     logger.error(
       `[anytime-memory] runBugHistoryIncremental: failed to process commit=${commitSha}`, err
     );
-    recordFailedItem(db, commitSha, 'process_failed', detail);
     state.failureDetails.push(`commit=${commitSha}: ${detail}`);
     state.consecutiveFailures += 1;
     state.hasPartialFailure = true;

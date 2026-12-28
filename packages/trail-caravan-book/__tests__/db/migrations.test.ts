@@ -24,7 +24,6 @@ describe('migrations', () => {
 
     expect(names).toContain('caravan_pipeline_state');
     expect(names).toContain('caravan_pipeline_runs');
-    expect(names).toContain('caravan_failed_items');
     expect(names).toContain('_migrations');
 
     // 058 が知識グラフの 6 表と、ノードを指す 3 列を消す

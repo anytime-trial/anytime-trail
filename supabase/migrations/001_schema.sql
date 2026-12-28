@@ -24,6 +24,7 @@ DROP TABLE IF EXISTS trail_c4_manual_relationships CASCADE;
 DROP TABLE IF EXISTS trail_c4_manual_elements CASCADE;
 DROP TABLE IF EXISTS trail_message_tool_calls CASCADE;
 DROP TABLE IF EXISTS trail_release_features CASCADE;
+-- リリース間の変更ファイル (trail_release_files) は 2026-12-28 に廃止。再作成せず、適用時に DROP だけを行う。
 DROP TABLE IF EXISTS trail_release_files CASCADE;
 DROP TABLE IF EXISTS trail_releases CASCADE;
 DROP TABLE IF EXISTS trail_current_graphs CASCADE;
@@ -207,15 +208,6 @@ CREATE TABLE IF NOT EXISTS trail_release_graphs (
     synced_at  TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS trail_release_files (
-    release_id INTEGER NOT NULL REFERENCES trail_releases(release_id) ON DELETE CASCADE,
-    file_path TEXT NOT NULL,
-    lines_added INTEGER NOT NULL DEFAULT 0,
-    lines_deleted INTEGER NOT NULL DEFAULT 0,
-    change_type TEXT NOT NULL DEFAULT 'modified',
-    PRIMARY KEY (release_id, file_path)
-);
-
 CREATE TABLE IF NOT EXISTS trail_release_features (
     release_id INTEGER NOT NULL REFERENCES trail_releases(release_id) ON DELETE CASCADE,
     feature_id TEXT NOT NULL,
@@ -384,7 +376,6 @@ CREATE INDEX IF NOT EXISTS idx_trail_session_commits_repo_hash ON trail_session_
 CREATE INDEX IF NOT EXISTS idx_trail_commit_files_hash ON trail_commit_files(commit_hash);
 CREATE INDEX IF NOT EXISTS idx_trail_commit_files_repo_hash ON trail_commit_files(repo_id, commit_hash);
 CREATE INDEX IF NOT EXISTS idx_trail_releases_released_at ON trail_releases(released_at);
-CREATE INDEX IF NOT EXISTS idx_trail_release_files_rid ON trail_release_files(release_id);
 CREATE INDEX IF NOT EXISTS idx_trail_release_features_rid ON trail_release_features(release_id);
 CREATE INDEX IF NOT EXISTS idx_trail_release_coverage_rid ON trail_release_coverage(release_id);
 CREATE INDEX IF NOT EXISTS idx_trail_release_code_graphs_rid ON trail_release_code_graphs(release_id);
@@ -451,11 +442,6 @@ ALTER TABLE trail_releases ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "trail_releases_all" ON trail_releases;
 DROP POLICY IF EXISTS "trail_releases_select" ON trail_releases;
 CREATE POLICY "trail_releases_select" ON trail_releases FOR SELECT USING (true);
-
-ALTER TABLE trail_release_files ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "trail_release_files_all" ON trail_release_files;
-DROP POLICY IF EXISTS "trail_release_files_select" ON trail_release_files;
-CREATE POLICY "trail_release_files_select" ON trail_release_files FOR SELECT USING (true);
 
 ALTER TABLE trail_release_features ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "trail_release_features_all" ON trail_release_features;

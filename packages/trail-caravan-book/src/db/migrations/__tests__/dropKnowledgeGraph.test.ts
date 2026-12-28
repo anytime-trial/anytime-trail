@@ -149,7 +149,8 @@ describe('migration 058: 知識グラフを廃止する', () => {
   });
 
   it('廃止した取り込みの状態と失敗の記録だけを消す', () => {
-    runMigrations(db);
+    // 失敗の記録の表は 059 が消すので、058 までを当てて確かめる
+    runMigrations(db, (version) => version <= 58);
     expect(ids(db, `SELECT scope FROM caravan_pipeline_state`)).toEqual(['bug_history_incremental']);
     expect(ids(db, `SELECT scope FROM caravan_failed_items`)).toEqual(['judgment_log']);
   });

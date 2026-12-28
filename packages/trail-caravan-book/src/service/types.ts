@@ -49,6 +49,7 @@ export interface PipelineRunnerContext {
 export interface PipelineLogger {
   info(msg: string): void;
   error(msg: string, err?: unknown): void;
+  warn?(msg: string): void;
 }
 
 export interface CaravanBookServiceOptions {

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Removed
 
+- Removed `underspecifiedResolved`, `judgmentLogWarnings`, and `missingMaterials` from `get_doctrine_agreement`, because the tables `caravan_doctrine_point_resolutions` and `caravan_failed_items` were retired. A judgment that declared points stays out of the agreement-rate denominator even after the points are answered. `unreadableDeclarations` now counts only unreadable declaration columns.
+- Removed `pointResolutions` from the judgments of `get_acceptance_review`. The Markdown no longer splits the points the instruction did not determine into resolved and unresolved, and no longer shows the answers.
 - Removed the `medium` (code changed in last 7 days) and `low` (no review in last 90 days) candidates from `list_review_target_hints`. `priority` is now always `high`.
 - Removed the `detect_drift` and `explain_drift` tools, as drift detection was discontinued.
 - Removed the `list_boundary_drift` tool, as boundary drift detection was discontinued.

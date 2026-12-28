@@ -2,7 +2,6 @@ import {
   CARAVAN_INSTRUCTION_RENAMES,
   CREATE_DOCTRINE_JUDGMENT_INDEXES,
   CREATE_DOCTRINE_JUDGMENTS,
-  CREATE_DOCTRINE_POINT_RESOLUTIONS,
   CREATE_INSTRUCTION_INDEXES,
   CREATE_INSTRUCTION_SESSIONS,
   CREATE_INSTRUCTIONS,
@@ -33,11 +32,6 @@ const TARGET_TABLES: readonly TargetTable[] = [
     parent: 'caravan_instructions',
   },
   { name: 'caravan_doctrine_judgments', ddl: [CREATE_DOCTRINE_JUDGMENTS, ...CREATE_DOCTRINE_JUDGMENT_INDEXES] },
-  {
-    name: 'caravan_doctrine_point_resolutions',
-    ddl: [CREATE_DOCTRINE_POINT_RESOLUTIONS],
-    parent: 'caravan_doctrine_judgments',
-  },
 ];
 
 function indexesOn(table: string, indexes: readonly string[]): string[] {

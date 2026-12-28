@@ -65,9 +65,8 @@ describe('runJudgmentLogIncremental（新規環境）', () => {
     expect(rows(`SELECT subject, human_decision, source_path FROM caravan_doctrine_judgments`)).toEqual([
       { subject: '取り込み先', human_decision: 'approve', source_path: path.join(tasksDir, TASK, 'log.md') },
     ]);
-    expect(rows(`SELECT point_text, answer_text FROM caravan_doctrine_point_resolutions`)).toEqual([
-      { point_text: '既存行', answer_text: '削除する' },
-    ]);
+    // 論点への回答の表は 059 で廃止した。取り込みは作り直さない
+    expect(rows(`SELECT name FROM sqlite_master WHERE name = 'caravan_doctrine_point_resolutions'`)).toEqual([]);
     expect(rows(`SELECT pending_refs FROM caravan_judgment_log_sources`)).toEqual([{ pending_refs: 0 }]);
   });
 });
