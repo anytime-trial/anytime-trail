@@ -150,8 +150,6 @@ export class SupabaseTrailStore implements IRemoteTrailStore {
     await this.unsafeDeleteAllRows('trail_release_files', 'release_id', 0);
     await this.unsafeDeleteAllRows('trail_release_features', 'release_id', 0);
     await this.unsafeDeleteAllRows('trail_daily_counts', 'date', '0000-01-01');
-    await this.unsafeDeleteAllRows('trail_current_file_analysis', 'repo_id', 0);
-    await this.unsafeDeleteAllRows('trail_current_function_analysis', 'repo_id', 0);
   }
 
   async unsafePruneReleases(keepReleaseIds: ReadonlySet<number>): Promise<void> {
@@ -657,64 +655,6 @@ export class SupabaseTrailStore implements IRemoteTrailStore {
       { onConflict: 'release_id,package,file_path' },
     );
     SupabaseTrailStore.throwIfAnyFailed('activity_release_coverage', failed, rows.length);
-  }
-
-  async unsafeClearCurrentFileAnalysis(): Promise<void> {
-    await this.unsafeDeleteAllRows('trail_current_file_analysis', 'repo_id', 0);
-  }
-
-  async upsertCurrentFileAnalysis(rows: readonly {
-    repo_id: number; file_path: string;
-    importance_score: number; fan_in_total: number; cognitive_complexity_max: number; function_count: number;
-    dead_code_score: number;
-    signal_orphan: number; signal_fan_in_zero: number; signal_no_recent_churn: number;
-    signal_zero_coverage: number; signal_isolated_community: number;
-    is_ignored: number; ignore_reason: string;
-    cross_pkg_in_count: number; external_consumer_pkgs: number; total_in_count: number; is_barrel: number; centrality_score: number;
-    analyzed_at: string;
-    line_count: number; cyclomatic_complexity_max: number;
-    category: string;
-  }[]): Promise<void> {
-    if (rows.length === 0) return;
-    const { failed } = await this.upsertChunked(
-      'upsert trail_current_file_analysis',
-      'trail_current_file_analysis',
-      rows,
-      // additive な repo_name を除外して repo_id を送る (型に repo_name は無いが実体に含まれ得る)。
-      (row) => {
-        const { repo_name: _omit, ...rest } = row as Record<string, unknown>;
-        return rest;
-      },
-      { onConflict: 'repo_id,file_path' },
-    );
-    SupabaseTrailStore.throwIfAnyFailed('trail_current_file_analysis', failed, rows.length);
-  }
-
-  async unsafeClearCurrentFunctionAnalysis(): Promise<void> {
-    await this.unsafeDeleteAllRows('trail_current_function_analysis', 'repo_id', 0);
-  }
-
-  async upsertCurrentFunctionAnalysis(rows: readonly {
-    repo_id: number; file_path: string; function_name: string; start_line: number;
-    end_line: number; language: string;
-    fan_in: number; cognitive_complexity: number; data_mutation_score: number;
-    side_effect_score: number; line_count: number; importance_score: number;
-    signal_fan_in_zero: number; analyzed_at: string;
-    cyclomatic_complexity: number;
-    fan_out: number; distinct_callees: number; function_role: string;
-  }[]): Promise<void> {
-    if (rows.length === 0) return;
-    const { failed } = await this.upsertChunked(
-      'upsert trail_current_function_analysis',
-      'trail_current_function_analysis',
-      rows,
-      (row) => {
-        const { repo_name: _omit, ...rest } = row as Record<string, unknown>;
-        return rest;
-      },
-      { onConflict: 'repo_id,file_path,function_name,start_line' },
-    );
-    SupabaseTrailStore.throwIfAnyFailed('trail_current_function_analysis', failed, rows.length);
   }
 
   async unsafeClearCurrentCodeGraphs(): Promise<void> {

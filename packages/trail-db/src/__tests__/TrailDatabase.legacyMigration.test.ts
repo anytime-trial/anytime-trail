@@ -110,62 +110,6 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     expect(Number(dataRow![0])).toBe(repoIdViaName);
   });
 
-  it('Phase C-2 flip + H-3: repo_name PK の legacy activity_current_file_analysis を repo_id PK へ再構築し repo_name 撤去後もデータを保持する', async () => {
-    const db = await createTestTrailDatabase();
-    const inner = (db as unknown as { db: Database }).db;
-
-    inner.run('DROP TABLE IF EXISTS activity_current_file_analysis');
-    inner.run(`
-      CREATE TABLE activity_current_file_analysis (
-        repo_name                  TEXT NOT NULL,
-        file_path                  TEXT NOT NULL,
-        importance_score           REAL    NOT NULL DEFAULT 0,
-        fan_in_total               INTEGER NOT NULL DEFAULT 0,
-        cognitive_complexity_max   INTEGER NOT NULL DEFAULT 0,
-        line_count                 INTEGER NOT NULL DEFAULT 0,
-        cyclomatic_complexity_max  INTEGER NOT NULL DEFAULT 0,
-        function_count             INTEGER NOT NULL DEFAULT 0,
-        dead_code_score            INTEGER NOT NULL DEFAULT 0,
-        signal_orphan              INTEGER NOT NULL DEFAULT 0,
-        signal_fan_in_zero         INTEGER NOT NULL DEFAULT 0,
-        signal_no_recent_churn     INTEGER NOT NULL DEFAULT 0,
-        signal_zero_coverage       INTEGER NOT NULL DEFAULT 0,
-        signal_isolated_community  INTEGER NOT NULL DEFAULT 0,
-        is_ignored                 INTEGER NOT NULL DEFAULT 0,
-        ignore_reason              TEXT NOT NULL DEFAULT '',
-        cross_pkg_in_count         INTEGER NOT NULL DEFAULT 0,
-        external_consumer_pkgs     INTEGER NOT NULL DEFAULT 0,
-        total_in_count             INTEGER NOT NULL DEFAULT 0,
-        is_barrel                  INTEGER NOT NULL DEFAULT 0,
-        centrality_score           REAL    NOT NULL DEFAULT 0,
-        category                   TEXT NOT NULL DEFAULT 'logic',
-        analyzed_at                TEXT NOT NULL,
-        PRIMARY KEY (repo_name, file_path)
-      )
-    `);
-    inner.run(
-      "INSERT INTO activity_current_file_analysis (repo_name, file_path, analyzed_at) VALUES ('legacy-fa', 'src/a.ts', '2026-05-23T00:00:00.000Z')",
-    );
-
-    expect(() => {
-      (db as unknown as { createTables(): void }).createTables();
-    }).not.toThrow();
-
-    const info = inner.exec('PRAGMA table_info(activity_current_file_analysis)');
-    const rows = (info[0]?.values ?? []) as ReadonlyArray<ReadonlyArray<unknown>>;
-    const colNames = rows.map((c) => String(c[1]));
-    expect(colNames).toContain('repo_id');
-    expect(colNames).not.toContain('repo_name'); // Phase H-3: 物理撤去済
-    const pkCols = rows.filter((c) => Number(c[5]) > 0).map((c) => String(c[1])).sort();
-    expect(pkCols).toEqual(['file_path', 'repo_id']);
-
-    // データが repo_id backfill 済で生存している。read は repos を JOIN して repoName を復元する。
-    const fa = db.getCurrentFileAnalysis('legacy-fa');
-    expect(fa).toHaveLength(1);
-    expect(fa[0].filePath).toBe('src/a.ts');
-    expect(fa[0].repoName).toBe('legacy-fa');
-  });
-
   it('Phase D flip: 旧 PK の legacy activity_session_commits / activity_commit_files / activity_session_commit_resolutions を repo_id PK へ再構築しデータを保持する', async () => {
     // legacy 状態 (旧 PK・repo_id 列なし) を再現し、各テーブルに 1 行入れてから
     // createTables を再実行する。flip 後は repo_id 列 + 新 PK になり、旧データの repo_id が
@@ -497,6 +441,34 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     expect(db.listSafePoints()).toHaveLength(1);
   });
 
+  it('廃止したファイル単位・関数単位の解析結果を、新旧の名前とも初期化時に DROP し、コードグラフとカバレッジは残す（冪等）', async () => {
+    const db = await createTestTrailDatabase();
+    const inner = (db as unknown as { db: Database }).db;
+    const createTables = (): void => (db as unknown as { createTables(): void }).createTables();
+    const names = ['activity_current_file_analysis', 'activity_current_function_analysis', 'current_file_analysis', 'current_function_analysis'];
+    const existing = (): string[] =>
+      (inner.exec(`SELECT name FROM sqlite_master WHERE name LIKE '%current_file_analysis%' OR name LIKE '%current_function_analysis%' ORDER BY name`)[0]?.values ?? [])
+        .map((r: ReadonlyArray<unknown>) => String(r[0]));
+    expect(existing()).toEqual([]);
+
+    inner.run("INSERT INTO activity_repos (repo_name, created_at) VALUES ('keep', '2026-08-01T00:00:00.000Z')");
+    const repoId = Number(inner.exec("SELECT repo_id FROM activity_repos WHERE repo_name = 'keep'")[0]?.values?.[0]?.[0]);
+    for (const name of names) {
+      inner.run(`CREATE TABLE ${name} (repo_id INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE, file_path TEXT, dead_code_score INTEGER)`);
+      inner.run(`INSERT INTO ${name} (repo_id, file_path) VALUES (?, 'src/a.ts')`, [repoId]);
+    }
+    inner.run('CREATE INDEX idx_current_file_analysis_dead_code ON activity_current_file_analysis(repo_id, dead_code_score)');
+    inner.run(
+      "INSERT INTO activity_current_coverage (repo_id, package, file_path, lines_total, lines_covered, lines_pct) VALUES (?, 'pkg', 'src/a.ts', 10, 8, 80)",
+      [repoId],
+    );
+
+    createTables();
+    expect(existing()).toEqual([]);
+    expect(createTables).not.toThrow();
+    expect(db.getCurrentCoverage('keep')).toHaveLength(1);
+  });
+
   it('新規 DB の activity_messages に、書き手のいない推奨モデル・費用区分の列を作らない', async () => {
     const db = await createTestTrailDatabase();
     const inner = (db as unknown as { db: Database }).db;
@@ -658,73 +630,6 @@ describe('TrailDatabase: legacy DB migration on init', () => {
       [repoId],
     );
 
-    // activity_current_file_analysis (複合 PK + repo_name 残置)
-    inner.run('DROP TABLE IF EXISTS activity_current_file_analysis');
-    inner.run(`
-      CREATE TABLE activity_current_file_analysis (
-        repo_id   INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-        repo_name TEXT NOT NULL DEFAULT '',
-        file_path TEXT NOT NULL,
-        importance_score REAL NOT NULL DEFAULT 0,
-        fan_in_total INTEGER NOT NULL DEFAULT 0,
-        cognitive_complexity_max INTEGER NOT NULL DEFAULT 0,
-        line_count INTEGER NOT NULL DEFAULT 0,
-        cyclomatic_complexity_max INTEGER NOT NULL DEFAULT 0,
-        function_count INTEGER NOT NULL DEFAULT 0,
-        dead_code_score INTEGER NOT NULL DEFAULT 0,
-        signal_orphan INTEGER NOT NULL DEFAULT 0,
-        signal_fan_in_zero INTEGER NOT NULL DEFAULT 0,
-        signal_no_recent_churn INTEGER NOT NULL DEFAULT 0,
-        signal_zero_coverage INTEGER NOT NULL DEFAULT 0,
-        signal_isolated_community INTEGER NOT NULL DEFAULT 0,
-        is_ignored INTEGER NOT NULL DEFAULT 0,
-        ignore_reason TEXT NOT NULL DEFAULT '',
-        cross_pkg_in_count INTEGER NOT NULL DEFAULT 0,
-        external_consumer_pkgs INTEGER NOT NULL DEFAULT 0,
-        total_in_count INTEGER NOT NULL DEFAULT 0,
-        is_barrel INTEGER NOT NULL DEFAULT 0,
-        centrality_score REAL NOT NULL DEFAULT 0,
-        category TEXT NOT NULL DEFAULT 'logic',
-        analyzed_at TEXT NOT NULL,
-        PRIMARY KEY (repo_id, file_path)
-      ) STRICT
-    `);
-    inner.run(
-      "INSERT INTO activity_current_file_analysis (repo_id, repo_name, file_path, analyzed_at) VALUES (?, 'h3-repo', 'src/fa.ts', '2026-05-23T00:00:00.000Z')",
-      [repoId],
-    );
-
-    // activity_current_function_analysis (複合 PK + repo_name 残置)
-    inner.run('DROP TABLE IF EXISTS activity_current_function_analysis');
-    inner.run(`
-      CREATE TABLE activity_current_function_analysis (
-        repo_id INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-        repo_name TEXT NOT NULL DEFAULT '',
-        file_path TEXT NOT NULL,
-        function_name TEXT NOT NULL,
-        start_line INTEGER NOT NULL,
-        end_line INTEGER NOT NULL DEFAULT 0,
-        language TEXT NOT NULL DEFAULT '',
-        fan_in INTEGER NOT NULL DEFAULT 0,
-        cognitive_complexity INTEGER NOT NULL DEFAULT 0,
-        cyclomatic_complexity INTEGER NOT NULL DEFAULT 0,
-        data_mutation_score INTEGER NOT NULL DEFAULT 0,
-        side_effect_score INTEGER NOT NULL DEFAULT 0,
-        line_count INTEGER NOT NULL DEFAULT 0,
-        importance_score REAL NOT NULL DEFAULT 0,
-        signal_fan_in_zero INTEGER NOT NULL DEFAULT 0,
-        fan_out INTEGER NOT NULL DEFAULT 0,
-        distinct_callees INTEGER NOT NULL DEFAULT 0,
-        function_role TEXT NOT NULL DEFAULT 'peripheral',
-        analyzed_at TEXT NOT NULL,
-        PRIMARY KEY (repo_id, file_path, function_name, start_line)
-      ) STRICT
-    `);
-    inner.run(
-      "INSERT INTO activity_current_function_analysis (repo_id, repo_name, file_path, function_name, start_line, analyzed_at) VALUES (?, 'h3-repo', 'src/fn.ts', 'doThing', 1, '2026-05-23T00:00:00.000Z')",
-      [repoId],
-    );
-
     // createTables を再実行 → H-3 drop migration が repo_name を撤去する。例外なく完了すること。
     expect(() => {
       (db as unknown as { createTables(): void }).createTables();
@@ -735,10 +640,8 @@ describe('TrailDatabase: legacy DB migration on init', () => {
       'activity_current_code_graphs',
       'activity_current_code_graph_communities',
       'activity_current_coverage',
-      'activity_current_file_analysis',
-      'activity_current_function_analysis',
     ];
-    // 6 テーブルから repo_name が消え、repo_id は残っている。PK は不変。
+    // 4 テーブルから repo_name が消え、repo_id は残っている。PK は不変。
     for (const t of currentTables) {
       expect(colsOf(t)).not.toContain('repo_name');
       expect(colsOf(t)).toContain('repo_id');
@@ -747,8 +650,6 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     expect(pkOf('activity_current_code_graphs')).toEqual(['repo_id']);
     expect(pkOf('activity_current_code_graph_communities')).toEqual(['community_id', 'repo_id']);
     expect(pkOf('activity_current_coverage')).toEqual(['file_path', 'package', 'repo_id']);
-    expect(pkOf('activity_current_file_analysis')).toEqual(['file_path', 'repo_id']);
-    expect(pkOf('activity_current_function_analysis')).toEqual(['file_path', 'function_name', 'repo_id', 'start_line']);
 
     // stable_key・mappings_json (ALTER 由来) が communities に保全されている。
     expect(colsOf('activity_current_code_graph_communities')).toContain('stable_key');
@@ -765,8 +666,6 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     expect(Number(inner.exec('SELECT repo_id FROM activity_current_coverage WHERE file_path = ?', ['src/x.ts'])[0]?.values?.[0]?.[0])).toBe(repoId);
 
     // read メソッドは repo_name を結果に含む契約を維持する (repos JOIN で復元)。
-    expect(db.getCurrentFileAnalysis('h3-repo').map((r) => r.repoName)).toEqual(['h3-repo']);
-    expect(db.getCurrentFunctionAnalysis('h3-repo').map((r) => r.repoName)).toEqual(['h3-repo']);
     expect(db.getCurrentCoverage('h3-repo').map((r) => r.repo_name)).toEqual(['h3-repo']);
     expect(db.getAllCurrentCoverage().map((r) => r.repo_name)).toContain('h3-repo');
     expect(db.getAllCurrentCodeGraphRaws().map((r) => r.repo_name)).toContain('h3-repo');
@@ -785,7 +684,7 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     for (const t of currentTables) {
       expect(colsOf(t)).not.toContain('repo_name');
     }
-    expect(db.getCurrentFileAnalysis('h3-repo')).toHaveLength(1);
+    expect(db.getCurrentCoverage('h3-repo')).toHaveLength(1);
 
     db.close();
   });

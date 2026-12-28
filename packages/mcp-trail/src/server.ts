@@ -23,7 +23,6 @@ import {
   filterCommunityNodes,
   projectCommunities,
   type RawCommunity,
-  toSummaryRows,
 } from './tools/discoveryShaping.js';
 import {
   EvaluateReverseSpecInputSchema,
@@ -31,7 +30,6 @@ import {
 } from './tools/evaluateReverseSpec.js';
 import { GetBugHistoryInputSchema, handleGetBugHistory } from './tools/getBugHistory.js';
 import { GetReviewHistoryInputSchema, handleGetReviewHistory } from './tools/getReviewHistory.js';
-import { type FileAnalysisEntry, type ImportantFilesFilter,selectImportantFiles } from './tools/importantFiles.js';
 import { handleListRecurringBugs,ListRecurringBugsInputSchema } from './tools/listRecurringBugs.js';
 import { handleListReviewTargetHints,ListReviewTargetHintsInputSchema } from './tools/listReviewTargetHints.js';
 import { handleListUnaddressedReviewFindings,ListUnaddressedReviewFindingsInputSchema } from './tools/listUnaddressedReviewFindings.js';
@@ -661,7 +659,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     'get_code_dependencies',
     {
       description:
-        'Return the direct dependents (incoming) and dependencies (outgoing) of a code-graph node. Use to scope the blast radius of a change before editing, instead of grepping for imports. Returns { node, incoming, outgoing, incomingTotal, outgoingTotal, truncated } (depth 1; edges capped at `limit`, default 50). Pass detail="paths" to get only node ids and direction when you just need the file list. nodeId accepts a file path from get_important_files (e.g. packages/x/src/Foo.ts) or a raw node id (<repo>:<path-without-extension>); file paths resolve against repoName (default: the workspace repo).' + META_NOTE,
+        'Return the direct dependents (incoming) and dependencies (outgoing) of a code-graph node. Use to scope the blast radius of a change before editing, instead of grepping for imports. Returns { node, incoming, outgoing, incomingTotal, outgoingTotal, truncated } (depth 1; edges capped at `limit`, default 50). Pass detail="paths" to get only node ids and direction when you just need the file list. nodeId accepts a repo-relative file path (e.g. packages/x/src/Foo.ts) or a raw node id (<repo>:<path-without-extension>); file paths resolve against repoName (default: the workspace repo).' + META_NOTE,
       inputSchema: {
         nodeId: z.string().describe('Code-graph node id or file path to inspect'),
         limit: z.number().int().min(1).max(500).default(50).describe('Max incoming/outgoing edges each (default 50)'),
@@ -683,37 +681,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       };
       const capped = capDependencies(raw, limit);
       return metaContent(detail === 'paths' ? toDependencyPaths(capped) : capped, meta);
-    },
-  );
-
-  server.registerTool(
-    'get_important_files',
-    {
-      description:
-        'List the most important files to read first, ranked by precomputed graph signals. Use at the start of discovery to decide where to look, instead of reading files blindly. Returns { items, meta } where items is up to `limit` rows of { rank, filePath, importanceScore, centralityScore, signals(object flags), reason }. filter: central|dead|barrel|risky (default = importance). limit default 10.' + META_NOTE,
-      inputSchema: {
-        limit: z.number().int().min(1).max(100).default(10).describe('Max rows (default 10)'),
-        filter: z
-          .enum(['central', 'dead', 'barrel', 'risky'])
-          .optional()
-          .describe('Ranking lens (default: overall importance)'),
-        detail: z
-          .enum(['summary', 'full'])
-          .default('full')
-          .describe('summary = rank/filePath/importanceScore only; full = include centralityScore/signals/reason'),
-        ...commonParams,
-      },
-    },
-    async ({ limit, filter, detail, repoName, serverUrl }) => {
-      const opts = buildRouteOpts({ repoName, serverUrl }, options);
-      const meta = await readResponseMeta('get_important_files', { repoName: opts.repoName, workspacePath: opts.workspacePath });
-      const raw = (await route('get_important_files', {}, opts)) as { entries: FileAnalysisEntry[] };
-      const rows = selectImportantFiles(raw.entries ?? [], {
-        limit,
-        ...(filter ? { filter: filter as ImportantFilesFilter } : {}),
-      });
-      const out = detail === 'summary' ? toSummaryRows(rows) : rows;
-      return metaContent(out, meta);
     },
   );
 

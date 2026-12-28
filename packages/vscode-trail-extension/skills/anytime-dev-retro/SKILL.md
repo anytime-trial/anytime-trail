@@ -59,7 +59,6 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 | bug:review 比 `quality.bugToReviewRatio` | memory | 上昇 |
 | 観点の穴 `quality.checklistNone` / クラスタ `quality.checklistNoneClusters`（checklist_ref='none' のカテゴリ×パッケージ束・2 件以上） | memory | 新規クラスタ出現 / 増加（null は測定不能。列が無いか、観点が 1 件も記録されていない。log.md の指摘の書式に観点は無い） |
 | 条文効果 `quality.checklistByRef30d`（章別・30 日窓の観点キー付き指摘件数） | memory | 条文化・改訂した章の件数が減らない（2 回連続はメタ還流対象） |
-| cc>15 関数数 `hotspotOver15` と `hotspots` top | trail | 上昇 / 新規高 cc 関数 |
 | SHORTCUT 技術負債 `techDebt.shortcutMarkers` / `techDebt.noTriggerMarkers` | source | 上昇 / no-trigger 増 |
 | スキル健全性 `skillHealth.brokenRefs` / `staleOver90` / `unused30d` | source+trail | 上昇 |
 | MCP 利用消失 `mcpHealth.silent30d`（編集はあるのに 30 日呼出ゼロ）/ `vanished30d`（前 30 日には呼出があった） | source+trail | 新規出現（`null` は `.mcp.json` 不在＝測定不能。`disabled` に入るサーバーは意図的な無効化で対象外） |
@@ -113,7 +112,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 
 - **サマリ**: 前回比で悪化/改善した上位シグナルを 3〜5 行。
 - **デルタ表**: メトリクス / 前回 / 今回 / 変化（↑↓→・新規）。**変化があった行を上に**。
-- **現在の主要シグナル**: hotspot top・コスト内訳・SHORTCUT 技術負債（総数 / no-trigger 内訳・top ファイル）・スキル健全性（総数 / 参照切れ / 90 日超 stale / 30 日未使用・利用 top）・MCP 利用状況（`mcpHealth.servers` のサーバー別 30 日呼出と前 30 日比。`silent30d` / `vanished30d` は登録消失か規約の形骸化の兆候で、SessionStart フック `verify-settings-wiring.sh` 第 7 節の「宣言・承認・前回接続」チェックと対で読む）など現状値。
+- **現在の主要シグナル**: コスト内訳・SHORTCUT 技術負債（総数 / no-trigger 内訳・top ファイル）・スキル健全性（総数 / 参照切れ / 90 日超 stale / 30 日未使用・利用 top）・MCP 利用状況（`mcpHealth.servers` のサーバー別 30 日呼出と前 30 日比。`silent30d` / `vanished30d` は登録消失か規約の形骸化の兆候で、SessionStart フック `verify-settings-wiring.sh` 第 7 節の「宣言・承認・前回接続」チェックと対で読む）など現状値。
 - **観点昇格候補**（`quality.checklistNoneClusters`）: checklist_ref='none'（レビュー観点のチェックリストのどの章にも該当しない指摘。チェックリストを持たない環境では「対象外」と 1 行だけ書く）のカテゴリ×パッケージ束で 2 件以上のクラスタを**毎回列挙**する（同じ問題が 2 回起きたら規約へ反映するルールの機械化）。各クラスタは「チェックリストへの観点追加候補」で、§4 の閾値を満たしたら提案＋issueへ昇格する（§4.1）。条文化はissueの What 承認後に手動で行い、条文には出典 finding_id をインライン記載する（自動編集しない）。クラスタゼロ・列未マイグレーション（null）もその旨を明記する（沈黙させない）。
 - **条文効果**（`quality.checklistByRef30d`）: 前回レトロ以降に条文化・改訂した章があれば、その章の 30 日窓指摘件数の前回比を明記する（減少＝条文が効いている / 横ばい以上＝§4 メタ還流の観測 1 回目）。
 - **コスト詳細**（`grounding.token-budget.cjs` 出力。集計レベルの cost glance を超える深掘り）: モデル別コスト内訳 `byModel`（model / sessions / cost / cacheRead。Opus 比率を強調）・コスト上位セッション `topSessions`（session / cost / messageCount / peakContextTokens / compactCount / gitBranch / hygieneFlag）・セッション衛生 `hygiene`（expensiveNoCompact 等）・週次トレンド `trend.weekly`。狙いは RC2（Opus メインの超長大セッションが `/clear`・`/compact` なしで継続し `cache_read` が「文脈サイズ×ターン数」で二乗膨張する）の継続監視。
@@ -147,7 +146,6 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 昇格閾値（いずれか）:
 
 - `quality.unaddressedFindings` が前回比 +10 以上、または `quality.reviewerEmpty` が増加して全レビューの過半。
-- `hotspots` に前回スナップショットに無い cc>200 の新規関数が出現。
 - `costWindow30d.opusCostSharePct`（30 日窓）が前回比 +5pt 以上、**かつ `costWindow30d.opusCostUsd` が前回比で増加**（AND 条件）。占有率だけが上がり絶対コストが横ばい・減少なら、分母縮小による見かけの上昇としてレポートに明記し、提案へ昇格させない。または `costWindow30d.cacheReadSharePct` が 99% 超で `costWindow30d.sessionsOver1000Msgs`（30 日窓）が増加。累積の `cost.*` では機械的に発火するため窓値で判定する。
 - **コスト詳細（セッション粒度・`grounding.token-budget.cjs`）**: `totals.opusCostSharePct` が 90% 超かつ前回比 +3pt 以上（Opus 偏重の進行）、または `trend.last7dCost` が `trend.prior7dCost` の +30% 以上（コスト急増）、または `hygiene.expensiveNoCompact` が前回比 +5 以上／高コストセッションの過半が compact 未使用、または `topSessions` に前回スナップショットに無い `hygieneFlag='expensive-no-compact'` の新規セッションが出現、または `totals.top15SessionsCostSharePct` が前回比 +5pt 以上（少数セッションへの集中）。提案の方向は RC2 の恒久/暫定対策（モデル委譲徹底・セッション衛生通知・retention）に紐付ける。
 - **衛生行動の減衰**: `hygiene.windows` で `avgSubAgents` または `avgCompacts` が `prior30to60d` → `prior7to30d` → `last7d` と単調に低下し、かつ `avgMessages` が横ばい（最大窓比 ±20% 以内）。セッションが小さくなった結果ではなく畳む行動が消えたことを意味する。件数が 20 未満の窓を含む場合は判定しない（少数標本）。

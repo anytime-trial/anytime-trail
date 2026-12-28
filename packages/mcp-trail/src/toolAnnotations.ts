@@ -30,7 +30,6 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   get_cochange_partners: READ_ONLY,
   get_code_dependencies: READ_ONLY,
   get_doctrine_agreement: READ_ONLY,
-  get_important_files: READ_ONLY,
   get_odd_policy: READ_ONLY,
   get_plan_context: READ_ONLY,
   get_review_history: READ_ONLY,

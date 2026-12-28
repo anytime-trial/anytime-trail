@@ -19,8 +19,6 @@ const minimalResult: AnalyzeComputeResult = {
     edges: [],
     metadata: { projectRoot: '/repo', analyzedAt: 'x', fileCount: 1 },
   } as never,
-  scored: [],
-  lineCountByFile: [],
   warnings: [],
 };
 

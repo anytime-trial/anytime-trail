@@ -1,6 +1,4 @@
 import type { TrailGraph } from '@anytime-markdown/trail-activity';
-import type { ScoredFunction } from '@anytime-markdown/trail-activity/importance';
-import type { FileCategory } from '@anytime-markdown/trail-activity/classify';
 
 /** ホスト → 子プロセス: 解析依頼（TS 経路専用） */
 export interface AnalyzeChildRequest {
@@ -38,14 +36,10 @@ export interface DecisionComment {
 
 /**
  * 子プロセスが計算するシリアライズ可能な結果。
- * Map は JSON シリアライズのため [key, value][] にして渡す。
  */
 export interface AnalyzeComputeResult {
   readonly graph: TrailGraph;
   readonly testGraph?: TrailGraph;
-  readonly scored: ScoredFunction[];
-  readonly lineCountByFile: ReadonlyArray<readonly [string, number]>;
-  readonly categoryByFile?: ReadonlyArray<readonly [string, FileCategory]>;
   /** includeDecisionComments=true のとき抽出した decision comment 群（既定 undefined） */
   readonly decisionComments?: DecisionComment[];
   readonly warnings: string[];

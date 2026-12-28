@@ -8,7 +8,7 @@ import { AnalyzeChildRunner, type AnalyzeChildRunnerDeps } from './AnalyzeChildR
  * Python マージ用の wasm パスを受ける。
  */
 export interface ChildAnalyzeFnDeps {
-  /** tree-sitter-python.wasm の絶対パス。child の Python 分類・importance で使う。 */
+  /** tree-sitter-python.wasm の絶対パス。child の Python 解析で使う。 */
   readonly pythonWasmPath?: string;
   readonly onProgress?: (phase: string, percent: number) => void;
   readonly logger?: { info(m: string): void; warn(m: string): void; error(m: string, e?: unknown): void };
@@ -25,7 +25,7 @@ export interface ChildAnalyzeFnDeps {
  * 排除しつつ TS 解析を analyze-child へ一本化する。
  *
  * リリース解析は TrailGraph のみ必要なため、child が返す `AnalyzeComputeResult` の
- * うち `graph` だけを取り出す（scored / lineCount / category は破棄）。
+ * うち `graph` だけを取り出す。
  *
  * @param analyzeChildPath 子プロセス本体 `dist/analyze-child.js` の絶対パス
  */

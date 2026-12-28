@@ -389,32 +389,4 @@ describe('createC4DataStore', () => {
     expect(store.getState().c4Model).not.toBeNull();
     store.dispose();
   });
-
-  // release 分析の廃止 (2026-08-08) 後、file/function 解析は current 固定のため
-  // リリース切替では再取得しない（切替時に release タグの解析 URL を叩かないこと）。
-  it('setSelectedRelease は file/function 解析を release タグで再取得しない', async () => {
-    setupFetch();
-    const store = createC4DataStore('http://localhost:3000', true /* no WS */, true);
-
-    // repo を確定させる（解析は enabled && selectedRepo が要る）。
-    store.getState().setSelectedRepo('my-repo');
-    await new Promise((r) => setTimeout(r, 20));
-
-    const analysisCallsFor = (kind: 'file-analysis' | 'function-analysis'): string[] =>
-      (globalThis.fetch as jest.Mock).mock.calls
-        .map(([u]) => String(u))
-        .filter((u) => u.includes(`/api/c4/${kind}`));
-
-    // ここまでの解析呼び出しをリセットして、release 切替のみの影響を見る。
-    (globalThis.fetch as jest.Mock).mockClear();
-
-    store.getState().setSelectedRelease('v1.0.0');
-    await new Promise((r) => setTimeout(r, 20));
-
-    const fileCalls = analysisCallsFor('file-analysis');
-    const funcCalls = analysisCallsFor('function-analysis');
-    expect(fileCalls.some((u) => u.includes('tag=v1.0.0'))).toBe(false);
-    expect(funcCalls.some((u) => u.includes('tag=v1.0.0'))).toBe(false);
-    store.dispose();
-  });
 });

@@ -5,21 +5,15 @@ export type OverlayCategory =
   | 'coverage'
   | 'dsm'
   | 'edit-complexity'
-  | 'importance'
-  | 'structure'
+  | 'risk'
   | 'hotspot'
-  | 'dead-code'
-  | 'size'
   | 'architecture';
 
 export const OVERLAY_CATEGORY_DEFAULTS: Record<Exclude<OverlayCategory, 'none'>, MetricOverlay> = {
   coverage: 'coverage-lines',
   dsm: 'dsm-cyclic',
   'edit-complexity': 'edit-complexity-most',
-  importance: 'importance',
-  structure: 'centrality',
+  risk: 'defect-risk',
   hotspot: 'hotspot-frequency',
-  'dead-code': 'dead-code-score',
-  size: 'size-loc',
-  architecture: 'architecture-ui',
+  architecture: 'architecture-layer',
 };

@@ -52,7 +52,6 @@ export const META_SOURCES = {
   list_review_target_hints: ingest(...BUG_SCOPES),
   // R3 構造
   get_code_dependencies: CODE_GRAPH,
-  get_important_files: CODE_GRAPH,
   query_code_graph: CODE_GRAPH,
   find_code_path: CODE_GRAPH,
   get_c4_model: CODE_GRAPH,

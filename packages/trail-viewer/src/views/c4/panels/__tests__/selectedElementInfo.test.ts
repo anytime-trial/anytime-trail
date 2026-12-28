@@ -8,7 +8,6 @@ import type {
   DsmMatrix,
   HotspotMap,
   LayerMatrix,
-  SizeMatrix,
 } from '@anytime-markdown/trail-activity/c4';
 import type { HotspotEntry } from '@anytime-markdown/trail-activity/c4';
 import { buildDsmDegreeMap, buildSelectedElementInfo } from '../selectedElementInfo';
@@ -73,7 +72,6 @@ describe('buildSelectedElementInfo', () => {
     };
     const hotspotEntry: HotspotEntry = { elementId: codeEl.id, churn: 42, churnNorm: 0.5, complexity: 3, complexityNorm: 0.3, risk: 0.7 };
     const hotspotMap: HotspotMap = new Map([[codeEl.id, hotspotEntry]]);
-    const sizeMatrix: SizeMatrix = { [codeEl.id]: { loc: 120, locMax: 120, files: 1, functions: 4 } };
     const layerMatrix: LayerMatrix = { [codeEl.id]: 'service-domain' };
     const dsmDegreeMap = new Map([[codeEl.id, { in: 2, out: 3 }]]);
     const overlayL4 = new Map<string, CommunityOverlayEntry>([
@@ -86,11 +84,9 @@ describe('buildSelectedElementInfo', () => {
       dsmDegreeMap,
       coverageMatrix,
       complexityMatrix,
-      importanceMatrix: { [codeEl.id]: 88 },
       defectRiskMap: new Map([[codeEl.id, 55]]),
       busFactorMap: null,
       hotspotMap,
-      sizeMatrix,
       layerMatrix,
       communityOverlayL3: null,
       communityOverlayL4: overlayL4,
@@ -100,11 +96,9 @@ describe('buildSelectedElementInfo', () => {
     expect(info.outgoing).toBe(3);
     expect(info.coverage?.lines.pct).toBe(80);
     expect(info.complexity?.highest).toBe('high-complexity');
-    expect(info.importance).toBe(88);
     expect(info.defectRisk).toBe(55);
     expect(info.hotspot?.churn).toBe(42);
     expect(info.community?.dominantCommunity).toBe(7);
-    expect(info.sizeMetrics).toEqual({ loc: 120, locMax: 120, fileCount: 1, functionCount: 4 });
     expect(info.layer).toBe('service-domain');
   });
 
@@ -115,11 +109,9 @@ describe('buildSelectedElementInfo', () => {
       dsmDegreeMap: null,
       coverageMatrix: null,
       complexityMatrix: null,
-      importanceMatrix: null,
       defectRiskMap: null,
       busFactorMap: null,
       hotspotMap: null,
-      sizeMatrix: null,
       layerMatrix: null,
       communityOverlayL3: null,
       communityOverlayL4: null,
@@ -129,11 +121,9 @@ describe('buildSelectedElementInfo', () => {
     expect(info.outgoing).toBeNull();
     expect(info.coverage).toBeNull();
     expect(info.complexity).toBeNull();
-    expect(info.importance).toBeNull();
     expect(info.defectRisk).toBeNull();
     expect(info.hotspot).toBeNull();
     expect(info.community).toBeNull();
-    expect(info.sizeMetrics).toEqual({ loc: null, locMax: null, fileCount: null, functionCount: null });
     expect(info.layer).toBeNull();
   });
 });

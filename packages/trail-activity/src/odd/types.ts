@@ -66,8 +66,8 @@ export interface OddRegistry {
    * SHORTCUT: 値を保持するだけで評価器は読まない.
    * ceiling: God Node 判定は呼び出し側が渡す `isGodNode` で決まり、閾値を変えても
    * 挙動は変わらない.
-   * upgrade: 中心性スコアから `isGodNode` を導く経路 (packages/trail-activity/src/centrality)
-   * を接続したら、この閾値をその導出で消費する.
+   * upgrade: `isGodNode` を導く中心性スコアの算出（旧実装は 2026-12-28 に廃止）を用意したら、
+   * この閾値をその導出で消費する.
    */
   readonly godNodePercentile: number;
 }

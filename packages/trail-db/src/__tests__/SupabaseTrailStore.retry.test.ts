@@ -214,8 +214,6 @@ describe('SupabaseTrailStore の洗い替えクリア', () => {
   it.each([
     ['unsafeClearRepos', [['trail_repos', 'repo_id > 0']]],
     ['unsafeClearCurrentGraphs', [['trail_current_graphs', 'repo_id >= 0']]],
-    ['unsafeClearCurrentFileAnalysis', [['trail_current_file_analysis', 'repo_id >= 0']]],
-    ['unsafeClearCurrentFunctionAnalysis', [['trail_current_function_analysis', 'repo_id >= 0']]],
     ['unsafeClearCurrentCodeGraphs', [
       ['trail_current_code_graph_communities', 'repo_id >= 0'],
       ['trail_current_code_graphs', 'repo_id >= 0'],
@@ -242,8 +240,6 @@ describe('SupabaseTrailStore の洗い替えクリア', () => {
       ['trail_release_files', 'release_id >= 0'],
       ['trail_release_features', 'release_id >= 0'],
       ['trail_daily_counts', 'date >= 0000-01-01'],
-      ['trail_current_file_analysis', 'repo_id >= 0'],
-      ['trail_current_function_analysis', 'repo_id >= 0'],
     ]);
   });
 

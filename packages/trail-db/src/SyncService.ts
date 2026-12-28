@@ -150,18 +150,6 @@ export class SyncService {
       if (releaseCommunityRows.length > 0) await this.store.upsertReleaseCodeGraphCommunities(releaseCommunityRows);
     }, 'Failed to sync release code graphs');
 
-    errors += await this.syncStep('Syncing current file analysis...', onProgress, async () => {
-      const rows = this.trailDb.getAllCurrentFileAnalysis();
-      await this.store.unsafeClearCurrentFileAnalysis();
-      if (rows.length > 0) await this.store.upsertCurrentFileAnalysis(rows);
-    }, 'Failed to sync current file analysis');
-
-    errors += await this.syncStep('Syncing current function analysis...', onProgress, async () => {
-      const rows = this.trailDb.getAllCurrentFunctionAnalysis();
-      await this.store.unsafeClearCurrentFunctionAnalysis();
-      if (rows.length > 0) await this.store.upsertCurrentFunctionAnalysis(rows);
-    }, 'Failed to sync current function analysis');
-
     // Phase 5d/5e: messages の wash-away & insert 完了後に Materialized View を並列 refresh する。
     // CONCURRENTLY refresh のため import 中もアプリは古いデータで動作可能。
     errors += await this.syncStep('Refreshing materialized views...', onProgress, async () => {

@@ -242,18 +242,6 @@ export async function getCodeGraphExplain(
   );
 }
 
-/** /api/c4/file-analysis（current tag）の生結果 { entries, elementMatrix }。top-N 射影は呼び出し側。 */
-export async function getFileAnalysis(
-  serverUrl: string,
-  repoName: string,
-): Promise<{ entries: unknown[]; elementMatrix: unknown }> {
-  return request(
-    serverUrl,
-    `/api/c4/file-analysis?repo=${encodeURIComponent(repoName)}&tag=current`,
-    'GET',
-  );
-}
-
 /** GraphQueryEngine.query。depth で BFS 深さを制御（未指定なら server 既定）。 */
 export async function getCodeGraphQuery(
   serverUrl: string,

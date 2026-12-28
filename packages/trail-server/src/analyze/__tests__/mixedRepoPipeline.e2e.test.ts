@@ -86,7 +86,7 @@ describe('runAnalyzeCurrentCodePipeline (mixed repo: frontend tsconfig + backend
       const graph = trailDb.getCurrentGraph(repoName);
       expect(graph).not.toBeNull();
 
-      // パス空間はリポジトリルート基準（file_analysis / コードグラフと突合可能）
+      // パス空間はリポジトリルート基準（コードグラフと突合可能）
       expect(graph!.metadata.projectRoot).toBe(repoRoot);
 
       const ids = graph!.nodes.map((n) => n.id);

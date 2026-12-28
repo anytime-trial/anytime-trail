@@ -97,50 +97,6 @@ describe('computeColorMap — edit-complexity-most', () => {
   });
 });
 
-describe('computeColorMap — importance', () => {
-  const importanceMatrix = { 'pkg_a': 80, 'pkg_b': 50, 'pkg_c': 20 };
-
-  it('score >= 70 は赤', () => {
-    const m = computeColorMap('importance', null, null, null, importanceMatrix);
-    expect(m.get('pkg_a')).toBe('#c62828');
-  });
-
-  it('score 40-69 は黄', () => {
-    const m = computeColorMap('importance', null, null, null, importanceMatrix);
-    expect(m.get('pkg_b')).toBe('#f9a825');
-  });
-
-  it('score < 40 は緑', () => {
-    const m = computeColorMap('importance', null, null, null, importanceMatrix);
-    expect(m.get('pkg_c')).toBe('#2e7d32');
-  });
-
-  it('importanceMatrix が null なら空 Map', () => {
-    const m = computeColorMap('importance', null, null, null, null);
-    expect(m.size).toBe(0);
-  });
-
-  it('score = 70 は赤（境界値）', () => {
-    const m = computeColorMap('importance', null, null, null, { 'pkg_x': 70 });
-    expect(m.get('pkg_x')).toBe('#c62828');
-  });
-
-  it('score = 69 は黄（境界値）', () => {
-    const m = computeColorMap('importance', null, null, null, { 'pkg_x': 69 });
-    expect(m.get('pkg_x')).toBe('#f9a825');
-  });
-
-  it('score = 40 は黄（境界値）', () => {
-    const m = computeColorMap('importance', null, null, null, { 'pkg_x': 40 });
-    expect(m.get('pkg_x')).toBe('#f9a825');
-  });
-
-  it('score = 39 は緑（境界値）', () => {
-    const m = computeColorMap('importance', null, null, null, { 'pkg_x': 39 });
-    expect(m.get('pkg_x')).toBe('#2e7d32');
-  });
-});
-
 describe('computeColorMap — edit-complexity-highest', () => {
   it('highest=multi-file-editは黄', () => {
     const m = computeColorMap('edit-complexity-highest', null, null, complexity);
@@ -162,14 +118,14 @@ describe('computeColorMap — hotspot', () => {
   ]);
 
   it('hotspot-frequency は amber 系色を返す', () => {
-    const m = computeColorMap('hotspot-frequency', null, null, null, null, null, hotspotMap);
+    const m = computeColorMap('hotspot-frequency', null, null, null, null, hotspotMap);
     expect(m.get('pkg_x')).toMatch(/^rgba\(232, 160, 18, /);
     expect(m.get('pkg_y')).toMatch(/^rgba\(232, 160, 18, /);
     expect(m.get('pkg_x')).not.toEqual(m.get('pkg_y'));
   });
 
   it('hotspot-risk は赤橙系色を返す', () => {
-    const m = computeColorMap('hotspot-risk', null, null, null, null, null, hotspotMap);
+    const m = computeColorMap('hotspot-risk', null, null, null, null, hotspotMap);
     expect(m.get('pkg_x')).toMatch(/^rgba\(232, 80, 28, /);
   });
 
@@ -203,17 +159,17 @@ describe('computeColorMap — defect-risk', () => {
   ]);
 
   it('スコア0.7以上は赤', () => {
-    const m = computeColorMap('defect-risk', null, null, null, null, defectRiskMap);
+    const m = computeColorMap('defect-risk', null, null, null, defectRiskMap);
     expect(m.get('pkg_high')).toBe('#c62828');
   });
 
   it('スコア0.35以上は amber', () => {
-    const m = computeColorMap('defect-risk', null, null, null, null, defectRiskMap);
+    const m = computeColorMap('defect-risk', null, null, null, defectRiskMap);
     expect(m.get('pkg_medium')).toBe('#f9a825');
   });
 
   it('スコア0.35未満は緑', () => {
-    const m = computeColorMap('defect-risk', null, null, null, null, defectRiskMap);
+    const m = computeColorMap('defect-risk', null, null, null, defectRiskMap);
     expect(m.get('pkg_low')).toBe('#2e7d32');
   });
 
@@ -226,125 +182,6 @@ describe('computeColorMap — defect-risk', () => {
 describe('computeColorMap — unknown overlay fallback', () => {
   it('未知のオーバーレイタイプは空 Map を返す', () => {
     const m = computeColorMap('unknown-overlay' as never, null, null, null);
-    expect(m.size).toBe(0);
-  });
-});
-
-describe('computeColorMap — dead-code-score', () => {
-  const matrix = { 'pkg_a': 80, 'pkg_b': 50, 'pkg_c': 20, 'pkg_d': 0 };
-
-  it('70+ なら赤系、40-69 なら黄系、未満は緑系', () => {
-    const m = computeColorMap('dead-code-score', null, null, null, null, null, null, matrix);
-    expect(m.get('pkg_a')).toMatch(/^#f44336/i);
-    expect(m.get('pkg_b')).toMatch(/^#ffc107/i);
-    expect(m.get('pkg_c')).toMatch(/^#4caf50/i);
-    expect(m.get('pkg_d')).toMatch(/^#4caf50/i);
-  });
-
-  it('matrix が null なら空 Map', () => {
-    const m = computeColorMap('dead-code-score', null, null, null, null, null, null, null);
-    expect(m.size).toBe(0);
-  });
-});
-
-describe('computeColorMap — size-loc', () => {
-  // 色判定は locMax (単一ファイル最大行数) を見るため、loc (合計) とは別の値で検証する
-  const sizeMatrix = {
-    big:    { loc: 99999, locMax: 1500, files: 0, functions: 0 },
-    mid:    { loc: 99999, locMax:  600, files: 0, functions: 0 },
-    small:  { loc: 99999, locMax:  100, files: 0, functions: 0 },
-  };
-  it('locMax 1000+ 赤、500-999 黄、未満は緑 (loc は色判定に使われない)', () => {
-    const m = computeColorMap('size-loc', null, null, null, null, null, null, null, sizeMatrix);
-    expect(m.get('big')).toBe('#c62828');
-    expect(m.get('mid')).toBe('#f9a825');
-    expect(m.get('small')).toBe('#2e7d32');
-  });
-  it('matrix が null なら空 Map', () => {
-    const m = computeColorMap('size-loc', null, null, null, null, null, null, null, null);
-    expect(m.size).toBe(0);
-  });
-});
-
-describe('computeColorMap — size-files', () => {
-  const sizeMatrix = {
-    big:   { loc: 0, locMax: 0, files: 60, functions: 0 },
-    mid:   { loc: 0, locMax: 0, files: 30, functions: 0 },
-    small: { loc: 0, locMax: 0, files:  5, functions: 0 },
-  };
-  it('50+ 赤、20-49 黄、未満は緑', () => {
-    const m = computeColorMap('size-files', null, null, null, null, null, null, null, sizeMatrix);
-    expect(m.get('big')).toBe('#c62828');
-    expect(m.get('mid')).toBe('#f9a825');
-    expect(m.get('small')).toBe('#2e7d32');
-  });
-});
-
-describe('computeColorMap — size-functions', () => {
-  const sizeMatrix = {
-    big:   { loc: 0, locMax: 0, files: 0, functions: 60 },
-    mid:   { loc: 0, locMax: 0, files: 0, functions: 25 },
-    small: { loc: 0, locMax: 0, files: 0, functions:  5 },
-  };
-  it('50+ 赤、10-49 黄、未満は緑', () => {
-    const m = computeColorMap('size-functions', null, null, null, null, null, null, null, sizeMatrix);
-    expect(m.get('big')).toBe('#c62828');
-    expect(m.get('mid')).toBe('#f9a825');
-    expect(m.get('small')).toBe('#2e7d32');
-  });
-});
-
-describe('computeColorMap — architecture-ui', () => {
-  const matrix = {
-    allUi:   { uiCount: 5, logicCount: 0, ratio: 1 },
-    allLogic:{ uiCount: 0, logicCount: 5, ratio: 0 },
-    half:    { uiCount: 1, logicCount: 1, ratio: 0.5 },
-    noData:  { uiCount: 0, logicCount: 0, ratio: undefined },
-  };
-
-  it('ratio=1 (全 UI) は青 #1976d2', () => {
-    const m = computeColorMap('architecture-ui', null, null, null, null, null, null, null, null, null, matrix);
-    expect(m.get('allUi')).toBe('#1976d2');
-  });
-
-  it('ratio=0 (全 logic) は灰 #757575', () => {
-    const m = computeColorMap('architecture-ui', null, null, null, null, null, null, null, null, null, matrix);
-    expect(m.get('allLogic')).toBe('#757575');
-  });
-
-  it('ratio=0.5 (混在) は中間色を線形補間で返す', () => {
-    const m = computeColorMap('architecture-ui', null, null, null, null, null, null, null, null, null, matrix);
-    // 0.5 補間: r = (0x75 + 0x19) / 2 = 0x47, g = (0x75 + 0x76) / 2 ≒ 0x76, b = (0x75 + 0xd2) / 2 ≒ 0xa4
-    expect(m.get('half')).toBe('#4776a4');
-  });
-
-  it('ratio=undefined (集計対象なし) はマップに含まれない', () => {
-    const m = computeColorMap('architecture-ui', null, null, null, null, null, null, null, null, null, matrix);
-    expect(m.has('noData')).toBe(false);
-  });
-
-  it('matrix が null のとき空マップを返す', () => {
-    const m = computeColorMap('architecture-ui', null, null, null, null, null, null, null, null, null, null);
-    expect(m.size).toBe(0);
-  });
-});
-
-describe('computeColorMap — function-roles', () => {
-  const roleMatrix = {
-    hub:         { dominantRole: 'hub' as const,         totalFunctions: 5, counts: { hub: 5, leaf: 0, orchestrator: 0, peripheral: 0 } },
-    leaf:        { dominantRole: 'leaf' as const,        totalFunctions: 5, counts: { hub: 0, leaf: 5, orchestrator: 0, peripheral: 0 } },
-    orchestrator:{ dominantRole: 'orchestrator' as const,totalFunctions: 5, counts: { hub: 0, leaf: 0, orchestrator: 5, peripheral: 0 } },
-    peripheral:  { dominantRole: 'peripheral' as const,  totalFunctions: 5, counts: { hub: 0, leaf: 0, orchestrator: 0, peripheral: 5 } },
-  };
-  it('各 dominantRole に対応する 4 色を返す', () => {
-    const m = computeColorMap('function-roles', null, null, null, null, null, null, null, null, null, null, roleMatrix);
-    expect(m.get('hub')).toBe('#c62828');
-    expect(m.get('leaf')).toBe('#2e7d32');
-    expect(m.get('orchestrator')).toBe('#f9a825');
-    expect(m.get('peripheral')).toBe('#9e9e9e');
-  });
-  it('roleMatrix が null なら空 Map を返す', () => {
-    const m = computeColorMap('function-roles', null, null, null);
     expect(m.size).toBe(0);
   });
 });

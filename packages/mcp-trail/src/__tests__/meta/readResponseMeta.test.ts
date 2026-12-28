@@ -129,7 +129,7 @@ describe('readResponseMeta: R3（解析の時点）', () => {
 
   it('repoName 省略時、HTTP 経路のツールは本体と同じく workspace の basename で repo を決める（解析済み repo が複数でも）', async () => {
     writeActivityDb({ generatedAt: '2026-09-30T02:39:50.811Z', generatedAtB: '2026-08-02T08:20:45.925Z' });
-    for (const tool of ['get_code_dependencies', 'get_important_files', 'query_code_graph', 'find_code_path'] as const) {
+    for (const tool of ['get_code_dependencies', 'query_code_graph', 'find_code_path'] as const) {
       expect(await readResponseMeta(tool, { workspacePath: ws })).toEqual({ asOf: '2026-09-30T02:39:50.811Z', asOfSource: 'code_graph' });
     }
   });

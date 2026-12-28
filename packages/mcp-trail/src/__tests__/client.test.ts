@@ -10,7 +10,6 @@ import {
   upsertCommunitySummaries,
   upsertCommunityMappings,
   getCodeGraphExplain,
-  getFileAnalysis,
   getCodeGraphQuery,
   getCodeGraphPath,
   getTemporalCoupling,
@@ -382,14 +381,6 @@ describe('client.ts', () => {
       const out = await getCodeGraphExplain(URL, 'pkg/a.ts', 'repo1');
       expect(out).toEqual(payload);
       expect(fetchMock.mock.calls[0][0]).toBe(`${URL}/api/code-graph/explain?id=pkg%2Fa.ts&repo=repo1`);
-    });
-
-    test('getFileAnalysis → GET /api/c4/file-analysis?repo=&tag=current', async () => {
-      const payload = { entries: [], elementMatrix: {} };
-      const fetchMock = mockFetch([{ ok: true, status: 200, body: payload }]);
-      const out = await getFileAnalysis(URL, 'repo1');
-      expect(out).toEqual(payload);
-      expect(fetchMock.mock.calls[0][0]).toBe(`${URL}/api/c4/file-analysis?repo=repo1&tag=current`);
     });
   });
 

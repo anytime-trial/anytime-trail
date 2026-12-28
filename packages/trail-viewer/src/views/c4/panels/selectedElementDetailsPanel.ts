@@ -93,27 +93,7 @@ function appendDsmSection(host: HTMLElement, info: SelectedElementInfo, opts: Se
   host.appendChild(sec);
 }
 
-// ── Metrics (Size / Quality / Structure) ──
-function appendSizeRow(host: HTMLElement, info: SelectedElementInfo, opts: SelectedElementDetailOptions): void {
-  const c = opts.colors;
-  const t = opts.t;
-  const block = el('div', '');
-  const label = el('div', `font-size:0.65rem;color:${c.textSecondary};font-weight:600;margin-bottom:4px;`);
-  label.textContent = t('c4.popup.size');
-  block.appendChild(label);
-  const s = info.sizeMetrics;
-  // LOC は SUM(MAX) 形式（MAX は size-loc オーバーレイの色判定値）
-  const locDisplay = s.loc != null ? `${s.loc}(${s.locMax ?? '-'})` : '-';
-  const grid = el('div', 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;');
-  grid.append(
-    metricCell(c, t('c4.popup.metric.loc'), locDisplay),
-    metricCell(c, t('c4.popup.metric.files'), s.fileCount != null ? String(s.fileCount) : '-'),
-    metricCell(c, t('c4.popup.metric.functionCount'), s.functionCount != null ? String(s.functionCount) : '-'),
-  );
-  block.appendChild(grid);
-  host.appendChild(block);
-}
-
+// ── Metrics (Quality / Structure) ──
 function appendQualityRow(host: HTMLElement, info: SelectedElementInfo, opts: SelectedElementDetailOptions): void {
   const c = opts.colors;
   const t = opts.t;
@@ -186,7 +166,6 @@ function appendStructureRow(host: HTMLElement, info: SelectedElementInfo, opts: 
   const grid = el('div', 'display:grid;grid-template-columns:1fr 1fr;gap:6px;');
   grid.append(
     metricCell(c, t('c4.popup.metric.complexity'), info.complexity?.highest ?? '-'),
-    metricCell(c, t('c4.popup.metric.importance'), info.importance != null ? String(Math.round(info.importance)) : '-'),
   );
   block.appendChild(grid);
   host.appendChild(block);
@@ -200,7 +179,6 @@ function appendMetricsSection(host: HTMLElement, info: SelectedElementInfo, opts
   title.textContent = opts.t('c4.popup.metrics');
   header.append(title, iconButton(c, opts.matrixIconPath, opts.t('viewer.tab.matrix'), opts.onOpenMatrix));
   sec.appendChild(header);
-  appendSizeRow(sec, info, opts);
   appendQualityRow(sec, info, opts);
   appendStructureRow(sec, info, opts);
   appendArchitectureRow(sec, info, opts);

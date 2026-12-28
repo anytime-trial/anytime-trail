@@ -15,8 +15,6 @@ class FakeChild extends EventEmitter {
 
 const minimalResult: AnalyzeComputeResult = {
   graph: { nodes: [], edges: [], metadata: { projectRoot: '/r', analyzedAt: 'x', fileCount: 0 } } as never,
-  scored: [],
-  lineCountByFile: [],
   warnings: [],
 };
 

@@ -4,7 +4,6 @@
  * Targets:
  *   - migrateTimestampsToUTC (lines 4380, 4398, 4412, 4424-4425)
  *   - migrateTrailGraphsTable (lines 4441-4498)
- *   - migrateFileAnalysisSchema (lines 4540-4545)
  *   - backfillCommitFilesPublic (line 5090)
  *   - getSessionTokens (lines 5562-5613)
  *   - isCommitsResolved (lines 5542-5551)
@@ -792,53 +791,6 @@ describe('TrailDatabase internal: migrateTrailGraphsTable', () => {
     }).not.toThrow();
     const check = rawDb.exec("SELECT name FROM sqlite_master WHERE type='table' AND name='trail_graphs'");
     expect(check[0]?.values?.length ?? 0).toBe(0);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// migrateFileAnalysisSchema — lines 4540-4545 (drop-on-legacy)
-// ---------------------------------------------------------------------------
-
-describe('TrailDatabase internal: migrateFileAnalysisSchema', () => {
-  let db: TrailDatabase;
-  beforeEach(async () => { db = await createTestTrailDatabase(); });
-  afterEach(() => db.close());
-
-  it('runs without error when legacy tables do not exist (no-op)', () => {
-    const rawDb = inner(db);
-    expect(() => {
-      (db as unknown as { migrateFileAnalysisSchema(db: unknown): void }).migrateFileAnalysisSchema(rawDb);
-    }).not.toThrow();
-  });
-
-  it('drops table when schema has no repo_name / repo_id / release_id', () => {
-    const rawDb = inner(db);
-    // Drop the real table first (it has repo_id), then create a degenerate one
-    rawDb.run('DROP TABLE IF EXISTS activity_current_file_analysis');
-    rawDb.run(`CREATE TABLE activity_current_file_analysis (
-      file_path TEXT PRIMARY KEY,
-      lines INTEGER DEFAULT 0
-    )`);
-    expect(() => {
-      (db as unknown as { migrateFileAnalysisSchema(db: unknown): void }).migrateFileAnalysisSchema(rawDb);
-    }).not.toThrow();
-    const check = rawDb.exec("SELECT name FROM sqlite_master WHERE type='table' AND name='activity_current_file_analysis'");
-    // Table should be dropped
-    expect(check[0]?.values?.length ?? 0).toBe(0);
-  });
-
-  it('keeps table when schema has repo_id column', () => {
-    const rawDb = inner(db);
-    // activity_current_function_analysis already has repo_id from init — confirm it is kept
-    const existsBefore = rawDb.exec("SELECT name FROM sqlite_master WHERE type='table' AND name='activity_current_function_analysis'");
-    if ((existsBefore[0]?.values?.length ?? 0) === 0) {
-      rawDb.run(`CREATE TABLE activity_current_function_analysis (
-        repo_id INTEGER NOT NULL, file_path TEXT NOT NULL
-      )`);
-    }
-    (db as unknown as { migrateFileAnalysisSchema(db: unknown): void }).migrateFileAnalysisSchema(rawDb);
-    const check = rawDb.exec("SELECT name FROM sqlite_master WHERE type='table' AND name='activity_current_function_analysis'");
-    expect(check[0]?.values?.length ?? 0).toBe(1);
   });
 });
 

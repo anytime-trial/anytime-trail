@@ -3,15 +3,10 @@
  * All tests run in jsdom. canvas.getContext returns null and <anytime-chart>
  * won't register — panels that depend on them are guarded by existence checks.
  */
-import { mountDeadCodeDetailPanel } from '../../../../views/c4/panels/deadCodeDetailPanel';
 import { mountActivityTrendPanel } from '../../../../views/c4/panels/activityTrendPanel';
 import { mountMatrixPanel } from '../../../../views/c4/panels/matrixPanel';
-import { mountFunctionScatterPlotPanel } from '../../../../views/c4/panels/functionScatterPlotPanel';
-import type { FileAnalysisApiEntry } from '../../../hooks/fetchFileAnalysisApi';
-import type { DeadCodeDetailPanelProps } from '../../../../views/c4/panels/deadCodeDetailPanel';
 import type { ActivityTrendPanelProps } from '../../../../views/c4/panels/activityTrendPanel';
 import type { MatrixPanelVanillaProps } from '../../../../views/c4/panels/matrixPanel';
-import type { FunctionScatterPlotPanelProps } from '../../../../views/c4/panels/functionScatterPlotPanel';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -35,92 +30,6 @@ const baseColors = {
   textSecondary: '#555',
   textMuted: '#999',
 };
-
-// ---------------------------------------------------------------------------
-// DeadCodeDetailPanel
-// ---------------------------------------------------------------------------
-
-describe('mountDeadCodeDetailPanel', () => {
-  function makeEntry(overrides: Partial<FileAnalysisApiEntry> = {}): FileAnalysisApiEntry {
-    return {
-      filePath: 'src/foo.ts',
-      language: 'typescript',
-      deadCodeScore: 60,
-      signals: {
-        orphan: true,
-        fanInZero: false,
-        noRecentChurn: true,
-        zeroCoverage: false,
-        isolatedCommunity: false,
-      },
-      ...overrides,
-    } as FileAnalysisApiEntry;
-  }
-
-  it('mounts without error', () => {
-    const container = makeContainer();
-    const props: DeadCodeDetailPanelProps = {
-      entries: [makeEntry()],
-      t,
-      colors: baseColors,
-    };
-    const handle = mountDeadCodeDetailPanel(container, props);
-    expect(container.querySelector('div')).not.toBeNull();
-    handle.destroy();
-    cleanup(container);
-  });
-
-  it('renders nothing for empty entries', () => {
-    const container = makeContainer();
-    const props: DeadCodeDetailPanelProps = {
-      entries: [],
-      t,
-      colors: baseColors,
-    };
-    const handle = mountDeadCodeDetailPanel(container, props);
-    // root div appended but empty
-    const root = container.querySelector('div');
-    expect(root?.childNodes.length).toBe(0);
-    handle.destroy();
-    cleanup(container);
-  });
-
-  it('shows score in DOM', () => {
-    const container = makeContainer();
-    const props: DeadCodeDetailPanelProps = {
-      entries: [makeEntry()],
-      t,
-      colors: baseColors,
-    };
-    const handle = mountDeadCodeDetailPanel(container, props);
-    expect(container.textContent).toContain('/ 100');
-    handle.destroy();
-    cleanup(container);
-  });
-
-  it('update re-renders with new entries', () => {
-    const container = makeContainer();
-    const props: DeadCodeDetailPanelProps = {
-      entries: [makeEntry()],
-      t,
-      colors: baseColors,
-    };
-    const handle = mountDeadCodeDetailPanel(container, props);
-    handle.update({ ...props, entries: [] });
-    const root = container.querySelector('div');
-    expect(root?.childNodes.length).toBe(0);
-    handle.destroy();
-    cleanup(container);
-  });
-
-  it('destroy removes root from DOM', () => {
-    const container = makeContainer();
-    const handle = mountDeadCodeDetailPanel(container, { entries: [], t, colors: baseColors });
-    handle.destroy();
-    expect(container.childNodes.length).toBe(0);
-    cleanup(container);
-  });
-});
 
 // ---------------------------------------------------------------------------
 // ActivityTrendPanel
@@ -262,83 +171,6 @@ describe('mountMatrixPanel', () => {
   it('destroy removes root', () => {
     const container = makeContainer();
     const handle = mountMatrixPanel(container, baseProps);
-    handle.destroy();
-    expect(container.childNodes.length).toBe(0);
-    cleanup(container);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// FunctionScatterPlotPanel
-// ---------------------------------------------------------------------------
-
-describe('mountFunctionScatterPlotPanel', () => {
-  const baseProps: FunctionScatterPlotPanelProps = {
-    view: 'scatter',
-    tourActive: false,
-    tourStepsCount: 5,
-    onViewChange: jest.fn(),
-    onTourToggle: jest.fn(),
-    colors: baseColors,
-    t,
-  };
-
-  it('mounts without error', () => {
-    const container = makeContainer();
-    const handle = mountFunctionScatterPlotPanel(container, baseProps);
-    expect(container.childNodes.length).toBeGreaterThan(0);
-    handle.destroy();
-    cleanup(container);
-  });
-
-  it('renders title from t()', () => {
-    const container = makeContainer();
-    const handle = mountFunctionScatterPlotPanel(container, baseProps);
-    expect(container.textContent).toContain('c4.scatter.title');
-    handle.destroy();
-    cleanup(container);
-  });
-
-  it('renders view toggle buttons', () => {
-    const container = makeContainer();
-    const handle = mountFunctionScatterPlotPanel(container, baseProps);
-    const buttons = container.querySelectorAll('button');
-    expect(buttons.length).toBeGreaterThanOrEqual(4); // scatter, galaxy, city, tour
-    handle.destroy();
-    cleanup(container);
-  });
-
-  it('renders role legend items', () => {
-    const container = makeContainer();
-    const handle = mountFunctionScatterPlotPanel(container, baseProps);
-    const text = container.textContent ?? '';
-    expect(text).toContain('hub');
-    expect(text).toContain('leaf');
-    handle.destroy();
-    cleanup(container);
-  });
-
-  it('disables tour button when tourStepsCount is 0', () => {
-    const container = makeContainer();
-    const handle = mountFunctionScatterPlotPanel(container, { ...baseProps, tourStepsCount: 0 });
-    const buttons = container.querySelectorAll('button');
-    const tourBtn = Array.from(buttons).find((b) => b.getAttribute('aria-label') === 'tour');
-    expect(tourBtn?.disabled).toBe(true);
-    handle.destroy();
-    cleanup(container);
-  });
-
-  it('update changes view active state', () => {
-    const container = makeContainer();
-    const handle = mountFunctionScatterPlotPanel(container, baseProps);
-    handle.update({ ...baseProps, view: 'galaxy' });
-    handle.destroy();
-    cleanup(container);
-  });
-
-  it('destroy removes root', () => {
-    const container = makeContainer();
-    const handle = mountFunctionScatterPlotPanel(container, baseProps);
     handle.destroy();
     expect(container.childNodes.length).toBe(0);
     cleanup(container);

@@ -8,11 +8,8 @@ import { ExecFileGitService } from '@anytime-markdown/trail-db';
 import type { TrailDatabase } from '@anytime-markdown/trail-db';
 import type { TrailGraph } from '@anytime-markdown/trail-activity';
 import type { CodeGraph } from '@anytime-markdown/trail-activity/codeGraph';
-import type { ScoredFunction } from '@anytime-markdown/trail-activity/importance';
-import type { FileCategory } from '@anytime-markdown/trail-activity/classify';
 
 import { loadAnalyzeExclude, seedAnalyzeExclude } from '@anytime-markdown/trail-activity/analyzeExclude';
-import { classifyPythonFiles } from '@anytime-markdown/code-analysis-python';
 
 import type { Logger } from '../runtime/Logger';
 import type { CodeGraphService } from './CodeGraphService';
@@ -58,7 +55,7 @@ const NOOP_LOGGER: Logger = {
 };
 
 /**
- * TS 解析（program 構築・抽出・importance・classify）の実行方式。
+ * TS 解析（program 構築・抽出）の実行方式。
  *
  * Why not 省略可能な `analyzeChildPath?: string`: 省略時に「ホスト内計算へ黙って縮退する」
  * 設計だったため、渡し忘れが型でも実行時でも検出できず、webpack バンドル済みの daemon では
@@ -102,7 +99,7 @@ export interface AnalyzeCurrentResult {
   edgeCount: number;
   commitId: string;
   durationMs: number;
-  /** 非致命的な警告（importance / code graph / coverage 失敗時） */
+  /** 非致命的な警告（code graph / coverage 失敗時） */
   warnings: string[];
 }
 
@@ -112,14 +109,11 @@ interface AnalyzeBranchResult {
   readonly graph: TrailGraph | null;
   /** コードグラフ生成にのみ追加するテストグラフ。 */
   readonly testGraph?: TrailGraph;
-  readonly scored: readonly ScoredFunction[];
-  readonly lineCountByFile: ReadonlyMap<string, number>;
-  readonly categoryByFile?: ReadonlyMap<string, FileCategory>;
 }
 
 /**
- * TS 経路: tsconfig から ts.Program を構築し、C4 TrailGraph 保存・importance 計算・
- * classify を行う。混在リポ（+.py）では Python importance を結合する（Phase 2 方針 A）。
+ * TS 経路: tsconfig から ts.Program を構築し、C4 TrailGraph を保存する。
+ * 混在リポ（+.py）では Python のグラフも結合する。
  */
 async function analyzeTypeScriptBranch(
   opts: AnalyzeCurrentOpts,
@@ -150,7 +144,7 @@ async function analyzeTypeScriptBranch(
     collectTestGraph: true,
   };
 
-  // 重い TS 解析（program 構築・抽出・importance・classify）は child_process に隔離する。
+  // 重い TS 解析（program 構築・抽出）は child_process に隔離する。
   // 子が SIGSEGV してもホストは生存し、AnalyzeChildRunner が 1 回リトライする。
   // in-host は呼び出し側が明示的に選んだ時だけ通る（非バンドル環境専用）。
   let computed: import('./analyzeChildProtocol').AnalyzeComputeResult;
@@ -191,24 +185,15 @@ async function analyzeTypeScriptBranch(
     logger.warn(`C4 analysis [${repoName}]: ${msg}`);
     warnings.push(msg);
   }
-  logger.info(
-    `C4 analysis [${repoName}]: classified ${computed.categoryByFile?.length ?? 0} files, scored ${computed.scored.length} functions`,
-  );
-
   return {
     graph: computed.graph,
     testGraph: computed.testGraph,
-    scored: computed.scored,
-    lineCountByFile: new Map(computed.lineCountByFile),
-    categoryByFile: computed.categoryByFile ? new Map(computed.categoryByFile) : undefined,
   };
 }
 
 /**
  * Python-only 経路（tsconfig 無し）: 言語レジストリで TrailGraph を生成して
- * activity_current_graphs に保存（C4 モデルは getCurrentC4Model=trailToC4 で都度導出）し、
- * PythonAdapter ベースの importance と PythonFileClassifier による ui/logic/excluded
- * 分類（categoryByFile）を算出する。
+ * activity_current_graphs に保存する（C4 モデルは getCurrentC4Model=trailToC4 で都度導出）。
  */
 async function analyzePythonOnlyBranch(
   opts: AnalyzeCurrentOpts,
@@ -231,41 +216,7 @@ async function analyzePythonOnlyBranch(
     warnings.push('python TrailGraph analysis returned no graph');
   }
 
-  let scored: readonly ScoredFunction[] = [];
-  let lineCountByFile: ReadonlyMap<string, number> = new Map();
-  try {
-    onProgress?.('Computing importance scores...');
-    const { computePythonImportance } = await import('./computePythonImportance.js');
-    const py = await computePythonImportance({
-      repoRoot: analysisRoot,
-      exclude,
-      pythonWasmPath: codeGraphService.getPythonWasmPath(),
-      logger,
-    });
-    scored = py.scored;
-    lineCountByFile = py.lineCountByFile;
-    logger.info(`C4 analysis [${repoName}]: python importance computed (${py.scored.length} functions)`);
-  } catch (err) {
-    const msg = `python importance failed: ${err instanceof Error ? err.message : String(err)}`;
-    logger.warn(`C4 analysis [${repoName}]: ${msg}`);
-    warnings.push(msg);
-  }
-
-  // Python ファイルを ui/logic/excluded に分類して category に反映する。
-  let categoryByFile: ReadonlyMap<string, FileCategory> | undefined;
-  try {
-    categoryByFile = await classifyPythonFiles({
-      repoRoot: analysisRoot,
-      exclude,
-      pythonWasmPath: codeGraphService.getPythonWasmPath(),
-    });
-  } catch (err) {
-    const msg = `python classify failed: ${err instanceof Error ? err.message : String(err)}`;
-    logger.warn(`C4 analysis [${repoName}]: ${msg}`);
-    warnings.push(msg);
-  }
-
-  return { graph, scored, lineCountByFile, categoryByFile };
+  return { graph };
 }
 
 /**
@@ -315,41 +266,6 @@ async function generateCodeGraph(args: {
     logger.error(`C4 analysis [${repoName}]: ${msg}`, err);
     warnings.push(msg);
     return false;
-  }
-}
-
-async function computeFileAnalysisStep(args: {
-  analysisRoot: string;
-  repoName: string;
-  trailDb: TrailDatabase;
-  branch: AnalyzeBranchResult;
-  onProgress: AnalyzeCurrentOpts['onProgress'];
-  logger: Logger;
-  warnings: string[];
-}): Promise<void> {
-  const { analysisRoot, repoName, trailDb, branch, onProgress, logger, warnings } = args;
-  try {
-    onProgress?.('Computing file analysis...');
-    if (branch.scored.length > 0) {
-      const { computeAndPersistFileAnalysis } = await import('./computeAndPersistFileAnalysis.js');
-      const { fileRows, functionRows } = await computeAndPersistFileAnalysis({
-        analysisRoot,
-        repoName,
-        trailDb,
-        scored: branch.scored,
-        lineCountByFile: branch.lineCountByFile,
-        categoryByFile: branch.categoryByFile,
-      });
-      logger.info(
-        `C4 analysis [${repoName}]: file_analysis=${fileRows} function_analysis=${functionRows}`,
-      );
-    } else {
-      logger.warn(`C4 analysis [${repoName}]: skipping file analysis (no scored functions)`);
-    }
-  } catch (err) {
-    const msg = `file analysis failed: ${err instanceof Error ? err.message : String(err)}`;
-    logger.warn(`C4 analysis [${repoName}]: ${msg}`);
-    warnings.push(msg);
   }
 }
 
@@ -406,24 +322,6 @@ function importCurrentCoverageStep(
   }
 }
 
-/** `.anytime/dead-code-ignore` をシードする（初回のみ作成）。 */
-async function seedDeadCodeIgnoreStep(
-  analysisRoot: string,
-  ctx: AnalyzeStepCtx,
-  onProgress: AnalyzeCurrentOpts['onProgress'],
-): Promise<void> {
-  try {
-    onProgress?.('Seeding dead-code-ignore...');
-    const { seedDeadCodeIgnore } = await import('@anytime-markdown/trail-activity/deadCode');
-    const seeded = seedDeadCodeIgnore(analysisRoot);
-    if (seeded) {
-      ctx.logger.info(`C4 analysis [${ctx.repoName}]: .anytime/dead-code-ignore created`);
-    }
-  } catch (err) {
-    ctx.warnings.push(`seedDeadCodeIgnore failed: ${formatFailure(err)}`);
-  }
-}
-
 /**
  * 解析結果グラフの規模をログへ出す。graph 未生成（両ブランチとも失敗）でも 0 件として記録する。
  */
@@ -466,7 +364,7 @@ export async function runAnalyzeCurrentCodePipeline(
   const commitId = resolveHeadCommit(analysisRoot, stepCtx);
 
   // tsconfig があれば TS 経路、無ければ Python-only 経路。両者とも activity_current_graphs へ
-  // TrailGraph を保存し、scored / lineCountByFile / categoryByFile を共通末尾へ渡す。
+  // TrailGraph を保存する。
   const branch = opts.tsconfigPath
     ? await analyzeTypeScriptBranch(opts, opts.tsconfigPath, exclude, commitId, repoName, logger, warnings)
     : await analyzePythonOnlyBranch(opts, exclude, commitId, repoName, logger, warnings);
@@ -506,20 +404,6 @@ export async function runAnalyzeCurrentCodePipeline(
   }
 
   importCurrentCoverageStep(trailDb, analysisRoot, stepCtx);
-
-  await seedDeadCodeIgnoreStep(analysisRoot, stepCtx, onProgress);
-
-  // ファイル別・関数別デッドコード解析を activity_current_file_analysis / activity_current_function_analysis に保存。
-  // scored / lineCountByFile / categoryByFile は実行したブランチ（TS / Python-only）の結果を使う。
-  await computeFileAnalysisStep({
-    analysisRoot,
-    repoName,
-    trailDb,
-    branch,
-    onProgress,
-    logger,
-    warnings,
-  });
 
   callbacks.notifyProgress('', 100);
   onProgress?.('', 100);

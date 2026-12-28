@@ -10,6 +10,7 @@
 
 - 「フライトレコード」の Drift タブと、Bug Fixed タブの「繰り返しバグ」を削除しました。`CaravanReader` の `listDriftEvents`・`getDriftHistoryByDay`・`getDriftEventDetail`・`listRecurringBugs` も削除しています。
 - 「フライトレコード」の振り返りから「ユーザーフィードバック」の欄を削除しました。`RetrospectiveViewProps` の `feedback` と、型 `UserFeedbackDto` も削除しています。
+- C4 図の色分け（重要度、構造、未使用コード、サイズ、UI とロジックの比率）、関数の散布図、未使用コードの詳細、選択した要素の「規模」と「重要度」の欄を削除しました。`importanceMatrix`・`deadCodeMatrix`・`centralityMatrix`・`roleMatrix`・`fileAnalysisEntries`・`functionAnalysisEntries` の props も削除しています。欠陥リスクと属人度の分類名は「変更リスク」に変わります。
 - `CaravanReader` の `listInvalidations` と、型 `CaravanInvalidationRow` を削除しました。
 - 「関数ツリー」タブと、C4 モデルの関数一覧にあった「関数ツリーを表示」ボタンを削除しました。`onOpenFunctionTree` も削除しています。`?tab=7` はアクティビティを開きます。
 - 「パイプライン」タブを削除しました。`CaravanReader` の `probe`・`listPipeline*`・`listFailedItems` も削除しています。`?tab=6` はアクティビティを開きます。
