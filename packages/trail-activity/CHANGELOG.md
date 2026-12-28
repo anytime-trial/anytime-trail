@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- The acceptance ledger types (`AcceptanceRecord` and others), `IAcceptanceRepository`, and the `caravan_acceptance_records` DDL. If the old `acceptance_records` table is still in `activity.db`, it is dropped when the database is initialized.
+
 ## [2.4.2] - 2026-12-27
 
 ### Added

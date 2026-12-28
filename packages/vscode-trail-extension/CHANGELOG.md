@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Drift detection, because it kept reporting old review findings as unresolved after they had been fixed. This removes the Drift tab and the recurring bugs list of the Bug Fixed tab in Flight Record, the MCP tools `detect_drift` and `explain_drift`, the `/api/caravan/drift/*` and `/api/caravan/bugs/recurring` endpoints, and the `DriftCaravanAnalyzer` analyzer. **The detection records (`caravan_drift_events`) are deleted when the database is first opened with this version. This cannot be undone.** Notes on resolutions recorded by hand in earlier versions are deleted too. To keep them, copy `caravan-book.db` before updating. Review findings, bug fixes, and package boundary warnings (`list_boundary_drift`) are kept.
 - `drift 解決` entries in `log.md` are now only stored as records of a decision.
 - Bundled skill `anytime-dev-retro`: the drift metrics and the proposal conditions based on them.
+- The acceptance ledger and its endpoints (`/api/trail/acceptance` and `/api/trail/acceptance/miss-rate`). **The records (`caravan_acceptance_records` in `caravan-book.db`, and `acceptance_records` left in `activity.db` by older versions) are deleted when the databases are first opened with this version. This cannot be undone.** To keep them, quit VS Code and copy both `caravan-book.db` and `activity.db` before updating. The MCP tool `get_acceptance_review` does not use these records and is kept.
 
 ## [2.4.2] - 2026-12-27
 
