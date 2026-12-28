@@ -396,10 +396,4 @@ describe('DISCOVERY tools (Phase 3): probe alive → HTTP', () => {
     await route('find_code_path', { from: 'a', to: 'b' }, BASE_OPTS);
     expect(spy).toHaveBeenCalledWith(SERVER_URL, 'a', 'b', MOCK_REPO);
   });
-
-  test('get_cochange_partners → httpClient.getTemporalCoupling', async () => {
-    const spy = jest.spyOn(httpClient, 'getTemporalCoupling').mockResolvedValue({ edges: [] });
-    await route('get_cochange_partners', { opts: { windowDays: 90, topK: 500 } }, BASE_OPTS);
-    expect(spy).toHaveBeenCalledWith(SERVER_URL, MOCK_REPO, { windowDays: 90, topK: 500 });
-  });
 });

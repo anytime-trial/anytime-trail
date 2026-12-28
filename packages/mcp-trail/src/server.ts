@@ -12,14 +12,12 @@ import {
   capDependencies,
   toDependencyPaths,
   capQueryResult,
-  filterCochangePartners,
   filterCommunityNodes,
   projectCommunities,
   type RawCommunity,
 } from './tools/discoveryShaping.js';
 import { GetBugHistoryInputSchema, handleGetBugHistory } from './tools/getBugHistory.js';
 import { GetReviewHistoryInputSchema, handleGetReviewHistory } from './tools/getReviewHistory.js';
-import { handleListRecurringBugs,ListRecurringBugsInputSchema } from './tools/listRecurringBugs.js';
 import { handleListUnaddressedReviewFindings,ListUnaddressedReviewFindingsInputSchema } from './tools/listUnaddressedReviewFindings.js';
 import { toCodeGraphNodeId } from './tools/nodeId.js';
 import { handleListOpenInstructions, ListOpenInstructionsInputSchema } from './tools/listOpenInstructions.js';
@@ -300,23 +298,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   // -------------------------------------------------------------------------
 
   server.registerTool(
-    'list_recurring_bugs',
-    { description: 'List files that were fixed repeatedly (minCount or more fix commits, default 2) within a time window, for a package or a file path (one is required). Commits that only address review findings are not counted (reported as review_fixes_excluded). With package, changelogs, READMEs, manifests and tests are skipped. Groups and the bugs in each are capped by limit (default 20) and bug_count keeps the full count; a cap is reported in meta.incomplete. A database failure is an error, never an empty list' + INCOMPLETE_NOTE, inputSchema: {
-      package: ListRecurringBugsInputSchema.shape.package,
-      file_path: ListRecurringBugsInputSchema.shape.file_path,
-      windowDays: ListRecurringBugsInputSchema.shape.windowDays,
-      minCount: ListRecurringBugsInputSchema.shape.minCount,
-      limit: ListRecurringBugsInputSchema.shape.limit,
-      exclude_trust: ListRecurringBugsInputSchema.shape.exclude_trust,
-      workspacePath: ListRecurringBugsInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleListRecurringBugs(args);
-      return metaContent(result, NO_AS_OF_META);
-    },
-  );
-
-  server.registerTool(
     'get_bug_history',
     { description: 'Retrieve bug fix history with affected file paths and root-cause entity references' + INCOMPLETE_NOTE, inputSchema: {
       package: GetBugHistoryInputSchema.shape.package,
@@ -390,7 +371,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'get_plan_context',
-    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; recurring_bugs lists only package × category groups with 2 or more fixes; for recurring_bugs and cochange_partners, renamed files are followed to their current path (unaddressed_findings match only the given paths), and cochange partners that no longer exist in this workspace are left out and counted in `missing_files_excluded` (files of other repositories that share a target path are counted too); sections that could not be read (activity.db not attached, a section query failed) are listed in `meta.incomplete` — an empty section is only "none" when `meta.incomplete` is absent. A stalled ingest is not reported here, so `meta.incomplete` says nothing about how fresh the data is (spec memory-core §7.7)' + INCOMPLETE_NOTE, inputSchema: {
+    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; recurring_bugs lists files under the target paths that were fixed 2 or more times (commits that only address review findings are not counted and are reported in `review_fixes_excluded`; for a directory, changelogs, READMEs, manifests and tests are skipped); for recurring_bugs and cochange_partners, renamed files are followed to their current path (unaddressed_findings match only the given paths), and files that no longer exist in this workspace are left out and counted in `missing_files_excluded` (files of other repositories that share a target path are counted too); sections that could not be read (activity.db not attached, a section query failed) are listed in `meta.incomplete` — an empty section is only "none" when `meta.incomplete` is absent. A stalled ingest is not reported here, so `meta.incomplete` says nothing about how fresh the data is (spec memory-core §7.7)' + INCOMPLETE_NOTE, inputSchema: {
       target_paths: GetPlanContextInputSchema.shape.target_paths,
       token_budget: GetPlanContextInputSchema.shape.token_budget,
       exclude_trust: GetPlanContextInputSchema.shape.exclude_trust,
@@ -482,31 +463,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       const resolvedFrom = toCodeGraphNodeId(repo, from);
       const resolvedTo = toCodeGraphNodeId(repo, to);
       const result = await route('find_code_path', { from: resolvedFrom, to: resolvedTo }, opts);
-      return metaContent(result, meta);
-    },
-  );
-
-  server.registerTool(
-    'get_cochange_partners',
-    {
-      description:
-        'List files that historically change together with the given file (git temporal coupling). Use to find related files a change should touch, that the import graph misses. Returns { items, meta } where items is up to top_n { partner, jaccard } sorted by jaccard. file is a repo-relative path (e.g. packages/x/src/Foo.ts).' + META_NOTE,
-      inputSchema: {
-        file: z.string().min(1).describe('Repo-relative file path'),
-        top_n: z.number().int().min(1).max(100).default(10).describe('Max partners (default 10)'),
-        windowDays: z.number().int().min(1).max(365).default(90).describe('History window in days (default 90)'),
-        ...commonParams,
-      },
-    },
-    async ({ file, top_n, windowDays, repoName, serverUrl }) => {
-      const opts = buildRouteOpts({ repoName, serverUrl }, options);
-      const meta = await readResponseMeta('get_cochange_partners', { repoName: opts.repoName, workspacePath: opts.workspacePath });
-      // サーバーは file で絞ってから順位付けする（FR-33）。topK を 500 のままにし、クライアント側の絞り込みも
-      // 残すのは、file を無視する古いサーバーでも従来どおり動かすため。
-      const raw = (await route('get_cochange_partners', { opts: { windowDays, topK: 500, file } }, opts)) as {
-        edges?: Array<{ source: string; target: string; jaccard?: number }>;
-      };
-      const result = filterCochangePartners(raw, file, top_n);
       return metaContent(result, meta);
     },
   );

@@ -3,7 +3,6 @@ import {
   capDependencies,
   toDependencyPaths,
   capQueryResult,
-  filterCochangePartners,
   filterCommunityNodes,
   projectCommunities,
 } from '../../tools/discoveryShaping';
@@ -132,28 +131,6 @@ describe('capQueryResult (induced subgraph)', () => {
     expect(out.edges).toHaveLength(6);
     expect(out.edgeTotal).toBe(10);
     expect(out.truncated).toBe(true);
-  });
-});
-
-describe('filterCochangePartners', () => {
-  const raw = {
-    edges: [
-      { source: 'a.ts', target: 'b.ts', jaccard: 0.9 },
-      { source: 'c.ts', target: 'a.ts', jaccard: 0.5 },
-      { source: 'x.ts', target: 'y.ts', jaccard: 0.8 },
-    ],
-  };
-  test('file を含む edge のみを partner+jaccard へ射影し jaccard 降順 top_n', () => {
-    expect(filterCochangePartners(raw, 'a.ts', 10)).toEqual([
-      { partner: 'b.ts', jaccard: 0.9 },
-      { partner: 'c.ts', jaccard: 0.5 },
-    ]);
-  });
-  test('top_n で件数制限', () => {
-    expect(filterCochangePartners(raw, 'a.ts', 1)).toEqual([{ partner: 'b.ts', jaccard: 0.9 }]);
-  });
-  test('該当なしは空配列', () => {
-    expect(filterCochangePartners(raw, 'zzz.ts', 5)).toEqual([]);
   });
 });
 

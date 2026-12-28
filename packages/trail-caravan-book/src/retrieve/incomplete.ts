@@ -18,8 +18,6 @@ export type IncompleteReason =
   | { readonly kind: 'existence_unchecked'; readonly sections: readonly string[]; readonly detail: string }
   /** 現存しないファイルへの記録として除いた件数 */
   | { readonly kind: 'missing_files_excluded'; readonly unit: string; readonly count: number }
-  /** レビュー指摘への対処とみなして数えなかった修正コミットの件数 */
-  | { readonly kind: 'review_fixes_excluded'; readonly unit: string; readonly count: number }
   /**
    * 上限（limit）で打ち切った。unit は数えた単位（bug_fixes・review_findings など）、total は切る前の件数。
    */

@@ -114,12 +114,11 @@ VS Code 拡張のコマンド（`Anytime Trail: コード解析` 等）と同じ
 
 ### 4.4 バグ履歴（trail-caravan-book）
 
-コミット単位のバグ修正履歴と、繰り返し直した場所の一覧。
+コミット単位のバグ修正履歴。繰り返し直したファイルは `get_plan_context` で引く。
 
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |
 | `get_bug_history` | `package?` / `file_path?` / `category?` / `limit?` | バグ修正履歴（影響ファイルパス・導入コミット付き）を取得する |
-| `list_recurring_bugs` | `package` か `file_path` のどちらか（必須）/ `windowDays?` / `minCount?` / `limit?`（既定 20） | 期間内に `minCount` 回以上直したファイルを、回数の多い順に返す。レビュー指摘への対処は数えない。`package` は `packages/` 直下のフォルダ名。まとまりの数と `bugs` は `limit` 件で切り、`bug_count` は切る前の件数。切った件数と数えなかった件数は `meta.incomplete` で申告する |
 
 
 ### 4.5 レビュー所見（trail-caravan-book）
@@ -141,7 +140,6 @@ VS Code 拡張のコマンド（`Anytime Trail: コード解析` 等）と同じ
 | `get_code_dependencies` | `nodeId`（ファイルパス可。リポジトリ相対パスか `<repo>:<拡張子なし>` のノード ID。`repoName` を渡すと filePath を解決）/ `limit?`（edge 上限・既定 50） | 指定ノードの依存元（incoming）・依存先（outgoing）を返す（depth 1・各 `limit` 件まで＋ `incomingTotal` / `outgoingTotal` / `truncated` 付与）。god-node の巨大戻りを抑制。変更前の影響範囲（blast radius）確認に使い import の grep を畳む |
 | `query_code_graph` | `q`（キーワード）/ `detail?`（`summary`/`full`・既定 `summary`）/ `depth?`（隣接展開・既定 0・0〜3）/ `limit?`（ノード上限・既定 30） | id/label が一致するノードを importance 順で返す**検索専用**ツール（`summary`=ノードのみ／`full`=返却ノード内に閉じた induced edge も付与＝`{ nodes, edges, nodeTotal, edgeTotal, truncated }`）。シンボル/ファイルの所在当てに使う。依存の展開は `get_code_dependencies` / `find_code_path` を使う |
 | `find_code_path` | `from` / `to`（filePath 可・`repoName` で解決） | 2 ノード間の依存経路 `{ found, path, hops }` を返す |
-| `get_cochange_partners` | `file`（repo 相対パス）/ `top_n?`（既定 10）/ `windowDays?`（既定 90） | git 履歴で一緒に変更されるファイルを `{ partner, jaccard }`（jaccard 降順）で返す。import グラフが捉えない関連を補完 |
 
 
 ## 5. 使用例

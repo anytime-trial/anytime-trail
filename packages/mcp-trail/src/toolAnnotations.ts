@@ -22,7 +22,6 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   get_analyze_status: READ_ONLY,
   get_bug_causality: READ_ONLY,
   get_bug_history: READ_ONLY,
-  get_cochange_partners: READ_ONLY,
   get_code_dependencies: READ_ONLY,
   get_plan_context: READ_ONLY,
   get_review_history: READ_ONLY,
@@ -30,7 +29,6 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   list_community_nodes: READ_ONLY,
   list_elements: READ_ONLY,
   list_open_instructions: READ_ONLY,
-  list_recurring_bugs: READ_ONLY,
   list_unaddressed_review_findings: READ_ONLY,
   query_code_graph: READ_ONLY,
 

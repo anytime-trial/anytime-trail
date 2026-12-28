@@ -24,8 +24,6 @@ export { runBugHistoryIncremental } from './pipeline/runBugHistoryIncremental';
 export type { BugHistoryIncrementalResult } from './pipeline/runBugHistoryIncremental';
 export { runJudgmentLogIncremental, JUDGMENT_LOG_SCOPE } from './pipeline/runJudgmentLogIncremental';
 export type { JudgmentLogIncrementalResult } from './pipeline/runJudgmentLogIncremental';
-export { listRecurringBugs } from './retrieve/listRecurringBugs';
-export type { RecurringBugGroup, BugFixSummary } from './retrieve/listRecurringBugs';
 export { getBugHistory } from './retrieve/getBugHistory';
 export type { BugHistoryEntry } from './retrieve/getBugHistory';
 
