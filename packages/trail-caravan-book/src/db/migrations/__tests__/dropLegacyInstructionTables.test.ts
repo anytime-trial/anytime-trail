@@ -91,6 +91,17 @@ describe('migration 056: 旧名の指示の表の削除', () => {
     expect(console.log).toHaveBeenCalledWith(expect.stringContaining('[WARN] trail-caravan-book: migration 056 kept'));
   });
 
+  it('新名のセッションの表だけが空で、旧名側に行がある DB でも、何も消さない', () => {
+    seed('instructions', 'instruction_sessions', 'old');
+    addSession('instruction_sessions', 'old');
+    seed('caravan_instructions', 'caravan_instruction_sessions', 'new');
+
+    runMigrations(db);
+
+    expect(LEGACY.filter((t) => tableExists(db, t))).toEqual(LEGACY);
+    expect(ids(db, 'SELECT session_id FROM instruction_sessions')).toEqual(['s-old']);
+  });
+
   it('旧名の表が持っていた索引を、新名の表に作り直す', () => {
     seed('instructions', 'instruction_sessions', 'old');
     for (const sql of CREATE_INSTRUCTION_INDEXES) db.execMany(sql.replace(' ON caravan_', ' ON '));
