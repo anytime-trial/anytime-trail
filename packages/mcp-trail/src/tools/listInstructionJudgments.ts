@@ -45,7 +45,11 @@ export async function handleListInstructionJudgments(
         sourceErrors.push('caravan-book.db: caravan_doctrine_judgments.instruction_id column not found');
       } else {
         judgments = listDoctrineJudgmentsByInstruction(opened.db, input.instruction_id);
+      }
+      try {
         unrecordedApprovals = listUnrecordedApprovals(opened.db, { taskId: input.instruction_id });
+      } catch (error) {
+        sourceErrors.push(`unrecordedApprovals could not be read (judgments are unaffected): ${error instanceof Error ? error.message : String(error)}`);
       }
     } finally {
       opened.close();

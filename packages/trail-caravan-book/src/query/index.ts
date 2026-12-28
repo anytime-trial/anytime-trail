@@ -4,7 +4,7 @@
 // root の `index.ts` は ingest/pipeline を re-export しており、webpack がこれらを tree-shake できない。
 // mcp-trail のような thin client はここ (`/query`) から import することで `retrieve/` `db/` `logger` だけを取り込む。
 //
-// 含めてよいのは取り込みを引かないモジュール (`retrieve/*` `db/*` `logger`) のみ。
+// 含めてよいのは取り込みを引かないモジュール (`retrieve/*` `db/*` `canonical/*` `logger`) のみ。
 // pipeline / ingest 由来のシンボルは絶対に re-export しないこと。
 
 // DB / logger
@@ -13,6 +13,10 @@ export { attachTrailDbReadOnly } from '../db/attach';
 export type { CaravanBookDb, OpenCaravanBookDbOptions } from '../db/connection';
 export { noopLogger } from '../logger';
 export type { CaravanLogger } from '../logger';
+
+// 判断ログの承認の本文（取り込みと同じ解釈）
+export { parseApprovalBody } from '../canonical/approvalBody';
+export type { ApprovalBody } from '../canonical/approvalBody';
 
 // 計画コンテキスト（U2b）
 export { getPlanContext, packPlanContext, collectPlanContext, estimateTokens } from '../retrieve/getPlanContext';

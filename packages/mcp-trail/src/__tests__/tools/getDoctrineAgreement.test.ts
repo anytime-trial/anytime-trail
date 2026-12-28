@@ -123,6 +123,18 @@ describe('handleGetDoctrineAgreement degradation visibility', () => {
     expect(ranged.unrecordedApprovals).toBe(1);
   });
 
+  test('承認の件数だけ読めないときは、指標を残して件数の欠けを申告する', async () => {
+    writeEmptyValidDb('activity.db');
+    const db = new Database(path.join(dbDir(), 'caravan-book.db'));
+    insertJudgmentRow(db, { sessionId: 's', subject: '主題', judgment: 'approve', coverage: 'silent', citations: [], instructionId: 'T' });
+    db.exec('CREATE TABLE caravan_judgment_log_entries (id INTEGER PRIMARY KEY)'); // 列が足りない
+    db.close();
+    const result = await handleGetDoctrineAgreement({ workspacePath: ws });
+    expect(result.total).toBe(1);
+    expect(result.unrecordedApprovals).toBeNull();
+    expect(result.sourceErrors).toEqual([expect.stringContaining('metrics are unaffected')]);
+  });
+
   test('項目表が無い DB と読めない DB では unrecordedApprovals は null', async () => {
     writeEmptyValidDb('activity.db');
     writeEmptyValidDb('caravan-book.db');

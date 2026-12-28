@@ -67,6 +67,14 @@ describe('interpretEntry: 承認', () => {
     expect(run('承認', '主題（代行: 承認。理由）', MATERIALS).detail.kind).toBe('invalid');
   });
 
+  it.each([
+    '設計書（代行: 承認。根拠は前回の承認（人: 承認。「進めて」）。同じ範囲）',
+    '設計書（代行：承認）。前回は（人: 承認。「進めて」）',
+    '設計書（代行: 承認。前回（人: 承認）。同じ）',
+  ])('崩れた代行を、理由の中の人の承認として読まない: %s', (body) => {
+    expect(run('承認', body, MATERIALS).detail.kind).toBe('invalid');
+  });
+
   it('理由は省ける', () => {
     const r = run('承認', '主題（人: 承認）');
     expect(r.detail).toMatchObject({ kind: 'approval', subject: '主題', reason: '' });

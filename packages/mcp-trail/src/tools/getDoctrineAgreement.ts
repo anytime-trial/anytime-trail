@@ -62,7 +62,16 @@ export async function handleGetDoctrineAgreement(
     const openedCaravan = await openCaravanDb(caravanDbPath, 'readonly');
     try {
       caravanRows = fetchDoctrineAgreementRows(openedCaravan.db, range);
-      unrecordedApprovals = listUnrecordedApprovals(openedCaravan.db, range)?.length ?? null;
+      try {
+        unrecordedApprovals = listUnrecordedApprovals(openedCaravan.db, range)?.length ?? null;
+      } catch (err) {
+        // 指標は読めているので捨てない。欠けたのは件数だけだと申告する
+        sourceErrors.push(`unrecordedApprovals could not be counted (metrics are unaffected): ${err instanceof Error ? err.message : String(err)}`);
+        console.error(
+          `[${new Date().toISOString()}] [ERROR] [mcp-trail] get_doctrine_agreement: unrecorded approvals read failed`,
+          err instanceof Error ? err.stack : err,
+        );
+      }
     } finally {
       openedCaravan.close();
     }

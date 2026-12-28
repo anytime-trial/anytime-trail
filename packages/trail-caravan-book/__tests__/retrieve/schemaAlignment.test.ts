@@ -82,8 +82,8 @@ describe('retrieve クエリとスキーマの整合', () => {
   });
 
   it('計画文脈の取得がスキーマに通る', () => {
-    // activity.db を接続していないので、欠けるのは共変更だけ
+    // activity.db を接続していないので、共変更と、改名前のパスに付いた不具合が欠ける
     const result = getPlanContext(handle.db, { target_paths: ['src/a.ts'] });
-    expect(result.incomplete?.map((r) => r.kind)).toEqual(['trail_db_unavailable']);
+    expect(result.incomplete?.map((r) => r.kind)).toEqual(['renames_unavailable', 'trail_db_unavailable']);
   });
 });

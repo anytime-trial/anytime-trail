@@ -76,6 +76,7 @@ describe('縮退は incomplete で申告する', () => {
     const result = getPlanContext(db, { target_paths: ['src/a.ts'] });
     expect(result.cochange_partners).toEqual([]);
     expect(result.incomplete).toEqual([
+      expect.objectContaining({ kind: 'renames_unavailable', sections: ['recurring_bugs'] }),
       expect.objectContaining({ kind: 'trail_db_unavailable', sections: ['cochange_partners'] }),
     ]);
   });
@@ -114,6 +115,7 @@ describe('縮退は incomplete で申告する', () => {
       expect(result.recurring_bugs).toHaveLength(1);
       expect(result.cochange_partners).toEqual([]);
       expect(result.incomplete).toEqual([
+        expect.objectContaining({ kind: 'renames_unavailable', sections: ['recurring_bugs'] }),
         expect.objectContaining({
           kind: 'section_failed',
           sections: ['cochange_partners'],

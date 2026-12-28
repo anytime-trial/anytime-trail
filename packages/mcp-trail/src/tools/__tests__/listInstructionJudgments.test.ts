@@ -55,6 +55,16 @@ describe('handleListInstructionJudgments', () => {
     ]);
     expect(result.sourceErrors).toEqual([]);
   });
+  it('主題が前方一致するだけの承認と、書式の崩れた再承認も返す。括弧の前の空白は取り込み済みとみなす', async () => {
+    const db = new BetterSqlite3(dbPath);
+    const taskId = 'TASK-20261221-work';
+    insertJudgmentRow(db, { sessionId: 's', subject: '設計書', instructionId: taskId, judgment: 'approve', coverage: 'silent', citations: [] });
+    const bodies = ['設計書 （人: 承認）。ok', '設計書（人：承認）。ok', '設計書（改訂 2）を「進めて」で承認', '設計書（改訂 3）（人: 承認）。ok'];
+    bodies.forEach((body, i) => insertApprovalEntryRow(db, { taskId, body, lineNo: i + 1 }));
+    db.close();
+    const result = await handleListInstructionJudgments({ instruction_id: taskId, workspacePath: root });
+    expect(result.unrecordedApprovals?.map((a) => a.lineNo)).toEqual([2, 3, 4]);
+  });
   it('項目表が無ければ unrecordedApprovals は null（0 件と区別する）', async () => {
     const db = new BetterSqlite3(dbPath);
     insertJudgmentRow(db, { sessionId: 's', subject: 'x', instructionId: 'T', judgment: 'approve', coverage: 'silent', citations: [] });

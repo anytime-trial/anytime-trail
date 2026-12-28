@@ -52,7 +52,7 @@ describe('packPlanContext', () => {
 });
 
 describe('getPlanContext (integration)', () => {
-  async function openSeededDb(extraFiles: ReadonlyArray<readonly [string, string]> = []) {
+  async function openSeededDb(extraFiles: ReadonlyArray<readonly [sha: string, path: string, repoId?: number]> = []) {
     const tmpPath = makeTmpPath();
     const { db, close } = await openCaravanBookDb(tmpPath);
 
@@ -98,7 +98,7 @@ describe('getPlanContext (integration)', () => {
       id INTEGER PRIMARY KEY, commit_hash TEXT NOT NULL, repo_id INTEGER NOT NULL,
       file_path TEXT NOT NULL, change_type TEXT NOT NULL DEFAULT 'M'
     ) STRICT`);
-    const files = [
+    const files: Array<readonly [string, string, number?]> = [
       ['c1', 'packages/web-app/src/auth.ts'],
       ['c1', 'packages/web-app/src/login.ts'],
       ['c2', 'packages/web-app/src/auth.ts'],
@@ -106,8 +106,8 @@ describe('getPlanContext (integration)', () => {
       ['c2', 'packages/web-app/src/other.ts'],
       ...extraFiles,
     ];
-    for (const [sha, fp] of files) {
-      trailHandle.run(`INSERT INTO activity_commit_files (commit_hash, repo_id, file_path) VALUES (?, 1, ?)`, [sha, fp]);
+    for (const [sha, fp, repoId = 1] of files) {
+      trailHandle.run(`INSERT INTO activity_commit_files (commit_hash, repo_id, file_path) VALUES (?, ?, ?)`, [sha, String(repoId), fp]);
     }
     attachTrailDbFromHandle(db, trailHandle);
 
@@ -174,6 +174,27 @@ describe('getPlanContext (integration)', () => {
     close();
   }, 30000);
 
+  test('別のリポジトリの改名を、同じ名前のパスの履歴に当てはめない', async () => {
+    const { db, close } = await openSeededDb([
+      ['c9', 'packages/{web-app => portal}/src/auth.ts', 2],
+      ['sha1', 'packages/web-app/src/auth.ts'],
+      ['sha2', 'packages/web-app/src/auth.ts'],
+    ]);
+    const files = new Set(['packages/portal/src/auth.ts', 'packages/web-app/src/login.ts']);
+    const result = getPlanContext(db, { target_paths: ['packages/portal/src/auth.ts'], fileExists: (p) => files.has(p) });
+    expect(result.cochange_partners).toEqual([]);
+    expect(result.recurring_bugs).toEqual([]);
+    close();
+  }, 30000);
+
+  test('対象がワークスペースに無ければ、実在を確かめていないことを申告する', async () => {
+    const { db, close } = await openSeededDb();
+    const result = getPlanContext(db, { target_paths: ['packages/web-app/src/auth.ts'], fileExists: () => false });
+    expect(result.cochange_partners).toHaveLength(2);
+    expect(result.incomplete).toEqual([expect.objectContaining({ kind: 'existence_unchecked', sections: ['cochange_partners'] })]);
+    close();
+  }, 30000);
+
   test('1 回だけの不具合は再発バグに入れない', async () => {
     const { db, close } = await openSeededDb();
     db.run(
@@ -208,7 +229,11 @@ describe('getPlanContext (integration)', () => {
   }, 30000);
 
   test('改名前のパスに付いた不具合と共変更も、現在のパスで引ける', async () => {
-    const { db, close } = await openSeededDb([['c9', 'packages/{web-app => portal}/src/auth.ts']]);
+    const { db, close } = await openSeededDb([
+      ['c9', 'packages/{web-app => portal}/src/auth.ts'],
+      ['sha1', 'packages/web-app/src/auth.ts'],
+      ['sha2', 'packages/web-app/src/auth.ts'],
+    ]);
     const files = new Set(['packages/portal/src/auth.ts', 'packages/web-app/src/login.ts', 'packages/web-app/src/other.ts']);
 
     const result = getPlanContext(db, {
