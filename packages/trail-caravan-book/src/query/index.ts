@@ -24,14 +24,10 @@ export type { SourceKind, SourceRef, CappedSources } from '../retrieve/sourceRef
 export type { Trust } from '../retrieve/trust';
 
 // バグ履歴
-export { getBugCausality, getBugCausalityPage } from '../retrieve/getBugCausality';
-export type { GetBugCausalityInput, GetBugCausalityResult, BugCausalityCard } from '../retrieve/getBugCausality';
 export { getBugHistory, getBugHistoryPage } from '../retrieve/getBugHistory';
 export type { BugHistoryEntry } from '../retrieve/getBugHistory';
 
 // レビュー
-export { listUnaddressedReviewFindings, listUnaddressedReviewFindingsPage } from '../retrieve/listUnaddressedReviewFindings';
-export type { UnaddressedReviewFinding } from '../retrieve/listUnaddressedReviewFindings';
-export { getReviewHistory, getReviewHistoryPage } from '../retrieve/getReviewHistory';
+export { listReviewFindings, listReviewFindingsPage } from '../retrieve/listReviewFindings';
+export type { ReviewFindingEntry } from '../retrieve/listReviewFindings';
 export { packagePathCondition } from '../retrieve/packagePathSql';
-export type { ReviewHistoryEntry, ReviewFindingSummary } from '../retrieve/getReviewHistory';

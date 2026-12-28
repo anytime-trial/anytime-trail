@@ -3,11 +3,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { openCaravanBookDb } from '../../src/db/connection';
 import type { CaravanLogger } from '../../src/logger';
-import { getBugCausality } from '../../src/retrieve/getBugCausality';
 import { getPlanContext } from '../../src/retrieve/getPlanContext';
 import { getBugHistory } from '../../src/retrieve/getBugHistory';
-import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
-import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
+import { listReviewFindings } from '../../src/retrieve/listReviewFindings';
 
 /**
  * retrieve のクエリが**実スキーマ（migrations）と一致している**ことを固定する。
@@ -61,14 +59,15 @@ describe('retrieve クエリとスキーマの整合', () => {
   });
 
   it('レビュー系の取得がスキーマに通る', () => {
-    getReviewHistory({ db: handle.db, logger });
-    getReviewHistory({ db: handle.db, target_file_path: 'src/a.ts', package: 'web-app', category: 'logic', logger });
-    listUnaddressedReviewFindings({ db: handle.db, logger });
+    listReviewFindings({ db: handle.db, status: 'all', logger });
+    listReviewFindings({ db: handle.db, status: 'all', target_file_path: 'src/a.ts', package: 'web-app', category: 'logic', logger });
+    listReviewFindings({ db: handle.db, logger });
     expect(errors).toEqual([]);
   });
 
-  it('get_bug_causality の検索がスキーマに通る', () => {
-    getBugCausality(handle.db, { commit_sha: 'abc', file_path: 'src/a.ts', query: 'crash' });
+  it('get_bug_history の full 検索がスキーマに通る', () => {
+    getBugHistory({ db: handle.db, commit_sha: 'abc', file_path: 'src/a.ts', query: 'crash', detail: 'full', logger });
+    expect(errors).toEqual([]);
   });
 
   it('計画文脈の取得がスキーマに通る', () => {

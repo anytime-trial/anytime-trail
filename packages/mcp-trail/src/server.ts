@@ -17,11 +17,9 @@ import {
   type RawCommunity,
 } from './tools/discoveryShaping.js';
 import { GetBugHistoryInputSchema, handleGetBugHistory } from './tools/getBugHistory.js';
-import { GetReviewHistoryInputSchema, handleGetReviewHistory } from './tools/getReviewHistory.js';
-import { handleListUnaddressedReviewFindings,ListUnaddressedReviewFindingsInputSchema } from './tools/listUnaddressedReviewFindings.js';
+import { handleListReviewFindings, ListReviewFindingsInputSchema } from './tools/listReviewFindings.js';
 import { toCodeGraphNodeId } from './tools/nodeId.js';
 import { handleListOpenInstructions, ListOpenInstructionsInputSchema } from './tools/listOpenInstructions.js';
-import { handleGetBugCausality, GetBugCausalityInputSchema } from './tools/getBugCausality.js';
 import { handleGetPlanContext, GetPlanContextInputSchema } from './tools/getPlanContext.js';
 import { attachMeta, NO_AS_OF_META, type IncompleteOnlyMeta } from './meta/responseMeta.js';
 import { readResponseMeta } from './meta/readResponseMeta.js';
@@ -299,9 +297,12 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'get_bug_history',
-    { description: 'Retrieve bug fix history with affected file paths and root-cause entity references' + INCOMPLETE_NOTE, inputSchema: {
+    { description: 'Retrieve bug fix history with affected file paths. For cause analysis, use detail="full" to include why (from the fix commit body) and recurrence counts. The introduced_commit_sha, when present, is inferred.' + INCOMPLETE_NOTE, inputSchema: {
       package: GetBugHistoryInputSchema.shape.package,
       file_path: GetBugHistoryInputSchema.shape.file_path,
+      commit_sha: GetBugHistoryInputSchema.shape.commit_sha,
+      query: GetBugHistoryInputSchema.shape.query,
+      detail: GetBugHistoryInputSchema.shape.detail,
       category: GetBugHistoryInputSchema.shape.category,
       limit: GetBugHistoryInputSchema.shape.limit,
       exclude_trust: GetBugHistoryInputSchema.shape.exclude_trust,
@@ -318,53 +319,23 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   // -------------------------------------------------------------------------
 
   server.registerTool(
-    'list_unaddressed_review_findings',
-    { description: 'List review findings that have not yet been addressed, with optional severity/age/category/handling filters. handling tells findings deferred on purpose from those with no recorded handling, which may already be fixed: check the code first. Findings on files missing from the workspace are left out and counted in meta.incomplete (missing_files_excluded)' + INCOMPLETE_NOTE, inputSchema: {
-      severity: ListUnaddressedReviewFindingsInputSchema.shape.severity,
-      daysSinceMin: ListUnaddressedReviewFindingsInputSchema.shape.daysSinceMin,
-      target_file_path: ListUnaddressedReviewFindingsInputSchema.shape.target_file_path,
-      category: ListUnaddressedReviewFindingsInputSchema.shape.category,
-      checklist_ref: ListUnaddressedReviewFindingsInputSchema.shape.checklist_ref,
-      handling: ListUnaddressedReviewFindingsInputSchema.shape.handling,
-      include_missing_files: ListUnaddressedReviewFindingsInputSchema.shape.include_missing_files,
-      limit: ListUnaddressedReviewFindingsInputSchema.shape.limit,
-      exclude_trust: ListUnaddressedReviewFindingsInputSchema.shape.exclude_trust,
-      workspacePath: ListUnaddressedReviewFindingsInputSchema.shape.workspacePath,
+    'list_review_findings',
+    { description: 'List unaddressed review findings by default. With status="all", the results also include addressed findings. Check addressed_at and handling to see how each was handled. Deferred means a decision was made to fix it later. Unrecorded means no handling was recorded, so check the code first because it may already be fixed. By default, findings on files missing from the workspace are excluded and counted in meta.incomplete (missing_files_excluded).' + INCOMPLETE_NOTE, inputSchema: {
+      status: ListReviewFindingsInputSchema.shape.status,
+      package: ListReviewFindingsInputSchema.shape.package,
+      severity: ListReviewFindingsInputSchema.shape.severity,
+      daysSinceMin: ListReviewFindingsInputSchema.shape.daysSinceMin,
+      target_file_path: ListReviewFindingsInputSchema.shape.target_file_path,
+      category: ListReviewFindingsInputSchema.shape.category,
+      checklist_ref: ListReviewFindingsInputSchema.shape.checklist_ref,
+      handling: ListReviewFindingsInputSchema.shape.handling,
+      include_missing_files: ListReviewFindingsInputSchema.shape.include_missing_files,
+      limit: ListReviewFindingsInputSchema.shape.limit,
+      exclude_trust: ListReviewFindingsInputSchema.shape.exclude_trust,
+      workspacePath: ListReviewFindingsInputSchema.shape.workspacePath,
     }, },
     async (args) => {
-      const result = await handleListUnaddressedReviewFindings(args);
-      return metaContent(result, NO_AS_OF_META);
-    },
-  );
-
-  server.registerTool(
-    'get_review_history',
-    { description: 'Retrieve review history with findings' + INCOMPLETE_NOTE, inputSchema: {
-      target_file_path: GetReviewHistoryInputSchema.shape.target_file_path,
-      package: GetReviewHistoryInputSchema.shape.package,
-      category: GetReviewHistoryInputSchema.shape.category,
-      limit: GetReviewHistoryInputSchema.shape.limit,
-      exclude_trust: GetReviewHistoryInputSchema.shape.exclude_trust,
-      workspacePath: GetReviewHistoryInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleGetReviewHistory(args);
-      return metaContent(result, NO_AS_OF_META);
-    },
-  );
-
-  server.registerTool(
-    'get_bug_causality',
-    { description: 'Return causality cards for bug fixes (symptom → root cause from commit body → introduced commit (inferred) → recurrence). Retro-analysis entry point; resolve by commit_sha, file_path or symptom keywords (spec memory-core §7.6)' + INCOMPLETE_NOTE, inputSchema: {
-      query: GetBugCausalityInputSchema.shape.query,
-      commit_sha: GetBugCausalityInputSchema.shape.commit_sha,
-      file_path: GetBugCausalityInputSchema.shape.file_path,
-      limit: GetBugCausalityInputSchema.shape.limit,
-      exclude_trust: GetBugCausalityInputSchema.shape.exclude_trust,
-      workspacePath: GetBugCausalityInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleGetBugCausality(args);
+      const result = await handleListReviewFindings(args);
       return metaContent(result, NO_AS_OF_META);
     },
   );

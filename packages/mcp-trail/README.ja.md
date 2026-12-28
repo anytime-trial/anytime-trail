@@ -118,7 +118,7 @@ VS Code 拡張のコマンド（`Anytime Trail: コード解析` 等）と同じ
 
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |
-| `get_bug_history` | `package?` / `file_path?` / `category?` / `limit?` | バグ修正履歴（影響ファイルパス・導入コミット付き）を取得する |
+| `get_bug_history` | `package?` / `file_path?`（フォルダ可） / `category?` / `commit_sha?` / `query?` / `detail?`（`summary` / `full`・既定 `summary`） / `limit?`（既定 20、`full` は 3） | バグ修正履歴（影響ファイルパス・推定の導入コミット付き）を取得する。`detail=full` で、修正の理由（`why`）と再発の件数（`recurrence`）を足す |
 
 
 ### 4.5 レビュー所見（trail-caravan-book）
@@ -127,8 +127,7 @@ VS Code 拡張のコマンド（`Anytime Trail: コード解析` 等）と同じ
 
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |
-| `list_unaddressed_review_findings` | `severity?` / `daysSinceMin?` / `target_file_path?` / `category?` / `handling?` / `include_missing_files?` / `limit?` | 未対応のレビュー所見を一覧する。`handling` は、後で対応と決めたもの（`deferred`）と、対処の記録が無いもの（`unrecorded`。直し済みのこともある）を分ける。現存しないファイルへの所見は除き、件数を `meta.incomplete` で申告する |
-| `get_review_history` | `target_file_path?` / `package?` / `category?` / `limit?` | レビュー履歴（所見付き）を取得する。`package` はパッケージのディレクトリ名で、`target_file_path` が `packages/<package>/` で始まる所見に絞る |
+| `list_review_findings` | `status?`（`unaddressed` / `all`・既定 `unaddressed`） / `severity?` / `daysSinceMin?` / `target_file_path?` / `package?` / `category?` / `checklist_ref?` / `handling?` / `include_missing_files?` / `limit?`（既定 50） | レビュー所見を一覧する。既定は未対応だけで、`all` は対応済みも返す（`addressed_at` と `handling` で見分ける）。`handling` での絞り込みは、後で対応と決めたもの（`deferred`）と、対処の記録が無いもの（`unrecorded`。直し済みのこともある）を受ける。`package` はパッケージのディレクトリ名。現存しないファイルへの所見は除き、件数を `meta.incomplete` で申告する |
 
 
 ### 4.6 コード構造 discovery（読み取り）

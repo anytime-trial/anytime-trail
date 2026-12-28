@@ -29,7 +29,7 @@ describe('CaravanDbConnection contract (BetterSqlite3)', () => {
   });
 
   // 2026-11-29 回帰: 列名で行を組み立てていたため、JOIN で同名の列（r.id と rf.id など）を返すと
-  // 後の列の値で前の列が上書きされ、get_review_history の review_id に指摘の id が入っていた。
+  // 後の列の値で前の列が上書きされ、レビュー照会の review_id に指摘の id が入っていた。
   // exec は sql.js と同じく列の位置で値を返す
   test('exec は同名の列を位置どおりに返す（後の列で前の列を上書きしない）', () => {
     conn.run(`INSERT INTO t (id, name) VALUES (1, 'a'), (2, 'b')`);

@@ -13,8 +13,7 @@ import type { CaravanDbConnection } from '../../src/db/connection/types';
 import { BetterSqlite3CaravanDb } from '../../src/db/connection/BetterSqlite3CaravanDb';
 import { attachTrailDbFromHandle } from '../../src/db/attach';
 import { getBugHistory } from '../../src/retrieve/getBugHistory';
-import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
-import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
+import { listReviewFindings } from '../../src/retrieve/listReviewFindings';
 import { getPlanContext } from '../../src/retrieve/getPlanContext';
 import { truncateDetail, INCOMPLETE_DETAIL_MAX_CHARS } from '../../src/retrieve/incomplete';
 
@@ -42,14 +41,14 @@ describe('SQL 例外を空配列に畳まない', () => {
     expect(() => getBugHistory({ db: brokenDb(), file_path: 'src/a.ts', logger: silentLogger })).toThrow(/no such table/);
   });
 
-  test('getReviewHistory は例外を投げる', () => {
-    expect(() => getReviewHistory({ db: brokenDb(), target_file_path: 'src/a.ts', logger: silentLogger })).toThrow(
+  test('listReviewFindings（all）は例外を投げる', () => {
+    expect(() => listReviewFindings({ db: brokenDb(), status: 'all', target_file_path: 'src/a.ts', logger: silentLogger })).toThrow(
       /no such table/,
     );
   });
 
-  test('listUnaddressedReviewFindings は例外を投げる', () => {
-    expect(() => listUnaddressedReviewFindings({ db: brokenDb(), logger: silentLogger })).toThrow(/no such table/);
+  test('listReviewFindings は例外を投げる', () => {
+    expect(() => listReviewFindings({ db: brokenDb(), logger: silentLogger })).toThrow(/no such table/);
   });
 });
 

@@ -1,6 +1,7 @@
 import { compareCodeUnits } from '@anytime-markdown/trail-activity/compareCodeUnits';
 
 import type { CaravanDbConnection } from '../db/connection/types';
+import { escapeLike } from './likeSql';
 import { isTrailDbAttached, toIncompleteField, truncateDetail, type IncompleteReason } from './incomplete';
 import { type ExpandedTargets, type FileExists, PathHistory } from './pathHistory';
 import { groupRecurringFiles, type FileFix } from './recurringFiles';
@@ -91,11 +92,6 @@ export function estimateTokens(value: unknown): number {
 
 function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
-}
-
-/** LIKE パターンへ埋め込むユーザー入力の % / _ / \ を無効化する（ESCAPE '\\' とペアで使う） */
-function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
 /** 取得時の件数上限（SECTION_CAPS）で落とした件数。truncated へ合算する（silent cap 禁止） */

@@ -17,12 +17,13 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openCaravanBookDb } from '../src/db/connection';
 import { attachTrailDbReadOnly } from '../src/db/attach';
-import { getBugCausality } from '../src/retrieve/getBugCausality';
+import { noopLogger } from '../src/logger';
+import { getBugHistory } from '../src/retrieve/getBugHistory';
 import { getPlanContext } from '../src/retrieve/getPlanContext';
 
 interface GoldenTask {
   id: string;
-  kind: 'bug_causality' | 'plan_context';
+  kind: 'bug_history' | 'plan_context';
   input: Record<string, unknown>;
   expected_facts: string[];
 }
@@ -69,8 +70,8 @@ try {
   for (const task of tasks) {
     let responseJson = '';
     try {
-      if (task.kind === 'bug_causality') {
-        responseJson = JSON.stringify(getBugCausality(db, task.input));
+      if (task.kind === 'bug_history') {
+        responseJson = JSON.stringify(getBugHistory({ db, ...task.input, detail: 'full', logger: noopLogger }));
       } else {
         responseJson = JSON.stringify(
           getPlanContext(db, {

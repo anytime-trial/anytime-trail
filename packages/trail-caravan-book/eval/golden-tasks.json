@@ -3,31 +3,31 @@
   "tasks": [
     {
       "id": "bug-2026-03-gapcursor-by-sha",
-      "kind": "bug_causality",
+      "kind": "bug_history",
       "input": { "commit_sha": "f75141e8" },
       "expected_facts": ["f75141e856c18e49500f17d5c57de19969071745", "GapCursor", "editor-core"]
     },
     {
       "id": "bug-2026-06-swc-field-by-sha",
-      "kind": "bug_causality",
+      "kind": "bug_history",
       "input": { "commit_sha": "d1b6aefd" },
       "expected_facts": ["d1b6aefd36e276f13ee11765e3a5494336d3d672", "SWC", "markdown-core"]
     },
     {
       "id": "bug-2026-08-traildb-by-sha",
-      "kind": "bug_causality",
+      "kind": "bug_history",
       "input": { "commit_sha": "9e512803" },
       "expected_facts": ["trail-db", "マージ前レビュー"]
     },
     {
       "id": "bug-query-gapcursor",
-      "kind": "bug_causality",
+      "kind": "bug_history",
       "input": { "query": "GapCursor" },
       "expected_facts": ["f75141e856c18e49500f17d5c57de19969071745", "editor-core"]
     },
     {
       "id": "bug-file-markdown-viewer",
-      "kind": "bug_causality",
+      "kind": "bug_history",
       "input": { "file_path": "packages/markdown-viewer" },
       "expected_facts": ["markdown-viewer"]
     },
