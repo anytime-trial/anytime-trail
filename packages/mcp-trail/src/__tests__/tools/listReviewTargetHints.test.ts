@@ -15,10 +15,9 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
   }),
   truncationReasons: jest.requireActual('@anytime-markdown/trail-caravan-book/query').truncationReasons,
   listReviewTargetHintsPage: jest.fn().mockReturnValue({ items: [
-    { target_ref: 'src/hotspot.ts', priority: 'high', reason: 'recent bug fixes' },
-    { target_ref: 'src/recent.ts', priority: 'medium', reason: 'code changed in last 7 days' },
-    { target_ref: 'src/old.ts', priority: 'low', reason: 'no review in last 90 days' },
-  ], total: 3 }),
+    { target_ref: 'src/hotspot.ts', priority: 'high', reason: 'regression fix in last 30 days' },
+    { target_ref: 'src/regressed.ts', priority: 'high', reason: 'regression fix in last 30 days' },
+  ], total: 2 }),
 }));
 
 describe('handleListReviewTargetHints', () => {
@@ -26,13 +25,13 @@ describe('handleListReviewTargetHints', () => {
     jest.clearAllMocks();
   });
 
-  test('returns hints in priority order', async () => {
+  test('returns hints in the order the query gives them', async () => {
     const { items: result } = await handleListReviewTargetHints({});
 
-    expect(result).toHaveLength(3);
-    expect(result[0].priority).toBe('high');
-    expect(result[1].priority).toBe('medium');
-    expect(result[2].priority).toBe('low');
+    expect(result.map((h) => [h.target_ref, h.priority])).toEqual([
+      ['src/hotspot.ts', 'high'],
+      ['src/regressed.ts', 'high'],
+    ]);
   });
 
   test('passes limit through', async () => {

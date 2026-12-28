@@ -21,10 +21,11 @@ const MIGRATION_PATH = path.join(
   '../../../src/db/migrations/029_code_edge_predicates.sql',
 );
 
+/** 049 が caravan_code_facts と calls / extends を消すので、その手前まで当てる */
 function makeDb(): BetterSqlite3CaravanDb {
   const db = BetterSqlite3CaravanDb.openInCaravan();
   db.run('PRAGMA foreign_keys = ON');
-  runMigrations(db);
+  runMigrations(db, (version) => version < 49);
   return db;
 }
 

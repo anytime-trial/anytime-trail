@@ -15,9 +15,6 @@ import { CaravanDbSession, type CaravanDbSessionDeps } from '../../src/service/C
 jest.mock('../../src/pipeline/runCodeIncremental', () => ({
   runCodeIncremental: jest.fn(),
 }));
-jest.mock('../../src/pipeline/runCodeReconciliation', () => ({
-  runCodeReconciliation: jest.fn(),
-}));
 jest.mock('../../src/pipeline/runBugHistoryIncremental', () => ({
   runBugHistoryIncremental: jest.fn(),
 }));
@@ -33,13 +30,11 @@ jest.mock('../../src/pipeline/runReviewIncremental', () => ({
 }));
 
 import { runCodeIncremental } from '../../src/pipeline/runCodeIncremental';
-import { runCodeReconciliation } from '../../src/pipeline/runCodeReconciliation';
 import { runBugHistoryIncremental } from '../../src/pipeline/runBugHistoryIncremental';
 import { runReviewIncremental } from '../../src/pipeline/runReviewIncremental';
 import { runReviewBackfill } from '../../src/pipeline/runReviewBackfill';
 
 const mockRunCodeIncremental = runCodeIncremental as jest.MockedFunction<typeof runCodeIncremental>;
-const mockRunCodeReconciliation = runCodeReconciliation as jest.MockedFunction<typeof runCodeReconciliation>;
 const mockRunBugHistoryIncremental = runBugHistoryIncremental as jest.MockedFunction<typeof runBugHistoryIncremental>;
 const mockRunReviewIncremental = runReviewIncremental as jest.MockedFunction<typeof runReviewIncremental>;
 const mockRunReviewBackfill = runReviewBackfill as jest.MockedFunction<typeof runReviewBackfill>;
@@ -119,7 +114,7 @@ describe('CaravanDbSession', () => {
   // ── runCode ────────────────────────────────────────────────────────────
 
   describe('runCode', () => {
-    it('calls runCodeIncremental then runCodeReconciliation and returns ScopeResult', async () => {
+    it('calls runCodeIncremental and returns ScopeResult', async () => {
       const memDb = await makeCaravanDb();
       const trailDb = makeTrailDb();
       const session = makeSession(memDb, trailDb);
@@ -127,14 +122,11 @@ describe('CaravanDbSession', () => {
       mockRunCodeIncremental.mockResolvedValue({
         status: 'ok',
         items_processed: 5,
-        current_entity_ids: new Set(['e1', 'e2']),
       });
-      mockRunCodeReconciliation.mockReturnValue({ status: 'ok', soft_deleted: 0 });
 
       const result = await session.runCode();
 
       expect(mockRunCodeIncremental).toHaveBeenCalledTimes(1);
-      expect(mockRunCodeReconciliation).toHaveBeenCalledTimes(1);
       expect(result.scope).toBe('code_incremental');
       expect(result.status).toBe('ok');
       expect(result.itemsProcessed).toBe(5);
@@ -143,7 +135,7 @@ describe('CaravanDbSession', () => {
       trailDb.close();
     });
 
-    it('skips reconciliation when code_incremental returns skipped', async () => {
+    it('returns skipped when code_incremental returns skipped', async () => {
       const memDb = await makeCaravanDb();
       const trailDb = makeTrailDb();
       const session = makeSession(memDb, trailDb);
@@ -151,12 +143,10 @@ describe('CaravanDbSession', () => {
       mockRunCodeIncremental.mockResolvedValue({
         status: 'skipped',
         items_processed: 0,
-        current_entity_ids: new Set<string>(),
       });
 
       const result = await session.runCode();
 
-      expect(mockRunCodeReconciliation).not.toHaveBeenCalled();
       expect(result.status).toBe('skipped');
 
       trailDb.close();
@@ -174,50 +164,6 @@ describe('CaravanDbSession', () => {
       expect(result.status).toBe('error');
       expect(result.scope).toBe('code_incremental');
       expect(result.error).toContain('code fail');
-      expect(mockRunCodeReconciliation).not.toHaveBeenCalled();
-
-      trailDb.close();
-    });
-
-    it('returns error ScopeResult when runCodeReconciliation throws', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunCodeIncremental.mockResolvedValue({
-        status: 'ok',
-        items_processed: 2,
-        current_entity_ids: new Set(['e1']),
-      });
-      mockRunCodeReconciliation.mockImplementation(() => { throw new Error('recon fail'); });
-
-      const result = await session.runCode();
-
-      expect(result.status).toBe('error');
-      expect(result.scope).toBe('code_reconciliation');
-      expect(result.error).toContain('recon fail');
-
-      trailDb.close();
-    });
-
-    it('uses MEMORY_CORE_TSCONFIG env var when set', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      process.env.MEMORY_CORE_TSCONFIG = '/custom/tsconfig.json';
-      mockRunCodeIncremental.mockResolvedValue({
-        status: 'ok',
-        items_processed: 0,
-        current_entity_ids: new Set<string>(),
-      });
-      mockRunCodeReconciliation.mockReturnValue({ status: 'ok', soft_deleted: 0 });
-
-      await session.runCode();
-
-      const callArg = mockRunCodeIncremental.mock.calls[0]?.[0];
-      expect(callArg?.tsconfigPath).toBe('/custom/tsconfig.json');
-      delete process.env.MEMORY_CORE_TSCONFIG;
 
       trailDb.close();
     });

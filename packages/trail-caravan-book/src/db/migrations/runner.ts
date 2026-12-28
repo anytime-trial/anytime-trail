@@ -12,6 +12,7 @@ import { applyJudgmentLogEntries } from './043_judgment_log_entries';
 import { applyJudgmentLogSources } from './045_judgment_log_sources';
 import { applyJudgmentMaterials } from './046_judgment_materials';
 import { applyDestructiveDropUnusedTables } from './048_drop_unused_tables';
+import { applyDestructiveDropCodeAstIngest } from './049_drop_code_ast_ingest';
 
 interface MigrationDef {
   readonly version: number;
@@ -76,6 +77,9 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 47, file: '047_drop_episodes_fts.sql', requiresFts5: true },
   // 41 が読む表を消すので、41 より後に置く
   { version: 48, apply: applyDestructiveDropUnusedTables },
+  { version: 49, apply: applyDestructiveDropCodeAstIngest },
+  // 49 が消したノードを索引から外すため、42 と同じ作り直しを必ず 49 の後に当てる
+  { version: 50, apply: applyRebuildContentlessFts, requiresFts5: true },
   { version: 51, file: '051_drop_drift_events_fts.sql', requiresFts5: true },
   // 39・41・49 が触る表を消すので、どれより後に置く
   { version: 52, file: '052_drop_drift_events.sql' },

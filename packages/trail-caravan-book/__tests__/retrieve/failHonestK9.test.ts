@@ -153,21 +153,19 @@ describe('listRecurringBugs', () => {
 });
 
 describe('listReviewTargetHintsPage', () => {
-  test('読めなかった経路を section_failed で申告し、読めた経路の候補は返す', () => {
+  test('読めなかったら空の一覧に畳まず section_failed で申告する', () => {
     insertBugFix(1, 'web-app', NOW);
-    db.run(`UPDATE caravan_bug_fixes SET category = 'regression'`);
 
-    const page = listReviewTargetHintsPage({ db: failingOn(db, /caravan_code_facts/), logger });
+    const page = listReviewTargetHintsPage({ db: failingOn(db, /caravan_bug_fixes/), logger });
 
-    expect(page.items.map((h) => h.target_ref)).toEqual(['packages/web-app/src/f1.ts']);
+    expect(page.items).toEqual([]);
     expect(page.incomplete).toEqual([
-      expect.objectContaining({ kind: 'section_failed', sections: ['recent_code_changes', 'unreviewed_files'] }),
+      expect.objectContaining({ kind: 'section_failed', sections: ['regression_fixes'] }),
     ]);
   });
 
   test('経路が失敗したら total は下限として扱う（読めなかった経路の候補数は分からない）', () => {
-    insertBugFix(1, 'web-app', NOW);
-    const page = listReviewTargetHintsPage({ db: failingOn(db, /caravan_code_facts/), logger });
+    const page = listReviewTargetHintsPage({ db: failingOn(db, /caravan_bug_fixes/), logger });
     expect(page.total_is_lower_bound).toBe(true);
   });
 

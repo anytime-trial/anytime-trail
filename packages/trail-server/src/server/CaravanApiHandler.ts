@@ -335,9 +335,9 @@ function buildActiveEdgesCte(params: {
           WHERE e.object_entity_id IS NOT NULL
             AND e.subject_entity_id != e.object_entity_id
             AND e.valid_to IS NULL
-            -- soft delete されたエンティティを端点から外す。runCodeReconciliation は
+            -- soft delete されたエンティティを端点から外す。soft delete は
             -- valid_until を立てるだけで辺を無効化しないため、ここで見ないと削除済み
-            -- シンボルがゴーストとして図と件数に残り続ける（剥がす経路が無い）。
+            -- ノードがゴーストとして図と件数に残り続ける（剥がす経路が無い）。
             AND es.valid_until IS NULL
             AND eo.valid_until IS NULL${viewportFilter}${typeFilter}
         )`;

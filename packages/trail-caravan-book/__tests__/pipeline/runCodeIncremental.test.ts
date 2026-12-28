@@ -4,25 +4,8 @@ import { attachTrailDbFromHandle } from '../../src/db/attach';
 import { runCodeIncremental } from '../../src/pipeline/runCodeIncremental';
 import type { CaravanLogger } from '../../src/logger';
 
-// typescript 依存は撤去済み。runCodeIncremental は trail-db の activity_current_graphs（生 TrailGraph）と
+// typescript 依存は撤去済み。runCodeIncremental は trail-db の activity_current_code_graphs と
 // activity_code_decision_comments（analyze-child が永続化）から読むため、fixture でそれらを用意する。
-
-/** ingestAstFacts が処理する生 TrailGraph（file + function ノード + call エッジ）。 */
-const RAW_TRAIL_GRAPH = {
-  nodes: [
-    { id: 'src/index.ts', label: 'index.ts', type: 'file' as const, filePath: 'src/index.ts', line: 0 },
-    {
-      id: 'src/index.ts#myFunc',
-      label: 'myFunc',
-      type: 'function' as const,
-      filePath: 'src/index.ts',
-      line: 5,
-      parent: 'src/index.ts',
-    },
-  ],
-  edges: [{ source: 'src/index.ts', target: 'src/index.ts#myFunc', type: 'call' as const }],
-  metadata: { projectRoot: '/fake/root', analyzedAt: '2026-01-01T00:00:00.000Z', fileCount: 1 },
-};
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -57,18 +40,6 @@ function makeTrailDb(): BetterSqlite3CaravanDb {
       graph_json   TEXT NOT NULL,
       generated_at TEXT NOT NULL,
       updated_at   TEXT NOT NULL
-    ) STRICT
-  `);
-  // activity_current_graphs（ingestAstFacts が読む生 TrailGraph）
-  trailDb.run(`
-    CREATE TABLE activity_current_graphs (
-      repo_id       INTEGER PRIMARY KEY REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-      commit_id     TEXT NOT NULL DEFAULT '',
-      graph_json    TEXT NOT NULL,
-      tsconfig_path TEXT NOT NULL DEFAULT '',
-      project_root  TEXT NOT NULL DEFAULT '',
-      analyzed_at   TEXT NOT NULL,
-      updated_at    TEXT
     ) STRICT
   `);
   // activity_code_decision_comments（ingestDecisionComments が読む decision comment）
@@ -130,12 +101,6 @@ function insertCodeGraph(trailDb: BetterSqlite3CaravanDb, repoName: string, upda
   trailDb.run(
     `INSERT INTO activity_current_code_graphs (repo_id, graph_json, generated_at, updated_at) VALUES (?, ?, ?, ?)`,
     [repoId, codeGraphJson, updatedAt, updatedAt]
-  );
-  // 生 TrailGraph（ingestAstFacts 用）
-  trailDb.run(
-    `INSERT INTO activity_current_graphs (repo_id, commit_id, graph_json, tsconfig_path, project_root, analyzed_at, updated_at)
-     VALUES (?, '', ?, '', '/fake/root', ?, ?)`,
-    [repoId, JSON.stringify(RAW_TRAIL_GRAPH), updatedAt, updatedAt]
   );
 }
 
@@ -210,8 +175,6 @@ describe('runCodeIncremental', () => {
       const result = await runCodeIncremental({
         db: memDb,
         repoName: REPO,
-        tsconfigPath: '/fake/tsconfig.json',
-        gitRoot: '/fake/root',
         logger: silentLogger,
       });
 
@@ -237,8 +200,6 @@ describe('runCodeIncremental', () => {
       const result = await runCodeIncremental({
         db: memDb,
         repoName: REPO,
-        tsconfigPath: '/fake/tsconfig.json',
-        gitRoot: '/fake/root',
         logger: silentLogger,
       });
 
@@ -257,8 +218,6 @@ describe('runCodeIncremental', () => {
       const result = await runCodeIncremental({
         db: memDb,
         repoName: REPO,
-        tsconfigPath: '/fake/tsconfig.json',
-        gitRoot: '/fake/root',
         logger: silentLogger,
       });
 
@@ -279,59 +238,18 @@ describe('runCodeIncremental', () => {
     });
   });
 
-  describe('古い断面の整理', () => {
-    const insertOldFact = (db: BetterSqlite3CaravanDb): void => {
-      db.run(
-        `INSERT INTO caravan_code_facts (id, repo_name, file_path, fact_type, fact_value, commit_sha, recorded_at)
-         VALUES ('old-fact', ?, 'src/removed.ts', 'imports', 'x', 'old-sha', '2026-01-01T00:00:00.000Z')`,
-        [REPO],
-      );
-    };
-    const oldFactCount = (db: BetterSqlite3CaravanDb): unknown =>
-      db.exec(`SELECT COUNT(*) FROM caravan_code_facts WHERE id = 'old-fact'`)[0]?.values[0]?.[0];
-
-    it.each([
-      ['HEAD を解決できれば前のコミットの断面を消す', process.cwd(), 0],
-      ['HEAD を解決できなければ最新断面を特定できないので残す', '/fake/root', 1],
-    ])('%s', async (_name, gitRoot, expected) => {
+  describe('コードグラフの取り込みに失敗したとき', () => {
+    it('partial を返し、ウォーターマークを進めない', async () => {
       const memDb = makeCaravanDb();
       const trailDb = makeTrailDb();
       insertCodeGraph(trailDb, REPO, GRAPH_UPDATED_AT);
+      trailDb.run(`UPDATE activity_current_code_graphs SET graph_json = '{}'`); // nodes が無く、読むと例外になる
       attachTrailDbFromHandle(memDb, trailDb);
-      insertOldFact(memDb);
 
-      const result = await runCodeIncremental({
-        db: memDb, repoName: REPO, tsconfigPath: '/fake/tsconfig.json', gitRoot, logger: silentLogger,
-      });
+      const result = await runCodeIncremental({ db: memDb, repoName: REPO, logger: silentLogger });
 
-      expect(result.status).toBe('success');
-      expect(oldFactCount(memDb)).toBe(expected);
-    });
-
-    it('fact の一部を取り込めなかった run では古い断面を残す', async () => {
-      const memDb = makeCaravanDb();
-      const trailDb = makeTrailDb();
-      insertCodeGraph(trailDb, REPO, GRAPH_UPDATED_AT);
-      const twoCalls = {
-        ...RAW_TRAIL_GRAPH,
-        edges: [
-          ...RAW_TRAIL_GRAPH.edges,
-          { source: 'src/index.ts#myFunc', target: 'src/index.ts', type: 'call' as const },
-        ],
-      };
-      trailDb.run('UPDATE activity_current_graphs SET graph_json = ?', [JSON.stringify(twoCalls)]);
-      attachTrailDbFromHandle(memDb, trailDb);
-      insertOldFact(memDb);
-      memDb.run(`
-        CREATE TRIGGER fail_one BEFORE INSERT ON caravan_code_facts WHEN NEW.symbol_path IS NOT NULL
-        BEGIN SELECT RAISE(ABORT, 'boom'); END`);
-
-      await runCodeIncremental({
-        db: memDb, repoName: REPO, tsconfigPath: '/fake/tsconfig.json', gitRoot: process.cwd(), logger: silentLogger,
-      });
-
-      expect(memDb.exec('SELECT COUNT(*) FROM caravan_code_facts')[0]?.values[0]?.[0]).toBe(2);
-      expect(oldFactCount(memDb)).toBe(1);
+      expect(result.status).toBe('partial');
+      expect(getPipelineState(memDb)?.last_processed_at).not.toBe(GRAPH_UPDATED_AT);
     });
   });
 
@@ -345,8 +263,6 @@ describe('runCodeIncremental', () => {
       const first = await runCodeIncremental({
         db: memDb,
         repoName: REPO,
-        tsconfigPath: '/fake/tsconfig.json',
-        gitRoot: '/fake/root',
         logger: silentLogger,
       });
       expect(first.status).toBe('success');
@@ -354,8 +270,6 @@ describe('runCodeIncremental', () => {
       const second = await runCodeIncremental({
         db: memDb,
         repoName: REPO,
-        tsconfigPath: '/fake/tsconfig.json',
-        gitRoot: '/fake/root',
         logger: silentLogger,
       });
       expect(second.status).toBe('skipped');
@@ -379,8 +293,6 @@ describe('runCodeIncremental', () => {
       const result = await runCodeIncremental({
         db: memDb,
         repoName: REPO,
-        tsconfigPath: '/fake/tsconfig.json',
-        gitRoot: '/fake/root',
         logger: silentLogger,
       });
 

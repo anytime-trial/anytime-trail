@@ -14,8 +14,9 @@ import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddresse
  *
  * これらの関数は個々のクエリ失敗を握って fail-open で継続する（呼び出し側には
  * 「該当なし」と同じ空配列が返る）。そのため列名がスキーマとずれても本番で失敗として
- * 現れず、ログを読むまで気付けない。実例: `caravan_code_facts` は `recorded_at` を持つのに
- * `last_seen_at` を参照していて、「直近 7 日で変更されたファイル」ヒントが常に欠落していた。
+ * 現れず、ログを読むまで気付けない。実例: 廃止した表 `caravan_code_facts` の
+ * `last_seen_at`（実在しない列）を参照していて、「直近 7 日で変更されたファイル」ヒントが
+ * 常に欠落していた。
  *
  * ここでは migrations を適用した空 DB に対して各関数を実行し、**logger.error が 1 件も
  * 出ないこと**を検査する。空 DB なので結果は空でよく、見ているのは SQL がスキーマに

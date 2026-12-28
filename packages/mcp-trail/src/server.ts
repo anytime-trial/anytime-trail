@@ -462,7 +462,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_review_target_hints',
-    { description: 'List prioritized review target candidates based on recent bug fixes, and unreviewed files. A candidate route that failed to read is reported in meta.incomplete as section_failed (the other routes are still returned)' + META_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, exclude_trust: ListReviewTargetHintsInputSchema.shape.exclude_trust, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
+    { description: 'List prioritized review target candidates based on regression fixes in the last 30 days. If the read fails, it is reported in meta.incomplete as section_failed' + META_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, exclude_trust: ListReviewTargetHintsInputSchema.shape.exclude_trust, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
     async (args) => {
       const meta = await readResponseMeta('list_review_target_hints', { workspacePath: args.workspacePath });
       const result = await handleListReviewTargetHints(args);

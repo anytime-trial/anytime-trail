@@ -116,7 +116,7 @@ VS Code 拡張のコマンド（`Anytime Trail: コード解析` 等）と同じ
 
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |
-| `list_review_target_hints` | `limit?` | ドリフトイベント・バグ修正・未レビューファイルに基づく優先レビュー対象候補を返す。読めなかった経路は `meta.incomplete`（`section_failed`）で申告する |
+| `list_review_target_hints` | `limit?` | 直近 30 日の回帰修正に基づく優先レビュー対象候補を返す。読めなかったときは `meta.incomplete`（`section_failed`）で申告する |
 
 > [!NOTE]
 > レビューの実行そのものはエージェント側（`code-reviewer` subagent 経由）が担います。MCP からの実行登録（旧 `run_review_agent` / `get_review_run_status` / `list_review_runs`）は 2026-08-19 に削除しました。

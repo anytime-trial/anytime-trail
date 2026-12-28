@@ -1,5 +1,5 @@
 /**
- * `pipeline-status.json` に記録する 5 scope (analyzer→scope は 1:N、code→2)。
+ * `pipeline-status.json` に記録する 4 scope。
  *
  * 重い依存 (sql.js / better-sqlite3) を一切持たない軽量モジュール。
  * index から static import してよい (openCaravanDbSession 経由だと遅延 require 対象の
@@ -7,7 +7,6 @@
  */
 export const PIPELINE_SCOPES = [
   'code_incremental',
-  'code_reconciliation',
   'bug_history_incremental',
   'review_incremental',
   'judgment_log_incremental',
@@ -21,6 +20,7 @@ export type PipelineScope = (typeof PIPELINE_SCOPES)[number];
  * 停止状態のまま残っていても「今の応答が不完全」と申告しないよう除外する。
  */
 export const RETIRED_PIPELINE_SCOPES: readonly string[] = [
+  'code_reconciliation',
   'conversation_backfill',
   'conversation_incremental',
   'conversation_failed_items_retry',
