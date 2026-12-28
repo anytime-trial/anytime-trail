@@ -14,12 +14,11 @@ function dbDir(): string {
   return path.join(ws, '.anytime', 'trail', 'db');
 }
 
-function writeActivityDb(opts: { generatedAt?: string | null; generatedAtB?: string; committedAt?: string[] } = {}): void {
+function writeActivityDb(opts: { generatedAt?: string | null; generatedAtB?: string } = {}): void {
   const db = openBetterSqlite3(path.join(dbDir(), 'activity.db'), { readonly: false });
   db.exec(`
     CREATE TABLE activity_repos (repo_id INTEGER PRIMARY KEY, repo_name TEXT NOT NULL);
     CREATE TABLE activity_current_code_graphs (repo_id INTEGER PRIMARY KEY, graph_json TEXT NOT NULL, generated_at TEXT, updated_at TEXT);
-    CREATE TABLE activity_session_commits (session_id TEXT, commit_hash TEXT, committed_at TEXT, repo_id INTEGER);
     INSERT INTO activity_repos VALUES (1, 'repo-a'), (2, 'repo-b');
   `);
   if (opts.generatedAt !== undefined) {
@@ -28,10 +27,6 @@ function writeActivityDb(opts: { generatedAt?: string | null; generatedAtB?: str
   if (opts.generatedAtB !== undefined) {
     db.prepare('INSERT INTO activity_current_code_graphs VALUES (2, ?, ?, ?)').run('{}', opts.generatedAtB, opts.generatedAtB);
   }
-  for (const [i, at] of (opts.committedAt ?? []).entries()) {
-    db.prepare('INSERT INTO activity_session_commits VALUES (?, ?, ?, 1)').run(`s${i}`, `c${i}`, at);
-  }
-  db.prepare("INSERT INTO activity_session_commits VALUES ('other', 'x', '2099-01-01T00:00:00.000Z', 2)").run();
   db.close();
 }
 
@@ -64,14 +59,6 @@ describe('readResponseMeta: R3（解析の時点）', () => {
     }
   });
 
-  it('repoName 省略時、共変更も workspace の basename の repo のコミットを見る', async () => {
-    writeActivityDb({ generatedAt: '2026-09-30T02:39:50.811Z', generatedAtB: '2026-08-02T08:20:45.925Z', committedAt: ['2026-11-29T10:42:29.000Z'] });
-    expect(await readResponseMeta('get_cochange_partners', { workspacePath: ws })).toEqual({
-      asOf: '2026-11-29T10:42:29.000Z',
-      asOfSource: 'session_commits',
-    });
-  });
-
   it('repoName 省略時、直読み経路のツールは本体と同じく DB から repo を決め、複数なら asOf: null と理由を返す', async () => {
     writeActivityDb({ generatedAt: '2026-09-30T02:39:50.811Z', generatedAtB: '2026-08-02T08:20:45.925Z' });
     const meta = await readResponseMeta('get_c4_model', { workspacePath: ws });
@@ -84,12 +71,6 @@ describe('readResponseMeta: R3（解析の時点）', () => {
     const meta = await readResponseMeta('list_elements', { workspacePath: ws, repoName: 'repo-b' });
     expect(meta.asOf).toBeNull();
     expect(meta.incomplete).toEqual([expect.objectContaining({ kind: 'as_of_unavailable', source: 'code_graph' })]);
-  });
-
-  it('共変更は対象 repo のコミットの最新時刻を返す（他 repo のコミットは見ない）', async () => {
-    writeActivityDb({ committedAt: ['2026-11-01T00:00:00.000Z', '2026-11-29T10:42:29.000Z'] });
-    const meta = await readResponseMeta('get_cochange_partners', { workspacePath: ws, repoName: 'repo-a' });
-    expect(meta).toEqual({ asOf: '2026-11-29T10:42:29.000Z', asOfSource: 'session_commits' });
   });
 
   it('activity.db が無ければ例外にせず asOf: null と理由を返す', async () => {

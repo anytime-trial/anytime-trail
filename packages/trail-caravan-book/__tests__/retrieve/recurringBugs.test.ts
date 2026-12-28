@@ -2,20 +2,21 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { openCaravanBookDb } from '../../src/db/connection';
-import { isReviewFixSubject, listRecurringBugsPage } from '../../src/retrieve/listRecurringBugs';
+import { getPlanContext } from '../../src/retrieve/getPlanContext';
+import { isReviewFixSubject } from '../../src/retrieve/recurringFiles';
 
 let tmpDir: string;
 let handle: Awaited<ReturnType<typeof openCaravanBookDb>>;
 let seq = 0;
 
-function fix(subject: string, files: string[], opts: { daysAgo?: number; pkg?: string } = {}): string {
+function fix(subject: string, files: string[], opts: { daysAgo?: number; pkg?: string; category?: string } = {}): string {
   const id = `bf${seq++}`;
   const at = new Date(Date.now() - (opts.daysAgo ?? 1) * 86_400_000).toISOString();
   handle.db.run(
     `INSERT INTO caravan_bug_fixes
        (id, commit_sha, package, category, subject_summary, affected_file_paths_json, committed_at, recorded_at)
-     VALUES (?, ?, ?, 'logic', ?, ?, ?, ?)`,
-    [id, `sha-${id}`, opts.pkg ?? 'trail-db', subject, JSON.stringify(files), at, at],
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, `sha-${id}`, opts.pkg ?? 'trail-db', opts.category ?? 'logic', subject, JSON.stringify(files), at, at],
   );
   return id;
 }
@@ -33,35 +34,43 @@ afterEach(() => {
 const A = 'packages/trail-db/src/a.ts';
 const B = 'packages/trail-db/src/b.ts';
 
-describe('listRecurringBugsPage', () => {
-  it('package では、同じファイルを繰り返し直した修正だけを、回数の多い順に返す', () => {
+describe('get_plan_context の recurring_bugs', () => {
+  const recurring = (targets: string[], fileExists?: (p: string) => boolean) =>
+    getPlanContext(handle.db, { target_paths: targets, token_budget: 100_000, fileExists });
+  const files = (targets: string[]) => recurring(targets).recurring_bugs.map((b) => [b.file_path, b.count]);
+
+  it('フォルダを指定すると、繰り返し直したファイルだけを、回数の多い順に返す', () => {
     fix('一', [A, B], { daysAgo: 3 });
     fix('二', [A], { daysAgo: 2 });
     fix('三', [A, B], { daysAgo: 1 });
     fix('四', ['packages/trail-db/src/once.ts']);
 
-    const { items, total } = listRecurringBugsPage({ db: handle.db, package: 'trail-db' });
+    const { recurring_bugs } = recurring(['packages/trail-db']);
 
-    expect(items.map((g) => [g.grouping, g.grouping_value, g.bug_count])).toEqual([
-      ['file_path', A, 3],
-      ['file_path', B, 2],
+    expect(recurring_bugs.map((b) => [b.file_path, b.count, b.example])).toEqual([
+      [A, 3, '三'],
+      [B, 2, '三'],
     ]);
-    expect(items[0].bugs.map((b) => b.subject)).toEqual(['三', '二', '一']);
-    expect(total).toBe(2);
   });
 
-  it('別のファイルを 1 回ずつ直しただけなら返さない', () => {
+  it('同じ分類でも、別のファイルを 1 回ずつ直しただけなら返さない', () => {
     fix('一', [A]);
     fix('二', [B]);
-    expect(listRecurringBugsPage({ db: handle.db, package: 'trail-db' }).items).toEqual([]);
+    expect(files(['packages/trail-db'])).toEqual([]);
   });
 
-  it('コミットの scope がフォルダ名と違っても、パスで拾う。名前が前方一致する別パッケージは混ぜない', () => {
+  it('対象と一緒に直した、対象の外のファイルは返さない', () => {
+    fix('一', [A, B]);
+    fix('二', [A, B]);
+    expect(files([A])).toEqual([[A, 2]]);
+  });
+
+  it('コミットの scope と分類が違っても、同じファイルなら 1 つにまとめる。前方一致する別パッケージは混ぜない', () => {
     fix('一', [A], { pkg: 'trail' });
-    fix('二', [A], { pkg: 'unknown' });
+    fix('二', [A], { pkg: 'unknown', category: 'spec' });
     fix('三', ['packages/trail-db-extra/src/x.ts']);
     fix('四', ['packages/trail-db-extra/src/x.ts']);
-    expect(listRecurringBugsPage({ db: handle.db, package: 'trail-db' }).items.map((g) => g.grouping_value)).toEqual([A]);
+    expect(files(['packages/trail-db/'])).toEqual([[A, 2]]);
   });
 
   it('レビュー指摘への対処を数えず、除いたコミット数を返す', () => {
@@ -69,14 +78,17 @@ describe('listRecurringBugsPage', () => {
     fix('相互レビューの指摘を直す', [A, B]);
     fix('マージ前レビューの指摘を直す', [A]);
 
-    expect(listRecurringBugsPage({ db: handle.db, package: 'trail-db' })).toEqual({
-      items: [],
-      total: 0,
-      reviewFixesExcluded: 2,
-    });
+    const result = recurring(['packages/trail-db']);
+    expect(result.recurring_bugs).toEqual([]);
+    expect(result.review_fixes_excluded).toBe(2);
   });
 
-  it('package では変更履歴・README・manifest・テストを除き、file_path で指定すれば返す', () => {
+  it('レビュー指摘への対処が無ければ、件数を載せない', () => {
+    fix('保存が失敗する', [A]);
+    expect(recurring([A])).not.toHaveProperty('review_fixes_excluded');
+  });
+
+  it('フォルダでは変更履歴・README・manifest・テストを除き、ファイルで指定すれば返す', () => {
     const companions = [
       'packages/trail-db/CHANGELOG.ja.md',
       'packages/trail-db/README.md',
@@ -88,28 +100,30 @@ describe('listRecurringBugsPage', () => {
     fix('一', companions);
     fix('二', companions);
 
-    expect(listRecurringBugsPage({ db: handle.db, package: 'trail-db' }).items).toEqual([]);
-    expect(listRecurringBugsPage({ db: handle.db, file_path: companions[0] }).items).toHaveLength(1);
+    expect(files(['packages/trail-db'])).toEqual([]);
+    expect(files(['packages/trail-db', companions[0]])).toEqual([[companions[0], 2]]);
   });
 
   it('同じパスが 1 コミットに重なって記録されていても 1 回と数える', () => {
     fix('一', [A, A]);
-    expect(listRecurringBugsPage({ db: handle.db, file_path: A }).items).toEqual([]);
+    expect(files([A])).toEqual([]);
   });
 
-  it('期間の外の修正を数えない', () => {
-    fix('一', [A], { daysAgo: 100 });
-    fix('二', [A]);
-    expect(listRecurringBugsPage({ db: handle.db, file_path: A }).items).toEqual([]);
-    expect(listRecurringBugsPage({ db: handle.db, file_path: A, windowDays: 120 }).items).toHaveLength(1);
-  });
-
-  it('limit でまとまりを切り、total は切る前の数を返す', () => {
+  it('現存しないファイルは返さず、件数を申告する', () => {
     fix('一', [A, B]);
     fix('二', [A, B]);
-    const page = listRecurringBugsPage({ db: handle.db, package: 'trail-db', limit: 1 });
-    expect(page.items).toHaveLength(1);
-    expect(page.total).toBe(2);
+    const result = recurring(['packages/trail-db'], (p) => p === A || p === 'packages/trail-db');
+    expect(result.recurring_bugs.map((b) => b.file_path)).toEqual([A]);
+    expect(result.missing_files_excluded).toBe(1);
+  });
+
+  it('上限の 20 件で切り、切った件数を truncated に載せる', () => {
+    const many = Array.from({ length: 22 }, (_, i) => `packages/trail-db/src/f${i}.ts`);
+    fix('一', many);
+    fix('二', many);
+    const result = recurring(['packages/trail-db']);
+    expect(result.recurring_bugs).toHaveLength(20);
+    expect(result.truncated['recurring_bugs']).toBe(2);
   });
 });
 

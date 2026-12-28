@@ -7,7 +7,6 @@ import { getBugCausality } from '../../src/retrieve/getBugCausality';
 import { getPlanContext } from '../../src/retrieve/getPlanContext';
 import { getBugHistory } from '../../src/retrieve/getBugHistory';
 import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
-import { listRecurringBugs } from '../../src/retrieve/listRecurringBugs';
 import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
 
 /**
@@ -54,10 +53,7 @@ describe('retrieve クエリとスキーマの整合', () => {
     expect(rows[0]?.values ?? []).toEqual([]);
   });
 
-  it('getBugHistory / listRecurringBugs がスキーマに通る', () => {
-    // 条件なしは例外になった（K9）。以前の条件なしの呼び出しは SQL を 1 本も実行せず、検査として空振りしていた
-    listRecurringBugs({ db: handle.db, package: 'web-app', logger });
-    listRecurringBugs({ db: handle.db, file_path: 'src/a.ts', logger });
+  it('getBugHistory がスキーマに通る', () => {
     getBugHistory({ db: handle.db, logger });
     getBugHistory({ db: handle.db, package: 'web-app', category: 'logic', logger });
     getBugHistory({ db: handle.db, file_path: 'src/a.ts', package: 'web-app', logger });

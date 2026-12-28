@@ -11,7 +11,6 @@ import { openCaravanBookDb } from '../../src/db/connection';
 import { getBugCausality } from '../../src/retrieve/getBugCausality';
 import { getBugHistory } from '../../src/retrieve/getBugHistory';
 import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
-import { listRecurringBugs } from '../../src/retrieve/listRecurringBugs';
 import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
 
 const NOW = new Date().toISOString();
@@ -67,13 +66,6 @@ describe('R2 の各項目に出典がある（AC-09）', () => {
 
   it('list_unaddressed_review_findings: 指摘', () => {
     expect(listUnaddressedReviewFindings({ db: handle.db }).map((f) => f.source)).toEqual(['finding:rf1']);
-  });
-
-  it('list_recurring_bugs: グループは構成する修正コミットを sources に並べ、各修正にも出典がある', () => {
-    const [group] = listRecurringBugs({ db: handle.db, package: 'web-app', logger });
-    expect([...group.sources].sort()).toEqual(['commit:sha1', 'commit:sha2']);
-    expect(group.sources_omitted).toBeUndefined();
-    expect(group.bugs.every((b) => b.source.startsWith('commit:'))).toBe(true);
   });
 
   it('get_bug_causality: カードは修正コミット', () => {

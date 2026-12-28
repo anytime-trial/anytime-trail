@@ -62,7 +62,7 @@ function buildSearchConditions(input: GetBugCausalityInput): { conditions: strin
   }
   if (input.file_path) {
     // JSON 配列への LIKE 部分一致は auth.ts が auth.tsx にも当たる。json_each で
-    // 「完全一致 or ディレクトリ prefix」に限定する（getBugHistory / listRecurringBugs と同流儀）
+    // 「完全一致 or ディレクトリ prefix」に限定する（getBugHistory と同流儀）
     conditions.push(
       String.raw`EXISTS (SELECT 1 FROM json_each(bf.affected_file_paths_json) je
                 WHERE je.value = ? OR je.value LIKE ? ESCAPE '\')`,

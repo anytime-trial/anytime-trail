@@ -26,8 +26,6 @@ export type { Trust } from '../retrieve/trust';
 // バグ履歴
 export { getBugCausality, getBugCausalityPage } from '../retrieve/getBugCausality';
 export type { GetBugCausalityInput, GetBugCausalityResult, BugCausalityCard } from '../retrieve/getBugCausality';
-export { listRecurringBugs, listRecurringBugsPage, DEFAULT_RECURRING_BUGS_LIMIT } from '../retrieve/listRecurringBugs';
-export type { RecurringBugGroup, BugFixSummary } from '../retrieve/listRecurringBugs';
 export { getBugHistory, getBugHistoryPage } from '../retrieve/getBugHistory';
 export type { BugHistoryEntry } from '../retrieve/getBugHistory';
 

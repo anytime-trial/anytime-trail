@@ -25,7 +25,7 @@ describe('packPlanContext', () => {
     ],
     recurring_bugs: [
       {
-        package: 'web-app', category: 'logic', count: 3, last_committed_at: NOW, example: 'c'.repeat(50),
+        file_path: 'x.ts', count: 3, last_committed_at: NOW, example: 'c'.repeat(50),
         trust: 'primary', sources: ['commit:sha1'],
       },
     ],
@@ -82,7 +82,7 @@ describe('getPlanContext (integration)', () => {
       [NOW, NOW],
     );
 
-    // 同じパッケージ・分類の 2 件目。再発は 2 件以上で成り立つ
+    // 同じファイルの 2 件目。再発は 2 件以上で成り立つ
     db.run(
       `INSERT INTO caravan_bug_fixes
          (id, commit_sha, package, category, subject_summary,
@@ -132,7 +132,7 @@ describe('getPlanContext (integration)', () => {
 
     expect(result.unaddressed_findings).toHaveLength(1);
     expect(result.unaddressed_findings[0].severity).toBe('error');
-    expect(result.recurring_bugs[0]).toMatchObject({ package: 'web-app', category: 'logic', count: 2 });
+    expect(result.recurring_bugs[0]).toMatchObject({ file_path: 'packages/web-app/src/auth.ts', count: 2 });
     expect(result).not.toHaveProperty('decisions');
     expect(result).not.toHaveProperty('constraints');
     expect(result.cochange_partners[0]).toMatchObject({ file_path: 'packages/web-app/src/login.ts', count: 2 });
@@ -207,7 +207,7 @@ describe('getPlanContext (integration)', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const result = getPlanContext(db, { target_paths: ['packages/web-app/src/auth.ts'] });
-      expect(result.recurring_bugs[0]).toMatchObject({ category: 'logic', count: 2 });
+      expect(result.recurring_bugs[0]).toMatchObject({ file_path: 'packages/web-app/src/auth.ts', count: 2 });
       expect(result.cochange_partners.length).toBeGreaterThan(0);
       expect(result.incomplete).toEqual([expect.objectContaining({ kind: 'renames_unavailable', sections: ['recurring_bugs'] })]);
     } finally {
@@ -221,20 +221,6 @@ describe('getPlanContext (integration)', () => {
     const result = getPlanContext(db, { target_paths: ['packages/web-app/src/auth.ts'], fileExists: () => false });
     expect(result.cochange_partners).toHaveLength(2);
     expect(result.incomplete).toEqual([expect.objectContaining({ kind: 'existence_unchecked', sections: ['cochange_partners'] })]);
-    close();
-  }, 30000);
-
-  test('1 回だけの不具合は再発バグに入れない', async () => {
-    const { db, close } = await openSeededDb();
-    db.run(
-      `INSERT INTO caravan_bug_fixes
-         (id, commit_sha, package, category, subject_summary,
-          affected_file_paths_json, committed_at, recorded_at, workspace)
-       VALUES ('bf3', 'sha3', 'web-app', 'spec', 'once', '["packages/web-app/src/auth.ts"]', ?, ?, 'test-repo')`,
-      [NOW, NOW],
-    );
-    const result = getPlanContext(db, { target_paths: ['packages/web-app/src/auth.ts'] });
-    expect(result.recurring_bugs.map((b) => b.category)).toEqual(['logic']);
     close();
   }, 30000);
 
@@ -257,6 +243,21 @@ describe('getPlanContext (integration)', () => {
     close();
   }, 30000);
 
+  test('フォルダ内で改名したファイルの不具合は、改名の前後を 1 つにまとめる', async () => {
+    const { db, close } = await openSeededDb([['c9', 'packages/web-app/src/{auth.ts => session.ts}']]);
+    db.run(
+      `INSERT INTO caravan_bug_fixes
+         (id, commit_sha, package, category, subject_summary,
+          affected_file_paths_json, committed_at, recorded_at, workspace)
+       VALUES ('bf3', 'sha3', 'web-app', 'logic', 'session crash', '["packages/web-app/src/session.ts"]', ?, ?, 'test-repo')`,
+      [NOW, NOW],
+    );
+    const files = new Set(['packages/web-app', 'packages/web-app/src/session.ts']);
+    const result = getPlanContext(db, { target_paths: ['packages/web-app'], fileExists: (p) => files.has(p) });
+    expect(result.recurring_bugs.map((b) => [b.file_path, b.count])).toEqual([['packages/web-app/src/session.ts', 3]]);
+    close();
+  }, 30000);
+
   test('改名前のパスに付いた不具合と共変更も、現在のパスで引ける', async () => {
     const { db, close } = await openSeededDb([
       ['c9', 'packages/{web-app => portal}/src/auth.ts'],
@@ -270,7 +271,7 @@ describe('getPlanContext (integration)', () => {
       fileExists: (p) => files.has(p),
     });
 
-    expect(result.recurring_bugs[0]).toMatchObject({ category: 'logic', count: 2 });
+    expect(result.recurring_bugs[0]).toMatchObject({ file_path: 'packages/portal/src/auth.ts', count: 2 });
     expect(result.cochange_partners[0]).toMatchObject({ file_path: 'packages/web-app/src/login.ts', count: 2 });
     close();
   }, 30000);

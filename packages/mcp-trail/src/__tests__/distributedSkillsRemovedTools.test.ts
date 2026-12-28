@@ -28,6 +28,8 @@ const REMOVED_TOOLS = [
   'evaluate_doctrine_gate',
   'get_acceptance_review',
   'evaluate_reverse_spec',
+  'get_cochange_partners',
+  'list_recurring_bugs',
 ] as const;
 
 const PACKAGES_DIR = resolve(__dirname, '../../..');

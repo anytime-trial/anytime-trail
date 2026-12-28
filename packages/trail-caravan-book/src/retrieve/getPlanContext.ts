@@ -3,6 +3,7 @@ import { compareCodeUnits } from '@anytime-markdown/trail-activity/compareCodeUn
 import type { CaravanDbConnection } from '../db/connection/types';
 import { isTrailDbAttached, toIncompleteField, truncateDetail, type IncompleteReason } from './incomplete';
 import { type ExpandedTargets, type FileExists, PathHistory } from './pathHistory';
+import { groupRecurringFiles, type FileFix } from './recurringFiles';
 import { capSources, sourceRef, type CappedSources, type SourceRef } from './sourceRef';
 import { isTrustExcluded, type Trust } from './trust';
 import { findingTrustSql, toTrust, trustExclusionSql } from './trustSql';
@@ -40,17 +41,16 @@ export interface PlanFinding {
   trust: Trust;
 }
 
-/** 出典（FR-20）: package × category に集計した修正コミット（新しい順に最大 MAX_SOURCES 件） */
-interface PlanRecurringBugBase {
-  package: string;
-  category: string;
+/** 2 回以上直したファイル。出典（FR-20）: 修正コミット（新しい順に最大 MAX_SOURCES 件） */
+export type PlanRecurringBug = {
+  file_path: string;
   count: number;
   last_committed_at: string;
+  /** 最も新しい修正の件名 */
   example: string;
   /** 信頼区分（FR-22）: 修正コミットは一次記録 */
   trust: Trust;
-}
-export type PlanRecurringBug = PlanRecurringBugBase & CappedSources;
+} & CappedSources;
 
 /** 出典（FR-20）: 一緒に変わったコミット。commit_files に時刻が無いため並びは新しい順でない */
 export type PlanCochangePartner = {
@@ -68,16 +68,16 @@ export interface PlanContextSections {
 
 export interface PlanContextResult extends PlanContextSections {
   truncated: { [section: string]: number };
-  /** 現存しないため共変更から除いたファイルの件数。0 件なら省く */
+  /** 現存しないため再発と共変更から除いたファイルの件数。0 件なら省く */
   missing_files_excluded?: number;
+  /** レビュー指摘への対処とみなして再発に数えなかった修正コミットの件数。0 件なら省く */
+  review_fixes_excluded?: number;
   /** 縮退して返した理由（FR-23）。truncated は予算・上限で落とした件数、こちらは取得できなかった理由。完全な応答では省く */
   incomplete?: IncompleteReason[];
 }
 
 export const DEFAULT_TOKEN_BUDGET = 2000;
 const EXCERPT_MAX_CHARS = 200;
-/** 再発とみなす件数。list_recurring_bugs の minCount の既定と揃える */
-const MIN_RECURRING_COUNT = 2;
 const SECTION_CAPS = {
   unaddressed_findings: 20,
   recurring_bugs: 20,
@@ -150,6 +150,12 @@ function targetParams(targets: ExpandedTargets): string[] {
   return [JSON.stringify(targets.exact), ...targets.prefixes.map((p) => `${escapeLike(p)}/%`)];
 }
 
+/** targetMatch と同じ条件を、SQL の外で判定する */
+function targetTester(targets: ExpandedTargets): (path: string) => boolean {
+  const exact = new Set(targets.exact);
+  return (path) => exact.has(path) || targets.prefixes.some((t) => path.startsWith(`${t}/`));
+}
+
 /** 部分一致（指摘 target のような表記ゆれのある列に使う。エスケープ済み） */
 function containsMatch(column: string, count: number): string {
   return Array.from({ length: count }, () => String.raw`${column} LIKE ? ESCAPE '\'`).join(' OR ');
@@ -166,7 +172,7 @@ function countScalar(db: CaravanDbConnection, sql: string, params: string[]): nu
 
 interface CochangeResult {
   readonly partners: PlanCochangePartner[];
-  readonly missingFiles: number;
+  readonly missingFiles: ReadonlySet<string>;
 }
 
 /** 1 リポジトリの改名の履歴と、その改名で広げた対象。別のリポジトリの同名のパスと混ぜない */
@@ -214,8 +220,7 @@ function collectCochangePartners(
         WHERE NOT ${targetMatch('f2.file_path', targets)}`,
       [String(repoId), ...targetParams(targets), String(repoId), ...targetParams(targets)],
     );
-    const targetSet = new Set(targets.exact);
-    const isTarget = (p: string): boolean => targetSet.has(p) || targets.prefixes.some((t) => p.startsWith(`${t}/`));
+    const isTarget = targetTester(targets);
     const current = new Map<string, string | null>();
     for (const r of rows[0]?.values ?? []) {
       const recorded = String(r[0]);
@@ -244,7 +249,7 @@ function collectCochangePartners(
       ...capSources([...commits].map((h) => sourceRef('commit', h))),
     }));
   noteCapDrop('cochange_partners', commitsByFile.size, partners.length);
-  return { partners, missingFiles: missing.size };
+  return { partners, missingFiles: missing };
 }
 
 /**
@@ -266,7 +271,7 @@ function collectCochangeSection(
       sections: ['cochange_partners'],
       detail: 'activity.db is not attached',
     });
-    return { partners: [], missingFiles: 0 };
+    return { partners: [], missingFiles: new Set() };
   }
   try {
     if (loaded.error !== undefined) throw loaded.error;
@@ -285,7 +290,7 @@ function collectCochangeSection(
       sections: ['cochange_partners'],
       detail: truncateDetail(err instanceof Error ? err.message : String(err)),
     });
-    return { partners: [], missingFiles: 0 };
+    return { partners: [], missingFiles: new Set() };
   }
 }
 
@@ -299,6 +304,8 @@ function warnQueryFailure(what: string, err: unknown): void {
 }
 
 interface LoadedHistory {
+  /** リポジトリの記録を使わず、対応表だけでたどる履歴 */
+  readonly baseHistory: PathHistory;
   /** 対応表だけで広げた対象。リポジトリを問わず使える */
   readonly baseTargets: ExpandedTargets;
   readonly scopes: readonly RepoScope[];
@@ -312,7 +319,8 @@ function loadHistory(db: CaravanDbConnection, targetPaths: readonly string[], fi
   // 対象がどれも無ければ別のリポジトリか、消えたファイルの履歴。前者の相手をすべて除かないよう、実在を見ない
   const existenceUnchecked = fileExists !== undefined && !targetPaths.some((p) => fileExists(p));
   const exists = existenceUnchecked ? undefined : fileExists;
-  const loaded = { baseTargets: new PathHistory([], exists).expandTargets(targetPaths), scopes: [], existenceUnchecked };
+  const baseHistory = new PathHistory([], exists);
+  const loaded = { baseHistory, baseTargets: baseHistory.expandTargets(targetPaths), scopes: [], existenceUnchecked };
   if (!isTrailDbAttached(db)) return loaded;
   try {
     return { ...loaded, scopes: readRepoScopes(db, targetPaths, exists) };
@@ -321,29 +329,49 @@ function loadHistory(db: CaravanDbConnection, targetPaths: readonly string[], fi
   }
 }
 
-const BUG_COLUMNS = 'package, category, subject_summary, committed_at, commit_sha';
+interface BugFixes {
+  /** 新しい順 */
+  readonly fixes: readonly FileFix[];
+  readonly missingFiles: ReadonlySet<string>;
+  readonly renamesRead: boolean;
+}
 
-/** 対象に触れた修正コミット（新しい順）。改名で広げた分は、そのリポジトリの不具合に限る（SHA はフォークの間で共有され得るので使わない） */
-function readBugFixRows(
-  db: CaravanDbConnection,
-  loaded: LoadedHistory,
-): { readonly rows: unknown[][]; readonly renamesRead: boolean } {
-  const touches = (targets: ExpandedTargets): string =>
-    `EXISTS (SELECT 1 FROM json_each(caravan_bug_fixes.affected_file_paths_json) je WHERE ${targetMatch('je.value', targets)})`;
-  const bySha = new Map<string, unknown[]>();
-  const collect = (where: string, params: string[]): void => {
-    const rows = db.exec(`SELECT ${BUG_COLUMNS} FROM caravan_bug_fixes WHERE ${where}`, params);
-    for (const r of rows[0]?.values ?? []) bySha.set(String(r[4]), [...r]);
+/**
+ * 対象に触れた修正コミットと、触れたファイルの現在のパス。改名で広げた分は、そのリポジトリの不具合に限る
+ * （SHA はフォークの間で共有され得るので使わない）
+ */
+function readBugFixes(db: CaravanDbConnection, loaded: LoadedHistory): BugFixes {
+  const bySha = new Map<string, { readonly fix: FileFix; readonly missing: readonly string[] }>();
+  const collect = (targets: ExpandedTargets, history: PathHistory, condition = '', params: string[] = []): void => {
+    const rows = db.exec(
+      `SELECT commit_sha, subject_summary, committed_at, affected_file_paths_json FROM caravan_bug_fixes
+        WHERE EXISTS (SELECT 1 FROM json_each(affected_file_paths_json) je WHERE ${targetMatch('je.value', targets)})${condition}`,
+      [...targetParams(targets), ...params],
+    );
+    const isTarget = targetTester(targets);
+    for (const [sha, subject, committedAt, filesJson] of rows[0]?.values ?? []) {
+      const files = new Set<string>();
+      const missing: string[] = [];
+      for (const recorded of (JSON.parse(String(filesJson)) as string[]).filter(isTarget)) {
+        const current = history.toCurrent(recorded);
+        if (current === null) missing.push(recorded);
+        else if (isTarget(current)) files.add(current);
+      }
+      const fix = { sha: String(sha), subject: String(subject), committedAt: String(committedAt), files: [...files] };
+      bySha.set(fix.sha, { fix, missing });
+    }
   };
-  collect(touches(loaded.baseTargets), targetParams(loaded.baseTargets));
+  collect(loaded.baseTargets, loaded.baseHistory);
   let renamesRead = loaded.error === undefined && isTrailDbAttached(db);
   try {
-    for (const { repoId, targets } of loaded.scopes) {
+    for (const { repoId, history, targets } of loaded.scopes) {
       if (targets.exact.length <= loaded.baseTargets.exact.length) continue;
+      // 広げた対象は元の対象を含むので、同じコミットは改名をたどった結果で置き換える
       collect(
-        `${touches(targets)} AND workspace =
-           (SELECT repo_name FROM trail.activity_repos WHERE repo_id = CAST(? AS INTEGER))`,
-        [...targetParams(targets), String(repoId)],
+        targets,
+        history,
+        ` AND workspace = (SELECT repo_name FROM trail.activity_repos WHERE repo_id = CAST(? AS INTEGER))`,
+        [String(repoId)],
       );
     }
   } catch (err) {
@@ -351,8 +379,12 @@ function readBugFixRows(
     warnQueryFailure('renamed bug', err);
     renamesRead = false;
   }
-  const rows = [...bySha.values()].sort((a, b) => compareCodeUnits(String(b[3]), String(a[3])));
-  return { rows, renamesRead };
+  const found = [...bySha.values()];
+  return {
+    fixes: found.map((f) => f.fix).sort((a, b) => compareCodeUnits(b.committedAt, a.committedAt)),
+    missingFiles: new Set(found.flatMap((f) => f.missing)),
+    renamesRead,
+  };
 }
 
 export function collectPlanContext(
@@ -365,6 +397,7 @@ export function collectPlanContext(
   capDrops: SectionCapDrops;
   incomplete: IncompleteReason[];
   missingFiles: number;
+  reviewFixes: number;
 } {
   const loaded = loadHistory(db, targetPaths, fileExists);
   const incomplete: IncompleteReason[] = [];
@@ -403,10 +436,12 @@ export function collectPlanContext(
     unaddressedFindings.length,
   );
 
-  // 2. 再発バグ（package × category で集計し、2 件以上を再発とする。ファイル照合は完全一致 or dir prefix）
+  // 2. 再発バグ（同じファイルを 2 回以上直したもの。ファイル照合は完全一致 or dir prefix）
   //    修正コミットは primary。primary を除外したら照会しない
   const primaryExcluded = isTrustExcluded('primary', excludeTrust);
-  const bugs = primaryExcluded ? { rows: [], renamesRead: true } : readBugFixRows(db, loaded);
+  const bugs: BugFixes = primaryExcluded
+    ? { fixes: [], missingFiles: new Set(), renamesRead: true }
+    : readBugFixes(db, loaded);
   if (!bugs.renamesRead) {
     incomplete.push({
       kind: 'renames_unavailable',
@@ -414,39 +449,23 @@ export function collectPlanContext(
       detail: 'bugs recorded under the paths from before a rename may be missing',
     });
   }
-  const bugGroups = new Map<string, PlanRecurringBugBase & { refs: SourceRef[] }>();
-  for (const r of bugs.rows) {
-    const pkg = r[0] as string;
-    const category = r[1] as string;
-    const key = `${pkg}|${category}`;
-    const existing = bugGroups.get(key);
-    const ref = sourceRef('commit', r[4] as string);
-    if (existing) {
-      existing.count += 1;
-      existing.refs.push(ref);
-    } else {
-      bugGroups.set(key, {
-        package: pkg,
-        category,
-        count: 1,
-        last_committed_at: r[3] as string,
-        example: truncate(r[2] as string, EXCERPT_MAX_CHARS),
-        trust: 'primary',
-        refs: [ref],
-      });
-    }
-  }
-  const recurringGroups = [...bugGroups.values()].filter((g) => g.count >= MIN_RECURRING_COUNT);
-  const recurringBugs: PlanRecurringBug[] = recurringGroups
-    .sort((a, b) => b.count - a.count)
+  const recurring = groupRecurringFiles(bugs.fixes, new Set(targetPaths));
+  const recurringBugs: PlanRecurringBug[] = recurring.files
     .slice(0, SECTION_CAPS.recurring_bugs)
-    .map(({ refs, ...group }) => ({ ...group, ...capSources(refs) }));
-  noteCapDrop('recurring_bugs', recurringGroups.length, recurringBugs.length);
+    .map(({ file, fixes }) => ({
+      file_path: file,
+      count: fixes.length,
+      last_committed_at: fixes[0].committedAt,
+      example: truncate(fixes[0].subject, EXCERPT_MAX_CHARS),
+      trust: 'primary',
+      ...capSources(fixes.map((f) => sourceRef('commit', f.sha))),
+    }));
+  noteCapDrop('recurring_bugs', recurring.files.length, recurringBugs.length);
 
   // 3. 共変更（縮退時の申告は collectCochangeSection）
   // 共変更はコミットの記録だけで決まる primary。除外したら照会せず、未接続の申告も要らない
   const cochange: CochangeResult = primaryExcluded
-    ? { partners: [], missingFiles: 0 }
+    ? { partners: [], missingFiles: new Set() }
     : collectCochangeSection(db, loaded, { noteCapDrop, incomplete });
 
   return {
@@ -457,7 +476,8 @@ export function collectPlanContext(
     },
     capDrops,
     incomplete,
-    missingFiles: cochange.missingFiles,
+    missingFiles: new Set([...bugs.missingFiles, ...cochange.missingFiles]).size,
+    reviewFixes: recurring.reviewFixesExcluded,
   };
 }
 
@@ -470,7 +490,7 @@ export function getPlanContext(db: CaravanDbConnection, input: GetPlanContextInp
       truncated: {},
     };
   }
-  const { sections, capDrops, incomplete, missingFiles } = collectPlanContext(
+  const { sections, capDrops, incomplete, missingFiles, reviewFixes } = collectPlanContext(
     db,
     input.target_paths,
     input.exclude_trust,
@@ -481,6 +501,7 @@ export function getPlanContext(db: CaravanDbConnection, input: GetPlanContextInp
   return {
     ...packed,
     ...(missingFiles > 0 ? { missing_files_excluded: missingFiles } : {}),
+    ...(reviewFixes > 0 ? { review_fixes_excluded: reviewFixes } : {}),
     ...(incompleteField ? { incomplete: incompleteField } : {}),
   };
 }

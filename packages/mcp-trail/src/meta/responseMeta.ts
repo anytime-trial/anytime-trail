@@ -10,7 +10,7 @@ import type { IncompleteReason } from '@anytime-markdown/trail-caravan-book/quer
  */
 
 /** asOf の取り元 */
-export type AsOfSourceKind = 'code_graph' | 'session_commits';
+export type AsOfSourceKind = 'code_graph';
 
 export type MetaIncompleteReason =
   | IncompleteReason
@@ -33,9 +33,7 @@ export interface ResponseMeta extends IncompleteOnlyMeta {
   readonly asOfSource: string;
 }
 
-export type MetaSource =
-  | { readonly kind: 'code_graph' }
-  | { readonly kind: 'session_commits' };
+export type MetaSource = { readonly kind: 'code_graph' };
 
 const CODE_GRAPH: MetaSource = { kind: 'code_graph' };
 
@@ -48,8 +46,6 @@ export const META_SOURCES = {
   list_elements: CODE_GRAPH,
   list_communities: CODE_GRAPH,
   list_community_nodes: CODE_GRAPH,
-  /** 共変更は解析結果でなく、コミット履歴（activity_session_commits）から呼び出し時に計算される */
-  get_cochange_partners: { kind: 'session_commits' },
 } as const satisfies Record<string, MetaSource>;
 
 export type MetaToolName = keyof typeof META_SOURCES;
