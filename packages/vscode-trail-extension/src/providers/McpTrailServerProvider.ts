@@ -2,6 +2,7 @@ import * as path from 'node:path';
 
 import * as vscode from 'vscode';
 
+import mcpTrailPackage from '../../../mcp-trail/package.json';
 import { TrailLogger } from '../utils/TrailLogger';
 
 const DEFAULT_VIEWER_PORT = 19841;
@@ -37,7 +38,8 @@ export class McpTrailServerProvider implements vscode.McpServerDefinitionProvide
             process.execPath,
             [serverScriptPath],
             env,
-            '0.10.0',
+            // VS Code は版数が変わるとツール一覧を取り直す。mcp-trail の package.json を単一の正にする。
+            mcpTrailPackage.version,
         );
         return [definition];
     }
