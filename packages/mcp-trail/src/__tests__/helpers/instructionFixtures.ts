@@ -1,6 +1,10 @@
 import type { Database } from 'better-sqlite3';
 
-import { ensureInstructionTables } from '../../sqlite/instructions';
+import {
+  CREATE_INSTRUCTION_INDEXES,
+  CREATE_INSTRUCTION_SESSIONS,
+  CREATE_INSTRUCTIONS,
+} from '@anytime-markdown/trail-activity';
 
 const NOW = '2026-12-21T10:00:00.000Z';
 
@@ -15,7 +19,7 @@ export interface InstructionRowInput {
 
 /** log.md の取り込みが作る指示（タスク）とセッションの対応を入れる。 */
 export function insertInstructionRow(db: Database, input: InstructionRowInput): void {
-  ensureInstructionTables(db);
+  for (const ddl of [CREATE_INSTRUCTIONS, CREATE_INSTRUCTION_SESSIONS, ...CREATE_INSTRUCTION_INDEXES]) db.exec(ddl);
   const startedAt = input.startedAt ?? NOW;
   db.prepare(
     `INSERT INTO caravan_instructions
