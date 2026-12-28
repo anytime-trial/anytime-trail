@@ -1,4 +1,4 @@
-import { handleGetBugHistory } from '../../tools/getBugHistory';
+import { GetBugHistoryInputSchema, handleGetBugHistory } from '../../tools/getBugHistory';
 
 // resolveCaravanDbPath は実ファイルの存在を検査する（不在なら throw）。ここでは
 // openCaravanBookDb をモックしているため、パス解決も併せてモックする。
@@ -64,11 +64,18 @@ describe('handleGetBugHistory', () => {
   test('passes file_path and category filters', async () => {
     const { getBugHistoryPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
-    await handleGetBugHistory({ file_path: 'src/foo.ts', category: 'logic' });
+    await handleGetBugHistory({
+      file_path: 'src/foo.ts', category: 'logic', commit_sha: 'sha1', query: 'null pointer',
+      detail: 'full', exclude_trust: ['agent'],
+    });
 
     expect(mockFn).toHaveBeenCalledWith(expect.objectContaining({
       file_path: 'src/foo.ts',
       category: 'logic',
+      commit_sha: 'sha1',
+      query: 'null pointer',
+      detail: 'full',
+      exclude_trust: ['agent'],
     }));
   });
 
@@ -79,5 +86,18 @@ describe('handleGetBugHistory', () => {
 
     const handle = await openCaravanBookDb.mock.results[0].value;
     expect(handle.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('get_bug_history の検索入力', () => {
+  it('/ だけの file_path を拒否する（末尾の / を除くと空になり、黙って 0 件を返すため）', () => {
+    expect(GetBugHistoryInputSchema.safeParse({ file_path: '/' }).success).toBe(false);
+    expect(GetBugHistoryInputSchema.safeParse({ file_path: 'packages/mcp-trail/' }).success).toBe(true);
+  });
+
+  it.each(['file_path', 'commit_sha', 'query'])('%s の空文字と空白だけの入力を拒否する', (field) => {
+    expect(GetBugHistoryInputSchema.safeParse({ [field]: '' }).success).toBe(false);
+    expect(GetBugHistoryInputSchema.safeParse({ [field]: ' \t ' }).success).toBe(false);
+    expect(GetBugHistoryInputSchema.parse({ [field]: ' value ' })).toEqual({ [field]: 'value' });
   });
 });

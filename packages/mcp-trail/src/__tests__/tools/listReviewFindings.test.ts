@@ -1,4 +1,4 @@
-import { handleListUnaddressedReviewFindings } from '../../tools/listUnaddressedReviewFindings';
+import { handleListReviewFindings } from '../../tools/listReviewFindings';
 
 const mockWorkspace = process.cwd();
 
@@ -17,10 +17,11 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
     close: jest.fn(),
   }),
   truncationReasons: jest.requireActual('@anytime-markdown/trail-caravan-book/query').truncationReasons,
-  listUnaddressedReviewFindingsPage: jest.fn().mockReturnValue({ items: [
+  listReviewFindingsPage: jest.fn().mockReturnValue({ items: [
     {
       finding_id: 'rf-1',
       review_id: 'rv-1',
+      review_title: 'April review',
       category: 'logic',
       severity: 'warn',
       finding_text: 'null check missing',
@@ -32,15 +33,15 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
   ], total: 1, missingFilesExcluded: 0 }),
 }));
 
-describe('handleListUnaddressedReviewFindings', () => {
+describe('handleListReviewFindings', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  test('calls listUnaddressedReviewFindings with correct filters (I21)', async () => {
-    const { listUnaddressedReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+  test('calls listReviewFindings with correct filters (I21)', async () => {
+    const { listReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
-    const { items: result } = await handleListUnaddressedReviewFindings({ severity: 'warn', daysSinceMin: 30 });
+    const { items: result } = await handleListReviewFindings({ severity: 'warn', daysSinceMin: 30 });
 
     expect(mockFn).toHaveBeenCalledWith(expect.objectContaining({
       severity: 'warn',
@@ -51,9 +52,9 @@ describe('handleListUnaddressedReviewFindings', () => {
   });
 
   test('passes file_path and category filters', async () => {
-    const { listUnaddressedReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    const { listReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
-    await handleListUnaddressedReviewFindings({ target_file_path: 'src/foo.ts', category: 'logic' });
+    await handleListReviewFindings({ target_file_path: 'src/foo.ts', category: 'logic' });
 
     expect(mockFn).toHaveBeenCalledWith(expect.objectContaining({
       target_file_path: 'src/foo.ts',
@@ -61,11 +62,23 @@ describe('handleListUnaddressedReviewFindings', () => {
     }));
   });
 
+  test('passes status and package filters and returns the finding with its parent review', async () => {
+    const { listReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    const { items } = await handleListReviewFindings({
+      status: 'all', package: 'mcp-trail', target_file_path: 'src/foo.ts',
+    });
+    expect(mockFn).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'all', package: 'mcp-trail', target_file_path: 'src/foo.ts',
+    }));
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ finding_id: 'rf-1', review_id: 'rv-1', review_title: 'April review' });
+  });
+
   // P1 (観点キー): checklist_ref フィルタも trail-caravan-book へ素通しされる
   test('passes checklist_ref filter', async () => {
-    const { listUnaddressedReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    const { listReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
-    await handleListUnaddressedReviewFindings({ checklist_ref: 'none' });
+    await handleListReviewFindings({ checklist_ref: 'none' });
 
     expect(mockFn).toHaveBeenCalledWith(expect.objectContaining({
       checklist_ref: 'none',
@@ -73,10 +86,10 @@ describe('handleListUnaddressedReviewFindings', () => {
   });
 
   test('既定ではワークスペースでの実在を渡し、除いた件数を missing_files_excluded で申告する', async () => {
-    const { listUnaddressedReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    const { listReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
     mockFn.mockReturnValueOnce({ items: [], total: 0, missingFilesExcluded: 3 });
 
-    const result = await handleListUnaddressedReviewFindings({ handling: 'deferred' });
+    const result = await handleListReviewFindings({ handling: 'deferred' });
 
     const { fileExists, handling } = mockFn.mock.calls[0][0];
     expect(handling).toBe('deferred');
@@ -87,9 +100,9 @@ describe('handleListUnaddressedReviewFindings', () => {
   });
 
   test('include_missing_files なら実在を渡さない', async () => {
-    const { listUnaddressedReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    const { listReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
-    const result = await handleListUnaddressedReviewFindings({ include_missing_files: true });
+    const result = await handleListReviewFindings({ include_missing_files: true });
 
     expect(mockFn.mock.calls[0][0].fileExists).toBeUndefined();
     expect(result.incomplete).toBeUndefined();
@@ -98,7 +111,7 @@ describe('handleListUnaddressedReviewFindings', () => {
   test('closes db handle after call', async () => {
     const { openCaravanBookDb } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
-    await handleListUnaddressedReviewFindings({});
+    await handleListReviewFindings({});
 
     const handle = await openCaravanBookDb.mock.results[0].value;
     expect(handle.close).toHaveBeenCalledTimes(1);

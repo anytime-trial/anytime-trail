@@ -11,7 +11,7 @@ import * as path from 'node:path';
 import { openCaravanBookDb } from '../../src/db/connection';
 import type { CaravanDbConnection } from '../../src/db/connection/types';
 import { getPlanContext } from '../../src/retrieve/getPlanContext';
-import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
+import { listReviewFindings } from '../../src/retrieve/listReviewFindings';
 
 const NOW = new Date().toISOString();
 const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
@@ -80,14 +80,14 @@ describe('getPlanContext の再発', () => {
   });
 });
 
-describe('getReviewHistory の package', () => {
+describe('listReviewFindings の package', () => {
   test('packages/<pkg>/ で始まる指摘だけに絞る', () => {
     insertFinding('rf-web', 'packages/web-app/src/a.ts');
     insertFinding('rf-web-extra', 'packages/web-app-extra/src/b.ts');
     insertFinding('rf-none', null);
 
-    const reviews = getReviewHistory({ db, package: 'web-app', logger });
+    const findings = listReviewFindings({ db, status: 'all', package: 'web-app', logger });
 
-    expect(reviews.flatMap((r) => r.findings.map((f) => f.finding_id))).toEqual(['rf-web']);
+    expect(findings.map((f) => f.finding_id)).toEqual(['rf-web']);
   });
 });

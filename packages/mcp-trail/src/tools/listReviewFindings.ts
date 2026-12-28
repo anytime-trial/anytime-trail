@@ -1,15 +1,19 @@
 import { z } from 'zod';
 import { workspacePathParam } from './workspaceParam';
 import { excludeTrustParam } from './trustParam';
-import { listUnaddressedReviewFindingsPage, openCaravanBookDb, noopLogger } from '@anytime-markdown/trail-caravan-book/query';
-import type { UnaddressedReviewFinding } from '@anytime-markdown/trail-caravan-book/query';
+import { listReviewFindingsPage, openCaravanBookDb, noopLogger } from '@anytime-markdown/trail-caravan-book/query';
+import type { ReviewFindingEntry } from '@anytime-markdown/trail-caravan-book/query';
 import { resolveCaravanDbPath, resolveWorkspacePath } from '../dbPath';
 import { workspaceFileExists } from '../workspaceFiles';
 import { toLimitedResponse, type LimitedResponse } from './limitedResponse';
 
-export const ListUnaddressedReviewFindingsInputSchema = z.object({
+export const ListReviewFindingsInputSchema = z.object({
   workspacePath: workspacePathParam,
   exclude_trust: excludeTrustParam,
+  status: z.enum(['unaddressed', 'all']).optional().describe('Which findings to return (default unaddressed)'),
+  package: z.string().min(1).optional().describe(
+    'Filter by package directory name under packages/ (e.g. "mcp-trail"). Findings without a path are excluded',
+  ),
   severity: z.string().optional().describe('Filter by severity (info, warn, error)'),
   daysSinceMin: z.number().optional().describe('Only findings recorded at least N days ago'),
   target_file_path: z.string().optional().describe('Filter by file path'),
@@ -18,7 +22,7 @@ export const ListUnaddressedReviewFindingsInputSchema = z.object({
   handling: z
     .enum(['deferred', 'unrecorded'])
     .optional()
-    .describe('deferred = decided to fix later; unrecorded = no handling was recorded, so it may already be fixed'),
+    .describe('Filter unaddressed findings: deferred = decided to fix later, unrecorded = no handling was recorded and the issue may already be fixed'),
   include_missing_files: z
     .boolean()
     .optional()
@@ -26,15 +30,15 @@ export const ListUnaddressedReviewFindingsInputSchema = z.object({
   limit: z.number().int().positive().optional().describe('Max results (default 50)'),
 });
 
-export type ListUnaddressedReviewFindingsInput = z.infer<typeof ListUnaddressedReviewFindingsInputSchema>;
+export type ListReviewFindingsInput = z.infer<typeof ListReviewFindingsInputSchema>;
 
-export async function handleListUnaddressedReviewFindings(
-  input: ListUnaddressedReviewFindingsInput,
-): Promise<LimitedResponse<UnaddressedReviewFinding>> {
+export async function handleListReviewFindings(
+  input: ListReviewFindingsInput,
+): Promise<LimitedResponse<ReviewFindingEntry>> {
   const memHandle = await openCaravanBookDb(resolveCaravanDbPath({ workspacePath: input.workspacePath }));
   const logger = { info: noopLogger.info, error: console.error };
   try {
-    const page = listUnaddressedReviewFindingsPage({
+    const page = listReviewFindingsPage({
       db: memHandle.db,
       ...input,
       ...(input.include_missing_files === true ? {} : { fileExists: workspaceFileExists(resolveWorkspacePath(input.workspacePath).path) }),

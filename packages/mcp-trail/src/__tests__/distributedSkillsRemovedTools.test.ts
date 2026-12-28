@@ -5,6 +5,9 @@ import { join, relative, resolve } from 'node:path';
 // 記録は判断ログ（log.md）への追記で行う（spec 31.trail/24 FR-JL-9）。知識グラフの検索と要約は廃止した。
 
 const REMOVED_TOOLS = [
+  'get_bug_causality',
+  'get_review_history',
+  'list_unaddressed_review_findings',
   'record_instruction',
   'list_review_target_hints',
   'record_doctrine_judgment',

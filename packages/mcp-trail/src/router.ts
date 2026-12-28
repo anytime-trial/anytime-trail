@@ -55,7 +55,7 @@ export function httpOnlyUnavailableError(toolName: string, forceDirect: boolean)
   const directTools = [...READ_TOOLS, ...WRITE_TOOLS].join(', ');
   const alternatives =
     `Tools that work without TrailDataServer (read/write the DB directly): ${directTools}. ` +
-    'Tools outside the code-graph and analysis group (get_bug_history, get_review_history, ...) never need it.';
+    'Tools outside the code-graph and analysis group (get_bug_history, list_review_findings, ...) never need it.';
   if (forceDirect) {
     return new Error(
       `${toolName} needs TrailDataServer over HTTP, but MCP_TRAIL_FORCE_DIRECT=1 disables HTTP for this MCP server. ` +

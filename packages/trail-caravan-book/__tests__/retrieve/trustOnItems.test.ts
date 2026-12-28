@@ -1,17 +1,15 @@
 /**
  * AC-10（mcp-trail 要件定義書）: R2 の全項目に信頼区分が付き、除外を指定した区分の項目が 0 件になる。
  * 外部由来（Codex のレビュー）・エージェント生成（セッションのレビュー）・一次記録
- * （修正コミット）を混ぜた DB で、R2 の取得 7 本を呼んで確かめる。
+ * （修正コミット）を混ぜた DB で、R2 の取得処理を呼んで確かめる。
  */
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { openCaravanBookDb } from '../../src/db/connection';
-import { getBugCausality } from '../../src/retrieve/getBugCausality';
 import { getBugHistory } from '../../src/retrieve/getBugHistory';
 import { getPlanContext } from '../../src/retrieve/getPlanContext';
-import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
-import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
+import { listReviewFindings } from '../../src/retrieve/listReviewFindings';
 import { TRUSTS, type Trust } from '../../src/retrieve/trust';
 
 const NOW = new Date().toISOString();
@@ -88,9 +86,9 @@ function callAll(exclude: Trust[] | undefined): Record<string, unknown> {
   const db = handle.db;
   return {
     get_bug_history: getBugHistory({ db, logger, exclude_trust: exclude }),
-    get_review_history: getReviewHistory({ db, exclude_trust: exclude }),
-    list_unaddressed_review_findings: listUnaddressedReviewFindings({ db, exclude_trust: exclude }),
-    get_bug_causality: getBugCausality(db, { file_path: FILE, exclude_trust: exclude }),
+    review_findings_all: listReviewFindings({ db, status: 'all', exclude_trust: exclude }),
+    list_review_findings: listReviewFindings({ db, exclude_trust: exclude }),
+    bug_history_full: getBugHistory({ db, logger, file_path: FILE, detail: 'full', exclude_trust: exclude }),
     get_plan_context: getPlanContext(db, { target_paths: [FILE], exclude_trust: exclude }),
   };
 }
@@ -113,12 +111,12 @@ describe('R2 の各項目に信頼区分がある（AC-10 前半）', () => {
 
   it('区分は写像表どおり（Codex は external、セッションのレビューは agent、修正コミットは primary）', () => {
     const r = callAll(undefined);
-    const findings = r['list_unaddressed_review_findings'] as Array<{ finding_id: string; trust: Trust }>;
+    const findings = r['list_review_findings'] as Array<{ finding_id: string; trust: Trust }>;
     expect(Object.fromEntries(findings.map((f) => [f.finding_id, f.trust]))).toEqual({
       'f-agent': 'agent',
       'f-ext': 'external',
     });
-    const reviews = r['get_review_history'] as Array<{ review_id: string; trust: Trust }>;
+    const reviews = r['review_findings_all'] as Array<{ review_id: string; trust: Trust }>;
     expect(Object.fromEntries(reviews.map((v) => [v.review_id, v.trust]))).toEqual({
       'r-session': 'agent',
       'r-codex': 'external',
@@ -147,7 +145,7 @@ describe('除外した区分の項目が 0 件になる（AC-10 後半）', () =
   it('agent と external を除外しても、修正コミットの事実（primary）は返る', () => {
     const r = callAll(['agent', 'external']);
     expect(r['get_bug_history'] as unknown[]).toHaveLength(2);
-    const cards = (r['get_bug_causality'] as { cards: Array<{ trust: Trust }> }).cards;
-    expect(cards.map((c) => c.trust)).toEqual(['primary', 'primary']);
+    const full = r['bug_history_full'] as Array<{ trust: Trust }>;
+    expect(full.map((entry) => entry.trust)).toEqual(['primary', 'primary']);
   });
 });

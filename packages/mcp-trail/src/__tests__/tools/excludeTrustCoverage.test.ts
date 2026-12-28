@@ -1,23 +1,19 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { excludeTrustParam } from '../../tools/trustParam';
-import { GetBugCausalityInputSchema } from '../../tools/getBugCausality';
 import { GetBugHistoryInputSchema } from '../../tools/getBugHistory';
 import { GetPlanContextInputSchema } from '../../tools/getPlanContext';
-import { GetReviewHistoryInputSchema } from '../../tools/getReviewHistory';
-import { ListUnaddressedReviewFindingsInputSchema } from '../../tools/listUnaddressedReviewFindings';
+import { ListReviewFindingsInputSchema } from '../../tools/listReviewFindings';
 
 /**
- * FR-22（提案 K3）: R2 の 5 本が `exclude_trust` を受け取り、取得関数まで渡すことを固定する。
+ * FR-22（提案 K3）: R2 の 3 本が `exclude_trust` を受け取り、取得関数まで渡すことを固定する。
  * 除外の効き方そのものは trail-caravan-book の trustOnItems.test.ts（AC-10）が確かめる。
  * ここで塞ぐのは配線の抜け（schema にはあるが server.ts の inputSchema に載らない、handler が詰め替えで落とす）。
  */
 const R2_TOOLS = {
   get_plan_context: ['getPlanContext.ts', GetPlanContextInputSchema],
-  get_bug_causality: ['getBugCausality.ts', GetBugCausalityInputSchema],
   get_bug_history: ['getBugHistory.ts', GetBugHistoryInputSchema],
-  get_review_history: ['getReviewHistory.ts', GetReviewHistoryInputSchema],
-  list_unaddressed_review_findings: ['listUnaddressedReviewFindings.ts', ListUnaddressedReviewFindingsInputSchema],
+  list_review_findings: ['listReviewFindings.ts', ListReviewFindingsInputSchema],
 } as const;
 
 const SRC_DIR = path.join(__dirname, '..', '..');
@@ -31,7 +27,7 @@ function registrationBlock(name: string): string {
   return serverText.slice(start, next < 0 ? undefined : next);
 }
 
-describe('exclude_trust の配線（R2 の 5 本）', () => {
+describe('exclude_trust の配線（R2 の 3 本）', () => {
   it.each(Object.entries(R2_TOOLS))('%s: schema が区分の配列を受け、未知の区分を拒否する', (_name, [, schema]) => {
     expect(schema.shape.exclude_trust.safeParse(['agent', 'external']).success).toBe(true);
     expect(schema.shape.exclude_trust.safeParse(undefined).success).toBe(true);

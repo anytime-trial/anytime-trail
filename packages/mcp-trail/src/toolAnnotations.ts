@@ -20,16 +20,14 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   find_code_path: READ_ONLY,
   get_c4_model: READ_ONLY,
   get_analyze_status: READ_ONLY,
-  get_bug_causality: READ_ONLY,
   get_bug_history: READ_ONLY,
   get_code_dependencies: READ_ONLY,
   get_plan_context: READ_ONLY,
-  get_review_history: READ_ONLY,
   list_communities: READ_ONLY,
   list_community_nodes: READ_ONLY,
   list_elements: READ_ONLY,
   list_open_instructions: READ_ONLY,
-  list_unaddressed_review_findings: READ_ONLY,
+  list_review_findings: READ_ONLY,
   query_code_graph: READ_ONLY,
 
   // maybe: 上書き・置換

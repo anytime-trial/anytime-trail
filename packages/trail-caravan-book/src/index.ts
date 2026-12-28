@@ -24,14 +24,12 @@ export { runBugHistoryIncremental } from './pipeline/runBugHistoryIncremental';
 export type { BugHistoryIncrementalResult } from './pipeline/runBugHistoryIncremental';
 export { runJudgmentLogIncremental, JUDGMENT_LOG_SCOPE } from './pipeline/runJudgmentLogIncremental';
 export type { JudgmentLogIncrementalResult } from './pipeline/runJudgmentLogIncremental';
-export { getBugHistory } from './retrieve/getBugHistory';
+export { getBugHistory, getBugHistoryPage } from './retrieve/getBugHistory';
 export type { BugHistoryEntry } from './retrieve/getBugHistory';
 
-export { listUnaddressedReviewFindings } from './retrieve/listUnaddressedReviewFindings';
-export type { UnaddressedReviewFinding } from './retrieve/listUnaddressedReviewFindings';
-export { getReviewHistory } from './retrieve/getReviewHistory';
+export { listReviewFindings, listReviewFindingsPage } from './retrieve/listReviewFindings';
+export type { ReviewFindingEntry } from './retrieve/listReviewFindings';
 export { packagePathCondition } from './retrieve/packagePathSql';
-export type { ReviewHistoryEntry, ReviewFindingSummary } from './retrieve/getReviewHistory';
 
 
 
