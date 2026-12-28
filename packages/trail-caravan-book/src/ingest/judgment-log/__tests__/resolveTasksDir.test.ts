@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  judgmentLogPathForTask,
   readDocsRootFromClaudeMd,
   resolveJudgmentLogTasksDir,
 } from '../resolveTasksDir';
@@ -35,17 +34,4 @@ describe('resolveJudgmentLogTasksDir', () => {
     expect(resolveJudgmentLogTasksDir({ gitRoot: dir, docsRoot: '  ', env: {} })).toBe(join(dir, 'docs', 'records', 'tasks'));
     expect(readDocsRootFromClaudeMd(dir)).toBeNull();
   });
-});
-
-describe('judgmentLogPathForTask', () => {
-  it('タスク ID から log.md のパスを作る', () => {
-    expect(judgmentLogPathForTask('/t', 'TASK-20261221-judgment-log')).toBe('/t/TASK-20261221-judgment-log/log.md');
-  });
-
-  it.each(['TASK-2026-x', 'TASK-20261221-a/../../etc', 'TASK-20261221-..', 'foo', 'TASK-20261221-a b'])(
-    '書式外の %s は null（tasksDir の外へ出さない）',
-    (id) => {
-      expect(judgmentLogPathForTask('/t', id)).toBeNull();
-    },
-  );
 });

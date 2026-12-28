@@ -19,7 +19,6 @@ const DELEGATION_IN_SUBJECT = /（\s*代行\s*[:：]/;
 
 /**
  * 判断ログの「承認」の本文を読む純粋関数。書式外は null（spec 31.trail/24 §2.2）。
- * 取り込みと、取り込めなかった承認を数える mcp-trail の両方が使い、判定を食い違わせない。
  */
 export function parseApprovalBody(body: string): ApprovalBody | null {
   const parsed = matchReasonOutside(body) ?? matchReasonInside(body);

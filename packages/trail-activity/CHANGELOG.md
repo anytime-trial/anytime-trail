@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Removed
 
-- Removed the approval rule evaluation (`evaluateApprovalPolicy` and its types), `serializeOddRegistry`, the threat taxonomy (`getThreatFramework`, the detection prompts, and the response parsers), and the `caravan_plan_snapshots` DDL, because the MCP tools that used them were removed. The table in existing databases is not dropped.
+- Removed the approval rule evaluation (`evaluateApprovalPolicy` and its types), the `odd.json` parser and boundary check (everything in `./odd`, such as `parseOddRegistry` and `evaluateOddBoundary`), the unused ALTER statements for the judgment table, the threat taxonomy (`getThreatFramework`, the detection prompts, and the response parsers), and the `caravan_plan_snapshots` DDL, because the MCP tools that used them were removed. The table in existing databases is not dropped.
 
 ## [2.5.0] - 2026-12-28
 

@@ -1,5 +1,3 @@
-import { OPERATION_KINDS, type OperationKind } from '@anytime-markdown/trail-activity';
-
 import { type ApprovalResult, parseApprovalBody } from '../../canonical/approvalBody';
 import {
   applyMaterial,
@@ -27,6 +25,8 @@ import {
   type JudgmentLogWarning,
   type JudgmentLogWarningKind,
   type UnderspecifiedPoint,
+  OPERATION_KINDS,
+  type OperationKind,
 } from './types';
 
 /**
@@ -215,7 +215,7 @@ function decideApproval(delegated: boolean, result: ApprovalResult, c: ApprovalC
 /**
  * 代行の条件。必須は引用と規範版（判断ログ定義書 §4）。ほかの子項目は書かれていれば条件を検査する
  * （書かれた値が代行の条件に反するのに代行として数えると、fail-closed が崩れるため）。
- * 代行できる操作はコード変更だけ（それ以外は ODD 外で、ゲートが escalate にする）。
+ * 代行できる操作はコード変更だけ（それ以外は必ず人へ聞く）。
  */
 const DELEGATION_RULES: readonly (readonly [DelegationDefect, (c: ApprovalChildren) => boolean])[] = [
   ['引用', (c) => c.citations.length === 0],

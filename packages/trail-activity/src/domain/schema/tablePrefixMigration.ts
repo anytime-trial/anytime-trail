@@ -8,8 +8,8 @@
  *
  * 実行主体:
  * - activity.db: trail-db TrailDatabase が DDL 実行前に適用（owner）
- * - caravan-book.db の指示と判断の表: trail-caravan-book の判断ログの取り込みと、mcp-trail の
- *   冪等作成が適用（どちらも作成の前に行う。旧名実在時に新名 DDL の IF NOT EXISTS が
+ * - caravan-book.db の指示と判断の表: trail-caravan-book の判断ログの取り込みが
+ *   適用（作成の前に行う。旧名実在時に新名 DDL の IF NOT EXISTS が
  *   空テーブルを作って split-brain になるのを防ぐため）
  * - caravan-book.db runner 管理表（memory_* 等）: 023/024 マイグレーション（本表の対象外）
  */

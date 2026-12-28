@@ -387,19 +387,14 @@ export const JUDGMENT_LOG_SOURCE_PATH_COLUMN = `source_path TEXT CHECK (source_p
 // ドクトリン接地判断の並走記録 (D1)。中間承認の直前のエージェント判断と人の判断を
 // 1 行に持つ。session_id は sessions(id) への FK を張らない
 // (セッション取込は import ラグで数十分遅延し、判断記録が先行するため)。
-/**
- * `delegated_at` の CHECK 式。CREATE と ALTER の**両方**がこの 1 つを参照する。
- * 式を二重に書くと、片方だけ直したときに新規 DB と移行 DB で受理される値が食い違う。
- */
+/** `delegated_at` の CHECK 式。 */
 const DELEGATED_AT_CHECK = `CHECK (delegated_at IS NULL OR delegated_at GLOB ${TS_GLOB_MS} OR delegated_at GLOB ${TS_GLOB_NO_MS})`;
 
 /**
- * 「指示から一意に定まらない論点」の事前申告列の**列定義まるごと**。CREATE と ALTER の
- * 両方がこれを参照する（CHECK だけ共有した `delegated_at` と違い、NOT NULL と DEFAULT も
- * 揃っていないと意味が変わるため定義全体を共有する）。
+ * 「指示から一意に定まらない論点」の事前申告列の定義。
  *
- * 他の後付け列と違い NULL 許容にしない。既存行へ ALTER の DEFAULT で `'[]'` を入れることで、
- * 「申告が無い記録は空（＝指示から一意に定まると宣言した）」という扱いをスキーマの事実にする。
+ * 他の後付け列と違い NULL 許容にしない。DEFAULT `'[]'` で、「申告が無い記録は空
+ * （＝指示から一意に定まると宣言した）」という扱いをスキーマの事実にする。
  * NULL 許容にすると読み取り側ごとに「NULL は空か未申告か」の解釈が分岐する。
  */
 const UNDERSPECIFIED_POINTS_COLUMN = `underspecified_points_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(underspecified_points_json))`;
@@ -408,7 +403,7 @@ const UNDERSPECIFIED_POINTS_COLUMN = `underspecified_points_json TEXT NOT NULL D
  * 判定を後から再現するための列（mcp-trail 提案 K5・FR-12/FR-40/SEC-04）。いずれも NULL 許容の純追加。
  * K5 より前の行や、申告されなかった値は NULL のまま残る。NULL は「記録されなかった」ことを表す。
  *
- * - gate_inputs_json: ゲートへ渡した申告（target_paths・severity・operation_kind。未申告は null）
+ * - gate_inputs_json: 承認の申告（target_paths・severity・operation_kind。未申告は null）
  * - model_id: 判定したエージェントのモデル（呼び出し側の任意申告。サーバーはモデルを知らない）
  * - doctrine_versions_json: 引用文書ごとの git blob ハッシュ（記録時点の作業ツリーの内容）
  * - human_reason / human_premises_json: record_human_decision で人が示した理由と前提
@@ -438,7 +433,7 @@ const REPRODUCTION_COLUMNS: ReadonlyArray<{ readonly name: string; readonly defi
  *   （`却下案: なし` は rejected = []）。どれも書かれなければ列ごと NULL
  * - artifact_versions_json: `[{ path, version }]`。version はコミット SHA か `sha256:<先頭 12 桁>`。無ければ NULL
  *
- * 既存 DB へは trail-caravan-book の migration 046 と mcp-trail の ensure が末尾へ足す（source_path の後）。
+ * 既存 DB へは trail-caravan-book の migration 046 が末尾へ足す（source_path の後）。
  */
 const MATERIALS_COLUMNS: ReadonlyArray<{ readonly name: string; readonly definition: string }> = [
   {
@@ -469,7 +464,7 @@ export const CREATE_DOCTRINE_JUDGMENTS = `CREATE TABLE IF NOT EXISTS caravan_doc
   -- 中間に挿入すると新規 DB と移行 DB で列順が食い違う
   gate_verdict TEXT CHECK (gate_verdict IS NULL OR gate_verdict IN ('delegable', 'escalate')),
   gate_reasons_json TEXT CHECK (gate_reasons_json IS NULL OR json_valid(gate_reasons_json)),
-  -- D2: ゲートが delegable と判定した What 承認をエージェントが代行した時刻。
+  -- D2: What 承認をエージェントが代行した時刻。
   -- human_decision が NULL のまま「人の判断待ち」に見えるのを防ぐために分ける
   delegated_at TEXT ${DELEGATED_AT_CHECK},
   -- DCT-14: 判断を記録する時点で申告する「指示から一意に定まらない論点」(JSON 文字列配列)。
@@ -479,8 +474,7 @@ export const CREATE_DOCTRINE_JUDGMENTS = `CREATE TABLE IF NOT EXISTS caravan_doc
   -- 行動範囲検証（共用 UI 優先 3・FR-04）: 判断が属する指示 ID（記録時に
   -- caravan_instruction_sessions からセッション経由で解決。未宣言なら NULL）、承認対象の
   -- MCP ツール名（always 段階の操作で申告）、何をどこへ行うかの 1 行要約。
-  -- いずれも NULL 許容: 指示未宣言はゲート側が instruction_unknown で escalate 済みで、
-  -- 列の NULL は「宣言が無かった」事実そのものを保存する
+  -- いずれも NULL 許容。列の NULL は「宣言が無かった」事実そのものを保存する
   instruction_id TEXT,
   tool_name TEXT,
   action_scope TEXT,
@@ -490,18 +484,6 @@ export const CREATE_DOCTRINE_JUDGMENTS = `CREATE TABLE IF NOT EXISTS caravan_doc
   UNIQUE (session_id, subject)
 ) STRICT`;
 
-/**
- * 既存 DB へ判定の再現用 5 列（K5）を足す ALTER。列定義は CREATE 文と共有する
- * （手書きで写すと新規 DB と移行 DB で CHECK が食い違う）。
- */
-export const ALTER_DOCTRINE_JUDGMENTS_ADD_REPRODUCTION_COLUMNS: ReadonlyArray<{
-  readonly name: string;
-  readonly ddl: string;
-}> = REPRODUCTION_COLUMNS.map((c) => ({
-  name: c.name,
-  ddl: `ALTER TABLE caravan_doctrine_judgments ADD COLUMN ${c.definition}`,
-}));
-
 /** 既存 DB へ承認の材料の 2 列を足す ALTER（純追加・NULL 許容。列定義は CREATE と共有）。 */
 export const ALTER_DOCTRINE_JUDGMENTS_ADD_MATERIALS_COLUMNS: ReadonlyArray<{
   readonly name: string;
@@ -510,26 +492,6 @@ export const ALTER_DOCTRINE_JUDGMENTS_ADD_MATERIALS_COLUMNS: ReadonlyArray<{
   name: c.name,
   ddl: `ALTER TABLE caravan_doctrine_judgments ADD COLUMN ${c.definition}`,
 }));
-
-/** 既存 DB へ行動範囲検証の 3 列を足す ALTER（純追加・既存行は NULL のまま）。 */
-export const ALTER_DOCTRINE_JUDGMENTS_ADD_INSTRUCTION_ID = `ALTER TABLE caravan_doctrine_judgments ADD COLUMN instruction_id TEXT`;
-export const ALTER_DOCTRINE_JUDGMENTS_ADD_TOOL_NAME = `ALTER TABLE caravan_doctrine_judgments ADD COLUMN tool_name TEXT`;
-export const ALTER_DOCTRINE_JUDGMENTS_ADD_ACTION_SCOPE = `ALTER TABLE caravan_doctrine_judgments ADD COLUMN action_scope TEXT`;
-
-/** 既存 DB へ判断ログ由来の出所の列を足す ALTER（列定義は CREATE と共有。純追加・NULL 許容）。 */
-export const ALTER_DOCTRINE_JUDGMENTS_ADD_SOURCE_PATH = `ALTER TABLE caravan_doctrine_judgments ADD COLUMN ${JUDGMENT_LOG_SOURCE_PATH_COLUMN}`;
-
-/**
- * 既存 DB へ `delegated_at` を足す ALTER。CHECK 制約を CREATE 側と同一に保つため、
- * GLOB 定義を共有するここで組み立てる（手書きすると新規 DB と移行 DB で制約が食い違う）。
- */
-export const ALTER_DOCTRINE_JUDGMENTS_ADD_DELEGATED_AT = `ALTER TABLE caravan_doctrine_judgments ADD COLUMN delegated_at TEXT ${DELEGATED_AT_CHECK}`;
-
-/**
- * 既存 DB へ `underspecified_points_json` を足す ALTER。NOT NULL + DEFAULT `'[]'` なので、
- * **既存行はこの ALTER の時点で「空の申告」に確定する**（遡って原因を分類し直さない）。
- */
-export const ALTER_DOCTRINE_JUDGMENTS_ADD_UNDERSPECIFIED_POINTS = `ALTER TABLE caravan_doctrine_judgments ADD COLUMN ${UNDERSPECIFIED_POINTS_COLUMN}`;
 
 export const CREATE_DOCTRINE_JUDGMENT_INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_doctrine_judgments_judged_at ON caravan_doctrine_judgments(judged_at)`,

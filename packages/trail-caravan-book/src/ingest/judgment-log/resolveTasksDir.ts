@@ -6,8 +6,7 @@ import { resolveMainWorktreeRoot } from './mainWorktreeRoot';
 /**
  * 判断ログの置き場所 `<docsRoot>/records/tasks` の解決（spec 31.trail/24 FR-JL-1・FR-JL-7）。
  *
- * 取り込み（CaravanDbSession.runJudgmentLog）と、ゲートの評価（mcp-trail evaluate_doctrine_gate）が
- * 同じ関数で求める。両者で置き場所が食い違うと、ゲートが読む log.md と取り込む log.md が別物になる。
+ * 取り込み（CaravanDbSession.runJudgmentLog）が使う。
  *
  * 優先順は env `MEMORY_CORE_JUDGMENT_LOG_DIR` > 明示の docsRoot（lep.json）> `<gitRoot>/CLAUDE.md` の
  * `- docsRoot:` 行 > `<gitRoot>/docs`。gitRoot が worktree なら本体のルートに読み替える（log.md は
@@ -51,16 +50,4 @@ export function resolveJudgmentLogTasksDir(input: ResolveJudgmentLogTasksDirInpu
   const gitRoot = resolveMainWorktreeRoot(input.gitRoot);
   const docsRoot = input.docsRoot?.trim() || readDocsRootFromClaudeMd(gitRoot, input.onError);
   return path.join(docsRoot ?? path.join(gitRoot, 'docs'), 'records', 'tasks');
-}
-
-/**
- * タスク ID（`TASK-YYYYMMDD-<slug>`）の書式（parseJudgmentLog のディレクトリ名の判定と同じ）。
- * パスの組み立て前に検査し、区切り文字や `..` で tasksDir の外へ出させない。
- */
-export const TASK_ID_PATTERN = /^TASK-\d{8}-[^\s/\\]+$/;
-
-/** `<tasksDir>/<taskId>/log.md`。taskId が書式外なら null。 */
-export function judgmentLogPathForTask(tasksDir: string, taskId: string): string | null {
-  if (!TASK_ID_PATTERN.test(taskId) || taskId.includes('..')) return null;
-  return path.join(tasksDir, taskId, 'log.md');
 }

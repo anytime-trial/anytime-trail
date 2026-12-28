@@ -16,7 +16,7 @@ void _allTrustsListed;
  * R2（取得系）共通の `exclude_trust` 引数（mcp-trail 要件 FR-22、提案 K3）。
  *
  * 各項目には trust（primary = 機械が書いた事実 / agent = エージェント生成 / external = 外部のモデル・PR 由来）
- * が付く。ゲート役が注入され得る本文を判定材料から外すときに agent・external を指定する。
+ * が付く。注入され得る本文を判定の材料から外すときに agent・external を指定する。
  * 省略時は何も除外しない（既存の呼び出し側の結果を変えない。2026-11-30 人の判断）。
  */
 export const excludeTrustParam = z
