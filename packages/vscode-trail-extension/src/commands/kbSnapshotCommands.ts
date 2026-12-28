@@ -62,11 +62,8 @@ async function restoreKnowledgeBaseSnapshotCommand(deps: KbSnapshotCommandDeps):
 	try {
 		// 復元結果の上書き防止: 同じ DB を開いている管理下 daemon を先に止める
 		await deps.stopDaemon();
-		// close → SQLite 経由の書き戻し → 再 init → rollback_executed 記録（TrailDatabase 側で一体実行）
-		const result = await db.restoreKnowledgeBaseSnapshot(picked.generation);
-		TrailLogger.info(
-			`[kb-restore] restored from ${result.restoredFrom}; safety copy: ${result.safetyCopy ?? '(none)'}`,
-		);
+		// close → SQLite 経由の書き戻し → 再 init → ログへの記録（TrailDatabase 側で一体実行）
+		await db.restoreKnowledgeBaseSnapshot(picked.generation);
 		const reload = await vscode.window.showInformationMessage(
 			vscode.l10n.t('Restored from snapshot #{0}. Reload the window to restart the trail daemon.', picked.generation),
 			vscode.l10n.t(RELOAD_LABEL),
@@ -108,9 +105,6 @@ export function logIntegrityAlerts(alerts: readonly IntegrityAlert[]): void {
 
 /** Shrink Audit 警告の通知。拡張の TrailDatabase と daemon の kbShrink イベントの両方に配線する。 */
 export function notifyKbShrink(alert: KbShrinkAlert): void {
-	TrailLogger.warn(
-		`[kb-audit] shrink detected: ${alert.table} (${alert.repoName}) ${alert.before} -> ${alert.after} (loss ${(alert.lossRate * 100).toFixed(0)}%)`,
-	);
 	void vscode.window
 		.showWarningMessage(
 			vscode.l10n.t(

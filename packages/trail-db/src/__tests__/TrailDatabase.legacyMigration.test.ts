@@ -472,6 +472,31 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     expect(createTables).not.toThrow();
   });
 
+  it('廃止した緊急イベントの監査ログと修正指示の記録を、新旧の名前とも初期化時に DROP し、セーフポイントは残す（冪等）', async () => {
+    const db = await createTestTrailDatabase();
+    const inner = (db as unknown as { db: Database }).db;
+    const createTables = (): void => (db as unknown as { createTables(): void }).createTables();
+    const names = ['activity_emergency_log', 'activity_user_feedback_entries', 'emergency_log', 'user_feedback_entries'];
+    const existing = (): string[] =>
+      (inner.exec(`SELECT name FROM sqlite_master WHERE name LIKE '%emergency_log%' OR name LIKE '%user_feedback%' ORDER BY name`)[0]?.values ?? [])
+        .map((r: ReadonlyArray<unknown>) => String(r[0]));
+    expect(existing()).toEqual([]);
+
+    for (const name of names) {
+      inner.run(`CREATE TABLE ${name} (id INTEGER PRIMARY KEY, occurred_at TEXT)`);
+      inner.run(`INSERT INTO ${name} (occurred_at) VALUES ('2026-08-01T00:00:00.000Z')`);
+    }
+    inner.run(`CREATE INDEX idx_emergency_log_occurred_at ON activity_emergency_log(occurred_at)`);
+    db.recordSafePoint({
+      createdAt: '2026-08-01T00:00:00.000Z', commitHash: 'abc', branch: 'develop', worktree: '/ws', label: '', source: 'manual', sessionId: null,
+    });
+
+    createTables();
+    expect(existing()).toEqual([]);
+    expect(createTables).not.toThrow();
+    expect(db.listSafePoints()).toHaveLength(1);
+  });
+
   it('新規 DB の activity_messages に、書き手のいない推奨モデル・費用区分の列を作らない', async () => {
     const db = await createTestTrailDatabase();
     const inner = (db as unknown as { db: Database }).db;

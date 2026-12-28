@@ -69,25 +69,6 @@ export interface LessonCandidate {
   evidence: string;
 }
 
-/** ユーザーの事後修正指示の記録（activity_user_feedback_entries。Phase 6 S2） */
-export interface UserFeedbackEntry {
-  id: number;
-  sessionId: string;
-  /** UTC ISO 8601 */
-  occurredAt: string;
-  promptExcerpt: string;
-  matchedPattern: string;
-  /** UTC ISO 8601 */
-  createdAt: string;
-}
-
-export type UserFeedbackInput = Omit<UserFeedbackEntry, 'id' | 'createdAt'>;
-
-export interface UserFeedbackFilter {
-  sessionId?: string;
-  limit?: number;
-}
-
 export interface FlightReviewFilter {
   sessionId?: string;
   /** ended_at >= since（UTC ISO 8601） */

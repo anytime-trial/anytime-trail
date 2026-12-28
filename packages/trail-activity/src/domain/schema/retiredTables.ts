@@ -26,4 +26,9 @@ export const RETIRED_ACTIVITY_TABLES: readonly string[] = [
   'cross_source_correlations',
   // 受入台帳（2026-12-28 廃止）。caravan-book.db へ移す前（2026-08-07 まで）の表。移した先は caravan-book の 053 が消す。
   'acceptance_records',
+  // 緊急イベントの監査ログと、ユーザーの事後修正指示の記録（2026-12-28 廃止）。前者は読む画面が無く、後者は記録するフックを先に廃止していた。
+  'activity_emergency_log',
+  'activity_user_feedback_entries',
+  'emergency_log',
+  'user_feedback_entries',
 ];

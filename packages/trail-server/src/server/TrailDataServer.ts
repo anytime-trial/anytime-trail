@@ -79,7 +79,6 @@ import { DocsApiHandler } from './DocsApiHandler';
 import { sendServerError } from './errorResponse';
 import { handlePostLogs } from './logsApi';
 import { CaravanApiHandler } from './CaravanApiHandler';
-import { withJudgmentLogReasons } from './emergencyReasons';
 import { PromptsApiHandler } from './PromptsApiHandler';
 import { badRequestMessage, isForbiddenMutation, isLocalhostOrigin, parseRequestUrl } from './requestGuards';
 import { ANY_METHOD, createRouteContext, type RouteDescriptor, RouteTable } from './routing';
@@ -836,13 +835,11 @@ export class TrailDataServer {
     t.exact('GET', '/api/analyze-all/status', ({ res }) => this.handleAnalyzeAllStatus(res));
   }
 
-  /** セッション記録系（安全点・緊急ログ・運航後レビュー・ユーザーフィードバック）。 */
+  /** セッション記録系（安全点・運航後レビュー）。 */
   private registerRecordRoutes(t: RouteTable): void {
     t.exact('POST', '/api/trail/token-budget', ({ req, res }) => this.handleSessionUsage(req, res));
     t.exact('POST', '/api/trail/safe-points', ({ req, res }) => this.handleRecordSafePoint(req, res));
     t.exact('GET', '/api/trail/safe-points', ({ res, url }) => this.handleListSafePoints(res, url.searchParams));
-    t.exact('POST', '/api/trail/emergency-log', ({ req, res }) => this.handleRecordEmergencyEvent(req, res));
-    t.exact('GET', '/api/trail/emergency-log', ({ res, url }) => this.handleListEmergencyEvents(res, url.searchParams));
     t.exact('GET', '/api/trail/flight-reviews', ({ res, url }) => this.handleListFlightReviews(res, url.searchParams));
     t.pattern('PATCH', /^\/api\/trail\/flight-reviews\/([^/]+)$/, ({ req, res, params }) =>
       this.handleUpdateFlightReviewAudit(req, res, decodeURIComponent(params[0] ?? '')));
@@ -855,7 +852,6 @@ export class TrailDataServer {
     t.exact('GET', '/api/trail/instructions', ({ res, url }) => this.handleListInstructionRecords(res, url.searchParams));
     t.pattern('GET', /^\/api\/trail\/instructions\/([^/]+)\/sessions$/, ({ res, params }) =>
       this.handleListInstructionSessions(res, decodeURIComponent(params[0] ?? '')));
-    t.exact('GET', '/api/trail/user-feedback', ({ res, url }) => this.handleListUserFeedback(res, url.searchParams));
     t.exact('POST', '/api/message-commits', ({ req, res }) => {
       if (!this.requireJsonContentType(req, res)) return;
       this.handleInsertMessageCommit(req, res);
@@ -2488,7 +2484,7 @@ export class TrailDataServer {
   }
 
   // -------------------------------------------------------------------------
-  //  API: /api/trail/safe-points, /api/trail/emergency-log (Phase 5 S1)
+  //  API: /api/trail/safe-points (Phase 5 S1)
   // -------------------------------------------------------------------------
 
   /**
@@ -2564,82 +2560,6 @@ export class TrailDataServer {
     }
   }
 
-  private static readonly EMERGENCY_EVENT_KINDS = new Set([
-    'kill_switch_on',
-    'kill_switch_off',
-    'rollback_executed',
-    'anomaly_detected',
-    'section_lock_denied',
-    'section_lock_tamper',
-  ]);
-
-  private static readonly EMERGENCY_ACTORS = new Set(['human', 'claude', 'agent']);
-
-  private handleRecordEmergencyEvent(req: http.IncomingMessage, res: http.ServerResponse): void {
-    if (!this.requireJsonContentType(req, res)) {
-      return;
-    }
-    let body = '';
-    req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
-    req.on('end', () => {
-      try {
-        let parsed: Record<string, unknown>;
-        try {
-          parsed = JSON.parse(body) as Record<string, unknown>;
-        } catch {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'invalid JSON body' }));
-          return;
-        }
-        const event = parsed['event'];
-        const actor = parsed['actor'] ?? 'human';
-        if (
-          typeof parsed['occurredAt'] !== 'string' ||
-          typeof event !== 'string' ||
-          !TrailDataServer.EMERGENCY_EVENT_KINDS.has(event) ||
-          typeof actor !== 'string' ||
-          !TrailDataServer.EMERGENCY_ACTORS.has(actor)
-        ) {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'occurredAt, event(kind), actor(human|claude|agent) required' }));
-          return;
-        }
-        const detailJson = typeof parsed['detailJson'] === 'string' ? parsed['detailJson'] : '{}';
-        this.trailDb.recordEmergencyEvent({
-          occurredAt: parsed['occurredAt'],
-          event: event as import('@anytime-markdown/trail-activity').EmergencyEventKind,
-          reason: typeof parsed['reason'] === 'string' ? parsed['reason'] : '',
-          actor: actor as import('@anytime-markdown/trail-activity').EmergencyActor,
-          sessionId: typeof parsed['sessionId'] === 'string' && parsed['sessionId'] !== '' ? parsed['sessionId'] : null,
-          detailJson,
-        });
-        res.writeHead(200, JSON_HEADERS);
-        res.end(JSON.stringify({ ok: true }));
-      } catch (e) {
-        this.logger.error('handleRecordEmergencyEvent failed', e);
-        sendServerError(res, 'Failed to record emergency event');
-      }
-    });
-  }
-
-  /**
-   * 緊急イベントの一覧。理由は log.md の `緊急操作` から突き合わせる（spec 31.trail/24 FR-JL-11）。
-   * 手動の Rollback / Kill Switch は理由を記録しないため、突き合わせが無い行は reasonSource: null
-   * （viewer が「理由未記入」と出す）。log.md 側が読めなくても一覧そのものは返す。
-   */
-  private handleListEmergencyEvents(res: http.ServerResponse, params: URLSearchParams): void {
-    try {
-      const limit = Number.parseInt(params.get('limit') ?? '100', 10);
-      const recorded = this.trailDb.listEmergencyEvents(Number.isNaN(limit) ? 100 : limit);
-      const events = withJudgmentLogReasons(recorded, this.caravanApi.listJudgmentLogEmergencyReasons());
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify({ events }));
-    } catch (e) {
-      this.logger.error('handleListEmergencyEvents failed', e);
-      sendServerError(res, 'Failed to list emergency events');
-    }
-  }
-
   // -------------------------------------------------------------------------
   //  API: /api/trail/flight-reviews (Phase 6 S1)
   // -------------------------------------------------------------------------
@@ -2650,21 +2570,6 @@ export class TrailDataServer {
       throw new Error('flight record store unavailable (caravanDbPath not configured or init failed)');
     }
     return this.flightRecordDb;
-  }
-
-  private handleListUserFeedback(res: http.ServerResponse, params: URLSearchParams): void {
-    try {
-      const limit = Number.parseInt(params.get('limit') ?? '100', 10);
-      const userFeedback = this.trailDb.listUserFeedbackEntries({
-        sessionId: params.get('sessionId') ?? undefined,
-        limit: Number.isNaN(limit) ? 100 : limit,
-      });
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify({ userFeedback }));
-    } catch (e) {
-      this.logger.error('handleListUserFeedback failed', e);
-      sendServerError(res, 'Failed to list user feedback');
-    }
   }
 
   private handleListFlightReviews(res: http.ServerResponse, params: URLSearchParams): void {

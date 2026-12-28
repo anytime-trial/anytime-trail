@@ -16,7 +16,6 @@ import { BetterSqlite3CaravanDb } from '../../src/db/connection/BetterSqlite3Car
 import type { CaravanDbConnection, SqlValue } from '../../src/db/connection/types';
 import { runMigrations } from '../../src/db/migrations/runner';
 import { runJudgmentLogIncremental } from '../../src/pipeline/runJudgmentLogIncremental';
-import { listJudgmentLogEmergencyReasons, matchEmergencyReason } from '../../src/retrieve/judgmentLogEmergencyReasons';
 
 // 判断ログの取り込み（spec 31.trail/24 FR-JL-1〜5・§4.3）
 
@@ -237,10 +236,10 @@ describe('runJudgmentLogIncremental', () => {
       { outcome: 'unachieved', outcome_source: 'manual', tags: '["a","b"]', notes: '途中で止まった' },
     ]);
 
-    // 緊急操作の理由は項目表から引く（activity.db へは書かない）
-    const reasons = listJudgmentLogEmergencyReasons(db);
-    expect(matchEmergencyReason(reasons, 'rollback_executed', '2026-12-21T12:05:31.250Z')?.reason).toBe('誤コミット');
-    expect(matchEmergencyReason(reasons, 'rollback_executed', '2026-12-21T12:07:00.000Z')).toBeNull();
+    // 緊急操作は項目表にだけ入る
+    expect(rows(`SELECT body FROM caravan_judgment_log_entries WHERE label = '緊急操作'`)).toEqual([
+      { body: 'rollback_executed 2026-12-21 12:05。理由: 誤コミット' },
+    ]);
 
     expect(rows(`SELECT COUNT(*) AS c FROM caravan_judgment_log_entries`)[0]['c']).toBe(10);
     // 欠けた代行の警告（FR-JL-5）

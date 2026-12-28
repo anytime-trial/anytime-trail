@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import type { CodeGraph } from '@anytime-markdown/trail-activity/codeGraph';
 
+import { type DbLogger, noopDbLogger } from '../DbLogger';
 import type { TrailDatabase } from '../TrailDatabase';
 import { createFileBackedTestDb } from './support/createTestDb';
 
@@ -58,33 +59,29 @@ describe('TrailDatabase KB persistence integration (real file lifecycle)', () =>
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it('破壊的書込で activity.db.kb.1.gz が生成され、縮小で activity_emergency_log に警告が入り、復元で総数が回復する', async () => {
+  it('破壊的書込で activity.db.kb.1.gz が生成され、縮小がハンドラへ届き、復元で総数が回復する', async () => {
     // (1) 初回の破壊的書込で snapshot が生成される
     db.saveCurrentCodeGraph('repo1', makeCodeGraph(100));
     expect(fs.existsSync(`${dbPath}.kb.1.gz`)).toBe(true);
 
     // (2) デバウンスを跨がせてから縮小書込 → 新世代 snapshot（100 ノード時点）+ shrink 警告
     ageLatestSnapshot(dbPath, 11);
+    const shrinks: unknown[] = [];
+    db.setKbShrinkAlertHandler((alert) => shrinks.push(alert));
     db.saveCurrentCodeGraph('repo1', makeCodeGraph(10));
-    const shrinks = db
-      .listEmergencyEvents()
-      .filter((e) => e.event === 'anomaly_detected' && (JSON.parse(e.detailJson) as { kind?: string }).kind === 'kb_shrink');
     expect(shrinks).toHaveLength(1);
     expect(db.listKnowledgeBaseSnapshots().length).toBeGreaterThanOrEqual(2);
 
     // (3) 最新世代（100 ノード時点の状態）から復元 → close → ファイル復元 → 再 init が
     //     一体で行われ、同じインスタンスから縮小前の総数が読める
+    const warn = jest.fn();
+    (db as unknown as { logger: DbLogger }).logger = { ...noopDbLogger, warn };
     await db.restoreKnowledgeBaseSnapshot(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[kb-restore] restored activity.db from snapshot generation 1'));
     const restored = db.getCurrentCodeGraph('repo1');
     expect(restored?.nodes).toHaveLength(100);
 
-    // (4) 復元の監査記録が復元後のアクティブ DB に残る
-    const restores = db
-      .listEmergencyEvents()
-      .filter((e) => e.event === 'rollback_executed' && (JSON.parse(e.detailJson) as { kind?: string }).kind === 'kb_restore');
-    expect(restores).toHaveLength(1);
-
-    // (5) 復元結果はファイルにも永続化されている（開き直しても同じ）
+    // (4) 復元結果はファイルにも永続化されている（開き直しても同じ）
     db.close();
     const reopened = await createFileBackedTestDb(dir);
     try {

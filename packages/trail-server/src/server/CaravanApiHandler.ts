@@ -3,13 +3,11 @@ import {
   attachTrailDbReadOnly,
   tokenizeForFts5,
   isLowInformationEntity,
-  listJudgmentLogEmergencyReasons,
   packagePathCondition,
 } from '@anytime-markdown/trail-caravan-book';
 import type {
   CaravanDbConnection,
   CaravanDbSqlValue as SqlValue,
-  JudgmentLogEmergencyReason,
 } from '@anytime-markdown/trail-caravan-book';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -1152,25 +1150,6 @@ export class CaravanApiHandler {
       });
     } catch (err) {
       this.logger.error(`[CaravanApiHandler.listRationaleNodes] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
-      return [];
-    } finally {
-      this.close(db);
-    }
-  }
-
-  // ---- judgment log: emergency reasons ----
-
-  /**
-   * log.md の `緊急操作` から取り込んだ理由（spec 31.trail/24 FR-JL-11）。緊急イベントの一覧 API で
-   * activity_emergency_log の行と突き合わせる。DB が無い・読めないときは空（理由未記入として出る）。
-   */
-  listJudgmentLogEmergencyReasons(): JudgmentLogEmergencyReason[] {
-    const db = this.openReadOnly();
-    if (!db) return [];
-    try {
-      return listJudgmentLogEmergencyReasons(db, this.logger);
-    } catch (err) {
-      this.logger.error(`[CaravanApiHandler.listJudgmentLogEmergencyReasons] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
       return [];
     } finally {
       this.close(db);

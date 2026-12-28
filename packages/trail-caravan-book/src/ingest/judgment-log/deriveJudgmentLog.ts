@@ -332,10 +332,6 @@ class DerivationAccumulator {
       case 'invalid':
         if (detail.findingNumber !== undefined) this.findings.forget(detail.findingNumber);
         return;
-      case 'emergency':
-        // 緊急操作・drift 解決は項目表だけに入る。緊急操作の理由は activity.db にあり、
-        // この DB からは書けないので、読み手が項目表から引く（query/judgmentLogEmergencyReasons）
-        return;
       default: {
         const exhaustive: never = detail;
         return exhaustive;

@@ -1268,7 +1268,6 @@ export function mountFlightRecordPanel(
       tokens: props.tokens,
       t: props.t,
       review,
-      feedback: reviewState.selectedFeedback,
       rationale: reviewState.selectedRationale,
       saving: reviewState.saving,
       onSaveAudit: (status) => props.reviewStore.saveRationaleAudit(review.sessionId, status),

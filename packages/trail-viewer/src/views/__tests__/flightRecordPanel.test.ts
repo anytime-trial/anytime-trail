@@ -390,7 +390,6 @@ describe('flightRecordPanel', () => {
         }
         if (url.includes('/api/trail/flight-reviews')) return jsonResponse({ flightReviews: [review()] });
         if (url.includes('/api/caravan/rationale')) return jsonResponse({ rationale: [] });
-        if (url.includes('/api/trail/user-feedback')) return jsonResponse({ userFeedback: [] });
         return jsonResponse({});
       });
     }
@@ -483,7 +482,7 @@ describe('flightRecordPanel', () => {
           });
         }
         if (url.includes('/api/trail/flight-reviews')) return jsonResponse({ flightReviews: [review()] });
-        return jsonResponse({ rationale: [], userFeedback: [] });
+        return jsonResponse({ rationale: [] });
       });
       const handle = await mountAndSettle([]);
       container.querySelector<HTMLElement>('[data-am-flight-table] tbody tr')?.click();
@@ -520,7 +519,7 @@ describe('flightRecordPanel', () => {
         if (url.includes('/api/trail/instructions?')) return jsonResponse({ instructions: [record()] });
         if (url.includes('/sessions')) return jsonResponse({ sessions: [] });
         if (url.includes('/api/trail/flight-reviews')) return jsonResponse({ flightReviews: [review()] });
-        return jsonResponse({ rationale: [], userFeedback: [] });
+        return jsonResponse({ rationale: [] });
       });
       const handle = await mountAndSettle([]);
       container.querySelector<HTMLElement>('[data-am-flight-table] tbody tr')?.click();
@@ -544,7 +543,7 @@ describe('flightRecordPanel', () => {
         }
         if (url.includes('/sessions')) return jsonResponse({ sessions: [] });
         if (url.includes('/api/trail/flight-reviews')) return jsonResponse({ flightReviews: [review({ sessionId: 'sess-lonely' })] });
-        return jsonResponse({ rationale: [], userFeedback: [] });
+        return jsonResponse({ rationale: [] });
       });
       const handle = await mountAndSettle([]);
       container.querySelector<HTMLElement>('[data-am-flight-table] tbody tr')?.click();

@@ -103,18 +103,6 @@ describe('/api/trail/flight-reviews/:sessionId PATCH（成否の訂正は log.md
     expect((await getReviews('?limit=1')).map((r) => r['sessionId'])).toEqual(['s3']);
   });
 
-  it('記録済みの事後修正指示を GET で読める', async () => {
-    db.recordUserFeedbackEntry({
-      sessionId: 'sess-fb',
-      occurredAt: '2026-07-17T00:00:00.000Z',
-      promptExcerpt: 'やり直して',
-      matchedPattern: 'やり直',
-    });
-    const res = await fetch(`http://127.0.0.1:${port}/api/trail/user-feedback?sessionId=sess-fb`);
-    const body = (await res.json()) as { userFeedback: Array<Record<string, unknown>> };
-    expect(body.userFeedback.map((f) => f['promptExcerpt'])).toEqual(['やり直して']);
-  });
-
   // 記録用フックの廃止に伴い受け口も閉じた。旧版の拡張が送ってきても書き込まない。
   it.each(['flight-reviews', 'user-feedback'])('POST /api/trail/%s は受け付けない', async (path_) => {
     const res = await fetch(`http://127.0.0.1:${port}/api/trail/${path_}`, {

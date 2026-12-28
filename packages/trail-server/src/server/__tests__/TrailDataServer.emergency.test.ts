@@ -17,16 +17,7 @@ const SAFE_POINT = {
   sessionId: 'sess-1',
 };
 
-const EVENT = {
-  occurredAt: '2026-07-16T10:00:00.000Z',
-  event: 'kill_switch_on',
-  reason: 'manual stop',
-  actor: 'human',
-  sessionId: null,
-  detailJson: '{"via":"command"}',
-};
-
-describe('/api/trail/safe-points and /api/trail/emergency-log', () => {
+describe('/api/trail/safe-points', () => {
   let server: TrailDataServer;
   let db: TrailDatabase;
   let port: number;
@@ -78,56 +69,12 @@ describe('/api/trail/safe-points and /api/trail/emergency-log', () => {
     expect(res.status).toBe(400);
   });
 
-  it('POST then GET emergency-log round-trips', async () => {
-    const post = await fetch(`http://127.0.0.1:${port}/api/trail/emergency-log`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(EVENT),
-    });
-    expect(post.status).toBe(200);
-
-    const res = await fetch(`http://127.0.0.1:${port}/api/trail/emergency-log`);
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { events: Array<Record<string, unknown>> };
-    expect(body.events).toHaveLength(1);
-    expect(body.events[0]?.['event']).toBe('kill_switch_on');
-    expect(body.events[0]?.['reason']).toBe('manual stop');
-  });
-
-  it('GET emergency-log marks an event without a reason as reasonSource null (viewer shows 理由未記入)', async () => {
-    await fetch(`http://127.0.0.1:${port}/api/trail/emergency-log`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...EVENT, event: 'rollback_executed', reason: '' }),
-    });
-    const res = await fetch(`http://127.0.0.1:${port}/api/trail/emergency-log`);
-    const body = (await res.json()) as { events: Array<Record<string, unknown>> };
-    expect(body.events[0]).toMatchObject({ event: 'rollback_executed', reason: '', reasonSource: null });
-  });
-
-  it('POST emergency-log returns 400 for an unknown event kind', async () => {
+  it.each(['GET', 'POST'])('廃止した緊急イベントの %s は 404 を返す', async (method) => {
     const res = await fetch(`http://127.0.0.1:${port}/api/trail/emergency-log`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...EVENT, event: 'not_a_kind' }),
+      method,
+      ...(method === 'POST' ? { headers: { 'Content-Type': 'application/json' }, body: '{}' } : {}),
     });
-    expect(res.status).toBe(400);
-  });
-
-  it('POST emergency-log accepts section_lock kinds (Phase 5 S4)', async () => {
-    for (const kind of ['section_lock_denied', 'section_lock_tamper']) {
-      const res = await fetch(`http://127.0.0.1:${port}/api/trail/emergency-log`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...EVENT, event: kind, actor: 'agent' }),
-      });
-      expect(res.status).toBe(200);
-    }
-    const list = await fetch(`http://127.0.0.1:${port}/api/trail/emergency-log`);
-    const body = (await list.json()) as { events: Array<Record<string, unknown>> };
-    expect(body.events.map((e) => e['event'])).toEqual(
-      expect.arrayContaining(['section_lock_denied', 'section_lock_tamper']),
-    );
+    expect(res.status).toBe(404);
   });
 
   // CSRF 対策: クロスサイトの simple request（text/plain 等）は Content-Type ガードで拒否し、
@@ -144,15 +91,12 @@ describe('/api/trail/safe-points and /api/trail/emergency-log', () => {
     expect(body.safePoints).toHaveLength(0);
   });
 
-  it('POST emergency-log rejects a request with no Content-Type with 415', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/trail/emergency-log`, {
+  it('POST safe-points rejects a request with no Content-Type with 415', async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/trail/safe-points`, {
       method: 'POST',
-      body: JSON.stringify(EVENT),
+      body: JSON.stringify(SAFE_POINT),
     });
     expect(res.status).toBe(415);
-    const list = await fetch(`http://127.0.0.1:${port}/api/trail/emergency-log`);
-    const body = (await list.json()) as { events: unknown[] };
-    expect(body.events).toHaveLength(0);
   });
 
   it('POST safe-points accepts application/json with charset parameter', async () => {

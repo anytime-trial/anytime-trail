@@ -170,10 +170,16 @@ describe('emergencyCommands', () => {
     it('承認すると確認文のとおりファイルが切り替わり、未コミットの変更は残る', async () => {
       fs.writeFileSync(path.join(repoRoot, 'wip.txt'), 'wip');
       mockedWindow.showWarningMessage.mockResolvedValue('Create and Switch');
+      const warnSpy = jest.spyOn(TrailLogger, 'warn').mockImplementation(() => undefined);
+      const fetchSpy = jest.spyOn(globalThis, 'fetch');
 
       await commands.get('anytime-trail.rollbackToSafePoint')?.();
 
       expect(git('rev-parse', '--abbrev-ref', 'HEAD')).toMatch(/^recover-/);
+      // 理由は尋ねない。実行の記録はログだけに残し、サーバーへは送らない
+      expect(mockedWindow.showInputBox).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/rollback: created recover-.*before risky change/));
+      expect(fetchSpy.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([]);
       expect(fs.readFileSync(path.join(repoRoot, 'f.txt'), 'utf8')).toBe('old');
       expect(fs.readFileSync(path.join(repoRoot, 'wip.txt'), 'utf8')).toBe('wip');
     });
@@ -266,23 +272,5 @@ describe('emergencyCommands', () => {
 
     // 理由の正本はタスクの log.md の `緊急操作`（spec 31.trail/24 FR-JL-11）。コマンドは理由を聞かず、
     // セーフポイントのラベルを理由へ流用もしない（流用すると log.md の理由が「記入済み」に隠れる）
-    it('理由を尋ねず、理由を空にしてイベントだけを記録する', async () => {
-      const posted: Array<Record<string, unknown>> = [];
-      const listFetch = globalThis.fetch;
-      globalThis.fetch = ((url: string, init?: RequestInit) => {
-        if (init?.method === 'POST') {
-          posted.push(JSON.parse(String(init.body)) as Record<string, unknown>);
-          return Promise.resolve({ ok: true } as Response);
-        }
-        return listFetch(url, init);
-      }) as typeof fetch;
-      mockedWindow.showWarningMessage.mockResolvedValue('Create and Switch');
-
-      await commands.get('anytime-trail.rollbackToSafePoint')?.();
-
-      expect(mockedWindow.showInputBox).not.toHaveBeenCalled();
-      expect(posted).toHaveLength(1);
-      expect(posted[0]).toMatchObject({ event: 'rollback_executed', reason: '', actor: 'human' });
-    });
   });
 });

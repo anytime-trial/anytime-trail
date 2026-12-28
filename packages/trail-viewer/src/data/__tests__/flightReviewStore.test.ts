@@ -102,36 +102,6 @@ describe('flightReviewStore', () => {
     store.dispose();
   });
 
-  it('select で当該セッションの user feedback を取得する（FR-17）', async () => {
-    const { calls } = stubFetch((url) => {
-      if (url.includes('/api/trail/user-feedback')) {
-        return jsonResponse({
-          userFeedback: [
-            {
-              id: 1,
-              sessionId: 'sess-1',
-              occurredAt: '2026-07-17T09:30:00.000Z',
-              promptExcerpt: 'やり直して',
-              matchedPattern: 'やり直',
-              createdAt: '2026-07-17T09:30:01.000Z',
-            },
-          ],
-        });
-      }
-      return jsonResponse({ flightReviews: [] });
-    });
-    const store = createFlightReviewStore('http://x');
-    await store.select('sess-1');
-
-    expect(calls.some((c) => c.url.includes('user-feedback?sessionId=sess-1'))).toBe(true);
-    expect(store.getState().selectedFeedback).toHaveLength(1);
-
-    await store.select(null);
-    expect(store.getState().selectedSessionId).toBeNull();
-    expect(store.getState().selectedFeedback).toHaveLength(0);
-    store.dispose();
-  });
-
   it('編集中はポーリング refresh が一覧を上書きしない', async () => {
     let payload: FlightReviewDto[] = [review()];
     stubFetch(() => jsonResponse({ flightReviews: payload }));
@@ -153,7 +123,7 @@ describe('flightReviewStore', () => {
   it('編集中に別の行を選択すると editing が解除されポーリングが再開する（cross-review 指摘 1）', async () => {
     let payload: FlightReviewDto[] = [review()];
     stubFetch((url) =>
-      url.includes('user-feedback') ? jsonResponse({ userFeedback: [] }) : jsonResponse({ flightReviews: payload }),
+      jsonResponse({ flightReviews: payload }),
     );
     const store = createFlightReviewStore('http://x');
     await store.refresh();
@@ -213,7 +183,6 @@ describe('flightReviewStore', () => {
           ],
         });
       }
-      if (url.includes('user-feedback')) return jsonResponse({ userFeedback: [] });
       return jsonResponse({ flightReviews: [] });
     });
     const store = createFlightReviewStore('http://x');
@@ -230,7 +199,6 @@ describe('flightReviewStore', () => {
   it('rationale API 失敗は rationale のみ空で縮退する（FR-25）', async () => {
     stubFetch((url) => {
       if (url.includes('/api/caravan/rationale')) throw new Error('caravan.db missing');
-      if (url.includes('user-feedback')) return jsonResponse({ userFeedback: [] });
       return jsonResponse({ flightReviews: [] });
     });
     const store = createFlightReviewStore('http://x');

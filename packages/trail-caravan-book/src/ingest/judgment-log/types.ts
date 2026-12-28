@@ -25,8 +25,9 @@ export type JudgmentLogLabel = (typeof JUDGMENT_LOG_LABELS)[number];
 /**
  * 承認を伴わない判断の記録。構造を持たず、本文をそのまま残す。
  * `drift 解決` は設計書とコードの食い違いを直した・受け入れた記録で、反映先の表は無い。
+ * `緊急操作` は巻き戻しなどの理由の記録で、これも反映先の表は無い。
  */
-export type JudgmentLogNoteLabel = '決定' | '却下' | '訂正' | '残り' | 'drift 解決';
+export type JudgmentLogNoteLabel = '決定' | '却下' | '訂正' | '残り' | 'drift 解決' | '緊急操作';
 
 /** 子項目 `  - <キー>: <値>`。 */
 export interface JudgmentLogChild {
@@ -258,25 +259,6 @@ export interface ReviewAddressDetail {
   readonly commitSha: string;
 }
 
-/** activity_emergency_log.event の値域（trail-activity EmergencyEventKind と同じ） */
-export const EMERGENCY_EVENT_KINDS = [
-  'kill_switch_on',
-  'kill_switch_off',
-  'rollback_executed',
-  'anomaly_detected',
-  'section_lock_denied',
-  'section_lock_tamper',
-] as const;
-export type EmergencyEventKind = (typeof EMERGENCY_EVENT_KINDS)[number];
-
-export interface EmergencyDetail {
-  readonly kind: 'emergency';
-  readonly event: EmergencyEventKind;
-  /** UTC の ISO 8601（ミリ秒付き・Z） */
-  readonly occurredAt: string;
-  readonly reason: string;
-}
-
 export interface FlightReviewCorrectionDetail {
   readonly kind: 'flight_review_correction';
   readonly sessionId: string;
@@ -293,7 +275,6 @@ export type JudgmentLogDetail =
   | FindingDetail
   | ApprovalDetail
   | ReviewAddressDetail
-  | EmergencyDetail
   | FlightReviewCorrectionDetail
   | {
       readonly kind: 'invalid';

@@ -658,7 +658,6 @@ export interface TrailI18n {
   'flightRecord.detail.unresolved': string;
   'flightRecord.detail.nextConcerns': string;
   'flightRecord.detail.lessonCandidates': string;
-  'flightRecord.detail.userFeedback': string;
   'flightRecord.detail.none': string;
   'flightRecord.correction.title': string;
   'flightRecord.correction.tags': string;
