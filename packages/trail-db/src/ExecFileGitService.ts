@@ -284,33 +284,6 @@ export class ExecFileGitService implements IGitService {
     }
   }
 
-  getFileStatsByRange(fromTag: string, toTag: string): readonly FileStatEntry[] {
-    const execOpts = { encoding: 'utf-8' as const, timeout: 30_000 };
-    const fileMap = new Map<string, { added: number; deleted: number; changeType: string }>();
-
-    // 行数集計
-    try {
-      const numstat = execFileSync(resolveGitExecutable(), [
-        'diff', '--numstat', fromTag, toTag,
-      ], { ...execOpts, cwd: this.gitRoot });
-      applyNumstatToMap(numstat, fileMap);
-    } catch {
-      return [];
-    }
-
-    // 変更種別（A/M/D/R）
-    try {
-      const nameStatus = execFileSync(resolveGitExecutable(), [
-        'diff', '--name-status', fromTag, toTag,
-      ], { ...execOpts, cwd: this.gitRoot });
-      applyNameStatusToMap(nameStatus, fileMap, false);
-    } catch {
-      // use defaults
-    }
-
-    return fileMapToEntries(fileMap);
-  }
-
   getSnapshotLineCount(tag: string): number {
     const commitHash = this.getTagCommitHash(tag);
     if (!commitHash) return 0;

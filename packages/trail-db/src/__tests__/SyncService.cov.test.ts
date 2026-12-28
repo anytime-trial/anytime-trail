@@ -3,7 +3,6 @@
  *
  * Target uncovered lines:
  *   line 42    — syncWithOpenStore delegates to doSync without connect/close
- *   lines 86–87 — upsertReleaseFiles called when releases exist with files
  *   line 96    — upsertCurrentGraph called when listCurrentGraphs is non-empty
  *   lines 107–110 — release_id null skip + graph null skip in release TrailGraph sync
  *   lines 196–197 — syncStep catch: logger.error called + returns 1
@@ -23,7 +22,6 @@ class FakeRemoteStore implements IRemoteTrailStore {
   closed = false;
   upsertedCurrentGraphs: Array<{ repoId: number; graphJson: string; commitId: string }> = [];
   upsertedReleaseGraphs: Array<{ releaseId: number; graphJson: string }> = [];
-  upsertedReleaseFiles: unknown[] = [];
   upsertedSessions: unknown[] = [];
 
   async connect(): Promise<void> { this.connected = true; }
@@ -40,9 +38,6 @@ class FakeRemoteStore implements IRemoteTrailStore {
   async upsertCommits(): Promise<void> {}
   async upsertCommitFiles(): Promise<void> {}
   async upsertReleases(): Promise<void> {}
-  async upsertReleaseFiles(rows: readonly unknown[]): Promise<void> {
-    this.upsertedReleaseFiles.push(...rows);
-  }
   async upsertSessionCosts(): Promise<void> {}
   async upsertAllSessionCosts(): Promise<void> {}
   async upsertDailyCounts(): Promise<void> {}
@@ -192,17 +187,6 @@ describe('SyncService.syncSessions — synced++ (line 231)', () => {
   });
 });
 
-describe('SyncService.doSync — release files upsert (lines 86–87)', () => {
-  it('skips upsertReleaseFiles when releases array is empty', async () => {
-    const localDb = await createTestTrailDatabase();
-    const store = new FakeRemoteStore();
-    const sync = new SyncService(localDb, store);
-    await sync.sync();
-    // No releases inserted → upsertReleaseFiles never called → stays empty
-    expect(store.upsertedReleaseFiles).toHaveLength(0);
-    localDb.close();
-  });
-});
 
 describe('SyncService.doSync — syncStep null message skips progress (line 91)', () => {
   it('does not call onProgress for null-message steps', async () => {

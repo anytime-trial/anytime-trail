@@ -437,6 +437,36 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     expect(createTables).not.toThrow();
   });
 
+  it('廃止したリリース間の変更ファイルを、新旧の名前とも初期化時に DROP し、リリースとカバレッジは残す（冪等）', async () => {
+    const db = await createTestTrailDatabase();
+    const inner = (db as unknown as { db: Database }).db;
+    const createTables = (): void => (db as unknown as { createTables(): void }).createTables();
+    const existing = (): string[] =>
+      (inner.exec(`SELECT name FROM sqlite_master WHERE name LIKE '%release_files%' ORDER BY name`)[0]?.values ?? [])
+        .map((r: ReadonlyArray<unknown>) => String(r[0]));
+    const count = (table: string): number => Number(inner.exec(`SELECT COUNT(*) FROM ${table}`)[0]?.values?.[0]?.[0]);
+    // 新規 DB には作らない
+    expect(existing()).toEqual([]);
+
+    inner.run(`INSERT INTO activity_releases (tag, released_at) VALUES ('v1.0.0', '2026-05-20T00:00:00.000Z')`);
+    const releaseId = Number(inner.exec(`SELECT release_id FROM activity_releases WHERE tag = 'v1.0.0'`)[0]?.values?.[0]?.[0]);
+    inner.run(
+      `INSERT INTO activity_release_coverage (release_id, package, file_path) VALUES (?, 'pkg', 'src/a.ts')`,
+      [releaseId],
+    );
+    for (const name of ['activity_release_files', 'release_files']) {
+      inner.run(`CREATE TABLE ${name} (release_id INTEGER NOT NULL REFERENCES activity_releases(release_id) ON DELETE CASCADE, file_path TEXT NOT NULL, PRIMARY KEY (release_id, file_path))`);
+      inner.run(`INSERT INTO ${name} (release_id, file_path) VALUES (?, 'src/a.ts')`, [releaseId]);
+    }
+    inner.run('CREATE INDEX idx_release_files_release_id ON activity_release_files(release_id)');
+
+    createTables();
+    expect(existing()).toEqual([]);
+    expect(count('activity_releases')).toBe(1);
+    expect(count('activity_release_coverage')).toBe(1);
+    expect(createTables).not.toThrow();
+  });
+
   it('廃止した境界ずれ・コミット時点のグラフ・セーフポイント・振り返りを、新旧の名前とも初期化時に DROP し、リリース時点のグラフは残す（冪等）', async () => {
     const db = await createTestTrailDatabase();
     const inner = (db as unknown as { db: Database }).db;

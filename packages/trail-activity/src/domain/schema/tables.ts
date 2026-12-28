@@ -251,16 +251,6 @@ export const CREATE_RELEASES = `CREATE TABLE IF NOT EXISTS activity_releases (
   UNIQUE (repo_id, tag)
 ) STRICT`;
 
-export const CREATE_RELEASE_FILES = `CREATE TABLE IF NOT EXISTS activity_release_files (
-  release_id INTEGER NOT NULL REFERENCES activity_releases(release_id) ON DELETE CASCADE,
-  file_path TEXT NOT NULL,
-  lines_added INTEGER NOT NULL DEFAULT 0,
-  lines_deleted INTEGER NOT NULL DEFAULT 0,
-  change_type TEXT NOT NULL DEFAULT 'modified'
-    CHECK (change_type IN ('added', 'modified', 'deleted', 'renamed', 'copied')),
-  PRIMARY KEY (release_id, file_path)
-) STRICT`;
-
 export const CREATE_RELEASE_COVERAGE = `CREATE TABLE IF NOT EXISTS activity_release_coverage (
   release_id         INTEGER NOT NULL REFERENCES activity_releases(release_id) ON DELETE CASCADE,
   package            TEXT    NOT NULL,

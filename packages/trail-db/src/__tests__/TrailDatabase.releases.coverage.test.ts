@@ -1,6 +1,6 @@
 // releases ドメインの query / 解決メソッドのカバレッジ補完。
 // resolveReleaseTimes / findMinElapsedMinutes / getReleaseQualityInputs /
-// getReleasesInRange / getReleaseFiles / getCoverageByTag を in-memory DB に
+// getReleasesInRange / getCoverageByTag を in-memory DB に
 // 直接 seed して検証する (git 非依存の純粋 DB ロジックのみ)。
 
 import { TrailDatabase } from '../TrailDatabase';
@@ -42,16 +42,6 @@ function insertRelease(db: TrailDatabase, tag: string, releasedAt: string | null
   inner(db).run(
     `INSERT OR REPLACE INTO activity_releases (tag, released_at) VALUES (?, ?)`,
     [tag, releasedAt],
-  );
-}
-
-function insertReleaseFile(
-  db: TrailDatabase, tag: string, filePath: string, added: number, deleted: number, changeType: string,
-): void {
-  inner(db).run(
-    `INSERT OR IGNORE INTO activity_release_files (release_id, file_path, lines_added, lines_deleted, change_type)
-     VALUES (?, ?, ?, ?, ?)`,
-    [releaseIdForTag(db, tag), filePath, added, deleted, changeType],
   );
 }
 
@@ -181,16 +171,6 @@ describe('TrailDatabase release row getters', () => {
 
     const rows = db.getReleasesInRange('2026-05-20T00:00:00.000Z', '2026-05-21T00:00:00.000Z');
     expect(rows.map((r) => r.tag)).toEqual(['v2.0.0']);
-  });
-
-  it('getReleaseFiles returns [] when none and the rows when present', () => {
-    expect(db.getReleaseFiles('v1.0.0')).toEqual([]);
-    insertRelease(db, 'v1.0.0', '2026-05-20T00:00:00.000Z');
-    insertReleaseFile(db, 'v1.0.0', 'src/a.ts', 10, 2, 'modified');
-    const files = db.getReleaseFiles('v1.0.0');
-    expect(files).toHaveLength(1);
-    expect(files[0].file_path).toBe('src/a.ts');
-    expect(files[0].lines_added).toBe(10);
   });
 
   it('getCoverageByTag returns [] when none and the rows when present', () => {

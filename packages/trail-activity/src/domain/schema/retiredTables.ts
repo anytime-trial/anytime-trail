@@ -53,4 +53,7 @@ export const RETIRED_ACTIVITY_TABLES: readonly string[] = [
   // ソースの理由コメント（2026-12-28 廃止）。知識グラフの Decision ノードの元だった。知識グラフは caravan-book の 058 が消す。
   'activity_code_decision_comments',
   'code_decision_comments',
+  // リリース間の変更ファイル（2026-12-28 廃止）。Supabase / PostgreSQL への同期だけが読み、画面も MCP も読んでいなかった。
+  'activity_release_files',
+  'release_files',
 ];

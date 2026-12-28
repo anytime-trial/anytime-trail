@@ -34,7 +34,7 @@
  *  9994-10049   importReleaseCoverageForPackage — main body
  *  10065        importCurrentCoverage       — readdirSync error path
  *  10076        importCurrentCoverage       — JSON parse error continue
- *  10549-10689  insertReleaseFiles / backfillExistingRelease / insertNewRelease / resolveReleases  (skipped: require git)
+ *  10549-10689  backfillExistingRelease / insertNewRelease / resolveReleases  (skipped: require git)
  *  10768-10852  analyzeReleases             (skipped: requires git + analyzeFn)
  *  11436        matchCodexSessionByTime     — binary search hi branch
  *  11541-11545  queryCommits / filesRes     — file list population
