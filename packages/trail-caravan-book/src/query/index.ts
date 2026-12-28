@@ -14,10 +14,6 @@ export type { CaravanBookDb, OpenCaravanBookDbOptions } from '../db/connection';
 export { noopLogger } from '../logger';
 export type { CaravanLogger } from '../logger';
 
-// 判断ログの承認の本文（取り込みと同じ解釈）
-export { parseApprovalBody } from '../canonical/approvalBody';
-export type { ApprovalBody } from '../canonical/approvalBody';
-
 // 計画コンテキスト（U2b）
 export { getPlanContext, packPlanContext, collectPlanContext, estimateTokens } from '../retrieve/getPlanContext';
 export type { GetPlanContextInput, PlanContextResult, PlanContextSections } from '../retrieve/getPlanContext';

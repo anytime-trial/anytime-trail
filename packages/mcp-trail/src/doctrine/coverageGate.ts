@@ -91,7 +91,7 @@ function hasCanonGrounding(citations: ReadonlyArray<GateCitation>): boolean {
  * なのは「代行してはならない判断を代行可能と判定する」方向だけで、その逆は人の
  * 承認が 1 回増えるだけで済む (仕様 §2)。
  *
- * D1 の段階では判定結果を記録・集計するのみで、承認フローは変更しない。
+ * 判定だけを行い、結果は記録しない（記録は log.md への追記）。
  */
 export function evaluateCoverageGate(input: CoverageGateInput): CoverageGateResult {
   if (input.odd.kind === 'invalid') {

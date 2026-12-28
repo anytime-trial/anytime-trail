@@ -216,6 +216,27 @@ describe('doctrineJudgments', () => {
       empty.close();
     });
 
+    it('judged_at が同じ判断は id 順に返す', () => {
+      const judgedAt = '2026-08-02T01:00:00.000Z';
+      insertJudgmentRow(db, { ...judgment({ subject: '1 件目' }), judgedAt });
+      insertJudgmentRow(db, { ...judgment({ subject: '2 件目' }), judgedAt });
+
+      expect(listDoctrineJudgmentsBySession(db, 'session-1').map((r) => r.subject)).toEqual(['1 件目', '2 件目']);
+    });
+
+    it('指示・対象ツール・操作要約の列が無い旧 DB では、3 つを null で返す', () => {
+      insertJudgmentRow(db, judgment());
+      for (const column of ['instruction_id', 'tool_name', 'action_scope']) {
+        db.exec(`ALTER TABLE caravan_doctrine_judgments DROP COLUMN ${column}`);
+      }
+
+      expect(listDoctrineJudgmentsBySession(db, 'session-1')[0]).toMatchObject({
+        instructionId: null,
+        toolName: null,
+        actionScope: null,
+      });
+    });
+
     it('gate 列が無い旧 DB でも列を追加せず NULL として読む', () => {
       const legacy = new BetterSqlite3(':memory:');
       legacy.exec(`CREATE TABLE caravan_doctrine_judgments (

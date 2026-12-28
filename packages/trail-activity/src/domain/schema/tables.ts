@@ -385,7 +385,7 @@ export const CREATE_PR_REVIEW_FINDINGS_INDEXES = [
 export const JUDGMENT_LOG_SOURCE_PATH_COLUMN = `source_path TEXT CHECK (source_path IS NULL OR length(source_path) > 0)`;
 
 // ドクトリン接地判断の並走記録 (D1)。中間承認の直前のエージェント判断と人の判断を
-// 突合し一致率を計測する。session_id は sessions(id) への FK を張らない
+// 1 行に持つ。session_id は sessions(id) への FK を張らない
 // (セッション取込は import ラグで数十分遅延し、判断記録が先行するため)。
 /**
  * `delegated_at` の CHECK 式。CREATE と ALTER の**両方**がこの 1 つを参照する。
