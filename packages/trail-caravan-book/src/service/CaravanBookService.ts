@@ -69,6 +69,7 @@ export class CaravanBookService extends BaseRunner {
   private buildPipelineLogger(): PipelineLogger {
     return {
       info: (msg: string) => this.log(`[INFO] ${msg}`),
+      warn: (msg: string) => this.log(`[WARN] ${msg}`),
       error: (msg: string, err?: unknown) => {
         const nonErrorSuffix = err === undefined ? '' : '\n' + describeUnknown(err);
         const errSuffix = err instanceof Error

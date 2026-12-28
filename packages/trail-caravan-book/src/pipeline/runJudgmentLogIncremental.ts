@@ -9,7 +9,7 @@ import { ensureJudgmentMaterialsColumns } from '../db/migrations/046_judgment_ma
 import { deriveJudgmentLog, parseTaskIndex } from '../ingest/judgment-log/deriveJudgmentLog';
 import { parseJudgmentLog } from '../ingest/judgment-log/parseJudgmentLog';
 import { isRecordableJudgmentLogWarning, type JudgmentLogWarning } from '../ingest/judgment-log/types';
-import { type CaravanLogger,noopLogger } from '../logger';
+import { type CaravanLogger, noopLogger, warnOrInfo } from '../logger';
 import { clearJudgmentLogDerivedRows, existingTables } from './judgmentLog/clearJudgmentLogDerivedRows';
 import { ensureJudgmentLogTargetTables } from './judgmentLog/ensureJudgmentLogTargetTables';
 import { type DerivationIssue,insertJudgmentLogDerivedRows } from './judgmentLog/insertJudgmentLogDerivedRows';
@@ -296,7 +296,7 @@ function logWarnings(
     ...issues.map((i) => ({ lineNo: i.lineNo, reason: i.reason as string, message: i.message })),
   ];
   for (const w of items) {
-    logger.warn?.(`[judgment-log] ${file}#L${w.lineNo}:${w.reason} ${w.message}`);
+    warnOrInfo(logger, `[judgment-log] ${file}#L${w.lineNo}:${w.reason} ${w.message}`);
   }
   return items.length;
 }

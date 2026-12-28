@@ -77,8 +77,8 @@ describe('deriveJudgmentLog', () => {
     expect(j.agentJudgment).toBe('approve');
     expect(j.coverage).toBe('silent');
     expect(j.points).toEqual([
-      { point: '既存行', answer: '削除する', answeredAt: '2026-12-21T12:11:00.000Z' },
-      { point: '名前', answer: 'caravan_judgment_log_entries', answeredAt: '2026-12-21T13:00:00.000Z' },
+      { point: '既存行', answer: '削除する' },
+      { point: '名前', answer: 'caravan_judgment_log_entries' },
     ]);
   });
 
@@ -181,7 +181,7 @@ describe('deriveJudgmentLog: 引き継いだ論点と代行', () => {
     const d = derive(delegatedLater([]));
     expect(d.judgments).toHaveLength(1);
     expect(d.judgments[0].decision).toEqual({ kind: 'invalid_delegation' });
-    expect(d.judgments[0].points).toEqual([{ point: '粒度', answer: null, answeredAt: null }]);
+    expect(d.judgments[0].points).toEqual([{ point: '粒度', answer: null }]);
     expect(d.warnings).toEqual([
       { lineNo: 12, kind: 'invalid_delegation', message: expect.stringContaining('粒度') },
     ]);

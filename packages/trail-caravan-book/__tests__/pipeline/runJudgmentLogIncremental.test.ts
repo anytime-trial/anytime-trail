@@ -256,6 +256,22 @@ describe('runJudgmentLogIncremental', () => {
     ]);
   });
 
+  it('warn を持たないロガーでも、警告は info に出る（黙って消えない）', async () => {
+    writeLog(block('2026-12-21 12:11', S1, ['- 目的: a', '- 承認: X（人: 承認）']));
+    const infos: string[] = [];
+    await runJudgmentLogIncremental({
+      db,
+      logger: { info: (message) => infos.push(message), error: () => {} },
+      tasksDir,
+      workspacePath: '/ws/anytime-markdown',
+      now: () => NOW,
+      readDoc: () => null,
+    });
+    expect(infos.filter((m) => m.includes(':missing_materials '))).toEqual([
+      expect.stringContaining(`[judgment-log] ${logPath()}#L`),
+    ]);
+  });
+
   it('書式に無いラベルと自由な行は導出せず、警告にもしない', async () => {
     writeLog([
       '## メモ',

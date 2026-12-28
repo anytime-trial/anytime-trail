@@ -8,8 +8,9 @@ import type { CaravanDbConnection } from '../connection/types';
  * 1. `caravan_judgment_log_entries` を作る。log.md の全項目を 1 行ずつ持つ（FR-JL-3）。
  * 2. 導出先に「どの log.md から導出したか」の列を足す（FR-JL-2 のファイル単位の置き換えに使う）。
  *    - `source_path`: caravan_instructions / caravan_instruction_sessions /
- *      caravan_doctrine_judgments（行ごと log.md から導出する。論点の回答の表にも足していたが、
- *      その表は 059 で廃止した）
+ *      caravan_doctrine_judgments / caravan_doctrine_point_resolutions（行ごと log.md から導出する。
+ *      論点の回答の表は 059 で廃止したが、059 より前の DB に残る表を 044 が出所の列で絞って消すので、
+ *      列を足す対象には残す）
  *    - `resolution_source_path`: caravan_drift_events（行は機械の検出が作り、解決だけを log.md から入れる）
  *    - `addressed_source_path`: caravan_review_findings（同上。対処のリンクだけを log.md から入れる）
  *
@@ -96,6 +97,11 @@ const SOURCE_COLUMNS: readonly SourceColumn[] = [
   { table: 'caravan_instructions', column: 'source_path', definition: JUDGMENT_LOG_SOURCE_PATH_COLUMN },
   { table: 'caravan_instruction_sessions', column: 'source_path', definition: JUDGMENT_LOG_SOURCE_PATH_COLUMN },
   { table: 'caravan_doctrine_judgments', column: 'source_path', definition: JUDGMENT_LOG_SOURCE_PATH_COLUMN },
+  {
+    table: 'caravan_doctrine_point_resolutions',
+    column: 'source_path',
+    definition: JUDGMENT_LOG_SOURCE_PATH_COLUMN,
+  },
   {
     table: 'caravan_drift_events',
     column: 'resolution_source_path',

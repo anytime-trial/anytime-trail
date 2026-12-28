@@ -99,12 +99,15 @@ describe('ensureJudgmentLogSourceColumns: 他所が作るテーブル', () => {
       db.run(`CREATE TABLE caravan_instructions (id TEXT PRIMARY KEY) STRICT`);
       db.run(`CREATE TABLE caravan_instruction_sessions (session_id TEXT PRIMARY KEY) STRICT`);
       db.run(`CREATE TABLE caravan_doctrine_judgments (id INTEGER PRIMARY KEY) STRICT`);
+      // 059 で廃止した表。059 より前の DB に残るぶんを 044 が出所の列で消すので、列は足す
+      db.run(`CREATE TABLE caravan_doctrine_point_resolutions (id INTEGER PRIMARY KEY) STRICT`);
       ensureJudgmentLogSourceColumns(db);
       ensureJudgmentLogSourceColumns(db);
       for (const t of [
         'caravan_instructions',
         'caravan_instruction_sessions',
         'caravan_doctrine_judgments',
+        'caravan_doctrine_point_resolutions',
       ]) {
         expect(columns(db, t)).toEqual([t === 'caravan_instruction_sessions' ? 'session_id' : 'id', 'source_path']);
       }

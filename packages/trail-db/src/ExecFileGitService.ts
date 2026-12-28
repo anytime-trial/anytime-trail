@@ -113,34 +113,25 @@ const STATUS_TYPE_MAP: Record<string, string> = {
 function applyNameStatusLine(
   parts: string[],
   fileMap: FileStatMap,
-  requireExisting: boolean,
 ): void {
   const status = parts[0].charAt(0);
   const filePath = status === 'R' && parts[2] ? parts[2] : parts[1];
   if (!filePath) return;
   const changeType = STATUS_TYPE_MAP[status] ?? 'modified';
-  if (requireExisting) {
-    const existing = fileMap.get(filePath);
-    if (!existing) return;
-    existing.changeType = changeType;
-    return;
-  }
-  const existing = fileMap.get(filePath) ?? { added: 0, deleted: 0, changeType };
-  existing.changeType = changeType;
-  fileMap.set(filePath, existing);
+  const existing = fileMap.get(filePath);
+  if (existing) existing.changeType = changeType;
 }
 
 function applyNameStatusToMap(
   nameStatus: string,
   fileMap: FileStatMap,
-  requireExisting: boolean,
 ): void {
   for (const line of nameStatus.split('\n')) {
     const trimmed = line.trim();
     if (!trimmed) continue;
     const parts = trimmed.split('\t');
     if (parts.length < 2) continue;
-    applyNameStatusLine(parts, fileMap, requireExisting);
+    applyNameStatusLine(parts, fileMap);
   }
 }
 
@@ -362,7 +353,7 @@ export class ExecFileGitService implements IGitService {
         const nameStatus = execFileSync(resolveGitExecutable(), [
           'diff', '--name-status', `${hash}^..${hash}`,
         ], { ...execOpts, cwd: this.gitRoot });
-        applyNameStatusToMap(nameStatus, fileMap, true);
+        applyNameStatusToMap(nameStatus, fileMap);
       } catch {
         // Skip — change types remain as default 'modified'
       }
