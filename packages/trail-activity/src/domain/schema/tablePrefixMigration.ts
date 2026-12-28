@@ -38,7 +38,6 @@ export const ACTIVITY_TABLE_RENAMES: readonly TableRename[] = withPrefix('activi
   'current_function_analysis',
   'current_graphs',
   'daily_counts',
-  'emergency_log',
   'message_commits',
   'message_tool_calls',
   'messages',
@@ -58,7 +57,6 @@ export const ACTIVITY_TABLE_RENAMES: readonly TableRename[] = withPrefix('activi
   'session_costs',
   'sessions',
   'skill_models',
-  'user_feedback_entries',
 ]);
 
 /** caravan-book.db 所在の Flight Record 系（runner の _migrations 管理外のため、

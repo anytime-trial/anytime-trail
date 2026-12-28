@@ -50,8 +50,6 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "POST", kind: "exact", path: "/api/trail/token-budget" },
   { method: "POST", kind: "exact", path: "/api/trail/safe-points" },
   { method: "GET", kind: "exact", path: "/api/trail/safe-points" },
-  { method: "POST", kind: "exact", path: "/api/trail/emergency-log" },
-  { method: "GET", kind: "exact", path: "/api/trail/emergency-log" },
   { method: "GET", kind: "exact", path: "/api/trail/flight-reviews" },
   { method: "PATCH", kind: "pattern", path: "^\\/api\\/trail\\/flight-reviews\\/([^/]+)$" },
   // Flight Record: /open は :id パターンより先（後だと 'open' が指示 ID として食われる）
@@ -59,7 +57,6 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "GET", kind: "exact", path: "/api/trail/instructions/open" },
   { method: "GET", kind: "exact", path: "/api/trail/instructions" },
   { method: "GET", kind: "pattern", path: "^\\/api\\/trail\\/instructions\\/([^/]+)\\/sessions$" },
-  { method: "GET", kind: "exact", path: "/api/trail/user-feedback" },
   { method: "POST", kind: "exact", path: "/api/message-commits" },
   { method: "POST", kind: "exact", path: "/api/logs" },
   { method: "GET", kind: "exact", path: "/api/config/commit-categories" },

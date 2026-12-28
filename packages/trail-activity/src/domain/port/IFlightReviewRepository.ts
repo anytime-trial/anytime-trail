@@ -8,9 +8,6 @@ import type {
   RationaleAuditStatus,
   LessonCandidate,
   SelfAssessment,
-  UserFeedbackEntry,
-  UserFeedbackFilter,
-  UserFeedbackInput,
 } from '../model/flightReview';
 
 export interface IFlightReviewRepository {
@@ -36,11 +33,4 @@ export interface IFlightReviewRepository {
    * 監査しただけで self 自己評価が以後ブロックされる。対象行が無ければ false。
    */
   markRationaleAudit(sessionId: string, status: RationaleAuditStatus): boolean;
-}
-
-/** activity_user_feedback_entries の永続化ポート（Phase 6 S2）。実装は trail-db の TrailDatabase。 */
-export interface IUserFeedbackRepository {
-  /** 副作用: activity_user_feedback_entries へ内容キー冪等 INSERT（再送を吸収）。 */
-  recordUserFeedbackEntry(input: UserFeedbackInput): void;
-  listUserFeedbackEntries(filter?: UserFeedbackFilter): UserFeedbackEntry[];
 }

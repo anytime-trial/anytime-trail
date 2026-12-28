@@ -40,12 +40,9 @@ import {
   CREATE_CURRENT_FUNCTION_ANALYSIS,
   CREATE_CURRENT_GRAPHS,
   CREATE_DAILY_COUNTS,
-  CREATE_EMERGENCY_INDEXES,
-  CREATE_EMERGENCY_LOG,
+  CREATE_SAFE_POINT_INDEXES,
   CREATE_FILE_ANALYSIS_INDEXES,
   CREATE_INDEXES,
-  CREATE_USER_FEEDBACK_ENTRIES,
-  CREATE_USER_FEEDBACK_INDEXES,
   CREATE_MESSAGE_COMMITS,
   CREATE_MESSAGE_TOOL_CALLS,
   CREATE_MESSAGE_TOOL_CALLS_INDEXES,
@@ -89,13 +86,8 @@ import {
   type ConfidenceCouplingEdge,
   type CurrentCoverageRow,
   type DefectRiskEntry,
-  type EmergencyEvent,
-  type EmergencyEventInput,
   type FileAuthorCommitRow,
   type IC4ModelStore,
-  type UserFeedbackEntry,
-  type UserFeedbackFilter,
-  type UserFeedbackInput,
   type IKnowledgeBaseSnapshotter,
   type KbShrinkAlert,
   type KnowledgeBaseSnapshotEntry,
@@ -933,15 +925,13 @@ export class TrailDatabase {
    * KB スナップショットから activity.db 全体を復元する。
    *
    * メモリ上の古い DB が復元結果を上書きしないよう close → ファイル復元 → 再 init の
-   * 順で行い、復元後の DB に `rollback_executed`（kind:'kb_restore'）を記録して save する
-   * （復元前に記録すると whole-file 復元でアクティブ DB から監査記録が消えるため）。
+   * 順で行う。復元したことの記録は呼び出し側が残す。
    * 復元失敗時も DB は開き直す。同じファイルを開く別プロセス（daemon 等）は
    * 呼び出し側が事前に停止すること。
    * @throws snapshotter が無い（in-memory）/ 指定世代が存在しない場合
    */
   async restoreKnowledgeBaseSnapshot(
     generation: number,
-    actor: EmergencyEventInput['actor'] = 'human',
   ): Promise<{ restoredFrom: string; safetyCopy: string | null }> {
     const snapshotter = this.resolveKbSnapshotter();
     if (!snapshotter) {
@@ -955,15 +945,6 @@ export class TrailDatabase {
       // 復元の成否によらず DB を開き直す（close したまま放置しない）
       await this.init();
     }
-    this.recordEmergencyEvent({
-      occurredAt: new Date().toISOString(),
-      event: 'rollback_executed',
-      reason: `KB snapshot restore (generation ${generation})`,
-      actor,
-      sessionId: null,
-      detailJson: JSON.stringify({ kind: 'kb_restore', generation }),
-    });
-    this.save();
     return result;
   }
 
@@ -1013,7 +994,8 @@ export class TrailDatabase {
 
   /**
    * Shrink Audit: 書込後の総数が閾値（50% 以上減少かつ書込前 20 以上）を超えて
-   * 縮小していたら activity_emergency_log へ記録し、ハンドラへ通知する。
+   * 縮小していたらハンドラへ通知する。ログに残すのは受け手の役目で、ハンドラが無いときだけここで残す
+   * （daemon の logger は出力パネルにしか届かないため、両方で書いても保存されるログは増えない）。
    * delete 系（意図的全消去）では呼ばない — 常に誤警報になるため。
    */
   private auditKbShrink(alert: Omit<KbShrinkAlert, 'lossRate'>): void {
@@ -1022,15 +1004,13 @@ export class TrailDatabase {
     const lossRate = (before - after) / before;
     if (lossRate < KB_SHRINK_LOSS_RATE) return;
     const full: KbShrinkAlert = { ...alert, lossRate };
-    this.recordEmergencyEvent({
-      occurredAt: new Date().toISOString(),
-      event: 'anomaly_detected',
-      reason: `KB shrink detected: ${alert.table} (${alert.repoName}) ${before} -> ${after}`,
-      actor: 'agent',
-      sessionId: null,
-      detailJson: JSON.stringify({ kind: 'kb_shrink', ...full }),
-    });
-    this.onKbShrinkAlert?.(full);
+    if (this.onKbShrinkAlert) {
+      this.onKbShrinkAlert(full);
+      return;
+    }
+    this.logger.warn(
+      `[kb-audit] shrink detected: ${alert.table} (${alert.repoName}) ${before} -> ${after} (loss ${(lossRate * 100).toFixed(0)}%)`,
+    );
   }
 
   /**
@@ -1720,8 +1700,6 @@ export class TrailDatabase {
     this.backfillReleaseRepoIds(initDb);
     this.backfillReleaseIds(initDb);
     this.migrateReleaseChildrenReleaseId(initDb);
-    // Phase 5 S4: activity_emergency_log.event へ section_lock 系を追加（CHECK 変更 = 12-step 再構築）。
-    this.migrateEmergencyLogEventKinds(initDb);
     // 旧 Codex uuid 採番（codex-<seq>）の残骸を除去する。
     this.migrateCodexMessageUuidScheme(initDb);
   }
@@ -1789,52 +1767,6 @@ export class TrailDatabase {
     } catch (e) {
       this.logger.error(
         'migrateCodexMessageUuidScheme failed',
-        e instanceof Error ? e : new Error(String(e)),
-      );
-      throw e;
-    }
-  }
-
-  /**
-   * activity_emergency_log の event CHECK に section_lock_denied / section_lock_tamper を含まない
-   * 既存 DB を新スキーマへ 12-step 再構築する（列は同一・行を id ごと保持）。冪等。
-   */
-  private migrateEmergencyLogEventKinds(db: Database): void {
-    const row = db.exec(
-      `SELECT sql FROM sqlite_master WHERE type='table' AND name='activity_emergency_log'`,
-    )[0]?.values?.[0]?.[0];
-    const currentSql = asText(row ?? '');
-    if (currentSql === '' || currentSql.includes('section_lock_denied')) return;
-    try {
-      db.run('BEGIN');
-      try {
-        db.run('DROP TABLE IF EXISTS emergency_log__new');
-        db.run(
-          CREATE_EMERGENCY_LOG.replace(
-            'CREATE TABLE IF NOT EXISTS activity_emergency_log',
-            'CREATE TABLE emergency_log__new',
-          ),
-        );
-        db.run(
-          `INSERT INTO emergency_log__new (id, occurred_at, event, reason, actor, session_id, detail_json)
-           SELECT id, occurred_at, event, reason, actor, session_id, detail_json FROM activity_emergency_log`,
-        );
-        db.run('DROP TABLE activity_emergency_log');
-        db.run('ALTER TABLE emergency_log__new RENAME TO activity_emergency_log');
-        db.run('COMMIT');
-      } catch (e) {
-        db.run('ROLLBACK');
-        throw e;
-      }
-      // テーブル DROP でインデックスも消えるため再作成（IF NOT EXISTS で冪等）。
-      for (const idx of CREATE_EMERGENCY_INDEXES) {
-        db.run(idx);
-      }
-      this.save();
-      this.logger.info('[TrailDatabase] migrated activity_emergency_log event kinds (Phase 5 S4)');
-    } catch (e) {
-      this.logger.error(
-        'migrateEmergencyLogEventKinds failed',
         e instanceof Error ? e : new Error(String(e)),
       );
       throw e;
@@ -3371,23 +3303,17 @@ export class TrailDatabase {
     this.migrateDropDerivedRepoName(db);
   }
 
-  /** Emergency Protocol / Flight Review / User Feedback / ドクトリン判断 / 境界ドリフトの作成。 */
+  /** セーフポイントと境界ドリフトの作成。 */
   private createOperationsTables(db: Database): void {
     // Phase 5 S1 (Emergency Protocol)。新規テーブルのみ。
     db.run(CREATE_SAFE_POINTS);
-    db.run(CREATE_EMERGENCY_LOG);
-    for (const idx of CREATE_EMERGENCY_INDEXES) {
+    for (const idx of CREATE_SAFE_POINT_INDEXES) {
       db.run(idx);
     }
     // Flight Review / Flight Record（caravan_flight_reviews / instructions / caravan_instruction_sessions）は
     // caravan-book.db へ移設した（2026-08-07・FlightRecordDatabase が所有）。activity.db 側では
     // 作成しない。既存 DB の残存テーブルは FlightRecordDatabase.migrateFromTrailDb が
     // コピー検証後に DROP する。
-    // Phase 6 S2 (Debrief / User Feedback)。新規テーブルのみ。
-    db.run(CREATE_USER_FEEDBACK_ENTRIES);
-    for (const idx of CREATE_USER_FEEDBACK_INDEXES) {
-      db.run(idx);
-    }
     // ドクトリン接地判断 (caravan_doctrine_judgments) は caravan-book.db へ移設した（2026-08-07）。
     // activity.db 側では作成しない。残存テーブルは mcp-trail の遅延移行が回収する。
     // Architectural Drift Detection (管制塔 §2.3)。新規テーブルのみ。
@@ -7958,7 +7884,7 @@ export class TrailDatabase {
   }
 
   // ---------------------------------------------------------------------------
-  //  Phase 5 S1: Emergency Protocol (activity_safe_points / activity_emergency_log)
+  //  Phase 5 S1: Emergency Protocol (activity_safe_points)
   // ---------------------------------------------------------------------------
 
   /** セーフポイント保持上限。超過分は record 時に古い順で削除する（肥大化防止）。 */
@@ -7968,7 +7894,7 @@ export class TrailDatabase {
    * 副作用: activity_safe_points へ INSERT（+ 保持上限超過分の DELETE）。永続化は呼び出し側の save() 契約に従う。
    * 全列一致の既存行があれば挿入しない（内容キーで冪等）。Stop フックの記録は spool drain の
    * at-least-once 再送（POST 成功をクライアントのタイムアウトが失敗扱いにし再送し得る）を
-   * 経由するため、再送をここで吸収する（recordEmergencyEvent と同方針）。
+   * 経由するため、再送をここで吸収する。
    */
   recordSafePoint(input: SafePointInput): void {
     const db = this.ensureDb();
@@ -8152,112 +8078,6 @@ export class TrailDatabase {
       nodeCount: row[9] as number,
       severity: row[10] as number,
       breakdown: JSON.parse(row[11] as string) as BoundaryDriftBreakdownEntry[],
-    }));
-  }
-
-  /**
-   * 副作用: activity_emergency_log へ INSERT。永続化は呼び出し側の save() 契約に従う。
-   * 全列一致の既存行があれば挿入しない（内容キーで冪等）。emergency spool の drain は
-   * at-least-once（POST 成功をクライアントのタイムアウトが失敗扱いにし再送し得る）のため、
-   * 再送をここで吸収する（cross-review 指摘の是正）。
-   */
-  recordEmergencyEvent(input: EmergencyEventInput): void {
-    const db = this.ensureDb();
-    const stmt = db.prepare(
-      `INSERT INTO activity_emergency_log (occurred_at, event, reason, actor, session_id, detail_json)
-       SELECT ?, ?, ?, ?, ?, ?
-       WHERE NOT EXISTS (
-         SELECT 1 FROM activity_emergency_log
-         WHERE occurred_at = ? AND event = ? AND reason = ? AND actor = ?
-           AND session_id IS ? AND detail_json IS ?
-       )`,
-    );
-    const values = [
-      input.occurredAt,
-      input.event,
-      input.reason,
-      input.actor,
-      input.sessionId,
-      input.detailJson,
-    ];
-    try {
-      stmt.run([...values, ...values]);
-    } finally {
-      stmt.free();
-    }
-  }
-
-  /** occurred_at 降順。 */
-  listEmergencyEvents(limit = 100): EmergencyEvent[] {
-    const db = this.ensureDb();
-    const res = db.exec(
-      `SELECT id, occurred_at, event, reason, actor, session_id, detail_json
-       FROM activity_emergency_log ORDER BY occurred_at DESC, id DESC LIMIT ?`,
-      [limit],
-    );
-    if (!res[0]) return [];
-    return res[0].values.map((row) => ({
-      id: row[0] as number,
-      occurredAt: row[1] as string,
-      event: row[2] as EmergencyEvent['event'],
-      reason: row[3] as string,
-      actor: row[4] as EmergencyEvent['actor'],
-      sessionId: (row[5] as string | null) ?? null,
-      detailJson: row[6] as string,
-    }));
-  }
-
-  // ---------------------------------------------------------------------------
-  //  Phase 6 S2: User Feedback (activity_user_feedback_entries)
-  //  ※ Flight Review / Flight Record 系は FlightRecordDatabase（caravan-book.db）へ移設（2026-08-07）
-  // ---------------------------------------------------------------------------
-
-  /**
-   * 副作用: activity_user_feedback_entries へ INSERT。永続化は呼び出し側の save() 契約に従う。
-   * 全列一致の既存行があれば挿入しない（内容キーで冪等。UserPromptSubmit フックの再送を吸収）。
-   */
-  recordUserFeedbackEntry(input: UserFeedbackInput): void {
-    const db = this.ensureDb();
-    const stmt = db.prepare(
-      `INSERT INTO activity_user_feedback_entries (session_id, occurred_at, prompt_excerpt, matched_pattern, created_at)
-       SELECT ?, ?, ?, ?, ?
-       WHERE NOT EXISTS (
-         SELECT 1 FROM activity_user_feedback_entries
-         WHERE session_id = ? AND occurred_at = ? AND prompt_excerpt = ? AND matched_pattern = ?
-       )`,
-    );
-    const values = [input.sessionId, input.occurredAt, input.promptExcerpt, input.matchedPattern];
-    try {
-      stmt.run([...values, new Date().toISOString(), ...values]);
-    } finally {
-      stmt.free();
-    }
-  }
-
-  /** occurred_at 降順。filter 未指定は直近 100 件。 */
-  listUserFeedbackEntries(filter: UserFeedbackFilter = {}): UserFeedbackEntry[] {
-    const db = this.ensureDb();
-    const conditions: string[] = [];
-    const params: (string | number)[] = [];
-    if (filter.sessionId !== undefined) {
-      conditions.push('session_id = ?');
-      params.push(filter.sessionId);
-    }
-    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-    params.push(filter.limit ?? 100);
-    const res = db.exec(
-      `SELECT id, session_id, occurred_at, prompt_excerpt, matched_pattern, created_at
-       FROM activity_user_feedback_entries ${where} ORDER BY occurred_at DESC, id DESC LIMIT ?`,
-      params,
-    );
-    if (!res[0]) return [];
-    return res[0].values.map((row) => ({
-      id: row[0] as number,
-      sessionId: row[1] as string,
-      occurredAt: row[2] as string,
-      promptExcerpt: row[3] as string,
-      matchedPattern: row[4] as string,
-      createdAt: row[5] as string,
     }));
   }
 

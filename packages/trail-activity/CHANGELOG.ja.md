@@ -9,6 +9,7 @@
 ### 削除
 
 - 受入台帳の型（`AcceptanceRecord` など）、`IAcceptanceRepository`、`caravan_acceptance_records` の DDL を削除しました。`activity.db` に旧テーブル `acceptance_records` が残っていれば、DB の初期化時に消します。
+- 緊急イベントの型（`EmergencyEvent` など）、`IEmergencyRepository` の `recordEmergencyEvent`・`listEmergencyEvents`、修正指示の型（`UserFeedbackEntry` など）、`IUserFeedbackRepository`、2 つのテーブルの DDL を削除しました。`CREATE_EMERGENCY_INDEXES` は `CREATE_SAFE_POINT_INDEXES` に改名しました。`activity_emergency_log` と `activity_user_feedback_entries` は、DB の初期化時に消します。
 
 ## [2.4.2] - 2026-12-27
 

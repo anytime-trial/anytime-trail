@@ -1,7 +1,7 @@
 import { interpretEntry } from '../interpretEntry';
 import type { JudgmentLogChild, JudgmentLogLabel } from '../types';
 
-// 構造を持つラベル（承認・レビュー対処・緊急操作・振り返り訂正）の解釈（spec §2.2・§2.3）
+// 構造を持つラベル（承認・レビュー対処・振り返り訂正）の解釈（spec §2.2・§2.3）
 
 function child(key: string, value: string, lineNo = 10): JudgmentLogChild {
   return { key, value, lineNo };
@@ -368,21 +368,11 @@ describe('interpretEntry: レビュー対処', () => {
 });
 
 describe('interpretEntry: 緊急操作', () => {
-  it.each([
-    ['rollback_executed 2026-12-21 12:30。理由: 壊れた', '2026-12-21T12:30:00.000Z'],
-    ['kill_switch_on 2026-12-21T12:30:05Z。理由: 暴走', '2026-12-21T12:30:05.000Z'],
-    ['kill_switch_off 2026-12-21T12:30:05.123Z。理由: 復旧', '2026-12-21T12:30:05.123Z'],
-  ])('%s', (body, at) => {
+  it.each(['rollback_executed 2026-12-21 12:30。理由: 壊れた', '復旧ブランチへ切り替えた'])('書式を問わず記録として読む: %s', (body) => {
     const r = run('緊急操作', body);
-    expect(r.detail).toMatchObject({ kind: 'emergency', occurredAt: at });
+    expect(r.detail).toEqual({ kind: 'note', label: '緊急操作', review: null });
+    expect(r.warnings).toEqual([]);
   });
-
-  it.each(['explode 2026-12-21 12:30。理由: x', 'rollback_executed 昨日。理由: x', 'rollback_executed 2026-12-21 12:30'])(
-    '書式外は invalid: %s',
-    (body) => {
-      expect(run('緊急操作', body).detail.kind).toBe('invalid');
-    },
-  );
 });
 
 describe('interpretEntry: 振り返り訂正', () => {

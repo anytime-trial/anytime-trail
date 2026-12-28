@@ -658,7 +658,6 @@ export const en: TrailI18n = {
   'flightRecord.detail.unresolved': 'Unresolved items',
   'flightRecord.detail.nextConcerns': 'Next concerns',
   'flightRecord.detail.lessonCandidates': 'Lesson candidates',
-  'flightRecord.detail.userFeedback': 'User feedback',
   'flightRecord.detail.none': 'None recorded',
   'flightRecord.correction.title': 'Human correction',
   'flightRecord.correction.tags': 'Tags',

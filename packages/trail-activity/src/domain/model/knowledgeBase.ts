@@ -26,7 +26,7 @@ export interface KnowledgeBaseSnapshotEntry {
   compressedSize: number;
 }
 
-/** Shrink Audit の警告ペイロード（onKbShrinkAlert コールバック / activity_emergency_log detail_json） */
+/** Shrink Audit の警告ペイロード（onKbShrinkAlert コールバック） */
 export interface KbShrinkAlert {
   table: 'activity_current_graphs' | 'activity_current_code_graphs' | 'activity_current_code_graph_communities';
   repoName: string;

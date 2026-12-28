@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 削除
+
+- `activity.db` の、使わなくなったテーブルを削除しました。対象は、DORA 指標の月次集計（`activity_dora_metrics`）、ソース横断の相関（`activity_cross_source_correlations`）、古い受入台帳（`acceptance_records`）、緊急操作の監査ログ（`activity_emergency_log`）、修正指示の記録（`activity_user_feedback_entries`）です。**この版で最初に Supabase へ同期したときに、残っている行ごと消えます。元に戻せません。** Anytime Trail を更新していなくても消えます。残したい場合は、更新の前に VS Code を終了し、`activity.db` を複製してください。
+
 ## [0.4.1] - 2026-12-27
 
 ### 修正

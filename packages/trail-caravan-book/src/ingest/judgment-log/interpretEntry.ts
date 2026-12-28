@@ -11,14 +11,12 @@ import {
 import { parseFindingBody, parseNoteReviewReference } from './reviewFindings';
 import {
   APPROVAL_MATERIAL_KEYS,
-  EMERGENCY_EVENT_KINDS,
   type AgentJudgment,
   type ApprovalCitation,
   type ApprovalDecision,
   type ApprovalDetail,
   type DelegationDefect,
   type DoctrineVersion,
-  type EmergencyEventKind,
   type GateSeverity,
   type JudgmentCoverage,
   type JudgmentLogChild,
@@ -87,13 +85,12 @@ export function interpretEntry(entry: JudgmentLogRawEntry): InterpretedEntry {
     case '指摘':
       return interpretFinding(entry);
     case 'drift 解決':
+    case '緊急操作':
       return ok({ kind: 'note', label: entry.label, review: null });
     case '承認':
       return interpretApproval(entry);
     case 'レビュー対処':
       return interpretReviewAddress(entry);
-    case '緊急操作':
-      return interpretEmergency(entry);
     case '振り返り訂正':
       return interpretFlightReviewCorrection(entry);
     default: {
@@ -381,10 +378,9 @@ function splitList(value: string): string[] {
     .filter((s) => s !== '');
 }
 
-// ── レビュー対処・緊急操作・振り返り訂正 ─────────────────────
+// ── レビュー対処・振り返り訂正 ─────────────────────
 
 const REVIEW_ADDRESS_BODY = /^#(\S+) → ([0-9a-fA-F]{7,40})$/;
-const EMERGENCY_BODY = /^(\S+) (\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d{3})?)?Z?)。理由: (.+)$/;
 const FLIGHT_REVIEW_BODY = /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}) 結果=(success|partial|failed)$/;
 
 const FLIGHT_OUTCOMES = { success: 'achieved', partial: 'partial', failed: 'unachieved' } as const;
@@ -414,16 +410,6 @@ function interpretReviewAddress(entry: JudgmentLogRawEntry): InterpretedEntry {
   const m = REVIEW_ADDRESS_BODY.exec(entry.body);
   if (!m) return invalid(entry, 'レビュー対処の本文は「#<finding ID> → <コミット SHA>」です');
   return ok({ kind: 'review_address', findingId: m[1], commitSha: m[2].toLowerCase() });
-}
-
-function interpretEmergency(entry: JudgmentLogRawEntry): InterpretedEntry {
-  const m = EMERGENCY_BODY.exec(entry.body);
-  const event = m ? EMERGENCY_EVENT_KINDS.find((k): k is EmergencyEventKind => k === m[1]) : undefined;
-  const occurredAt = m ? toUtcIso(m[2]) : null;
-  if (!m || event === undefined || occurredAt === null) {
-    return invalid(entry, `緊急操作の本文は「<イベント（${EMERGENCY_EVENT_KINDS.join(' / ')}）> <UTC 時刻>。理由: <理由>」です`);
-  }
-  return ok({ kind: 'emergency', event, occurredAt, reason: m[3].trim() });
 }
 
 function interpretFlightReviewCorrection(entry: JudgmentLogRawEntry): InterpretedEntry {

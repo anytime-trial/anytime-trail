@@ -546,23 +546,8 @@ export const CREATE_SAFE_POINTS = `CREATE TABLE IF NOT EXISTS activity_safe_poin
   session_id TEXT
 ) STRICT`;
 
-// Phase 5 S1: Kill Switch / Rollback / 異常検知の監査ログ。
-// anomaly_detected は S2（自動検知）で書き込みが始まる（値域は先行定義しておく）。
-export const CREATE_EMERGENCY_LOG = `CREATE TABLE IF NOT EXISTS activity_emergency_log (
-  id INTEGER PRIMARY KEY,
-  occurred_at TEXT NOT NULL CHECK (occurred_at GLOB ${TS_GLOB_MS} OR occurred_at GLOB ${TS_GLOB_NO_MS}),
-  event TEXT NOT NULL
-    CHECK (event IN ('kill_switch_on', 'kill_switch_off', 'rollback_executed', 'anomaly_detected',
-                     'section_lock_denied', 'section_lock_tamper')),
-  reason TEXT NOT NULL DEFAULT '',
-  actor TEXT NOT NULL DEFAULT 'human' CHECK (actor IN ('human', 'claude', 'agent')),
-  session_id TEXT,
-  detail_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(detail_json))
-) STRICT`;
-
-export const CREATE_EMERGENCY_INDEXES = [
+export const CREATE_SAFE_POINT_INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_safe_points_created_at ON activity_safe_points(created_at)`,
-  `CREATE INDEX IF NOT EXISTS idx_emergency_log_occurred_at ON activity_emergency_log(occurred_at)`,
 ];
 
 /**
@@ -616,24 +601,6 @@ export const CREATE_FLIGHT_REVIEWS = `CREATE TABLE IF NOT EXISTS caravan_flight_
 
 export const CREATE_FLIGHT_REVIEW_INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_flight_reviews_ended_at ON caravan_flight_reviews(ended_at)`,
-];
-
-// Phase 6 S2 (User Feedback Logging): ユーザーの事後修正指示の記録。
-// 記録用の UserPromptSubmit フックは 2026-12-22 に廃止した。以後は行が増えず、既存行の閲覧だけを行う。
-// session_id へ FK を張らない: フック記録が sessions 取込より先に届くため。
-// 再送（at-least-once）は内容キー冪等 INSERT で吸収する（activity_emergency_log と同型）。
-export const CREATE_USER_FEEDBACK_ENTRIES = `CREATE TABLE IF NOT EXISTS activity_user_feedback_entries (
-  id INTEGER PRIMARY KEY,
-  session_id TEXT NOT NULL,
-  occurred_at TEXT NOT NULL CHECK (occurred_at GLOB ${TS_GLOB_MS} OR occurred_at GLOB ${TS_GLOB_NO_MS}),
-  prompt_excerpt TEXT NOT NULL,
-  matched_pattern TEXT NOT NULL,
-  created_at TEXT NOT NULL CHECK (created_at GLOB ${TS_GLOB_MS} OR created_at GLOB ${TS_GLOB_NO_MS})
-) STRICT`;
-
-export const CREATE_USER_FEEDBACK_INDEXES = [
-  `CREATE INDEX IF NOT EXISTS idx_user_feedback_entries_session_id ON activity_user_feedback_entries(session_id)`,
-  `CREATE INDEX IF NOT EXISTS idx_user_feedback_entries_occurred_at ON activity_user_feedback_entries(occurred_at)`,
 ];
 
 // ドクトリン接地判断の並走記録 (D1)。中間承認の直前のエージェント判断と人の判断を
@@ -866,7 +833,7 @@ export const CREATE_BOUNDARY_DRIFT_INDEXES = [
 // 自動判定する方式は「進めて」で始まる新規指示と継続を原理的に区別できないため採らない。
 //
 // sessions への FK を張らない: log.md の取り込みはセッション取込（import ラグ数十分）より先行し得る
-// （caravan_flight_reviews / activity_user_feedback_entries と同方針）。表示側は欠損に耐える。
+// （caravan_flight_reviews と同方針）。表示側は欠損に耐える。
 export const CREATE_INSTRUCTIONS = `CREATE TABLE IF NOT EXISTS caravan_instructions (
   id TEXT PRIMARY KEY,
   workspace_path TEXT NOT NULL DEFAULT '',

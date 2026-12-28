@@ -58,16 +58,6 @@ export interface FlightReviewDto {
   readonly updatedAt: string;
 }
 
-/** GET /api/trail/user-feedback の 1 行。 */
-export interface UserFeedbackDto {
-  readonly id: number;
-  readonly sessionId: string;
-  readonly occurredAt: string;
-  readonly promptExcerpt: string;
-  readonly matchedPattern: string;
-  readonly createdAt: string;
-}
-
 export interface FlightReviewFilterState {
   readonly outcome?: FlightReviewOutcome;
   readonly since?: string;
@@ -93,8 +83,6 @@ export interface FlightReviewViewState {
    * 現在の一覧ページに載っているとは限らないため。
    */
   readonly selectedReview: FlightReviewDto | null;
-  /** 選択セッションの activity_user_feedback_entries（S2 データ。未取得・0 件は空配列）。 */
-  readonly selectedFeedback: readonly UserFeedbackDto[];
   /** 選択セッションのコミットに紐付く Rationale ノード（S4。未取得・0 件は空配列）。 */
   readonly selectedRationale: readonly RationaleNodeDto[];
   readonly saving: boolean;
@@ -115,7 +103,7 @@ export interface FlightReviewStore {
   /** 即時に一覧を取り直す（フィルタ変更・保存直後の反映用）。 */
   refresh(): Promise<void>;
   setFilter(filter: FlightReviewFilterState): void;
-  /** 行選択。選択時に当該セッションの user feedback も取得する。null で解除。 */
+  /** 行選択。選択時に当該セッションの詳細も取得する。null で解除。 */
   select(sessionId: string | null): Promise<void>;
   setEditing(editing: boolean): void;
   /** Rationale 監査ステータスの保存。outcome_source は変えない（サーバー側で分離適用）。 */
@@ -147,7 +135,6 @@ export function createFlightReviewStore(
     filter: {},
     selectedSessionId: null,
     selectedReview: null,
-    selectedFeedback: [],
     selectedRationale: [],
     saving: false,
     editing: false,
@@ -225,18 +212,6 @@ export function createFlightReviewStore(
     }
   }
 
-  async function fetchFeedback(sessionId: string): Promise<readonly UserFeedbackDto[]> {
-    try {
-      const res = await request(`/api/trail/user-feedback?sessionId=${encodeURIComponent(sessionId)}`);
-      if (!res.ok) return [];
-      const json = (await res.json()) as { userFeedback?: UserFeedbackDto[] };
-      return json.userFeedback ?? [];
-    } catch (err) {
-      console.warn(`[flightReview] failed to list user feedback for ${sessionId}: ${errorMessage(err)}`);
-      return [];
-    }
-  }
-
   async function fetchRationale(sessionId: string): Promise<readonly RationaleNodeDto[]> {
     try {
       const res = await request(`/api/caravan/rationale?sessionId=${encodeURIComponent(sessionId)}`);
@@ -268,18 +243,17 @@ export function createFlightReviewStore(
     },
     async select(sessionId) {
       if (sessionId === null) {
-        setState({ selectedSessionId: null, selectedReview: null, selectedFeedback: [], selectedRationale: [], editing: false });
+        setState({ selectedSessionId: null, selectedReview: null, selectedRationale: [], editing: false });
         return;
       }
       // 行切替は編集の離脱（editing ラッチを解消しポーリングを再開する）
-      setState({ selectedSessionId: sessionId, selectedReview: null, selectedFeedback: [], selectedRationale: [], editing: false });
-      const [review, feedback, rationale] = await Promise.all([
+      setState({ selectedSessionId: sessionId, selectedReview: null, selectedRationale: [], editing: false });
+      const [review, rationale] = await Promise.all([
         fetchReview(sessionId),
-        fetchFeedback(sessionId),
         fetchRationale(sessionId),
       ]);
       if (disposed || state.selectedSessionId !== sessionId) return;
-      setState({ selectedReview: review, selectedFeedback: feedback, selectedRationale: rationale });
+      setState({ selectedReview: review, selectedRationale: rationale });
     },
     setEditing(editing) {
       setState({ editing });

@@ -7,7 +7,7 @@
  *     同じ情報の書き込み口を 2 つにしないため（log.md だけを正とする）。
  *   - 監査 select の値はローカル状態（formAuditStatus）で保持し、update() の
  *     再描画で入力が消えない（ポーリングと編集の競合の pre-mortem 手当て）。
- *   - S2 項目（未解決・学習候補・user feedback）が空でも空状態表示で成立する（FR-18）。
+ *   - S2 項目（未解決・学習候補）が空でも空状態表示で成立する（FR-18）。
  *   - 監査の保存の成否は視覚フィードバックで返す（成功 / サーバーの理由付き失敗）。
  */
 import { createSelect } from '@anytime-trial/ui-core';
@@ -18,7 +18,6 @@ import type {
   FlightReviewSaveResult,
   RationaleAuditStatusDto,
   RationaleNodeDto,
-  UserFeedbackDto,
 } from '../data/flightReviewStore';
 import type { TrailThemeTokens } from '../theme/designTokens';
 
@@ -26,7 +25,6 @@ export interface RetrospectiveViewProps {
   readonly tokens: TrailThemeTokens;
   readonly t: (key: string) => string;
   readonly review: FlightReviewDto;
-  readonly feedback: readonly UserFeedbackDto[];
   /** コミット紐付き Rationale ノード（S4。memory.db 不在・0 件は空配列）。 */
   readonly rationale: readonly RationaleNodeDto[];
   readonly saving: boolean;
@@ -218,7 +216,7 @@ export function mountRetrospectiveView(
 
   function render(): void {
     if (destroyed) return;
-    const { t, review, feedback } = props;
+    const { t, review } = props;
     const unresolved = parseJsonArray<string>(review.unresolvedItems, 'unresolvedItems');
     const concerns = parseJsonArray<string>(review.nextConcerns, 'nextConcerns');
     const lessons = parseJsonArray<LessonCandidateDto>(review.lessonCandidates, 'lessonCandidates');
@@ -249,10 +247,6 @@ export function mountRetrospectiveView(
       ${renderListSection(
         t('flightRecord.detail.lessonCandidates'),
         lessons.map((l) => `[${l.kind}] ${l.summary}`),
-      )}
-      ${renderListSection(
-        t('flightRecord.detail.userFeedback'),
-        feedback.map((f) => `${formatDateTime(f.occurredAt)} — ${f.promptExcerpt}`),
       )}
       ${renderRationaleSection()}
       ${renderCorrectionSection()}

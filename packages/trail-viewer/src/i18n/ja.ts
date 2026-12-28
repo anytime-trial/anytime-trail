@@ -657,7 +657,6 @@ export const ja: TrailI18n = {
   'flightRecord.detail.unresolved': '未解決事項',
   'flightRecord.detail.nextConcerns': '次回の懸念',
   'flightRecord.detail.lessonCandidates': '学習候補',
-  'flightRecord.detail.userFeedback': 'ユーザーフィードバック',
   'flightRecord.detail.none': '記録なし',
   'flightRecord.correction.title': '人の訂正',
   'flightRecord.correction.tags': 'タグ',

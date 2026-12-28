@@ -23,6 +23,8 @@ export interface DaemonConnection {
  */
 export function createDaemonConnection(options: {
   readonly minLevel: LogLevel;
+  /** 接続先が決まった直後に呼ぶ。ここで書いたログは daemon へ送られる。 */
+  readonly onConnected?: () => void;
 }): DaemonConnection {
   const sink = new DaemonSinkLogger({ baseUrl: undefined, component: 'TrailLogger', minLevel: options.minLevel });
   TrailLogger.addSink(sink);
@@ -35,6 +37,7 @@ export function createDaemonConnection(options: {
     connect(url) {
       TrailPanel.setDaemonUrl(url);
       sink.setBaseUrl(url);
+      options.onConnected?.();
     },
     disconnect,
     handleLifecycle(event) {

@@ -32,6 +32,10 @@
 - 同梱スキル `anytime-dev-retro`: ドリフトの集計と、それを使った提案の条件を削除しました。
 - 受入台帳と、その API（`/api/trail/acceptance`、`/api/trail/acceptance/miss-rate`）を削除しました。**記録（`caravan-book.db` の `caravan_acceptance_records` と、古い版が `activity.db` に残した `acceptance_records`）は、この版で最初にデータベースを開いたときに消えます。元に戻せません。** 残したい場合は、更新の前に VS Code を終了し、`caravan-book.db` と `activity.db` を複製してください。MCP の `get_acceptance_review` は、この記録を使わないので残ります。
 - `caravan-book.db` に古い名前のまま残っていた、指示の記録のテーブル（`instructions`、`instruction_sessions`）を削除しました。**この版で最初にデータベースを開いたときに、残っている行ごと消えます。元に戻せません。** 残したい場合は、更新の前に VS Code を終了し、`caravan-book.db` を複製してください。新しい名前のテーブル（`caravan_instructions`、`caravan_instruction_sessions`）が無いデータベース、古いテーブルに行があるのに新しいテーブルが空のデータベース、ほかのテーブルが古いテーブルを参照しているデータベースでは、どちらも消しません。
+- `activity.db` の緊急操作の監査ログ（`activity_emergency_log`）と修正指示の記録（`activity_user_feedback_entries`）を、API（`/api/trail/emergency-log`、`/api/trail/user-feedback`）ごと削除しました。**この版で最初にデータベースを開いたときに、残っている行ごと消えます。元に戻せません。** 残したい場合は、更新の前に VS Code を終了し、`activity.db` を複製してください。監査ログは表示する画面が無く、修正指示は記録するフックを先に廃止していました。
+  - フライトレコードの振り返りに「ユーザーフィードバック」の欄が出なくなります。過去のセッションも同じです。
+  - セーフポイントへのロールバック、知識ベースの復元、グラフの急な縮小は、警告ログに残します。縮小の通知はこれまでどおり出ます。
+  - `log.md` の `緊急操作` は、判断の記録としてだけ取り込みます。
 - GitHub のプルリクエストのレビューの取り込み（`lep.json` の `sources.github`）、解析処理 `ReviewFindingCaravanAnalyzer`、設定 `memory.workspaceScope` を削除しました。`lep.json` に残っていても、警告を出して無視します（`sources.github` が無効なら警告しません）。
 - コマンド `purge-foreign-workspace` を削除しました。
 - これまでに取り込んだレビューと指摘をすべて削除しました。**この版で最初にデータベースを開いたときに消えます。元に戻せません。** `log.md` にある指摘は取り込み直します。それ以外が必要なら、先に `caravan-book.db` を退避してください。
