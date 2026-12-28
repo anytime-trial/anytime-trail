@@ -113,11 +113,19 @@ export const EXPECTED_MIGRATION_COUNTS: readonly [number, number] = [
 ];
 
 /**
- * 全文索引を最後まで消した版（058）。これが当たった DB には全文索引の対象の表が無いので、
- * FTS5 の無い環境で後回しになっていた移行は、当てずに適用済みとして記帳する
- * （当てると、消えた caravan_entities を読んで失敗する）。
+ * 全文索引の対象の表を最後まで消した版（058）。これが当たった DB では、FTS5 の無い環境で後回しになっていた
+ * 移行を当てない（索引を作り直す版は、消えた caravan_entities を読んで失敗する）。代わりに、残っている
+ * 全文索引を消してから適用済みとして記帳する。FTS5 の無い SQLite は FTS5 の仮想表を DROP できないので、
+ * FTS5 のある環境で開かれるまで記帳しない。
  */
 const FTS_RETIRED_AT_VERSION = 58;
+
+/** FTS5 が要る移行が作ったことのある全文索引。058 の時点で、どれも読む機能が無い */
+const DROP_RETIRED_FTS_TABLES = `
+DROP TABLE IF EXISTS caravan_entities_fts;
+DROP TABLE IF EXISTS caravan_episodes_fts;
+DROP TABLE IF EXISTS caravan_drift_events_fts;
+`;
 
 let cachedFts5: WeakMap<CaravanDbConnection, boolean> | null = null;
 
@@ -158,10 +166,6 @@ export function runMigrations(
 
   for (const migration of MIGRATIONS) {
     if (applied.has(migration.version) || !include(migration.version)) continue;
-    if (migration.requiresFts5 && applied.has(FTS_RETIRED_AT_VERSION)) {
-      recordApplied(conn, applied, migration.version);
-      continue;
-    }
     if (migration.requiresFts5 && !hasFts5(conn)) {
       const ts = new Date().toISOString();
       const migrationLabel = migration.file ?? `v${migration.version}`;
@@ -169,6 +173,11 @@ export function runMigrations(
       console.log(
         `[${ts}] [WARN] trail-caravan-book: migration ${migrationLabel} skipped (SQLite build lacks FTS5)`,
       );
+      continue;
+    }
+    if (migration.requiresFts5 && applied.has(FTS_RETIRED_AT_VERSION)) {
+      conn.execMany(DROP_RETIRED_FTS_TABLES);
+      recordApplied(conn, applied, migration.version);
       continue;
     }
     if (migration.apply) {

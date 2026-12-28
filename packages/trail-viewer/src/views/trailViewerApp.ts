@@ -304,7 +304,6 @@ export function mountTrailViewerApp(
       },
       sendCommand: c4.sendCommand,
       wsConnected: c4.connected,
-      serverUrl: props.serverUrl,
       commitCategories,
       commitCategoryLabels,
       toolCategories,

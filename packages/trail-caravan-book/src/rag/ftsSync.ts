@@ -1,4 +1,3 @@
-import type { CaravanDbConnection } from '../db/connection/types';
 import { splitIdentifierSubtokens } from './identifierTokens';
 
 export function aliasesJsonToText(aliasesJson: string | null | undefined): string {

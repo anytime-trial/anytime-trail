@@ -21,7 +21,7 @@ export interface ScopeResult {
 }
 
 /**
- * trail-caravan-book の 3 pipeline scope の実行 API。
+ * trail-caravan-book の 2 pipeline scope の実行 API。
  *
  * - `runBugHistory`:   bug history incremental
  * - `runJudgmentLog`:  判断ログ（log.md）の取り込み（指摘をバグ修正と結び付けるので bug history の後）

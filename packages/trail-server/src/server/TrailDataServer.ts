@@ -51,7 +51,6 @@ import {
   type SessionRow,
   type TrailDatabase,
   MetricsThresholdsLoader,
-  resolveBundledNativeBinding,
 } from '@anytime-markdown/trail-db';
 import { type WebSocket,WebSocketServer } from 'ws';
 

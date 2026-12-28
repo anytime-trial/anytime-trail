@@ -1,5 +1,7 @@
 import type { CaravanDbConnection } from '../connection/types';
+import { columnExists } from '../columnExists';
 import { tableExists } from '../tableExists';
+import { isUtc } from './utcCheck';
 
 /**
  * 058: 知識グラフ（ノードと辺）を廃止する（spec 31.trail/04 冒頭の注記）。
@@ -25,10 +27,10 @@ export function applyDestructiveDropKnowledgeGraph(conn: CaravanDbConnection): v
   conn.execMany('BEGIN IMMEDIATE');
   let ftsKept = false;
   try {
-    if (hasColumn(conn, 'caravan_bug_fixes', 'bug_entity_id')) conn.execMany(REBUILD_BUG_FIXES);
+    if (columnExists(conn, 'caravan_bug_fixes', 'bug_entity_id')) conn.execMany(REBUILD_BUG_FIXES);
     if (
-      hasColumn(conn, 'caravan_reviews', 'review_entity_id') ||
-      hasColumn(conn, 'caravan_review_findings', 'finding_entity_id')
+      columnExists(conn, 'caravan_reviews', 'review_entity_id') ||
+      columnExists(conn, 'caravan_review_findings', 'finding_entity_id')
     ) {
       conn.execMany(REBUILD_REVIEWS);
     }
@@ -62,11 +64,6 @@ export function applyDestructiveDropKnowledgeGraph(conn: CaravanDbConnection): v
   }
 }
 
-function hasColumn(conn: CaravanDbConnection, table: string, column: string): boolean {
-  const rows = conn.exec(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`, [table, column]);
-  return (rows[0]?.values.length ?? 0) > 0;
-}
-
 /**
  * 全文索引を消す。FTS5 の無い SQLite は、FTS5 で作った仮想表を DROP できない。その DB では索引を残す
  * （ノードの表とは独立した contentless の索引で、読む機能はもう無い）。
@@ -82,12 +79,6 @@ function dropEntitiesFts(conn: CaravanDbConnection): boolean {
     if (/no such module/i.test(err instanceof Error ? err.message : String(err))) return false;
     throw err;
   }
-}
-
-/** UTC の ISO 8601（ミリ秒は任意）だけを通す CHECK の式 */
-function isUtc(column: string): string {
-  const base = '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9]';
-  return `(${column} GLOB '${base}.[0-9][0-9][0-9]Z' OR ${column} GLOB '${base}Z')`;
 }
 
 const BUG_FIX_COLUMNS = `id, commit_sha, package, category, subject_summary, body_excerpt, affected_file_paths_json,

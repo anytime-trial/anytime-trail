@@ -201,6 +201,55 @@ describe('migration 058: 知識グラフを廃止する', () => {
     }
   });
 
+  it('全文索引を持つ DB が FTS5 の無い環境で 058 まで進んでも、FTS5 のある環境で開き直すと索引が消える', () => {
+    const ftsTables = ['caravan_entities_fts', 'caravan_episodes_fts', 'caravan_drift_events_fts'];
+    const pending = 'SELECT version FROM _migrations WHERE version IN (47, 51, 55)';
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mig058-'));
+    const filePath = path.join(dir, 'caravan-book.db');
+    // FTS5 の無い SQLite は、FTS5 の判定にも、FTS5 で作った仮想表の DROP にも失敗する
+    const migrateWithoutFts5 = (): void => {
+      const noFts = new BetterSqlite3CaravanDb({ filePath });
+      try {
+        const execMany = noFts.execMany.bind(noFts);
+        jest.spyOn(noFts, 'execMany').mockImplementation((sql: string) => {
+          if (sql.includes('__fts5_probe') || /DROP TABLE (IF EXISTS )?caravan_\w+_fts/.test(sql)) {
+            throw new Error('no such module: fts5');
+          }
+          execMany(sql);
+        });
+        jest.spyOn(console, 'log').mockImplementation(() => undefined);
+        runMigrations(noFts);
+        jest.restoreAllMocks();
+        for (const table of ftsTables) expect([table, tableExists(noFts, table)]).toEqual([table, true]);
+        expect(rows(noFts, pending)).toEqual([]);
+      } finally {
+        jest.restoreAllMocks();
+        noFts.close();
+      }
+    };
+    try {
+      const old = new BetterSqlite3CaravanDb({ filePath });
+      runMigrations(old, (version) => version < 47);
+      for (const table of ftsTables) expect([table, tableExists(old, table)]).toEqual([table, true]);
+      old.close();
+
+      migrateWithoutFts5();
+      // 058 が適用済みになった後も、FTS5 が無い間は索引を消す版を記帳しない
+      migrateWithoutFts5();
+
+      const withFts = new BetterSqlite3CaravanDb({ filePath });
+      try {
+        runMigrations(withFts);
+        expect(rows(withFts, 'SELECT COUNT(*) FROM _migrations')[0][0]).toBe(EXPECTED_MIGRATION_COUNTS[1]);
+        for (const table of ftsTables) expect([table, tableExists(withFts, table)]).toEqual([table, false]);
+      } finally {
+        withFts.close();
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('新しい DB にも当たる', () => {
     const fresh = BetterSqlite3CaravanDb.openInCaravan();
     try {

@@ -253,7 +253,6 @@ function pickAcceptedCommitRow(args: {
  *
  * Phase H-4: trail.activity_session_commits / activity_commit_files から repo_name 列を撤去した。
  * 窓の下限は `committed_at >= reviewed_at`（同時刻の即時修正＝同一セッション内の対処も拾う）。
- * 兄弟 linkPrecedesBugs は後続バグを探すため `> reviewed_at`（厳密大なり）で、境界差は意図的。
  *
  * ディレクトリ指定は前方一致。`|| '/'` を挟んでセグメント境界を守る
  * （`packages/markdown-viewer` が `packages/markdown-viewer-extra/...` に当たらないように）。
@@ -392,7 +391,6 @@ function loadUnlinkedFindings(
     // コミット窓のアンカーは caravan_reviews.reviewed_at（実レビュー時刻）を使う。
     // caravan_review_findings.recorded_at は ingest 時刻なので、一括 re-ingest 後に
     // 全 finding が「今日」付けとなり、reviewed_at 直後の修正コミットを取りこぼす（誤り）。
-    // linkPrecedesBugs と同じ修正。
     // target_repo が NULL の行は照合対象から外す（fail-closed）。NULL は
     // 「対象がどのリポジトリのものか確認できなかった」を意味し、ここで単一の
     // repoName を仮定して照合すると別リポジトリの同名ファイルへ誤リンクする。
