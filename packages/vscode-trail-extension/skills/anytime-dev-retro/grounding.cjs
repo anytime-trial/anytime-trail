@@ -211,7 +211,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
   if (db) db.close();
 }
 
-// ── caravan-book.db: 品質・drift ────────────────────────────────────────────────
+// ── caravan-book.db: 品質 ────────────────────────────────────────────────
 {
   const { db, error } = open('caravan-book.db');
   if (error) snapshot.errors.push(error);
@@ -278,12 +278,6 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
           checklistNoneClusters: null,
           checklistByRef30d: null,
         }),
-  };
-
-  snapshot.drift = {
-    total: num(q(db, 'SELECT COUNT(*) c FROM caravan_drift_events'), 'c'),
-    unresolved: num(q(db, 'SELECT COUNT(*) c FROM caravan_drift_events WHERE resolved_at IS NULL'), 'c'),
-    byType: rows(q(db, 'SELECT drift_type, COUNT(*) c FROM caravan_drift_events GROUP BY drift_type ORDER BY c DESC')),
   };
 
   if (db) db.close();

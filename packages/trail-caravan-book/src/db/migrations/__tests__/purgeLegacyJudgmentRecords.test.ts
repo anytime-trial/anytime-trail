@@ -147,7 +147,8 @@ function seedFindings(db: BetterSqlite3CaravanDb): void {
 
 function makeDb(): BetterSqlite3CaravanDb {
   const db = BetterSqlite3CaravanDb.openInCaravan();
-  runMigrations(db);
+  // caravan_drift_events は 052 が消すので、その手前まで当てる
+  runMigrations(db, (version) => version < 51);
   seedJudgmentTables(db);
   seedDrifts(db);
   seedFindings(db);

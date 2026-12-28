@@ -15,7 +15,7 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
   }),
   truncationReasons: jest.requireActual('@anytime-markdown/trail-caravan-book/query').truncationReasons,
   listReviewTargetHintsPage: jest.fn().mockReturnValue({ items: [
-    { target_ref: 'src/hotspot.ts', priority: 'high', reason: 'unresolved review finding drift' },
+    { target_ref: 'src/hotspot.ts', priority: 'high', reason: 'regression fix in last 30 days' },
     { target_ref: 'src/regressed.ts', priority: 'high', reason: 'regression fix in last 30 days' },
   ], total: 2 }),
 }));

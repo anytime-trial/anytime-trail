@@ -42,7 +42,7 @@ async function makeCaravanDb(): Promise<CaravanBookDb> {
 }
 
 describe('E2E: CaravanDbSession scope methods', () => {
-  test('runDrift: empty DB completes without error (LLM-free, pure SQL)', async () => {
+  test('runReview: empty DB completes without error', async () => {
     const memDb = await makeCaravanDb();
     const trailDb = makeTrailDb();
     attachTrailDbFromHandle(memDb.db, trailDb);
@@ -51,8 +51,8 @@ describe('E2E: CaravanDbSession scope methods', () => {
       logger: silentLogger,
       gitRoot: '/tmp/repo',
     });
-    const r = await session.runDrift();
-    expect(r.scope).toBe('drift_detection');
+    const r = await session.runReview();
+    expect(r.scope).toBe('review_incremental');
     expect(r.status).not.toBe('error');
     trailDb.close();
     memDb.close();

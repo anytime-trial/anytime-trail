@@ -20,9 +20,9 @@ function insertRunningRun(db: BetterSqlite3CaravanDb, id: string, scope: string,
     `INSERT INTO caravan_pipeline_runs
        (id, scope, started_at, status,
         items_processed, entities_inserted, entities_updated,
-        edges_inserted, edges_invalidated, drifts_detected,
+        edges_inserted, edges_invalidated,
         items_failed, duration_ms)
-     VALUES (?, ?, ?, 'running', 0, 0, 0, 0, 0, 0, 0, 0)`,
+     VALUES (?, ?, ?, 'running', 0, 0, 0, 0, 0, 0, 0)`,
     [id, scope, startedAt],
   );
 }
@@ -185,9 +185,9 @@ describe('runPipelineWatchdog', () => {
       `INSERT INTO caravan_pipeline_runs
          (id, scope, wave, tier, started_at, status,
           items_processed, entities_inserted, entities_updated,
-          edges_inserted, edges_invalidated, drifts_detected,
+          edges_inserted, edges_invalidated,
           items_failed, duration_ms)
-       VALUES ('run_system', 'daemon_session', 'system', 0, ?, 'running', 0, 0, 0, 0, 0, 0, 0, 0)`,
+       VALUES ('run_system', 'daemon_session', 'system', 0, ?, 'running', 0, 0, 0, 0, 0, 0, 0)`,
       [twentyMinAgo],
     );
     // 比較対象: 同じだけ古い通常 run は従来どおり失効する
@@ -215,9 +215,9 @@ describe('runPipelineWatchdog', () => {
       `INSERT INTO caravan_pipeline_runs
          (id, scope, wave, tier, started_at, status,
           items_processed, entities_inserted, entities_updated,
-          edges_inserted, edges_invalidated, drifts_detected,
+          edges_inserted, edges_invalidated,
           items_failed, duration_ms)
-       VALUES ('run_ghost', 'daemon_session', 'system', 0, ?, 'running', 0, 0, 0, 0, 0, 0, 0, 0)`,
+       VALUES ('run_ghost', 'daemon_session', 'system', 0, ?, 'running', 0, 0, 0, 0, 0, 0, 0)`,
       [twoHoursAgo],
     );
     // heartbeat が生きている system run は開始が古くても回収しない
@@ -225,9 +225,9 @@ describe('runPipelineWatchdog', () => {
       `INSERT INTO caravan_pipeline_runs
          (id, scope, wave, tier, started_at, status,
           items_processed, entities_inserted, entities_updated,
-          edges_inserted, edges_invalidated, drifts_detected,
+          edges_inserted, edges_invalidated,
           items_failed, duration_ms)
-       VALUES ('run_alive', 'daemon_session', 'system', 0, ?, 'running', 0, 0, 0, 0, 0, 0, 0, 0)`,
+       VALUES ('run_alive', 'daemon_session', 'system', 0, ?, 'running', 0, 0, 0, 0, 0, 0, 0)`,
       [twoHoursAgo],
     );
     setHeartbeat(db, 'run_alive', new Date(Date.now() - 2 * 60_000).toISOString());

@@ -38,7 +38,7 @@ describe('tool annotations', () => {
 
   test.each([
     ['get_code_dependencies', { readOnlyHint: true }],
-    ['detect_drift', { readOnlyHint: true }],
+    ['list_boundary_drift', { readOnlyHint: true }],
     ['evaluate_doctrine_gate', { readOnlyHint: true }],
     ['record_plan_snapshot', { readOnlyHint: false, destructiveHint: false }],
     // 検索履歴（caravan_search_events）の記録を廃止したので読み取り

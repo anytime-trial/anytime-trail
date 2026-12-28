@@ -7,8 +7,6 @@ import {
   aliasesJsonToText,
   upsertEntityFts,
   deleteEntityFts,
-  upsertDriftFts,
-  deleteDriftFts,
 } from '../../src/rag/ftsSync';
 
 function makeTmpDb(): string {
@@ -115,61 +113,5 @@ describe('upsertEntityFts / deleteEntityFts', () => {
 
   test('存在しない id への delete は throw しない', () => {
     expect(() => deleteEntityFts(db, 'nonexistent')).not.toThrow();
-  });
-});
-
-describe('upsertDriftFts / deleteDriftFts', () => {
-  const dbs: string[] = [];
-  let db: CaravanDbConnection;
-  let close: () => void;
-
-  beforeEach(async () => {
-    const tmpDb = makeTmpDb();
-    dbs.push(tmpDb);
-    const opened = await openCaravanBookDb(tmpDb);
-    db = opened.db;
-    close = opened.close;
-    db.run(
-      `INSERT INTO caravan_entities
-        (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
-       VALUES ('subj','Concept','subj','subj',
-         '2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`,
-    );
-    db.run(
-      `INSERT INTO caravan_drift_events
-        (id, subject_entity_id, predicate, drift_type, severity,
-         conversation_value, spec_value, code_value, resolution_note, detected_at)
-       VALUES ('d1','subj','returns','spec_vs_code','warn',
-         'returns string','returns number','returns number','manual review',
-         '2026-01-01T00:00:00.000Z')`,
-    );
-  });
-
-  afterEach(() => close());
-  afterAll(() => {
-    for (const p of dbs) {
-      try {
-        fs.unlinkSync(p);
-      } catch (_) {}
-    }
-  });
-
-  test('upsert で predicate / values / note が FTS に入る', () => {
-    upsertDriftFts(db, 'd1');
-    const r = db.exec(
-      `SELECT count(*) FROM caravan_drift_events_fts WHERE caravan_drift_events_fts MATCH 'returns'`,
-    );
-    expect(r[0]?.values[0][0]).toBeGreaterThan(0);
-    const r2 = db.exec(
-      `SELECT count(*) FROM caravan_drift_events_fts WHERE caravan_drift_events_fts MATCH 'manual'`,
-    );
-    expect(r2[0]?.values[0][0]).toBeGreaterThan(0);
-  });
-
-  test('delete で FTS から除去', () => {
-    upsertDriftFts(db, 'd1');
-    deleteDriftFts(db, 'd1');
-    const r = db.exec(`SELECT count(*) FROM caravan_drift_events_fts`);
-    expect(r[0]?.values[0][0]).toBe(0);
   });
 });

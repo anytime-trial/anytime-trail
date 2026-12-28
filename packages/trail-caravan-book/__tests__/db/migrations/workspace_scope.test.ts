@@ -22,7 +22,8 @@ const MIGRATION_PATH = path.join(
 function makeDb(): BetterSqlite3CaravanDb {
   const db = BetterSqlite3CaravanDb.openInCaravan();
   db.run('PRAGMA foreign_keys = ON');
-  runMigrations(db);
+  // caravan_drift_events は 052 が消すので、その手前まで当てる
+  runMigrations(db, (version) => version < 51);
   return db;
 }
 

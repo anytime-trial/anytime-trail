@@ -49,7 +49,7 @@ export const META_SOURCES = {
   get_bug_causality: ingest(...BUG_SCOPES, ...REVIEW_SCOPES),
   get_review_history: ingest(...REVIEW_SCOPES),
   list_unaddressed_review_findings: ingest(...REVIEW_SCOPES),
-  list_review_target_hints: ingest(...REVIEW_SCOPES, ...BUG_SCOPES),
+  list_review_target_hints: ingest(...BUG_SCOPES),
   // R3 構造
   get_code_dependencies: CODE_GRAPH,
   get_important_files: CODE_GRAPH,

@@ -49,21 +49,6 @@ function buildMinimalDb(dbPath: string): void {
     description TEXT NOT NULL DEFAULT ''
   ) STRICT`);
 
-  run(`CREATE TABLE caravan_drift_events (
-    id TEXT PRIMARY KEY,
-    subject_entity_id TEXT NOT NULL,
-    predicate TEXT NOT NULL,
-    conversation_value TEXT,
-    spec_value TEXT,
-    code_value TEXT,
-    drift_type TEXT NOT NULL,
-    severity TEXT NOT NULL,
-    detected_at TEXT NOT NULL,
-    resolved_at TEXT,
-    resolution_note TEXT NOT NULL DEFAULT '',
-    detail_json TEXT NOT NULL DEFAULT '{}'
-  ) STRICT`);
-
   run(`CREATE TABLE caravan_bug_fixes (
     id TEXT PRIMARY KEY,
     commit_sha TEXT NOT NULL UNIQUE,
@@ -151,12 +136,6 @@ function buildMinimalDb(dbPath: string): void {
   );
 
   run(
-    `INSERT INTO caravan_drift_events (id, subject_entity_id, predicate, drift_type, severity, detected_at, resolved_at, resolution_note, detail_json)
-     VALUES (?, ?, ?, ?, ?, ?, NULL, '', '{}')`,
-    ['drift-a', 'ent-a', 'prefers', 'spec_vs_code', 'warn', TS],
-  );
-
-  run(
     `INSERT INTO caravan_bug_fixes (id, commit_sha, bug_entity_id, package, category, subject_summary, affected_file_paths_json, committed_at, recorded_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ['bf-a', 'sha-causal', 'ent-a', 'pkg-a', 'logic', 'Bug A summary', '["src/a.ts","src/b.ts"]', TS, TS],
@@ -199,23 +178,6 @@ describe('CaravanApiHandler — additional coverage', () => {
     });
   });
 
-  describe('listDriftEvents — filter combinations', () => {
-    it('filters by driftType', async () => {
-      const rows = await handler.listDriftEvents({ unresolvedOnly: false, driftType: 'spec_vs_code' });
-      expect(rows.every((r) => r.driftType === 'spec_vs_code')).toBe(true);
-    });
-
-    it('filters by since', async () => {
-      const rows = await handler.listDriftEvents({ unresolvedOnly: false, since: TS2 });
-      expect(rows.every((r) => r.detectedAt >= TS2)).toBe(true);
-    });
-
-    it('respects limit', async () => {
-      const rows = await handler.listDriftEvents({ unresolvedOnly: false, limit: 1 });
-      expect(rows.length).toBeLessThanOrEqual(1);
-    });
-  });
-
   describe('getBugCausalInfo', () => {
     it('returns causal info for known bug entity', async () => {
       const result = await handler.getBugCausalInfo('ent-a');
@@ -229,19 +191,6 @@ describe('CaravanApiHandler — additional coverage', () => {
     it('returns null for unknown bug entity', async () => {
       const result = await handler.getBugCausalInfo('nonexistent-entity');
       expect(result).toBeNull();
-    });
-  });
-
-  describe('listRecurringBugs', () => {
-    it('returns empty when no cluster-type events', async () => {
-      const rows = await handler.listRecurringBugs({});
-      // Our test db has no regression_cluster events — empty is correct
-      expect(Array.isArray(rows)).toBe(true);
-    });
-
-    it('returns empty when db not available', async () => {
-      const h = new CaravanApiHandler(makeMockLogger(), path.join(tmpDir, 'no-such.db'));
-      expect(await h.listRecurringBugs({})).toEqual([]);
     });
   });
 

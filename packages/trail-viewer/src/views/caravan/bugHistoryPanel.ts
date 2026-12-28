@@ -6,17 +6,16 @@
  * であることは変わらない）。React ラッパ `components/caravan/BugHistoryPanel.tsx` は消費者が
  * 無くなったため同日に削除した。
  *
- * - Recurring bugs チップ帯（上部）
  * - Package / Category フィルタバー
  * - バグ一覧テーブル（左ペイン） + BugCausalPanel（右ペイン）の左右分割レイアウト
  *
- * データ取得はこのモジュール内で行い（reader.listRecurringBugs / getBugHistory）、
+ * データ取得はこのモジュール内で行い（reader.getBugHistory）、
  * フィルタリングはローカル状態で保持する。
  * selectedBugEntityId は presentational な選択状態としてここで保持する。
  */
 import { compareCodeUnits } from '@anytime-markdown/trail-activity/compareCodeUnits';
 import { createChip, createSelect, createTooltip } from '@anytime-trial/ui-core';
-import type { CaravanBugHistoryRow, CaravanRecurringBugRow } from '../../data/types';
+import type { CaravanBugHistoryRow } from '../../data/types';
 import type { CaravanReader } from '../../data/readers/CaravanReader';
 import type { VanillaViewHandle } from '../../shared/vanillaIsland';
 import { workspaceLabel } from '../../shared/workspaceLabel';
@@ -42,7 +41,7 @@ export interface BugHistoryPanelProps {
   onSelectInstruction?: (instructionId: string) => void;
   pendingBugFilter?: { bugEntityIds: readonly string[] } | null;
   /**
-   * ワークスペース（repo_name）でバグ履歴・再発クラスタを絞る。空文字は「すべて」。
+   * ワークスペース（repo_name）でバグ履歴を絞る。空文字は「すべて」。
    *
    * サーバー側で絞るのは、取得の上限が絞り込み前に効くと、選んだワークスペースのバグが
    * 窓から溢れて「0 件」に見えるため。
@@ -88,7 +87,6 @@ export function mountBugHistoryPanel(
    * ワークスペースを続けて切り替えると同じ reader のまま複数本走る。
    */
   let loadSeq = 0;
-  let recurring: readonly CaravanRecurringBugRow[] = [];
   let history: readonly CaravanBugHistoryRow[] = [];
   let pkgFilter = '';
   let categoryFilter = '';
@@ -99,12 +97,6 @@ export function mountBugHistoryPanel(
   root.setAttribute('aria-label', 'bug-history');
   root.style.cssText = 'display:flex;flex-direction:column;height:100%;overflow:hidden;';
   container.appendChild(root);
-
-  // Recurring section
-  const recurringSection = document.createElement('div');
-  recurringSection.style.cssText =
-    'padding:8px 16px;border-bottom:1px solid var(--am-color-divider);';
-  recurringSection.setAttribute('aria-label', 'recurring-bugs');
 
   // Filter bar
   const filterBar = document.createElement('div');
@@ -166,7 +158,7 @@ export function mountBugHistoryPanel(
   causalPane.append(causalTitle, causalBody);
 
   mainContent.append(tablePane, causalPane);
-  root.append(recurringSection, filterBar, mainContent);
+  root.append(filterBar, mainContent);
 
   // Mount causal panel (will update on row selection)
   const causal = mountBugCausalPanel(causalBody, {
@@ -178,26 +170,6 @@ export function mountBugHistoryPanel(
   });
 
   // --- render helpers ---
-
-  function renderRecurring(): void {
-    recurringSection.replaceChildren();
-    if (recurring.length === 0) {
-      recurringSection.style.display = 'none';
-      return;
-    }
-    recurringSection.style.display = '';
-    const label = document.createElement('div');
-    label.style.cssText =
-      'font-size:0.75rem;font-weight:600;color:var(--am-color-text-secondary);margin-bottom:4px;';
-    label.textContent = props.t('flightRecord.bugfix.recurring');
-    const chips = document.createElement('div');
-    chips.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
-    for (const r of recurring.slice(0, 10)) {
-      const colorVar = CATEGORY_COLOR_VAR[r.driftType] ?? 'var(--am-color-text-secondary)';
-      chips.appendChild(styledChip(r.subjectDisplayName || r.subjectEntityId, colorVar));
-    }
-    recurringSection.append(label, chips);
-  }
 
   function filteredHistory(): readonly CaravanBugHistoryRow[] {
     const pendingIds = props.pendingBugFilter?.bugEntityIds ?? null;
@@ -393,12 +365,11 @@ export function mountBugHistoryPanel(
     // Restore layout if reader is present
     root.style.alignItems = '';
     root.style.justifyContent = '';
-    if (!root.contains(recurringSection)) {
+    if (!root.contains(filterBar)) {
       root.replaceChildren();
-      root.append(recurringSection, filterBar, mainContent);
+      root.append(filterBar, mainContent);
     }
 
-    renderRecurring();
     updateFilterOptions();
     renderTable();
   }
@@ -410,15 +381,10 @@ export function mountBugHistoryPanel(
       return;
     }
     const seq = ++loadSeq;
-    void Promise.all([
-      props.reader.listRecurringBugs({ workspace: props.workspace }),
-      props.reader.getBugHistory({ workspace: props.workspace }),
-    ]).then(([rec, hist]) => {
+    void props.reader.getBugHistory({ workspace: props.workspace }).then((hist) => {
       // 取得中に接続先・絞り込みが差し替わったら旧世代の応答は捨てる。
       // reader の同一性で判定すると、reader が変わらないワークスペース切替を取りこぼす。
       if (seq !== loadSeq || destroyed) return;
-      if (destroyed) return;
-      recurring = rec;
       history = hist;
       renderAll();
     });

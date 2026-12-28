@@ -32,7 +32,6 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
       'runCode',
       'runBugHistory',
       'runReview',
-      'runDrift',
       'runJudgmentLog',
     ]);
     expect(fake.closed).toBe(1);
@@ -51,7 +50,7 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
     expect(status.lastError).toContain('review boom');
     expect(fake.closed).toBe(1);
     // 他 analyzer は独立なので review 失敗後も走る (LEP モデル)
-    expect(fake.calls).toContain('runDrift');
+    expect(fake.calls).toContain('runJudgmentLog');
   });
 
   it('disabledCaravanAnalyzers omits those scopes (lep.json analyzers.<id>.enabled:false)', async () => {
@@ -67,6 +66,6 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
     expect(fake.calls).not.toContain('runCode');
     expect(fake.calls).not.toContain('runBugHistory');
     expect(fake.calls).toContain('runReview');
-    expect(fake.calls).toContain('runDrift');
+    expect(fake.calls).toContain('runJudgmentLog');
   });
 });

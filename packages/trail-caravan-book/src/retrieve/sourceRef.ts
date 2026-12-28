@@ -15,9 +15,7 @@ export type SourceKind =
   /** caravan_entities の 1 件 */
   | 'entity'
   /** caravan_edges の 1 件 */
-  | 'edge'
-  /** caravan_drift_events の 1 件 */
-  | 'drift';
+  | 'edge';
 
 export type SourceRef = `${SourceKind}:${string}`;
 

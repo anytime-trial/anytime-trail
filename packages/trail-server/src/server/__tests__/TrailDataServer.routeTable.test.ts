@@ -102,10 +102,6 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "GET", kind: "exact", path: "/api/caravan/rationale" },
   { method: "GET", kind: "exact", path: "/api/caravan/knowledge-graph" },
   { method: "GET", kind: "exact", path: "/api/caravan/knowledge-graph/search" },
-  { method: "GET", kind: "exact", path: "/api/caravan/drift/by-day" },
-  { method: "GET", kind: "exact", path: "/api/caravan/drift/events" },
-  { method: "GET", kind: "prefix", path: "/api/caravan/drift/events/" },
-  { method: "GET", kind: "exact", path: "/api/caravan/bugs/recurring" },
   { method: "GET", kind: "exact", path: "/api/caravan/bugs/history" },
   { method: "GET", kind: "exact", path: "/api/caravan/bugs/causal" },
   { method: "GET", kind: "exact", path: "/api/caravan/reviews/unaddressed" },
@@ -132,13 +128,6 @@ describe('TrailDataServer route table', () => {
   it('registers no duplicate method+path pair', () => {
     const keys = server.listRoutes().map((r) => `${r.method} ${r.kind} ${r.path}`);
     expect(new Set(keys).size).toBe(keys.length);
-  });
-
-  it('keeps prefix routes reachable behind their exact sibling', () => {
-    const table = server.listRoutes();
-    expect(table).toContainEqual({ method: 'GET', kind: 'exact', path: '/api/caravan/drift/events' });
-    expect(table).toContainEqual({ method: 'GET', kind: 'prefix', path: '/api/caravan/drift/events/' });
-    expect(table).not.toContainEqual({ method: 'POST', kind: 'prefix', path: '/api/caravan/drift/events/' });
   });
 });
 

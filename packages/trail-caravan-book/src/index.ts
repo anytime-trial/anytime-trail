@@ -94,13 +94,7 @@ export type { ReviewHistoryEntry, ReviewFindingSummary } from './retrieve/getRev
 export { listReviewTargetHints } from './retrieve/listReviewTargetHints';
 export type { ReviewTargetHint } from './retrieve/listReviewTargetHints';
 
-export { detectDrift } from './retrieve/detectDrift';
-export type { DriftEventSummary, DetectDriftInput } from './retrieve/detectDrift';
-export { explainDrift } from './retrieve/explainDrift';
-export type { ExplainDriftResult, DriftSourceEvidence } from './retrieve/explainDrift';
 
-export { runDriftDetection } from './pipeline/runDriftDetection';
-export type { DriftDetectionResult } from './pipeline/runDriftDetection';
 
 export { PipelineStatusWriter } from './status/PipelineStatusWriter';
 export type {
@@ -120,8 +114,6 @@ export type {
 export {
   upsertEntityFts,
   deleteEntityFts,
-  upsertDriftFts,
-  deleteDriftFts,
   aliasesJsonToText,
   buildEntityAliasesText,
 } from './rag/ftsSync';

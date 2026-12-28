@@ -29,7 +29,7 @@ export function addressesEdgeId(commitSha: string, findingEntityId: string): str
  * 呼び出し側のトランザクションの中で呼ぶ。throw はそのまま上げる（ロールバックさせるため）。
  *
  * 副作用: caravan-book.db の項目表・指示・セッション・判断・論点の回答の行の DELETE と、
- * drift・指摘・振り返りの行のうちこのファイルが入れた列の巻き戻し（UPDATE）、警告の DELETE。
+ * 指摘・振り返りの行のうちこのファイルが入れた列の巻き戻し（UPDATE）、警告の DELETE。
  */
 export function clearJudgmentLogDerivedRows(
   db: CaravanDbConnection,
@@ -52,35 +52,12 @@ export function clearJudgmentLogDerivedRows(
   for (const table of ['caravan_doctrine_judgments', 'caravan_instruction_sessions', 'caravan_instructions']) {
     if (tables.has(table)) db.run(`DELETE FROM ${table} WHERE source_path = ?`, [sourcePath]);
   }
-  resetDriftResolutions(db, sourcePath);
   resetReviewAddresses(db, sourcePath);
   if (tables.has('caravan_flight_reviews')) resetFlightCorrections(db, sourcePath, now);
   db.run(
     `DELETE FROM caravan_failed_items
       WHERE scope = ? AND substr(item_key, 1, length(?) + 1) = ? || '#'`,
     [JUDGMENT_LOG_FAILED_SCOPE, sourcePath, sourcePath],
-  );
-}
-
-/**
- * このファイルが入れた drift の解決を未解決へ戻す。
- *
- * ドリフト検出は人手の解決（resolution_note が `auto:` で始まらない）を開き直さないが、自動解決の行は
- * 開き直し（resolved_at = NULL）と再度の自動解決をする。そのとき resolution_source_path だけが残る
- * （検出はこの列を知らない）。その行の解決はもうこのファイルのものではないので、出所だけを外し、
- * 解決には触れない。
- */
-function resetDriftResolutions(db: CaravanDbConnection, sourcePath: string): void {
-  db.run(
-    `UPDATE caravan_drift_events SET resolution_source_path = NULL
-      WHERE resolution_source_path = ? AND (resolved_at IS NULL OR resolution_note LIKE 'auto:%')`,
-    [sourcePath],
-  );
-  db.run(
-    `UPDATE caravan_drift_events
-        SET resolved_at = NULL, resolution_note = '', resolution_kind = NULL, resolution_source_path = NULL
-      WHERE resolution_source_path = ?`,
-    [sourcePath],
   );
 }
 

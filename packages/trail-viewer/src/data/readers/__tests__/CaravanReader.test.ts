@@ -16,60 +16,6 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-describe('CaravanReader.listDriftEvents', () => {
-  it('returns array from server', async () => {
-    const data = [{ id: 'd1', driftType: 'spec_vs_code', severity: 'warn' }];
-    mockFetch(200, data);
-    const rows = await new CaravanReader(BASE).listDriftEvents({});
-    expect(rows).toEqual(data);
-  });
-
-  it('sends unresolvedOnly=true query param', async () => {
-    const mock = mockFetch(200, []);
-    await new CaravanReader(BASE).listDriftEvents({ unresolvedOnly: true });
-    const url = (mock.mock.calls[0] as [string])[0];
-    expect(url).toContain('unresolvedOnly=true');
-  });
-
-  it('sends severity filter', async () => {
-    const mock = mockFetch(200, []);
-    await new CaravanReader(BASE).listDriftEvents({ severity: 'error' });
-    const url = (mock.mock.calls[0] as [string])[0];
-    expect(url).toContain('severity=error');
-  });
-
-  it('returns empty array on HTTP error', async () => {
-    mockFetch(500, null);
-    expect(await new CaravanReader(BASE).listDriftEvents({})).toEqual([]);
-  });
-});
-
-describe('CaravanReader.getDriftEventDetail', () => {
-  it('returns detail object', async () => {
-    const data = { id: 'd1', detailJson: { key: 'val' } };
-    mockFetch(200, data);
-    expect(await new CaravanReader(BASE).getDriftEventDetail('d1')).toEqual(data);
-  });
-
-  it('returns null on 404', async () => {
-    mockFetch(404, null);
-    expect(await new CaravanReader(BASE).getDriftEventDetail('no-such')).toBeNull();
-  });
-});
-
-// drift の解決 API（POST /api/caravan/drift/events/:id/resolve）は削除した。解決は log.md の `drift 解決` から入る
-it('CaravanReader は drift を解決する書き込みを持たない', () => {
-  expect('resolveDriftEvent' in new CaravanReader(BASE)).toBe(false);
-});
-
-describe('CaravanReader.listRecurringBugs', () => {
-  it('sends pkg filter', async () => {
-    const mock = mockFetch(200, []);
-    await new CaravanReader(BASE).listRecurringBugs({ pkg: 'trail-viewer' });
-    expect((mock.mock.calls[0] as [string])[0]).toContain('pkg=trail-viewer');
-  });
-});
-
 describe('CaravanReader.getBugHistory', () => {
   it('returns array', async () => {
     const data = [{ id: 'bf1', commitSha: 'abc' }];

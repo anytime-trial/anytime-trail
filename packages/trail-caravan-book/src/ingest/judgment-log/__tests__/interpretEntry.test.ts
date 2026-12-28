@@ -1,7 +1,7 @@
 import { interpretEntry } from '../interpretEntry';
 import type { JudgmentLogChild, JudgmentLogLabel } from '../types';
 
-// 構造を持つラベル（承認・drift 解決・レビュー対処・緊急操作・振り返り訂正）の解釈（spec §2.2・§2.3）
+// 構造を持つラベル（承認・レビュー対処・緊急操作・振り返り訂正）の解釈（spec §2.2・§2.3）
 
 function child(key: string, value: string, lineNo = 10): JudgmentLogChild {
   return { key, value, lineNo };
@@ -348,22 +348,8 @@ describe('interpretEntry: 承認の判断の材料と成果物版', () => {
 });
 
 describe('interpretEntry: drift 解決', () => {
-  it.each([
-    ['#drift-01 是正。理由: 直した', 'fixed'],
-    ['#abc123 逸脱受容。理由: 意図した', 'accepted_deviation'],
-  ])('%s', (body, kind) => {
-    const r = run('drift 解決', body);
-    expect(r.warnings).toEqual([]);
-    expect(r.detail).toEqual({
-      kind: 'drift_resolution',
-      driftId: body.slice(1, body.indexOf(' ')),
-      resolutionKind: kind,
-      reason: body.slice(body.indexOf('理由: ') + 4),
-    });
-  });
-
-  it.each(['drift-01 是正。理由: x', '#d 直した。理由: x', '#d 是正', '#d 是正。理由: '])('書式外は invalid: %s', (body) => {
-    expect(run('drift 解決', body).detail.kind).toBe('invalid');
+  it.each(['#drift-01 是正。理由: 直した', '設計書を直した'])('判断の記録として残し、書式を問わない: %s', (body) => {
+    expect(run('drift 解決', body)).toEqual({ detail: { kind: 'note', label: 'drift 解決' }, warnings: [] });
   });
 });
 

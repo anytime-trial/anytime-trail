@@ -128,7 +128,7 @@ interface PendingFinding {
  *
  * 正規化できなかったパス（コマンド行・URL・散文の誤抽出）は NULL へ落とす。
  * 残しておくと `target_file_path IS NOT NULL` を条件にする下流（linkAddresses /
- * linkPrecedesBugs / review_unfixed 検知）が永久に空振りし続けるため。
+ * linkPrecedesBugs）が永久に空振りし続けるため。
  */
 export function resolveFindingTargets(
   db: CaravanDbConnection,

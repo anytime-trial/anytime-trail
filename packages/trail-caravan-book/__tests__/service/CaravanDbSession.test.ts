@@ -28,21 +28,16 @@ jest.mock('../../src/pipeline/runReviewBackfill', () => {
 jest.mock('../../src/pipeline/runReviewIncremental', () => ({
   runReviewIncremental: jest.fn(),
 }));
-jest.mock('../../src/pipeline/runDriftDetection', () => ({
-  runDriftDetection: jest.fn(),
-}));
 
 import { runCodeIncremental } from '../../src/pipeline/runCodeIncremental';
 import { runBugHistoryIncremental } from '../../src/pipeline/runBugHistoryIncremental';
 import { runReviewIncremental } from '../../src/pipeline/runReviewIncremental';
 import { runReviewBackfill } from '../../src/pipeline/runReviewBackfill';
-import { runDriftDetection } from '../../src/pipeline/runDriftDetection';
 
 const mockRunCodeIncremental = runCodeIncremental as jest.MockedFunction<typeof runCodeIncremental>;
 const mockRunBugHistoryIncremental = runBugHistoryIncremental as jest.MockedFunction<typeof runBugHistoryIncremental>;
 const mockRunReviewIncremental = runReviewIncremental as jest.MockedFunction<typeof runReviewIncremental>;
 const mockRunReviewBackfill = runReviewBackfill as jest.MockedFunction<typeof runReviewBackfill>;
-const mockRunDriftDetection = runDriftDetection as jest.MockedFunction<typeof runDriftDetection>;
 
 // ── Helper ────────────────────────────────────────────────────────────────
 
@@ -364,66 +359,6 @@ describe('CaravanDbSession', () => {
     });
   });
 
-  // ── runDrift ───────────────────────────────────────────────────────────
-
-  describe('runDrift', () => {
-    it('calls runDriftDetection and returns ScopeResult with combined event count', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunDriftDetection.mockResolvedValue({
-        status: 'ok',
-        events_inserted: 3,
-        events_updated: 2,
-        events_reopened: 1,
-        events_redetect_suppressed: 0,
-      });
-
-      const result = await session.runDrift();
-
-      expect(mockRunDriftDetection).toHaveBeenCalledTimes(1);
-      expect(result.scope).toBe('drift_detection');
-      expect(result.status).toBe('ok');
-      expect(result.itemsProcessed).toBe(6); // 3 + 2 + 1(reopen)
-      expect(result.itemsFailed).toBe(0);
-      expect(memDb.save).toHaveBeenCalled();
-
-      trailDb.close();
-    });
-
-    it('returns error ScopeResult when runDriftDetection throws', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunDriftDetection.mockRejectedValue(new Error('drift fail'));
-
-      const result = await session.runDrift();
-
-      expect(result.status).toBe('error');
-      expect(result.scope).toBe('drift_detection');
-      expect(result.error).toContain('drift fail');
-
-      trailDb.close();
-    });
-
-    it('returns no-op result when drift returns 0 events', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunDriftDetection.mockResolvedValue({ status: 'ok', events_inserted: 0, events_updated: 0, events_reopened: 0, events_redetect_suppressed: 0 });
-
-      const result = await session.runDrift();
-
-      expect(result.itemsProcessed).toBe(0);
-      expect(result.status).toBe('ok');
-
-      trailDb.close();
-    });
-  });
-
   // ── statusWriter 分岐 ──────────────────────────────────────────────────
 
   describe('statusWriter integration', () => {
@@ -447,12 +382,12 @@ describe('CaravanDbSession', () => {
         statusWriter: statusWriter as unknown as import('../../src/status/PipelineStatusWriter').PipelineStatusWriter,
       });
 
-      mockRunDriftDetection.mockResolvedValue({ status: 'ok', events_inserted: 1, events_updated: 0, events_reopened: 0, events_redetect_suppressed: 0 });
+      mockRunBugHistoryIncremental.mockResolvedValue({ status: 'ok', items_processed: 1 });
 
-      await session.runDrift();
+      await session.runBugHistory();
 
-      expect(statusWriter.start).toHaveBeenCalledWith('drift_detection');
-      expect(statusWriter.finish).toHaveBeenCalledWith('drift_detection', 'ok', 1, 0);
+      expect(statusWriter.start).toHaveBeenCalledWith('bug_history_incremental');
+      expect(statusWriter.finish).toHaveBeenCalledWith('bug_history_incremental', 'ok', 1, 0);
 
       trailDb.close();
     });
@@ -477,11 +412,11 @@ describe('CaravanDbSession', () => {
         statusWriter: statusWriter as unknown as import('../../src/status/PipelineStatusWriter').PipelineStatusWriter,
       });
 
-      mockRunDriftDetection.mockRejectedValue(new Error('status fail'));
+      mockRunBugHistoryIncremental.mockRejectedValue(new Error('status fail'));
 
-      const result = await session.runDrift();
+      const result = await session.runBugHistory();
 
-      expect(statusWriter.finish).toHaveBeenCalledWith('drift_detection', 'error', 0, 0, expect.stringContaining('status fail'));
+      expect(statusWriter.finish).toHaveBeenCalledWith('bug_history_incremental', 'error', 0, 0, expect.stringContaining('status fail'));
       expect(result.status).toBe('error');
 
       trailDb.close();

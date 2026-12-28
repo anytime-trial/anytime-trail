@@ -141,8 +141,7 @@ describe('hybridSearchCaravanBook - filters and hops', () => {
 
   test('bm25Search: FTS テーブルなし の場合は空を返す (hybridSearchCaravanBook 内)', async () => {
     // FTS テーブルを DROP してから呼び出す
-    db.execMany(`DROP TABLE IF EXISTS caravan_entities_fts;
-                 DROP TABLE IF EXISTS caravan_drift_events_fts;`);
+    db.execMany(`DROP TABLE IF EXISTS caravan_entities_fts;`);
 
     const recentTs = new Date().toISOString();
     insertEntity(db, 'nofts-ent', 'nofts_tool', 'Tool', recentTs);

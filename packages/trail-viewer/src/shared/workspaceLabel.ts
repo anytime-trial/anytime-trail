@@ -1,7 +1,7 @@
 /**
  * workspaceLabel — 一覧の「ワークスペース」列に出す表示文字列。
  *
- * 記録元（caravan_drift_events / caravan_bug_history / caravan_review_findings）の
+ * 記録元（caravan_bug_history / caravan_review_findings）の
  * `workspace` は空文字を取り得る。取り込み時点でワークスペースを解決できなかった行が
  * それで、「どのワークスペースでもない」ではなく「分からない」を意味する。
  *

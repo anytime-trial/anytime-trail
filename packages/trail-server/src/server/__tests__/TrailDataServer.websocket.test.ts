@@ -9,7 +9,7 @@
 
 import WebSocket from 'ws';
 import { makeMockLogger } from '../../__test-helpers__/mockLogger';
-import { TrailDataServer, isClientMessage, decodePathParam } from '../TrailDataServer';
+import { TrailDataServer, isClientMessage } from '../TrailDataServer';
 import { createTestTrailDatabase } from '../../__tests__/support/createTestDb';
 import type { TrailDatabase } from '@anytime-markdown/trail-db';
 
@@ -668,31 +668,6 @@ describe('TrailDataServer — isClientMessage 型ガード', () => {
   it('type プロパティがないオブジェクトは拒否する', () => {
     expect(isClientMessage({})).toBe(false);
     expect(isClientMessage({ foo: 'bar' })).toBe(false);
-  });
-});
-
-describe('TrailDataServer — decodePathParam', () => {
-  it('prefix 以降の文字列を返す（特殊文字なし）', () => {
-    expect(decodePathParam('/api/foo/bar', '/api/foo/')).toBe('bar');
-  });
-
-  it('パーセントエンコードされたコロンをデコードする', () => {
-    const id = 'drift:entity:pkg:foo';
-    expect(decodePathParam(`/api/foo/${encodeURIComponent(id)}`, '/api/foo/')).toBe(id);
-  });
-
-  it('suffix を除去してからデコードする', () => {
-    const id = 'drift:entity:foo';
-    expect(decodePathParam(`/api/foo/${encodeURIComponent(id)}/resolve`, '/api/foo/', '/resolve')).toBe(id);
-  });
-
-  it('prefix と同一パスは空文字を返す', () => {
-    expect(decodePathParam('/api/foo/', '/api/foo/')).toBe('');
-  });
-
-  it('パーセントエンコードされたスラッシュをデコードする', () => {
-    const id = 'drift:entity:pkg:foo/bar.ts';
-    expect(decodePathParam(`/api/foo/${encodeURIComponent(id)}`, '/api/foo/')).toBe(id);
   });
 });
 

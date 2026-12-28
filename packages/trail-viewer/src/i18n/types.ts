@@ -494,41 +494,8 @@ export interface TrailI18n {
 
   // memory tab
   'caravan.loading': string;
-  'flightRecord.tab.drift': string;
-  // drift sub-tab
-  'flightRecord.drift.empty': string;
-  'flightRecord.drift.history.title': string;
-  'flightRecord.drift.history.detected': string;
-  'flightRecord.drift.history.resolved': string;
-  'flightRecord.drift.history.unresolved': string;
-  'flightRecord.drift.history.count': string;
-  'flightRecord.drift.history.empty': string;
-  'flightRecord.drift.severity.info': string;
-  'flightRecord.drift.severity.warn': string;
-  'flightRecord.drift.severity.error': string;
-  'flightRecord.drift.unresolvedOnly': string;
-  'flightRecord.drift.filterSeverity': string;
-  'flightRecord.drift.filterType': string;
-  'flightRecord.drift.resolved': string;
-  'flightRecord.drift.resolveHint': string;
-  'flightRecord.drift.detail': string;
-  'flightRecord.drift.typeDescription.spec_vs_code': string;
-  'flightRecord.drift.typeDescription.conv_vs_code': string;
-  'flightRecord.drift.typeDescription.conv_vs_spec': string;
-  'flightRecord.drift.typeDescription.three_way': string;
-  'flightRecord.drift.typeDescription.regression_cluster': string;
-  'flightRecord.drift.typeDescription.spec_violation_cluster': string;
-  'flightRecord.drift.typeDescription.review_unfixed': string;
-  'flightRecord.drift.typeDescription.review_vs_code': string;
-  'flightRecord.drift.typeDescription.recurring_review_finding': string;
-  'flightRecord.drift.typeDescription.spec_clarification_recurring': string;
-  'flightRecord.drift.fixTarget': string;
-  'flightRecord.drift.fixTarget.code': string;
-  'flightRecord.drift.fixTarget.spec': string;
-  'flightRecord.drift.fixTarget.conv': string;
   // bug sub-tab
   'flightRecord.bugfix.empty': string;
-  'flightRecord.bugfix.recurring': string;
   'flightRecord.bugfix.history': string;
   'flightRecord.bugfix.filterPackage': string;
   'flightRecord.bugfix.filterCategory': string;
@@ -595,7 +562,7 @@ export interface TrailI18n {
   'flightRecord.filter.since': string;
   'flightRecord.filter.until': string;
   'flightRecord.filter.tag': string;
-  /** サブタブ上のワークスペース選択（4 タブ共通の絞り込み）。 */
+  /** サブタブ上のワークスペース選択（3 タブ共通の絞り込み）。 */
   'flightRecord.filter.workspace': string;
   'flightRecord.filter.workspaceAll': string;
   'flightRecord.filter.workspacePartial': string;

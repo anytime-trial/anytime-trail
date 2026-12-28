@@ -15,7 +15,6 @@ import type { RouteOpts } from './router.js';
 import { httpOnlyUnavailableError, route } from './router.js';
 import { applyToolAnnotations } from './toolAnnotations.js';
 import { resolveDefaultRepoName } from './repoName.js';
-import { DetectDriftInputSchema, handleDetectDrift } from './tools/detectDrift.js';
 import {
   capDependencies,
   toDependencyPaths,
@@ -30,7 +29,6 @@ import {
   EvaluateReverseSpecInputSchema,
   handleEvaluateReverseSpec,
 } from './tools/evaluateReverseSpec.js';
-import { ExplainDriftInputSchema, handleExplainDrift } from './tools/explainDrift.js';
 import { GetBugHistoryInputSchema, handleGetBugHistory } from './tools/getBugHistory.js';
 import { GetReviewHistoryInputSchema, handleGetReviewHistory } from './tools/getReviewHistory.js';
 import { type FileAnalysisEntry, type ImportantFilesFilter,selectImportantFiles } from './tools/importantFiles.js';
@@ -309,36 +307,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   );
 
   // -------------------------------------------------------------------------
-  //  Drift detection tools (trail-caravan-book)
-  // -------------------------------------------------------------------------
-
-  server.registerTool(
-    'detect_drift',
-    { description: 'Query persisted drift events with optional filters for severity, drift_type, subject entity, and time range. A database failure is an error, never an empty list', inputSchema: {
-      unresolved_only: DetectDriftInputSchema.shape.unresolved_only,
-      severity: DetectDriftInputSchema.shape.severity,
-      drift_type: DetectDriftInputSchema.shape.drift_type,
-      subject_id: DetectDriftInputSchema.shape.subject_id,
-      since: DetectDriftInputSchema.shape.since,
-      limit: DetectDriftInputSchema.shape.limit,
-      workspacePath: DetectDriftInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleDetectDrift(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'explain_drift',
-    { description: 'Return the 5-source (conversation/spec/code/bug_history/review) evidence for a specific drift event. null only when the event does not exist; a failure to read the event is an error. Sources that failed to read are listed in incomplete (section_failed)', inputSchema: { event_id: ExplainDriftInputSchema.shape.event_id, workspacePath: ExplainDriftInputSchema.shape.workspacePath } },
-    async (args) => {
-      const result = await handleExplainDrift(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  // -------------------------------------------------------------------------
   //  Doctrine gate（書き込みなし。記録は判断ログ log.md への追記。spec 31.trail/24）
   // -------------------------------------------------------------------------
 
@@ -494,7 +462,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_review_target_hints',
-    { description: 'List prioritized review target candidates based on unresolved review-finding drift events and regression fixes in the last 30 days. A candidate route that failed to read is reported in meta.incomplete as section_failed (the other routes are still returned)' + META_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, exclude_trust: ListReviewTargetHintsInputSchema.shape.exclude_trust, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
+    { description: 'List prioritized review target candidates based on regression fixes in the last 30 days. If the read fails, it is reported in meta.incomplete as section_failed' + META_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, exclude_trust: ListReviewTargetHintsInputSchema.shape.exclude_trust, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
     async (args) => {
       const meta = await readResponseMeta('list_review_target_hints', { workspacePath: args.workspacePath });
       const result = await handleListReviewTargetHints(args);

@@ -84,7 +84,7 @@ describe('PipelineProvider.getChildren() — trail-caravan-book pipelines (Wave 
       pipelines: [
         { scope: 'review_incremental', state: 'running', started_at: '2026-05-11T22:00:00.000Z', items_processed: 150, items_total: 2484, items_failed: 0 },
         { scope: 'review_incremental', state: 'success', started_at: '2026-05-11T21:55:00.000Z', finished_at: '2026-05-11T21:56:30.000Z', items_processed: 12, items_failed: 0 },
-        { scope: 'drift_detection', state: 'pending' },
+        { scope: 'judgment_log_incremental', state: 'pending' },
       ],
     }));
 

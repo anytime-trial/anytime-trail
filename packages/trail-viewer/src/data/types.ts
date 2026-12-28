@@ -72,36 +72,6 @@ export interface CommitDbRow {
 //  Caravan API response types (mirrored from CaravanApiHandler in vscode-trail-extension)
 // ---------------------------------------------------------------------------
 
-export interface CaravanDriftEventRow {
-  readonly id: string;
-  readonly subjectEntityId: string;
-  readonly subjectDisplayName: string;
-  readonly predicate: string;
-  readonly driftType: string;
-  readonly severity: string;
-  readonly conversationValue: string | null;
-  readonly specValue: string | null;
-  readonly codeValue: string | null;
-  readonly detectedAt: string;
-  readonly resolvedAt: string | null;
-  readonly resolutionNote: string;
-  /** 出所ワークスペース（repo_name）。'' は未解決。 */
-  readonly workspace: string;
-}
-
-export interface CaravanDriftEventDetail extends CaravanDriftEventRow {
-  readonly detailJson: unknown;
-}
-
-export interface CaravanRecurringBugRow {
-  readonly id: string;
-  readonly subjectEntityId: string;
-  readonly subjectDisplayName: string;
-  readonly driftType: string;
-  readonly severity: string;
-  readonly detectedAt: string;
-}
-
 export interface CaravanBugHistoryRow {
   readonly id: string;
   readonly commitSha: string;

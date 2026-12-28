@@ -50,25 +50,14 @@ describe('listReviewTargetHints', () => {
     }
   }
 
-  function insertReviewDrift(filePath: string): void {
-    handle.db.run(
-      `INSERT INTO caravan_drift_events
-         (id, subject_entity_id, predicate, drift_type, severity, detected_at, detail_json)
-       VALUES ('drift-1', 'ent-bug', 'review_finding', 'review_unfixed', 'warn', ?, ?)`,
-      [iso(5), JSON.stringify({ target_file_path: filePath })],
-    );
-  }
-
-  it('未解決の指摘のドリフト → 回帰修正の順に、limit 件まで返す', () => {
+  it('回帰修正が触ったファイルを limit 件まで返す', () => {
     insertRegressionFixes(30);
-    insertReviewDrift('src/drift.ts');
 
     const result = listReviewTargetHints({ db: handle.db, limit: 20, logger });
 
     expect(errors).toEqual([]);
     expect(result).toHaveLength(20);
-    expect(result[0]).toMatchObject({ target_ref: 'src/drift.ts', priority: 'high' });
-    expect(result.slice(1).every((r) => r.reason === 'regression fix in last 30 days')).toBe(true);
+    expect(result.every((r) => r.reason === 'regression fix in last 30 days')).toBe(true);
   });
 
   it('候補が limit に満たなければその件数だけ返す', () => {
