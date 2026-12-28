@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Syncing to Supabase stopped with a `trail_repos_repo_name_key` unique constraint violation when `activity.db` contained a repository with an empty name. Its data is now sent under the "unresolved repository" row (`repo_id` 0) in Supabase.
+
 ## [0.5.0] - 2026-12-28
 
 ### Removed

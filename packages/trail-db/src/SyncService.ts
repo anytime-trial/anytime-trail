@@ -1,6 +1,7 @@
 import type { TrailDatabase } from './TrailDatabase';
 import type { IRemoteTrailStore } from './IRemoteTrailStore';
 import { type DbLogger, noopDbLogger } from './DbLogger';
+import { createRemoteRepoIds, type RemoteRepoIds } from './remoteRepoId';
 
 export interface SyncProgress {
   message: string;
@@ -50,10 +51,11 @@ export class SyncService {
 
     // FK 親テーブル: 子テーブルより先に trail_repos を upsert する (repo_id 正規化)。
     onProgress?.({ message: 'Syncing repos...' });
-    await this.store.upsertRepos(this.trailDb.getAllRepos());
+    const repoIds = createRemoteRepoIds(this.trailDb.getAllRepos());
+    await this.store.upsertRepos(repoIds.repos);
 
     onProgress?.({ message: 'Fetching local sessions...' });
-    const localSessions = this.trailDb.getSessions();
+    const localSessions = repoIds.toRemoteRows(this.trailDb.getSessions());
 
     // 意図的な制約: web アプリはデモ用途であり、メッセージにプロンプト等の個人データが
     // 含まれるため、Supabase への同期は直近 7 日間のみに限定している。
@@ -65,7 +67,7 @@ export class SyncService {
     // 個別に失敗しうる (per-session catch) ため、ローカル DB 全件を無条件に push すると
     // 落ちた親を参照する子行が FK 違反を起こし、子テーブル同期が丸ごと巻き添えで死ぬ。
     const { synced, errors: sessionErrors, syncedSessionIds, syncedMessageUuids } =
-      await this.syncSessions(localSessions, messageCutoff, onProgress);
+      await this.syncSessions(localSessions, repoIds, messageCutoff, onProgress);
     let errors = sessionErrors;
 
     errors += await this.syncStep('Syncing session costs...', onProgress, async () => {
@@ -102,7 +104,7 @@ export class SyncService {
       }
       const keep = new Set(releases.flatMap((r) => (r.release_id == null ? [] : [r.release_id])));
       await this.store.unsafePruneReleases(keep);
-      await this.store.upsertReleases(releases);
+      await this.store.upsertReleases(repoIds.toRemoteRows(releases));
     }, 'Failed to sync releases');
 
     errors += await this.syncStep(null, onProgress, async () => {
@@ -110,7 +112,7 @@ export class SyncService {
       onProgress?.({ message: `Syncing ${currents.length} current TrailGraphs (wash-away)...` });
       await this.store.unsafeClearCurrentGraphs();
       await this.forEachIsolated('current TrailGraphs', currents, (r) => `repo ${r.repoId}`, async (row) => {
-        await this.store.upsertCurrentGraph(row.repoId, JSON.stringify(row.graph), row.commitId);
+        await this.store.upsertCurrentGraph(repoIds.toRemoteId(row.repoId), JSON.stringify(row.graph), row.commitId);
       });
     }, 'Failed to sync current TrailGraphs');
 
@@ -119,8 +121,8 @@ export class SyncService {
     }, 'Failed to sync release TrailGraphs');
 
     errors += await this.syncStep('Syncing current code graphs...', onProgress, async () => {
-      const graphRows = this.trailDb.getAllCurrentCodeGraphRaws();
-      const communityRows = this.trailDb.getAllCurrentCodeGraphCommunityRaws();
+      const graphRows = repoIds.toRemoteRows(this.trailDb.getAllCurrentCodeGraphRaws());
+      const communityRows = repoIds.toRemoteRows(this.trailDb.getAllCurrentCodeGraphCommunityRaws());
       await this.store.unsafeClearCurrentCodeGraphs();
       if (graphRows.length > 0) await this.store.upsertCurrentCodeGraphs(graphRows);
       if (communityRows.length > 0) await this.store.upsertCurrentCodeGraphCommunities(communityRows);
@@ -234,12 +236,12 @@ export class SyncService {
   }
 
   /** セッションのコミットとコミットファイルをリモートへ送る。 */
-  private async syncSessionCommits(sessionId: string): Promise<void> {
+  private async syncSessionCommits(sessionId: string, repoIds: RemoteRepoIds): Promise<void> {
     const commits = this.trailDb.getSessionCommits(sessionId);
-    await this.store.upsertCommits(commits);
+    await this.store.upsertCommits(repoIds.toRemoteRows(commits));
     if (commits.length === 0) return;
     const commitFiles = this.trailDb.getCommitFiles(commits.map((c) => c.commit_hash));
-    if (commitFiles.length > 0) await this.store.upsertCommitFiles(commitFiles);
+    if (commitFiles.length > 0) await this.store.upsertCommitFiles(repoIds.toRemoteRows(commitFiles));
   }
 
   /**
@@ -269,6 +271,7 @@ export class SyncService {
 
   private async syncSessions(
     localSessions: ReturnType<TrailDatabase['getSessions']>,
+    repoIds: RemoteRepoIds,
     messageCutoff: string,
     onProgress?: (progress: SyncProgress) => void,
   ): Promise<{
@@ -296,7 +299,7 @@ export class SyncService {
         // ここを通過した時点でセッション行はリモートに存在する（activity_session_costs の FK 親）。
         syncedSessionIds.add(session.id);
 
-        await this.syncSessionCommits(session.id);
+        await this.syncSessionCommits(session.id, repoIds);
         const partialMessages = await this.syncSessionMessages(
           session.id, label, messageCutoff, syncedMessageUuids,
         );
