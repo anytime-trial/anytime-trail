@@ -27,6 +27,7 @@ const REMOVED_TOOLS = [
   'get_doctrine_agreement',
   'evaluate_doctrine_gate',
   'get_acceptance_review',
+  'evaluate_reverse_spec',
 ] as const;
 
 const PACKAGES_DIR = resolve(__dirname, '../../..');

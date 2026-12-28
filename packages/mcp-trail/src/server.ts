@@ -17,10 +17,6 @@ import {
   projectCommunities,
   type RawCommunity,
 } from './tools/discoveryShaping.js';
-import {
-  EvaluateReverseSpecInputSchema,
-  handleEvaluateReverseSpec,
-} from './tools/evaluateReverseSpec.js';
 import { GetBugHistoryInputSchema, handleGetBugHistory } from './tools/getBugHistory.js';
 import { GetReviewHistoryInputSchema, handleGetReviewHistory } from './tools/getReviewHistory.js';
 import { handleListRecurringBugs,ListRecurringBugsInputSchema } from './tools/listRecurringBugs.js';
@@ -373,25 +369,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     async (args) => {
       const result = await handleGetReviewHistory(args);
       return metaContent(result, NO_AS_OF_META);
-    },
-  );
-
-  // -------------------------------------------------------------------------
-  //  Reverse spec evaluation (@anytime-trial/markdown-eval-core)
-  // -------------------------------------------------------------------------
-
-  server.registerTool(
-    'evaluate_reverse_spec',
-    { description: 'Pair golden and candidate markdown design documents, compute heuristic scores (intent / design / completeness) and excerpts for downstream LLM scoring. Used by /anytime-reverse-spec evaluate=true. LLM 推論はこのツールでは行わず、呼び出し側 (スキル実行 Agent) が excerpt を読んで採点する。', inputSchema: {
-      goldenFiles: EvaluateReverseSpecInputSchema.shape.goldenFiles,
-      candidateDir: EvaluateReverseSpecInputSchema.shape.candidateDir,
-      documentGlob: EvaluateReverseSpecInputSchema.shape.documentGlob,
-      excludeGlobs: EvaluateReverseSpecInputSchema.shape.excludeGlobs,
-      maxExcerptChars: EvaluateReverseSpecInputSchema.shape.maxExcerptChars,
-    }, },
-    async (args) => {
-      const result = await handleEvaluateReverseSpec(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     },
   );
 

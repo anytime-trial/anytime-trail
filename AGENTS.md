@@ -91,7 +91,7 @@
 | `packages/mcp-trail` | MCP サーバー |
 | `packages/code-analysis-core`・`code-analysis-typescript`・`code-analysis-python` | コード解析 |
 
-- 共通ライブラリ 9 本（`graph-core`・`ui-core`・`chart-core`・`spreadsheet-viewer`・`spreadsheet-core`・`process-core`・`vscode-common`・`markdown-catalog`・`markdown-eval-core`）は、npm の公開版（`@anytime-trial/<名前>`）を固定の版で使う。中身は本リポジトリで直さない。anytime-markdown の `libs/` を直し、版を上げて公開し直してから、本リポジトリが依存する版を上げる。
+- 共通ライブラリ 8 本（`graph-core`・`ui-core`・`chart-core`・`spreadsheet-viewer`・`spreadsheet-core`・`process-core`・`vscode-common`・`markdown-catalog`）は、npm の公開版（`@anytime-trial/<名前>`）を固定の版で使う。中身は本リポジトリで直さない。anytime-markdown の `libs/` を直し、版を上げて公開し直してから、本リポジトリが依存する版を上げる。
 - `.claude/skills/` は拡張が配置する複製で、Git の管理外にある。Trail が同梱するスキルを直すときは `packages/vscode-trail-extension/skills/` のソースを直す。例外は `.claude/skills/production-release/` で、本リポジトリのリリース手順として Git で管理し、直接直す。
 - `package.nls.json` と `package.nls.ja.json` は同時に直す。
 - SQLite のテーブル・インデックス・マイグレーションを変えるときは、anytime-markdown の `.claude/skills/anytime-coding-conventions/` の `references/` に従う。

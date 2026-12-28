@@ -16,7 +16,7 @@
 
 ### 削除
 
-- MCP ツール `evaluate_approval_policy`・`get_odd_policy`・`record_plan_snapshot`・`verify_plan_snapshot`・`get_threat_framework`・`get_doctrine_agreement`・`list_instruction_judgments`・`evaluate_doctrine_gate`・`get_acceptance_review`・`list_review_target_hints` を削除した。`odd.json` は読まなくなる。`anytime-dev-retro` スキルの集計から、ゲートの判定と理由の分布（`gateVerdicts`・`escalateReasons`）を外した。プランの指紋のテーブル `caravan_plan_snapshots` は消さない。
+- MCP ツール `evaluate_approval_policy`・`get_odd_policy`・`record_plan_snapshot`・`verify_plan_snapshot`・`get_threat_framework`・`get_doctrine_agreement`・`list_instruction_judgments`・`evaluate_doctrine_gate`・`get_acceptance_review`・`list_review_target_hints`・`evaluate_reverse_spec` を削除した。`odd.json` は読まなくなる。`anytime-dev-retro` スキルの集計から、ゲートの判定と理由の分布（`gateVerdicts`・`escalateReasons`）を外した。プランの指紋のテーブル `caravan_plan_snapshots` は消さない。
 
 ## [2.5.0] - 2026-12-28
 
