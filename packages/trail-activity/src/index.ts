@@ -46,18 +46,3 @@ export {
   type FileAuthorCommitRow,
 } from './busFactor';
 
-export {
-  ALWAYS_RESTRICTED_PATTERNS,
-  ALWAYS_HUMAN_OPERATIONS,
-  OPERATION_KINDS,
-  evaluateOddBoundary,
-  parseOddRegistry,
-  type OddBoundaryReason,
-  type ApprovalVerdict,
-  type NarrowingState,
-  type OddRegistry,
-  type OddRegistryParseResult,
-  type OddResolution,
-  type OperationKind,
-  type RestrictedEntry,
-} from './odd';

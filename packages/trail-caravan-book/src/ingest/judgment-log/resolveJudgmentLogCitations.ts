@@ -1,12 +1,10 @@
 import type { ApprovalCitation } from './types';
 
 /**
- * 判断ログの引用を、caravan_doctrine_judgments.citations_json の形（mcp-trail の ResolvedCitation と同じ
+ * 判断ログの引用を、caravan_doctrine_judgments.citations_json の形（
  * `{ docPath, section, quote, resolved, reason, approval }`）へ解決する純粋関数。
  *
- * 判定は mcp-trail `doctrine/resolveCitations.ts`（DCT-3・DCT-9）と同じにする。読み手（get_acceptance_review）は
- * 同じ列を読むので、書き手で判定が食い違うと引用の解決結果が経路で変わる。
- * mcp-trail は trail-caravan-book に依存するので、T4 で mcp-trail 側をこちらへ寄せられる。
+ * 判定の規則は DCT-3・DCT-9。
  *
  * 解決は取り込んだ時点の作業ツリーで行う（判断の時点ではない）。規範文書が後で書き換わると、
  * log.md を読み直したときに結果が変わり得る。

@@ -28,8 +28,6 @@ import { handleListReviewTargetHints,ListReviewTargetHintsInputSchema } from './
 import { handleListUnaddressedReviewFindings,ListUnaddressedReviewFindingsInputSchema } from './tools/listUnaddressedReviewFindings.js';
 import { toCodeGraphNodeId } from './tools/nodeId.js';
 import { handleListOpenInstructions, ListOpenInstructionsInputSchema } from './tools/listOpenInstructions.js';
-import { EvaluateDoctrineGateInputSchema, handleEvaluateDoctrineGate } from './tools/evaluateDoctrineGate.js';
-import { handleGetAcceptanceReview, GetAcceptanceReviewInputSchema } from './tools/getAcceptanceReview.js';
 import { handleGetBugCausality, GetBugCausalityInputSchema } from './tools/getBugCausality.js';
 import { handleGetPlanContext, GetPlanContextInputSchema } from './tools/getPlanContext.js';
 import { attachMeta, NO_AS_OF_META, type IncompleteOnlyMeta } from './meta/responseMeta.js';
@@ -287,21 +285,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   );
 
   // -------------------------------------------------------------------------
-  //  Doctrine gate（書き込みなし。記録は判断ログ log.md への追記。spec 31.trail/24）
-  // -------------------------------------------------------------------------
-
-  server.registerTool(
-    'evaluate_doctrine_gate',
-    { description: 'Evaluate whether a What approval may be delegated, BEFORE asking the human. Writes nothing (no DB, no file): the record is the 承認 entry you append to the task judgment log <docsRoot>/records/tasks/<task_id>/log.md. Flow (D2): call this → if gate.verdict is "delegable" AND your judgment is "approve" (canDelegate=true), proceed WITHOUT asking and append "- 承認: <subject>（代行: 承認）。<理由>" with 引用 and 規範版 children (a delegation without them is not counted); otherwise ask the human and append "- 承認: <subject>（人: 承認 | 修正して承認 | 差し戻し）。<理由>". Every 承認 (human or delegated) must also carry 根拠 / 却下案 (one line per alternative, or なし) / 想定失敗 / 成果物版 (one line per artifact) children: a delegation missing any is not counted, a human approval missing any is ingested with a missing_materials warning. howToRecord returns the entry template. Citations are resolution-checked (file exists + verbatim quote). Omitting target_paths, severity, operation_kind or underspecified_points escalates (fail-closed); a non-empty underspecified_points escalates with underspecified_instruction — ask the human those points and write their answers as "論点: <点> → <回答>" in log.md, then call again: answered points count as resolved. Points declared in earlier 承認 entries of the same subject are read straight from log.md and cannot be dropped (unioned back and reported in droppedPoints, DCT-19). A task without a log.md escalates with task_log_missing. Package add/update, destructive operations, remote push and production release always escalate — declare them via operation_kind.', inputSchema: {
-      ...EvaluateDoctrineGateInputSchema.shape,
-    }, },
-    (args) => {
-      const result = handleEvaluateDoctrineGate(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  // -------------------------------------------------------------------------
   //  指示（タスク。判断ログ log.md から取り込まれる）
   // -------------------------------------------------------------------------
 
@@ -313,23 +296,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     }, },
     async (args) => {
       const result = await handleListOpenInstructions(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'get_acceptance_review',
-    { description: 'Assemble acceptance-review material for optional session, commit, branch, or refs (DCT-13): delegated judgments with agent trust, cited clauses, artifact diff, escalations, and all doctrine clauses. Partial read failures are reported in incomplete. Returns both structured data and a Markdown rendering meant to be pasted into the completion report. Read-only. The diff is taken from git directly (not the lagging activity_session_commits import); a git failure degrades to available=false with a reason instead of failing the whole call.', inputSchema: {
-      session_id: GetAcceptanceReviewInputSchema.shape.session_id,
-      commit: GetAcceptanceReviewInputSchema.shape.commit,
-      branch: GetAcceptanceReviewInputSchema.shape.branch,
-      base_ref: GetAcceptanceReviewInputSchema.shape.base_ref,
-      head_ref: GetAcceptanceReviewInputSchema.shape.head_ref,
-      include_diff: GetAcceptanceReviewInputSchema.shape.include_diff,
-      workspacePath: GetAcceptanceReviewInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleGetAcceptanceReview(args);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     },
   );

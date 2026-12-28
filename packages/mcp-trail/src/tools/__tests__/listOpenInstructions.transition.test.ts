@@ -14,7 +14,7 @@ import * as path from 'node:path';
 import BetterSqlite3 from 'better-sqlite3';
 
 import { handleListOpenInstructions } from '../listOpenInstructions';
-import { insertInstructionRow } from '../../__tests__/helpers/judgmentFixtures';
+import { insertInstructionRow } from '../../__tests__/helpers/instructionFixtures';
 
 /** 一時ワークスペース（<root>/.anytime/trail/db/{activity.db, caravan-book.db}）を作る。 */
 function createTransitionWorkspace(): { root: string; dbDir: string; cleanup(): void } {

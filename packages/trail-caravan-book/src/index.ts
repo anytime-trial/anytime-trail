@@ -96,16 +96,4 @@ export type {
   LepStage,
 } from './lep';
 
-// 判断ログ（log.md）の読み取り。mcp-trail evaluate_doctrine_gate が DB を経由せずに読む（spec 31.trail/24 FR-JL-7）
-export { parseJudgmentLog } from './ingest/judgment-log/parseJudgmentLog';
-export { deriveJudgmentLog } from './ingest/judgment-log/deriveJudgmentLog';
-export type { DerivedJudgment, DerivedPoint, JudgmentLogDerivation } from './ingest/judgment-log/deriveJudgmentLog';
-export type { ParsedJudgmentLog, JudgmentLogWarning } from './ingest/judgment-log/types';
-export {
-  JUDGMENT_LOG_DIR_ENV,
-  TASK_ID_PATTERN,
-  judgmentLogPathForTask,
-  readDocsRootFromClaudeMd,
-  resolveJudgmentLogTasksDir,
-} from './ingest/judgment-log/resolveTasksDir';
 export { resolveMainWorktreeRoot } from './ingest/judgment-log/mainWorktreeRoot';

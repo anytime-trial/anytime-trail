@@ -14,8 +14,7 @@
 ### 削除
 
 - `get_bug_history`・`list_recurring_bugs`・`get_bug_causality`・`list_review_target_hints`・`get_review_history`・`list_unaddressed_review_findings`・`get_plan_context` の `meta` から、`asOf`・`asOfSource` と `incomplete` の `ingest_error` を削除した。元の表 `caravan_pipeline_state` と `caravan_pipeline_runs` の廃止による。これらのツールの `meta` は `incomplete` だけを持ち、理由が無ければ空のオブジェクトになる。コードグラフ系のツールの `meta` は変わらない。
-- MCP ツール `evaluate_approval_policy`・`get_odd_policy`・`record_plan_snapshot`・`verify_plan_snapshot`・`get_threat_framework`・`get_doctrine_agreement`・`list_instruction_judgments` を削除した。`odd.json` は、代行の可否の判定（`evaluate_doctrine_gate`）で引き続き使うが、`operations`・`languages`・`narrowing` は判定に使わなくなる。プランの指紋のテーブル `caravan_plan_snapshots` は消さない。
-- `get_acceptance_review` の判断から `pointResolutions` を削除した。Markdown は、指示から定まらない論点を「解消済み / 未解消」に分けず、回答も出さない。
+- MCP ツール `evaluate_approval_policy`・`get_odd_policy`・`record_plan_snapshot`・`verify_plan_snapshot`・`get_threat_framework`・`get_doctrine_agreement`・`list_instruction_judgments`・`evaluate_doctrine_gate`・`get_acceptance_review` を削除した。`odd.json` は読まなくなる。プランの指紋のテーブル `caravan_plan_snapshots` は消さない。
 - `list_review_target_hints` の `medium`（直近 7 日に変更）と `low`（90 日レビューなし）の候補を削除した。`priority` は常に `high` になる。
 - ツール `detect_drift` と `explain_drift` を、ドリフト検出の廃止に合わせて削除した。
 - ツール `list_boundary_drift` を、境界ドリフト検出の廃止に合わせて削除した。
