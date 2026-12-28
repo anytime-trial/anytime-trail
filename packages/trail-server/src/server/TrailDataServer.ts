@@ -51,7 +51,6 @@ import {
   type SessionRow,
   type TrailDatabase,
   MetricsThresholdsLoader,
-  resolveBundledNativeBinding,
 } from '@anytime-markdown/trail-db';
 import { type WebSocket,WebSocketServer } from 'ws';
 
@@ -72,7 +71,6 @@ import { sumDailyTokensFromJsonl } from './dailyTokensFromJsonl';
 import { DocsApiHandler } from './DocsApiHandler';
 import { sendServerError } from './errorResponse';
 import { handlePostLogs } from './logsApi';
-import { CaravanApiHandler } from './CaravanApiHandler';
 import { PromptsApiHandler } from './PromptsApiHandler';
 import { badRequestMessage, isForbiddenMutation, isLocalhostOrigin, parseRequestUrl } from './requestGuards';
 import { ANY_METHOD, createRouteContext, type RouteDescriptor, RouteTable } from './routing';
@@ -91,21 +89,6 @@ const RATE_LIMIT_MAX = 60;
 const JSON_HEADERS: Record<string, string> = {
   'Content-Type': 'application/json',
 };
-
-/**
- * `minX,minY,maxX,maxY` 形式の視野を解釈する。
- *
- * 4 つすべてが有限値で、かつ min < max のときだけ視野として採る。1 つでも欠けた・逆転した
- * 指定は視野として意味を成さないため、部分適用せず undefined（視野指定なし）へ倒す。
- */
-export function parseBbox(value: string | null): { minX: number; minY: number; maxX: number; maxY: number } | undefined {
-  if (value === null || value === '') return undefined;
-  const parts = value.split(',').map(Number);
-  if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return undefined;
-  const [minX, minY, maxX, maxY] = parts as [number, number, number, number];
-  if (minX >= maxX || minY >= maxY) return undefined;
-  return { minX, minY, maxX, maxY };
-}
 
 function clampInt(value: string | null, fallback: number, min: number, max: number): number {
   if (value === null || value === '') return fallback;
@@ -303,7 +286,6 @@ export class TrailDataServer {
 
   private codeGraphService: CodeGraphService | undefined;
   private analyzeAllRunner: AnalyzeAllRunner | undefined;
-  private readonly caravanApi: CaravanApiHandler;
   private logService: LogService | undefined;
   private logCleanupTimer: NodeJS.Timeout | null = null;
   private dailyTokensCache: { value: number; expiresAt: number } | null = null;
@@ -317,7 +299,6 @@ export class TrailDataServer {
     private readonly trailDb: TrailDatabase,
     private logger: Logger,
     private readonly gitRoot?: string,
-    caravanDbPath?: string,
     /**
      * extension が lep.json / ワークスペースルートから解決して注入する表示用パス群。
      * daemon は fork 時 cwd 未指定でワークスペースを確実に知らないため、これらを明示注入して
@@ -340,19 +321,6 @@ export class TrailDataServer {
     // 未指定時は handleRefresh で release 解析をスキップする。
     private readonly analyzeReleaseFn?: AnalyzeFunction,
   ) {
-    // webpack-bundled VS Code 拡張では bindings package が call stack から
-    // `.node` を推測できず crash するため、distPath 配下の絶対パスを
-    // BetterSqlite3CaravanDb に渡す (trail-caravan-book / TrailDatabase と同パターン)。
-    // パス構成は trail-db の resolveBundledNativeBinding が唯一の正で、実在しない場合は
-    // null（= better-sqlite3 の既定解決へフォールバック。テスト・ソース実行）。
-    const nativeBinding = resolveBundledNativeBinding(this.distPath);
-    this.caravanApi = new CaravanApiHandler(
-      this.logger.child('CaravanApiHandler'),
-      // 未指定は「未設定」として明示的に伝える。ハンドラ側で cwd 基準の暗黙解決を
-      // させない（解決の責務は注入元にある）。
-      caravanDbPath ?? null,
-      nativeBinding ?? undefined,
-    );
     this.promptsApi = new PromptsApiHandler(this.logger.child('PromptsApiHandler'));
     this.communityApi = new CommunityApiHandler(
       this.trailDb,
@@ -535,7 +503,6 @@ export class TrailDataServer {
       clearInterval(this.logCleanupTimer);
       this.logCleanupTimer = null;
     }
-    this.caravanApi.dispose();
     for (const ws of this.clients) {
       ws.close();
     }
@@ -638,7 +605,6 @@ export class TrailDataServer {
     this.registerCommunityRoutes(table);
     this.registerCodeGraphRoutes(table);
     this.registerInsightRoutes(table);
-    this.registerCaravanKnowledgeRoutes(table);
     this.routeTable = table;
     return table;
   }
@@ -878,52 +844,6 @@ export class TrailDataServer {
     t.exact('GET', '/api/activity-heatmap', ({ res, url }) => this.handleActivityHeatmap(res, url.searchParams));
     t.exact('GET', '/api/activity-trend', ({ res, url }) => this.handleActivityTrend(res, url.searchParams));
     t.exact('GET', '/api/author-heatmap', ({ res, url }) => this.handleAuthorHeatmap(res, url.searchParams));
-  }
-
-  /**
-   * Caravan API の定型応答: 解決値を 200 + JSON、失敗はログ出力のうえ 500（本文なし）。
-   * 応答形状がこの型から外れる経路（400 の事前検証・404 分岐・500 に本文を載せるもの）は
-   * 個別のハンドラに残す。
-   */
-  private respondCaravanJson(res: http.ServerResponse, label: string, promise: Promise<unknown>): void {
-    void promise.then((data) => {
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify(data));
-    }).catch((err: unknown) => {
-      this.logger.error(`[${label}] ${String(err)}`);
-      res.writeHead(500); res.end();
-    });
-  }
-
-  /** Caravan API: 知識グラフ。 */
-  private registerCaravanKnowledgeRoutes(t: RouteTable): void {
-    // 知識グラフ（共起ネットワーク表示用）。DB 未設定・不在は 200 + null（0 件の空配列と区別する）
-    t.exact('GET', '/api/caravan/knowledge-graph', (ctx) =>
-      this.respondCaravanJson(ctx.res, '/api/caravan/knowledge-graph', this.caravanApi.getKnowledgeGraph({
-        // 上限 10000 の根拠は CaravanApiHandler の KNOWLEDGE_GRAPH_MAX_NODES を参照
-        limit: clampInt(ctx.url.searchParams.get('limit'), 150, 1, 10000),
-        types: ctx.url.searchParams.get('types')?.split(',').filter((s) => s !== '') ?? undefined,
-        // 視野（世界座標 minX,minY,maxX,maxY）。指定時はその範囲の上位 N を返す
-        bbox: parseBbox(ctx.url.searchParams.get('bbox')),
-        // seed 指定時は ego サブグラフ（画面設計書 §2.4。types / bbox は適用されない）
-        seed: ctx.queryOpt('seed'),
-      })));
-
-    // 知識グラフ画面検索（画面設計書 §2.4）。空 q は 400
-    t.exact('GET', '/api/caravan/knowledge-graph/search', (ctx) => {
-      const q = ctx.url.searchParams.get('q')?.trim() ?? '';
-      if (q === '') {
-        ctx.res.writeHead(400, JSON_HEADERS);
-        ctx.res.end(JSON.stringify({ error: 'q required' }));
-        return;
-      }
-      this.respondCaravanJson(ctx.res, '/api/caravan/knowledge-graph/search',
-        this.caravanApi.searchKnowledgeGraph({
-          q,
-          limit: clampInt(ctx.url.searchParams.get('limit'), 20, 1, 50),
-        }));
-    });
-
   }
 
   // -------------------------------------------------------------------------

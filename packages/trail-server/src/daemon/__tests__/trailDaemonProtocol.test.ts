@@ -246,23 +246,6 @@ describe('trailDaemonProtocol JSON round-trip', () => {
     expect(JSON.parse(JSON.stringify(msg))).toEqual(msg);
   });
 
-  it('startHttpServer: rebuildScheduler config が JSON round-trip 可', () => {
-    const msg: HostMessage = {
-      type: 'request',
-      id: 'r-http-rs',
-      method: 'startHttpServer',
-      params: {
-        distPath: '/ext/dist',
-        trailDbPath: '/ext/dist/activity.db',
-        rebuildScheduler: {
-          caravanDbPath: '/home/user/.anytime/memory.db',
-          intervalMs: 3_600_000,
-        },
-      } satisfies SerializableHttpServerOptions,
-    };
-    expect(JSON.parse(JSON.stringify(msg))).toEqual(msg);
-  });
-
   it('startHttpServer: docsPath が JSON round-trip 可', () => {
     const msg: HostMessage = {
       type: 'request',

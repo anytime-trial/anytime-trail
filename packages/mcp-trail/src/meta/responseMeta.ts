@@ -7,8 +7,8 @@ import type { IncompleteReason } from '@anytime-markdown/trail-caravan-book/quer
  * 包む案はすべての応答を 1 階層深くし、スキル文書が書く `gate.verdict` などの読み方を陳腐化させるため採らない。
  */
 
-/** asOf の取り元。R2 は取込スコープ（caravan_pipeline_state）、R3 はこの 3 種類のどれか */
-export type AsOfSourceKind = 'ingest' | 'code_graph' | 'session_commits' | 'caravan_layout';
+/** asOf の取り元。R2 は取込スコープ（caravan_pipeline_state）、R3 は code_graph か session_commits */
+export type AsOfSourceKind = 'ingest' | 'code_graph' | 'session_commits';
 
 export type MetaIncompleteReason =
   | IncompleteReason
@@ -27,8 +27,7 @@ export interface ResponseMeta {
 export type MetaSource =
   | { readonly kind: 'ingest'; readonly scopes: readonly string[] }
   | { readonly kind: 'code_graph' }
-  | { readonly kind: 'session_commits' }
-  | { readonly kind: 'caravan_layout' };
+  | { readonly kind: 'session_commits' };
 
 const REVIEW_SCOPES = ['judgment_log_incremental'] as const;
 const BUG_SCOPES = ['bug_history_incremental'] as const;
@@ -38,15 +37,14 @@ const CODE_GRAPH: MetaSource = { kind: 'code_graph' };
 
 /**
  * ツールごとの時点の取り元。R2 はそのツールが読むエンティティを入れる取込スコープを並べる。
- * backfill・再試行・FTS 再構築のスコープは、増分取込の後追いで時点の意味を持たないため入れない。
+ * backfill・再試行のスコープは、増分取込の後追いで時点の意味を持たないため入れない。
  */
 export const META_SOURCES = {
   // R2 取得
-  search_caravan_book: ingest('code_incremental', ...BUG_SCOPES, ...REVIEW_SCOPES),
   get_plan_context: ingest(...REVIEW_SCOPES, ...BUG_SCOPES),
   get_bug_history: ingest(...BUG_SCOPES),
   list_recurring_bugs: ingest(...BUG_SCOPES),
-  get_bug_causality: ingest(...BUG_SCOPES, ...REVIEW_SCOPES),
+  get_bug_causality: ingest(...BUG_SCOPES),
   get_review_history: ingest(...REVIEW_SCOPES),
   list_unaddressed_review_findings: ingest(...REVIEW_SCOPES),
   list_review_target_hints: ingest(...BUG_SCOPES),
@@ -60,7 +58,6 @@ export const META_SOURCES = {
   list_community_nodes: CODE_GRAPH,
   /** 共変更は解析結果でなく、コミット履歴（activity_session_commits）から呼び出し時に計算される */
   get_cochange_partners: { kind: 'session_commits' },
-  list_caravan_communities: { kind: 'caravan_layout' },
 } as const satisfies Record<string, MetaSource>;
 
 export type MetaToolName = keyof typeof META_SOURCES;

@@ -63,7 +63,7 @@ describe('migration 047・048: 書き手のいない表の削除', () => {
     seedConversation(db);
     expect(REMOVED.filter((t) => !tableExists(db, t))).toEqual([]);
 
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
 
     expect(REMOVED.filter((t) => tableExists(db, t))).toEqual([]);
     // 41 → 42 → 48 の順に当たり、共有ノードと他ソースの辺は残り、消したノードは検索から外れる
@@ -84,7 +84,7 @@ describe('migration 047・048: 書き手のいない表の削除', () => {
     seedSpecSources(db);
     seedConversation(db);
 
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
 
     expect(ids(db, `SELECT name FROM pragma_table_info('caravan_bug_fixes')`)).not.toContain('root_cause_episode_id');
     insertBugFix(db, 'bf-new');
@@ -107,7 +107,7 @@ describe('migration 047・048: 書き手のいない表の削除', () => {
       [later, later],
     );
 
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
 
     // e-code は 2 回無効化されているので、最初の日時を使う
     expect(ids(db, `SELECT id || ' ' || COALESCE(valid_to, 'active') FROM caravan_edges ORDER BY id`)).toEqual([
@@ -124,21 +124,21 @@ describe('migration 047・048: 書き手のいない表の削除', () => {
       execMany(sql);
     });
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
     jest.restoreAllMocks();
     expect(tableExists(db, 'caravan_entities_fts')).toBe(false);
     db.close();
 
     // FTS5 の有無は接続ごとに覚えるので、開き直す
     db = new BetterSqlite3CaravanDb({ filePath: path.join(tmpDir, 'caravan-book.db') });
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
 
     expect(tableExists(db, 'caravan_entities_fts')).toBe(true);
     expect(REMOVED.filter((t) => tableExists(db, t))).toEqual([]);
   });
 
   it('再適用しても失敗しない', () => {
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
     expect(() => applyDestructiveDropUnusedTables(db)).not.toThrow();
   });
 
@@ -160,7 +160,7 @@ describe('migration 047・048: 書き手のいない表の削除', () => {
   });
 
   it('未登録の 044 を、辺の無効化の表が消えた後の DB にも当てられる', () => {
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
     expect(() => applyDestructivePurgeLegacyJudgmentRecords(db)).not.toThrow();
   });
 });

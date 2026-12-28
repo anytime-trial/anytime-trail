@@ -65,8 +65,7 @@ export async function openCaravanBookDb(
   });
 
   conn.run('PRAGMA foreign_keys = ON');
-  // 並行アクセス対応: 拡張ホスト内で複数モジュール (caravanBookRunner /
-  // ChatBridge / RebuildScheduler / CaravanApiHandler) が同じ caravan-book.db を
+  // 並行アクセス対応: 複数のモジュールが同じ caravan-book.db を
   // 開く可能性があるため WAL モードに切り替える。あわせて busy_timeout=5000 で
   // ロック競合を 5 秒間リトライさせる。
   try {

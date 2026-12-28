@@ -2,8 +2,7 @@
  * contentless FTS5 索引を作り直す。
  *
  * `caravan_entities_fts` は `content=''` の contentless FTS5 で、
- * 本体テーブルとのトリガ連動を持たない。`runRagFtsRebuild` は**現存する行を入れ直す**
- * だけなので、行が削除された場合の rowid は索引に残り続け、消したはずのエンティティが
+ * 本体テーブルとのトリガ連動を持たない。行を入れ直すだけの再構築では、行が削除された場合の rowid は索引に残り続け、消したはずのエンティティが
  * 全文検索に出てくる（本番実測: purge 後に entities 44,691 に対し FTS 45,062 行）。
  *
  * かといって rowid 単位の一括 DELETE は `contentless_delete=1` の索引を壊した実績がある
@@ -59,7 +58,8 @@ function insertEntityRows(db: CaravanDbConnection): void {
 
 /**
  * エンティティの contentless FTS5 索引を drop → create → 全件 INSERT で
- * 作り直す。削除を索引へ反映するために使う（追加・更新だけなら `runRagFtsRebuild` で足りる）。
+ * 作り直す。削除を索引へ反映するために使う。
+ * 知識グラフは 058 で廃止した。この関数は、それより前の移行（042・050・055）だけが呼ぶ。
  *
  * 単一のトランザクションで行う。途中で落ちると索引が空のまま残り、全文検索が無言で
  * 0 件を返す状態になるため。

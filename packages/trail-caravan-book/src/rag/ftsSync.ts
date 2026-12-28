@@ -1,4 +1,3 @@
-import type { CaravanDbConnection } from '../db/connection/types';
 import { splitIdentifierSubtokens } from './identifierTokens';
 
 export function aliasesJsonToText(aliasesJson: string | null | undefined): string {
@@ -16,7 +15,7 @@ export function aliasesJsonToText(aliasesJson: string | null | undefined): strin
  * FTS の aliases_text 列に入れる文字列を組み立てる（B1・memory-core spec §7.4）。
  * aliases に加えて display_name / canonical_name の識別子分割サブトークンを含め、
  * `blockAlignment` のような部分識別子クエリを unicode61 の索引トークンへ届かせる。
- * クエリ側の分割（tokenizeForFts5）と同じ splitIdentifierSubtokens を共有する。
+ * 知識グラフは 058 で廃止した。この関数は、それより前の移行（030 と全文索引の作り直し）だけが呼ぶ。
  */
 export function buildEntityAliasesText(
   displayName: string | null | undefined,
@@ -28,37 +27,4 @@ export function buildEntityAliasesText(
     ...splitIdentifierSubtokens(canonicalName ?? ''),
   ]);
   return [aliasesJsonToText(aliasesJson), ...subtokens].filter((s) => s.length > 0).join(' ');
-}
-
-function getRowid(conn: CaravanDbConnection, table: string, id: string): number | null {
-  const r = conn.exec(`SELECT rowid FROM ${table} WHERE id = ?`, [id]);
-  const row = r[0]?.values[0];
-  if (!row) return null;
-  return row[0] as number;
-}
-
-export function upsertEntityFts(conn: CaravanDbConnection, entityId: string): void {
-  const r = conn.exec(
-    `SELECT rowid, display_name, canonical_name, summary, aliases_json
-     FROM caravan_entities WHERE id = ?`,
-    [entityId],
-  );
-  const row = r[0]?.values[0];
-  if (!row) return;
-  const [rowid, displayName, canonicalName, summary, aliasesJson] = row;
-  conn.run(`DELETE FROM caravan_entities_fts WHERE rowid = ?`, [rowid]);
-  conn.run(
-    `INSERT INTO caravan_entities_fts (rowid, display_name, summary, aliases_text)
-     VALUES (?, ?, ?, ?)`,
-    [
-      rowid,
-      displayName ?? '',
-      summary ?? '',
-      buildEntityAliasesText(
-        displayName as string | null,
-        canonicalName as string | null,
-        aliasesJson as string | null,
-      ),
-    ],
-  );
 }

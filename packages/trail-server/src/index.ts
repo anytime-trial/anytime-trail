@@ -2,7 +2,6 @@ export const TRAIL_SERVER_VERSION = '0.18.0';
 
 export { TrailDataServer } from './server/TrailDataServer';
 export type { AnalyzeAllPipelineResult } from './server/TrailDataServer';
-export { CaravanApiHandler } from './server/CaravanApiHandler';
 export type * from './server/types';
 
 export { CodeGraphService } from './analyze/CodeGraphService';
@@ -19,10 +18,7 @@ export type * from './analyze/CodeGraph.types';
 export type { Disposable } from './runtime/Disposable';
 export { DisposableStore } from './runtime/Disposable';
 
-export { RebuildScheduler } from './caravan-chat/rebuildScheduler';
-export type { RebuildSchedulerLogger, RebuildSchedulerOptions } from './caravan-chat/rebuildScheduler';
 
-export type { CaravanChatLogger } from './caravan-chat/types';
 
 // createCaravanBookRunner 値は CaravanBookService 経由で ts を引き込むため
 // `@anytime-markdown/trail-server/pipeline` subpath へ分離した (root は ts-free)。
@@ -84,8 +80,6 @@ export type {
   LepAnalyzerToggle,
   LepLogLevel,
   LepScheduleConfig,
-  LepFtsConfig,
-  LepCaravanConfig,
   LepSourcesConfig,
   LegacyLepConfigInput,
   LoadLepConfigOptions,

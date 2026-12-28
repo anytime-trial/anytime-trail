@@ -1,7 +1,6 @@
 import { BetterSqlite3CaravanDb } from '../../db/connection/BetterSqlite3CaravanDb';
 import { runMigrations } from '../../db/migrations/runner';
-import { buildEntityAliasesText, upsertEntityFts } from '../ftsSync';
-import { tokenizeForFts5 } from '../tokenizeForFts5';
+import { buildEntityAliasesText } from '../ftsSync';
 
 function insertEntity(
   db: BetterSqlite3CaravanDb,
@@ -16,8 +15,10 @@ function insertEntity(
   );
 }
 
-function ftsHitIds(db: BetterSqlite3CaravanDb, rawQuery: string): string[] {
-  const match = tokenizeForFts5(rawQuery);
+/** 識別子を分割語へ展開した MATCH 式（検索側の展開は廃止したので、索引側の到達だけを固定の式で確かめる） */
+const API_HANDLER = '"ApiHandler" OR "api" OR "handler"';
+
+function ftsHitIds(db: BetterSqlite3CaravanDb, match: string): string[] {
   const r = db.exec(
     `SELECT e.id FROM caravan_entities_fts f
        JOIN caravan_entities e ON e.rowid = f.rowid
@@ -50,22 +51,17 @@ describe('buildEntityAliasesText', () => {
   });
 });
 
-describe('識別子クエリの FTS 到達（B1・索引側 + クエリ側 + migration 030）', () => {
+describe('識別子の分割語の FTS 到達（B1・索引側 + migration 030）', () => {
   let db: BetterSqlite3CaravanDb;
 
   beforeEach(() => {
     db = BetterSqlite3CaravanDb.openInCaravan();
-    runMigrations(db);
+    // 索引と実体の表は 058 が消すので、その手前まで当てる
+    runMigrations(db, (version) => version < 58);
   });
 
   afterEach(() => {
     db.close();
-  });
-
-  it('upsertEntityFts 経由: 部分識別子 blockAlignment で useBlockAlignment.ts がヒットする', () => {
-    insertEntity(db, 'e1', 'packages/foo/useBlockAlignment.ts', 'packages/foo/useBlockAlignment.ts');
-    upsertEntityFts(db, 'e1');
-    expect(ftsHitIds(db, 'blockAlignment')).toContain('e1');
   });
 
   it('migration 030 の再構築: 旧契約で索引済みの行も分割トークンでヒットする', () => {
@@ -77,11 +73,11 @@ describe('識別子クエリの FTS 到達（B1・索引側 + クエリ側 + mig
        VALUES (?, 'CaravanApiHandler.ts', '', '')`,
       [rowid],
     );
-    expect(ftsHitIds(db, 'ApiHandler')).toEqual([]);
+    expect(ftsHitIds(db, API_HANDLER)).toEqual([]);
     // 030 を単体で再実行（冪等: DROP → CREATE → 全再投入）
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { applyFtsIdentifierTokens } = require('../../db/migrations/030_fts_identifier_tokens');
     applyFtsIdentifierTokens(db);
-    expect(ftsHitIds(db, 'ApiHandler')).toContain('e2');
+    expect(ftsHitIds(db, API_HANDLER)).toContain('e2');
   });
 });

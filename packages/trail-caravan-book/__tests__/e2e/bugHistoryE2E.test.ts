@@ -127,14 +127,14 @@ const COMMITS: CommitSeed[] = [
  * Creates a synthetic trail DB with:
  *   - sessions table (FK target for activity_session_commits)
  *   - activity_session_commits table (queried by runBugHistoryIncremental)
- *   - activity_commit_files table (queried by linkAffectedFiles)
+ *   - activity_commit_files table (queried by readAffectedFilePaths)
  */
 function makeTrailDb(repoName: string, commits: CommitSeed[]): BetterSqlite3CaravanDb {
   const db = BetterSqlite3CaravanDb.openInCaravan();
   db.run('PRAGMA foreign_keys = ON');
 
   // Phase H-4: trail.activity_sessions / activity_session_commits / activity_commit_files から repo_name 列を撤去した。repo 帰属は
-  // repo_id で表現し、消費側 (runBugHistoryIncremental / linkAffectedFiles) は trail.activity_repos を JOIN する。
+  // repo_id で表現し、消費側 (runBugHistoryIncremental / readAffectedFilePaths) は trail.activity_repos を JOIN する。
   db.run(`CREATE TABLE activity_repos (
     repo_id INTEGER PRIMARY KEY,
     repo_name TEXT NOT NULL UNIQUE,
@@ -238,6 +238,27 @@ function exportToTempFile(db: BetterSqlite3CaravanDb, tmpDir: string, filename: 
   return filePath;
 }
 
+/** commit_sha → affected files (sorted), as stored in caravan_bug_fixes. */
+function readAffectedByCommit(memDb: CaravanBookDb): Record<string, string[]> {
+  const rows = memDb.db.exec(`SELECT commit_sha, affected_file_paths_json FROM caravan_bug_fixes`);
+  return Object.fromEntries(
+    (rows[0]?.values ?? []).map(([sha, json]) => [
+      String(sha),
+      (JSON.parse(String(json)) as string[]).sort(),
+    ])
+  );
+}
+
+/** The same shape, derived from the fix commits of the fixture. */
+function expectedAffectedByCommit(): Record<string, string[]> {
+  return Object.fromEntries(
+    COMMITS.filter((c) => c.commitMessage.startsWith('fix')).map((c) => [
+      c.commitHash,
+      [...c.filePaths].sort(),
+    ])
+  );
+}
+
 // ── Test Suite ────────────────────────────────────────────────────────────────
 
 describe('E2E Phase 2.5: runBugHistoryIncremental', () => {
@@ -263,17 +284,16 @@ describe('E2E Phase 2.5: runBugHistoryIncremental', () => {
    *
    * Verifies:
    *   - status='success', bugs_inserted=6, items_processed=6
-   *   - caravan_entities has 6 Bug rows + 6 Commit rows
    *   - caravan_bug_fixes has 6 rows
-   *   - caravan_edges: 6 'fixes' edges (Commit→Bug) + >=6 'affects' edges (Bug→File)
-   *   - feat commits do not produce Bug entities
+   *   - affected_file_paths_json of each row holds the files of its commit
+   *   - feat commits do not produce caravan_bug_fixes rows
    *   - pipeline_state advanced past last fix commit
    *   - duration_ms < 5000
    *
    * inferIntroducedBy fails gracefully because tmpDir has no real git history.
    */
   test(
-    'BP1: 6 fix commits → bugs_inserted=6, edges populated, duration<5s',
+    'BP1: 6 fix commits → bugs_inserted=6, affected files recorded, duration<5s',
     async () => {
       const repoName = 'e2e-bug-repo';
 
@@ -297,41 +317,9 @@ describe('E2E Phase 2.5: runBugHistoryIncremental', () => {
         expect(result.items_processed).toBe(6);
         expect(result.duration_ms).toBeLessThan(5000);
 
-        // Bug entities
-        const bugCount = memDb.db.exec(
-          `SELECT COUNT(*) FROM caravan_entities WHERE type = 'Bug'`
-        );
-        expect(bugCount[0]?.values[0][0] as number).toBe(6);
-
-        // Commit entities (one per fix commit)
-        const commitCount = memDb.db.exec(
-          `SELECT COUNT(*) FROM caravan_entities WHERE type = 'Commit'`
-        );
-        expect(commitCount[0]?.values[0][0] as number).toBe(6);
-
-        // caravan_bug_fixes
-        const fixCount = memDb.db.exec(`SELECT COUNT(*) FROM caravan_bug_fixes`);
-        expect(fixCount[0]?.values[0][0] as number).toBe(6);
-
-        // fixes edges: Commit → fixes → Bug
-        const fixesEdges = memDb.db.exec(
-          `SELECT COUNT(*) FROM caravan_edges WHERE predicate = 'fixes'`
-        );
-        expect(fixesEdges[0]?.values[0][0] as number).toBe(6);
-
-        // affects edges: Bug → affects → File (>=6, at least one per fix commit)
-        const affectsEdges = memDb.db.exec(
-          `SELECT COUNT(*) FROM caravan_edges WHERE predicate = 'affects'`
-        );
-        expect(affectsEdges[0]?.values[0][0] as number).toBeGreaterThanOrEqual(6);
-
-        // feat commits must NOT produce Bug entities
-        const featBugCount = memDb.db.exec(
-          `SELECT COUNT(*) FROM caravan_entities me
-           JOIN caravan_bug_fixes mbf ON mbf.bug_entity_id = me.id
-           WHERE me.type = 'Bug' AND mbf.commit_sha LIKE 'feat%'`
-        );
-        expect(featBugCount[0]?.values[0][0] as number).toBe(0);
+        // caravan_bug_fixes: one row per fix commit, each holding its affected files
+        // (feat commits must NOT appear)
+        expect(readAffectedByCommit(memDb)).toEqual(expectedAffectedByCommit());
 
         // pipeline_state advanced past last fix commit (2026-03-06)
         const stateRows = memDb.db.exec(
@@ -356,7 +344,7 @@ describe('E2E Phase 2.5: runBugHistoryIncremental', () => {
    *
    * Verifies:
    *   - Second run: status='success', bugs_inserted=0, items_processed=0
-   *   - Bug count, edge counts unchanged after second run
+   *   - caravan_bug_fixes rows unchanged after second run
    */
   test(
     'BP2: second run is idempotent — bugs_inserted=0, counts unchanged',
@@ -378,6 +366,7 @@ describe('E2E Phase 2.5: runBugHistoryIncremental', () => {
           logger: { info: () => {}, error: () => {} },
         });
         expect(r1.bugs_inserted).toBe(6);
+        const before = memDb.db.exec(`SELECT * FROM caravan_bug_fixes ORDER BY commit_sha`);
 
         // second run
         const r2 = await runBugHistoryIncremental({
@@ -390,16 +379,10 @@ describe('E2E Phase 2.5: runBugHistoryIncremental', () => {
         expect(r2.bugs_inserted).toBe(0);
         expect(r2.items_processed).toBe(0);
 
-        // counts unchanged
-        const bugCount = memDb.db.exec(
-          `SELECT COUNT(*) FROM caravan_entities WHERE type = 'Bug'`
-        );
-        expect(bugCount[0]?.values[0][0] as number).toBe(6);
-
-        const fixesEdges = memDb.db.exec(
-          `SELECT COUNT(*) FROM caravan_edges WHERE predicate = 'fixes'`
-        );
-        expect(fixesEdges[0]?.values[0][0] as number).toBe(6);
+        // rows unchanged
+        const after = memDb.db.exec(`SELECT * FROM caravan_bug_fixes ORDER BY commit_sha`);
+        expect(after[0]?.values).toHaveLength(6);
+        expect(after).toEqual(before);
       } finally {
         // better-sqlite3: trailHandle 不要
         memDb.close();
@@ -410,16 +393,15 @@ describe('E2E Phase 2.5: runBugHistoryIncremental', () => {
 
   // ── BP3: acceptance — regression bugs and shared file ─────────────────────
   /**
-   * Scenario BP3 – §acceptance: web-app regression Bug entities exist.
+   * Scenario BP3 – §acceptance: web-app regression bug fixes exist.
    *
    * Since searchCaravanBook requires Ollama embeddings (not available here),
    * we verify directly in the DB:
-   *   - 2 Bug entities with category='regression' and package='web-app'
-   *   - The shared file (SHARED_FILE) has >=2 'affects' edges, one per regression bug
-   *   - Commit entities for fix commits exist
+   *   - 2 caravan_bug_fixes rows with category='regression' and package='web-app'
+   *   - Both regression fixes list the shared file (SHARED_FILE) in affected_file_paths_json
    */
   test(
-    'BP3: acceptance — web-app regression Bug entities exist and share a file path',
+    'BP3: acceptance — web-app regression bug fixes exist and share a file path',
     async () => {
       const repoName = 'e2e-bug-accept';
 
@@ -438,37 +420,22 @@ describe('E2E Phase 2.5: runBugHistoryIncremental', () => {
           logger: { info: () => {}, error: () => {} },
         });
 
-        // 2 regression Bug entities for web-app
+        // 2 regression bug fixes for web-app
         const regressionRows = memDb.db.exec(
-          `SELECT COUNT(*) FROM caravan_entities
-           WHERE type = 'Bug'
-             AND json_extract(attributes_json, '$.category') = 'regression'
-             AND json_extract(attributes_json, '$.package') = 'web-app'`
+          `SELECT commit_sha FROM caravan_bug_fixes
+           WHERE category = 'regression' AND package = 'web-app'
+           ORDER BY commit_sha`
         );
-        expect(regressionRows[0]?.values[0][0] as number).toBe(2);
+        expect(regressionRows[0]?.values).toEqual([['reg001aaaaaaaaaaaa'], ['reg002aaaaaaaaaaaa']]);
 
-        // Shared file has >=2 affects edges (one per regression bug)
+        // Shared file is listed by both regression fixes
         const sharedFileRows = memDb.db.exec(
-          `SELECT id FROM caravan_entities
-           WHERE type = 'File' AND canonical_name LIKE '%shared/utils%'`
+          `SELECT bf.commit_sha FROM caravan_bug_fixes bf, json_each(bf.affected_file_paths_json) p
+           WHERE p.value = ?
+           ORDER BY bf.commit_sha`,
+          [SHARED_FILE]
         );
-        expect(sharedFileRows[0]?.values?.length).toBeGreaterThanOrEqual(1);
-
-        const sharedFileId = sharedFileRows[0].values[0][0] as string;
-        const edgeStmt = memDb.db.prepare(
-          `SELECT COUNT(*) AS c FROM caravan_edges
-           WHERE object_entity_id = ? AND predicate = 'affects'`
-        );
-        const edgeRow = edgeStmt.get(sharedFileId);
-        const edgeCount = (edgeRow?.['c'] as number) ?? 0;
-        edgeStmt.free?.();
-        expect(edgeCount).toBeGreaterThanOrEqual(2);
-
-        // Commit entities exist (6 fix commits → 6 Commit entities)
-        const commitCount = memDb.db.exec(
-          `SELECT COUNT(*) FROM caravan_entities WHERE type = 'Commit'`
-        );
-        expect(commitCount[0]?.values[0][0] as number).toBe(6);
+        expect(sharedFileRows[0]?.values).toEqual([['reg001aaaaaaaaaaaa'], ['reg002aaaaaaaaaaaa']]);
       } finally {
         // better-sqlite3: trailHandle 不要
         memDb.close();

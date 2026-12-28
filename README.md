@@ -16,12 +16,12 @@ npm workspace で 14 パッケージを持つ。
 | `packages/trail-server` | データサーバー、デーモン、解析の実行 |
 | `packages/trail-activity` | ドメイン（スキーマ・C4・解析の型） |
 | `packages/trail-db` | SQLite と Supabase への保存 |
-| `packages/trail-caravan-book` | `caravan-book.db`（検索の索引、判断ログの取り込み） |
+| `packages/trail-caravan-book` | `caravan-book.db`（判断ログと不具合履歴の取り込み） |
 | `packages/mcp-trail` | MCP サーバー |
 | `packages/code-analysis-core`・`code-analysis-typescript`・`code-analysis-python` | コード解析 |
 | `packages/database-core`・`database-viewer`・`vscode-database-extension` | Database 拡張と、その画面 |
 
-共通ライブラリ 10 本（`graph-core`・`ui-core`・`cooccurrence-viewer`・`chart-core`・`spreadsheet-viewer`・`spreadsheet-core`・`process-core`・`vscode-common`・`markdown-catalog`・`markdown-eval-core`）は、npm の公開版（`@anytime-trial/<名前>`）を固定の版で使う。ソースは [anytime-markdown](https://github.com/anytime-trial/anytime-markdown) の `libs/` にある。`database-core` は、anytime-markdown にある同名パッケージの複製である。片方を直したら、もう片方へ手で反映する。
+共通ライブラリ 9 本（`graph-core`・`ui-core`・`chart-core`・`spreadsheet-viewer`・`spreadsheet-core`・`process-core`・`vscode-common`・`markdown-catalog`・`markdown-eval-core`）は、npm の公開版（`@anytime-trial/<名前>`）を固定の版で使う。ソースは [anytime-markdown](https://github.com/anytime-trial/anytime-markdown) の `libs/` にある。`database-core` は、anytime-markdown にある同名パッケージの複製である。片方を直したら、もう片方へ手で反映する。
 
 ## 開発
 

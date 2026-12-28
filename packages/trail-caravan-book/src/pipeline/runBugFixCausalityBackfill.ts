@@ -2,7 +2,6 @@ import type { CaravanDbConnection } from '../db/connection/types';
 import { extractCommitBody } from '../ingest/bug-history/extractCommitBody';
 import { inferIntroducedBy } from '../ingest/bug-history/inferIntroducedBy';
 import { backfillBugFixWorkspace } from './runBugHistoryIncremental';
-import { entityId } from '../canonical/entityId';
 import { noopLogger, type CaravanLogger } from '../logger';
 
 const PROGRESS_LOG_INTERVAL = 100;
@@ -94,12 +93,9 @@ function backfillIntroducedCommits(
     try {
       const result = inferIntroducedBy({
         db,
-        bugEntityId: entityId('Bug', commitSha),
         fixCommitSha: commitSha,
         affectedFilePaths: filePaths,
         repoRoot,
-        recordedAt: new Date().toISOString(),
-        valid_from: committedAt,
         logger,
       });
       if (result.introduced_commit_sha !== null) {

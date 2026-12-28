@@ -21,12 +21,12 @@ describe('runner: 登録を見送っている migration', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('044 だけが未登録で、最新は 057', () => {
+  it('044 だけが未登録で、最新は 058', () => {
     runMigrations(db);
     const versions = (db.exec('SELECT version FROM _migrations ORDER BY version')[0]?.values ?? []).map((r) =>
       Number(r[0]),
     );
-    expect(versions).toEqual(Array.from({ length: 57 }, (_, i) => i + 1).filter((v) => v !== 44));
-    expect(EXPECTED_MIGRATION_COUNTS[1]).toBe(56);
+    expect(versions).toEqual(Array.from({ length: 58 }, (_, i) => i + 1).filter((v) => v !== 44));
+    expect(EXPECTED_MIGRATION_COUNTS[1]).toBe(57);
   });
 });

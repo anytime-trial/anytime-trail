@@ -9,30 +9,11 @@ import {
 import { mergeTrailGraphs } from '@anytime-markdown/code-analysis-core';
 import { rebaseTrailGraph } from '@anytime-markdown/code-analysis-core/model';
 import type { TrailGraph } from '@anytime-markdown/trail-activity';
-import type { AnalyzeChildRequest, AnalyzeComputeResult, DecisionComment } from './analyzeChildProtocol';
+import type { AnalyzeChildRequest, AnalyzeComputeResult } from './analyzeChildProtocol';
 
 /** best-effort な失敗を warnings へ載せるためのメッセージ整形。 */
 function formatFailure(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
-}
-
-/**
- * decision comment（WHY/RATIONALE/理由）抽出。trail-caravan-book は typescript を持たないため、
- * ts.Program を持つ本プロセス（analyze-child）で走査し結果を返す（trail-db 経由で memory が読む）。
- * 失敗は warnings へ退避し undefined を返す（best-effort）。
- */
-async function scanDecisionCommentsSafely(
-  program: ReturnType<typeof analyzeWithProgram>['program'],
-  analysisRoot: string,
-  warnings: string[],
-): Promise<DecisionComment[] | undefined> {
-  try {
-    const { scanDecisionComments } = await import('./scanDecisionComments.js');
-    return scanDecisionComments(program, analysisRoot);
-  } catch (err) {
-    warnings.push(`decision comment scan failed: ${formatFailure(err)}`);
-    return undefined;
-  }
 }
 
 /**
@@ -80,17 +61,12 @@ export async function computeAnalysis(
   const warnings: string[] = [];
   const exclude = loadAnalyzeExclude(req.excludeRoot ?? analysisRoot);
 
-  const { graph, testGraph, program } = analyzeWithProgram({
+  const { graph, testGraph } = analyzeWithProgram({
     tsconfigPath,
     exclude,
     collectTestGraph: req.collectTestGraph === true,
     onProgress: (phase) => onProgress?.(phase, 0),
   });
-
-  let decisionComments: DecisionComment[] | undefined;
-  if (req.includeDecisionComments) {
-    decisionComments = await scanDecisionCommentsSafely(program, analysisRoot, warnings);
-  }
 
   const relativeTsRoot = path.relative(analysisRoot, path.dirname(tsconfigPath));
   const tsPrefix = relativeTsRoot.split(path.sep).join('/');
@@ -122,7 +98,6 @@ export async function computeAnalysis(
   return {
     graph: resultGraph,
     testGraph: resultTestGraph,
-    decisionComments,
     warnings,
   };
 }

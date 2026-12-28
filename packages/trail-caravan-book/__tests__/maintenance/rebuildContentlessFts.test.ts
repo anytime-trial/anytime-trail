@@ -1,12 +1,11 @@
 /**
  * contentless FTS5 索引の作り直しを検査する。
  *
- * 論点は「削除が索引へ反映されるか」の 1 点。追加・更新は `runRagFtsRebuild` が
- * 現存行を入れ直すことで済むが、削除された行の rowid は索引に残り続ける。
+ * 論点は「削除が索引へ反映されるか」の 1 点。追加・更新は行の入れ直しで
+ * 済むが、削除された行の rowid は索引に残り続ける。
  */
 
 import { BetterSqlite3CaravanDb } from '../../src/db/connection/BetterSqlite3CaravanDb';
-import { upsertEntityFts } from '../../src/rag/ftsSync';
 import { rebuildContentlessFtsIndexes } from '../../src/maintenance/rebuildContentlessFts';
 
 const TS = '2026-08-01T00:00:00.000Z';
@@ -15,7 +14,8 @@ async function makeCaravanDb(): Promise<BetterSqlite3CaravanDb> {
   const db = BetterSqlite3CaravanDb.openInCaravan();
   db.run('PRAGMA foreign_keys = ON');
   const { runMigrations } = await import('../../src/db/migrations/runner');
-  runMigrations(db);
+  // 索引と実体の表は 058 が消すので、その手前まで当てる
+  runMigrations(db, (version) => version < 58);
   return db;
 }
 
@@ -74,7 +74,7 @@ describe('rebuildContentlessFtsIndexes', () => {
     db.close();
   });
 
-  it('通常の取り込みと同じ語で検索できる（識別子の分割語を落とさない）', async () => {
+  it('識別子の分割語で検索できる', async () => {
     const db = await makeCaravanDb();
     insertEntity(db, 'ent-1', 'runReviewIncremental');
     const hits = (): unknown =>
@@ -82,8 +82,6 @@ describe('rebuildContentlessFtsIndexes', () => {
         `SELECT COUNT(*) FROM caravan_entities_fts WHERE caravan_entities_fts MATCH '"review" AND "incremental"'`,
       )[0].values[0][0];
 
-    upsertEntityFts(db, 'ent-1');
-    expect(hits()).toBe(1);
     rebuildContentlessFtsIndexes(db);
     expect(hits()).toBe(1);
     db.close();

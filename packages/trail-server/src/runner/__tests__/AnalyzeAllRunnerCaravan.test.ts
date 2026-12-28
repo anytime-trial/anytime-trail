@@ -17,7 +17,7 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('runs all 3 memory scopes in dependsOn order via Wave 3, then closes the session once', async () => {
+  it('runs all 2 memory scopes in dependsOn order via Wave 3, then closes the session once', async () => {
     const fake = makeFakeScopeSession();
     const runner = new AnalyzeAllRunner({
       logSink: makeLogSink(),
@@ -29,7 +29,6 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
 
     expect(status.lastError).toBeNull();
     expect(fake.calls).toEqual([
-      'runCode',
       'runBugHistory',
       'runJudgmentLog',
     ]);
@@ -58,11 +57,10 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
       logSink: makeLogSink(),
       statePath: join(dir, 'runner.json'),
       caravanBookService: makeCaravanBookWithSession(dir, fake.session),
-      disabledCaravanAnalyzers: ['CodeCaravanAnalyzer', 'BugHistoryCaravanAnalyzer'],
+      disabledCaravanAnalyzers: ['BugHistoryCaravanAnalyzer'],
     });
 
     await runner.runOnce('manual');
-    expect(fake.calls).not.toContain('runCode');
     expect(fake.calls).not.toContain('runBugHistory');
     expect(fake.calls).toContain('runJudgmentLog');
   });

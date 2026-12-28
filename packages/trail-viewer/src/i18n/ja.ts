@@ -431,25 +431,4 @@ export const ja: TrailI18n = {
   'c4.trend.seriesRead': '読み込み',
   'c4.trend.seriesWrite': '書き出し',
   'c4.trend.seriesDefect': '不具合数',
-
-  // knowledgeGraph (trail-caravan-book の知識グラフを共起ネットワークで表示)
-  'viewer.tab.knowledgeGraph': '知識グラフ',
-  'knowledgeGraph.loading': '読み込み中…',
-  'knowledgeGraph.loadFailed': '知識グラフを取得できません（Trail サーバー停止の可能性）',
-  'knowledgeGraph.empty': '知識グラフにデータがありません',
-  'knowledgeGraph.reload': '再読込',
-  'knowledgeGraph.typeFilter': '種別',
-  'knowledgeGraph.typeAll': '全種別',
-  'knowledgeGraph.nodeLimit': '表示件数',
-  // カード表示（card スキン）で 1 列に縦へ積む枚数。超えた分はカラム内で右へ折り返す
-  'knowledgeGraph.cardRows': 'カードの縦の枚数',
-  'knowledgeGraph.nodeLimitSlowSuffix': '（数秒）',
-  'knowledgeGraph.shownCount': '表示 {{shown}} / 全 {{total}} 件',
-  'knowledgeGraph.searchPlaceholder': '検索（ファイル名・概念・Bug…）',
-  'knowledgeGraph.searchRun': '検索',
-  'knowledgeGraph.searchNoMatch': '一致なし',
-  'knowledgeGraph.searchFailed': '検索できません（Trail サーバー停止の可能性）',
-  'knowledgeGraph.egoShownCount': '{{label}} の周辺 {{shown}} 件',
-  'knowledgeGraph.egoClear': '全体表示へ戻る',
-  'knowledgeGraph.entityNotFound': '引用された実体が見つかりません',
 };

@@ -65,34 +65,22 @@ function run(opts: { readDoc?: (p: string) => string | null } = {}) {
   });
 }
 
-function insertFinding(id: string, addressedSha: string | null = null): string {
+function insertFinding(id: string, addressedSha: string | null = null): void {
   const reviewId = entityId('Review', 'r1');
   db.run(
-    `INSERT OR IGNORE INTO caravan_entities (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
-     VALUES (?, 'Review', 'r1', 'r', ?, ?, ?)`,
-    [reviewId, T0, T0, T0],
-  );
-  db.run(
     `INSERT OR IGNORE INTO caravan_reviews
-       (source_path, id, source_kind, source_ref, review_entity_id, target_kind, target_refs_json,
+       (source_path, id, source_kind, source_ref, target_kind, target_refs_json,
         title, reviewer, severity_overall, summary, body_excerpt, reviewed_at, recorded_at)
-     VALUES ('log.md', ?, 'judgment_log', 'r1', ?, 'code', '[]', 't', 'x', 'info', '', '', ?, ?)`,
-    [reviewId, reviewId, T0, T0],
-  );
-  const fe = entityId('ReviewFinding', id);
-  db.run(
-    `INSERT INTO caravan_entities (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
-     VALUES (?, 'ReviewFinding', ?, 'f', ?, ?, ?)`,
-    [fe, id, T0, T0, T0],
+     VALUES ('log.md', ?, 'judgment_log', 'r1', 'code', '[]', 't', 'x', 'info', '', '', ?, ?)`,
+    [reviewId, T0, T0],
   );
   const index = rows(`SELECT COUNT(*) AS c FROM caravan_review_findings`)[0]['c'] as number;
   db.run(
     `INSERT INTO caravan_review_findings
-       (id, review_id, finding_entity_id, finding_index, finding_text, addressed_commit_sha, addressed_at, recorded_at)
-     VALUES (?, ?, ?, ?, 'x', ?, ?, ?)`,
-    [id, reviewId, fe, index, addressedSha, addressedSha === null ? null : T0, T0],
+       (id, review_id, finding_index, finding_text, addressed_commit_sha, addressed_at, recorded_at)
+     VALUES (?, ?, ?, 'x', ?, ?, ?)`,
+    [id, reviewId, index, addressedSha, addressedSha === null ? null : T0, T0],
   );
-  return fe;
 }
 
 beforeEach(() => {
@@ -118,7 +106,7 @@ afterEach(() => {
 
 describe('runJudgmentLogIncremental', () => {
   it('§2 の例を含む log.md から 4 群の行を作る', async () => {
-    const fe = insertFinding('f1');
+    insertFinding('f1');
     writeLog([
       ...block('2026-12-21 12:11', S1, [
         '- 目的: log.md を取り込む',
@@ -218,9 +206,7 @@ describe('runJudgmentLogIncremental', () => {
     expect(rows(`SELECT addressed_commit_sha, addressed_signals_json, addressed_source_path FROM caravan_review_findings`)).toEqual([
       { addressed_commit_sha: 'abcdef1234', addressed_signals_json: '["judgment_log"]', addressed_source_path: logPath() },
     ]);
-    expect(rows(`SELECT confidence_label, valid_to FROM caravan_edges WHERE predicate = 'addresses' AND object_entity_id = ?`, [fe])).toEqual([
-      { confidence_label: 'EXTRACTED', valid_to: null },
-    ]);
+    expect(rows(`SELECT addressed_at IS NOT NULL AS addressed FROM caravan_review_findings`)).toEqual([{ addressed: 1 }]);
 
     // 緊急操作と振り返り訂正は項目表にだけ入る
     expect(rows(`SELECT body FROM caravan_judgment_log_entries WHERE label = '振り返り訂正'`)).toEqual([{ body: `${S1} 結果=failed` }]);
@@ -305,7 +291,7 @@ describe('runJudgmentLogIncremental', () => {
   });
 
   it('消えたファイルの派生行を消し、対処を戻す', async () => {
-    const fe = insertFinding('f1');
+    insertFinding('f1');
     writeLog(block('2026-12-21 12:11', S1, [
       '- 目的: a',
       '- 承認: X（人: 承認）。ok',
@@ -320,8 +306,9 @@ describe('runJudgmentLogIncremental', () => {
     for (const t of ['caravan_instructions', 'caravan_instruction_sessions', 'caravan_doctrine_judgments', 'caravan_doctrine_point_resolutions', 'caravan_judgment_log_entries', 'caravan_judgment_log_sources']) {
       expect(rows(`SELECT COUNT(*) AS c FROM ${t}`)[0]['c']).toBe(0);
     }
-    expect(rows(`SELECT addressed_commit_sha FROM caravan_review_findings`)).toEqual([{ addressed_commit_sha: null }]);
-    expect(rows(`SELECT COUNT(*) AS c FROM caravan_edges WHERE object_entity_id = ?`, [fe])[0]['c']).toBe(0);
+    expect(
+      rows(`SELECT addressed_commit_sha, addressed_at, addressed_signals_json, addressed_source_path FROM caravan_review_findings`),
+    ).toEqual([{ addressed_commit_sha: null, addressed_at: null, addressed_signals_json: null, addressed_source_path: null }]);
   });
 
   it('records/tasks が無いときは何も消さない', async () => {

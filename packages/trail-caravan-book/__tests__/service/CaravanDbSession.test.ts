@@ -12,17 +12,12 @@ import type { CaravanBookDb } from '../../src/db/connection';
 import type { CaravanLogger } from '../../src/logger';
 import { CaravanDbSession, type CaravanDbSessionDeps } from '../../src/service/CaravanDbSession';
 
-jest.mock('../../src/pipeline/runCodeIncremental', () => ({
-  runCodeIncremental: jest.fn(),
-}));
 jest.mock('../../src/pipeline/runBugHistoryIncremental', () => ({
   runBugHistoryIncremental: jest.fn(),
 }));
 
-import { runCodeIncremental } from '../../src/pipeline/runCodeIncremental';
 import { runBugHistoryIncremental } from '../../src/pipeline/runBugHistoryIncremental';
 
-const mockRunCodeIncremental = runCodeIncremental as jest.MockedFunction<typeof runCodeIncremental>;
 const mockRunBugHistoryIncremental = runBugHistoryIncremental as jest.MockedFunction<typeof runBugHistoryIncremental>;
 
 // ── Helper ────────────────────────────────────────────────────────────────
@@ -95,64 +90,6 @@ describe('CaravanDbSession', () => {
     });
   });
 
-  // ── runCode ────────────────────────────────────────────────────────────
-
-  describe('runCode', () => {
-    it('calls runCodeIncremental and returns ScopeResult', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunCodeIncremental.mockResolvedValue({
-        status: 'ok',
-        items_processed: 5,
-      });
-
-      const result = await session.runCode();
-
-      expect(mockRunCodeIncremental).toHaveBeenCalledTimes(1);
-      expect(result.scope).toBe('code_incremental');
-      expect(result.status).toBe('ok');
-      expect(result.itemsProcessed).toBe(5);
-      expect(memDb.save).toHaveBeenCalled();
-
-      trailDb.close();
-    });
-
-    it('returns skipped when code_incremental returns skipped', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunCodeIncremental.mockResolvedValue({
-        status: 'skipped',
-        items_processed: 0,
-      });
-
-      const result = await session.runCode();
-
-      expect(result.status).toBe('skipped');
-
-      trailDb.close();
-    });
-
-    it('returns error ScopeResult when runCodeIncremental throws', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunCodeIncremental.mockRejectedValue(new Error('code fail'));
-
-      const result = await session.runCode();
-
-      expect(result.status).toBe('error');
-      expect(result.scope).toBe('code_incremental');
-      expect(result.error).toContain('code fail');
-
-      trailDb.close();
-    });
-  });
-
   // ── runBugHistory ──────────────────────────────────────────────────────
 
   describe('runBugHistory', () => {
@@ -161,13 +98,13 @@ describe('CaravanDbSession', () => {
       const trailDb = makeTrailDb();
       const session = makeSession(memDb, trailDb);
 
-      mockRunBugHistoryIncremental.mockResolvedValue({ status: 'ok', items_processed: 4 });
+      mockRunBugHistoryIncremental.mockResolvedValue({ status: 'success', items_processed: 4, bugs_inserted: 4, duration_ms: 0 });
 
       const result = await session.runBugHistory();
 
       expect(mockRunBugHistoryIncremental).toHaveBeenCalledTimes(1);
       expect(result.scope).toBe('bug_history_incremental');
-      expect(result.status).toBe('ok');
+      expect(result.status).toBe('success');
       expect(result.itemsProcessed).toBe(4);
       expect(result.itemsFailed).toBe(0);
       expect(memDb.save).toHaveBeenCalled();
@@ -214,12 +151,12 @@ describe('CaravanDbSession', () => {
         statusWriter: statusWriter as unknown as import('../../src/status/PipelineStatusWriter').PipelineStatusWriter,
       });
 
-      mockRunBugHistoryIncremental.mockResolvedValue({ status: 'ok', items_processed: 1 });
+      mockRunBugHistoryIncremental.mockResolvedValue({ status: 'success', items_processed: 1, bugs_inserted: 1, duration_ms: 0 });
 
       await session.runBugHistory();
 
       expect(statusWriter.start).toHaveBeenCalledWith('bug_history_incremental');
-      expect(statusWriter.finish).toHaveBeenCalledWith('bug_history_incremental', 'ok', 1, 0);
+      expect(statusWriter.finish).toHaveBeenCalledWith('bug_history_incremental', 'success', 1, 0);
 
       trailDb.close();
     });
@@ -269,7 +206,7 @@ describe('CaravanDbSession', () => {
         gitRoot: '/path/to/my-special-repo',
       });
 
-      mockRunBugHistoryIncremental.mockResolvedValue({ status: 'ok', items_processed: 0 });
+      mockRunBugHistoryIncremental.mockResolvedValue({ status: 'success', items_processed: 0, bugs_inserted: 0, duration_ms: 0 });
 
       await session.runBugHistory();
 

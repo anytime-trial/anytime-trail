@@ -1,7 +1,6 @@
 import * as path from 'node:path';
 
 import type { CaravanBookDb } from '../db/connection';
-import { runCodeIncremental } from '../pipeline/runCodeIncremental';
 import { runBugHistoryIncremental } from '../pipeline/runBugHistoryIncremental';
 import { JUDGMENT_LOG_SCOPE, runJudgmentLogIncremental } from '../pipeline/runJudgmentLogIncremental';
 import { resolveJudgmentLogTasksDir } from '../ingest/judgment-log/resolveTasksDir';
@@ -22,14 +21,12 @@ export interface ScopeResult {
 }
 
 /**
- * trail-caravan-book の 3 pipeline scope の実行 API。
+ * trail-caravan-book の 2 pipeline scope の実行 API。
  *
- * - `runCode`:         code incremental
  * - `runBugHistory`:   bug history incremental
  * - `runJudgmentLog`:  判断ログ（log.md）の取り込み（指摘をバグ修正と結び付けるので bug history の後）
  */
 export interface CaravanBookScopeRunner {
-  runCode(): Promise<ScopeResult>;
   runBugHistory(): Promise<ScopeResult>;
   runJudgmentLog(): Promise<ScopeResult>;
 }
@@ -106,27 +103,6 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
   close(): void {
     this.deps.memDb.save();
     this.deps.memDb.close();
-  }
-
-  // ── code ────────────────────────────────────────────────────────────────────
-  async runCode(): Promise<ScopeResult> {
-    const { memDb } = this.deps;
-    this.status?.start('code_incremental');
-    try {
-      const codeResult = await runCodeIncremental({ db: memDb.db, repoName: this.repoName, logger: this.logger });
-      this.status?.finish('code_incremental', codeResult.status, codeResult.items_processed, 0);
-      this.save();
-      return {
-        scope: 'code_incremental',
-        status: codeResult.status === 'skipped' ? 'skipped' : 'ok',
-        itemsProcessed: codeResult.items_processed,
-        itemsFailed: 0,
-      };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.status?.finish('code_incremental', 'error', 0, 0, msg);
-      return { scope: 'code_incremental', status: 'error', itemsProcessed: 0, itemsFailed: 0, error: msg };
-    }
   }
 
   // ── bug history ─────────────────────────────────────────────────────────────

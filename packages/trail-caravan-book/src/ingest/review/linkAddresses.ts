@@ -1,5 +1,4 @@
 import type { CaravanDbConnection, SqlValue } from '../../db/connection/types';
-import { entityId } from '../../canonical/entityId';
 import { normalizeTargetPath } from './normalizeTargetPath';
 import { escapeLike } from './resolveTargetRepo';
 
@@ -30,7 +29,6 @@ export type LinkAddressesSkipCounts = {
 
 export type LinkAddressesResult = {
   findings_linked: number;
-  edges_inserted: number;
   /** 照合を試みた指摘（母集合）の件数。 */
   candidates: number;
   /** 母集合の読み出しと、指摘ごとの処理の失敗の件数。 */
@@ -195,7 +193,6 @@ export function scoreCandidate(input: {
 
 type FindingRow = {
   id: string;
-  finding_entity_id: string;
   target_file_path: string;
   /** 実在検査で解決済みの対象リポジトリ（resolveTargetRepo が埋める）。 */
   target_repo: string;
@@ -256,7 +253,6 @@ function pickAcceptedCommitRow(args: {
  *
  * Phase H-4: trail.activity_session_commits / activity_commit_files から repo_name 列を撤去した。
  * 窓の下限は `committed_at >= reviewed_at`（同時刻の即時修正＝同一セッション内の対処も拾う）。
- * 兄弟 linkPrecedesBugs は後続バグを探すため `> reviewed_at`（厳密大なり）で、境界差は意図的。
  *
  * ディレクトリ指定は前方一致。`|| '/'` を挟んでセグメント境界を守る
  * （`packages/markdown-viewer` が `packages/markdown-viewer-extra/...` に当たらないように）。
@@ -303,13 +299,13 @@ function findAcceptedCommit(args: {
 
 /**
  * Attempt to link one finding to the oldest qualifying commit.
- * Returns { edgeInserted: boolean } on success, null if no commit matched.
+ * Returns the signals on success, null if no commit matched.
  */
 function linkOneFinding(
   db: CaravanDbConnection,
   finding: FindingRow,
   effectiveWindowDays: number,
-): { edgeInserted: boolean; signals: LinkSignal[] } | null {
+): { signals: LinkSignal[] } | null {
   // 対象がファイルかディレクトリかは、格納済みの正規化パスから判定する。
   // 'unknown'（既知拡張子でも明らかなディレクトリでもない形）は両方式を試す。
   const normalized = normalizeTargetPath(finding.target_file_path);
@@ -337,27 +333,7 @@ function linkOneFinding(
     [acceptedCommit.commit_hash, now, JSON.stringify(signals), finding.id]
   );
 
-  const commitEntityId = entityId('Commit', acceptedCommit.commit_hash);
-  db.run(
-    `INSERT OR IGNORE INTO caravan_entities
-       (id, type, canonical_name, display_name, aliases_json, tags_json, attributes_json,
-        first_seen_at, last_updated_at, recorded_at)
-     VALUES (?, 'Commit', ?, ?, '[]', '[]', '{}', ?, ?, ?)`,
-    [commitEntityId, acceptedCommit.commit_hash, acceptedCommit.commit_hash, now, now, now]
-  );
-
-  const edgeId = entityId('edge', `addresses:${commitEntityId}:${finding.finding_entity_id}`);
-  db.run(
-    `INSERT OR IGNORE INTO caravan_edges
-       (id, subject_entity_id, predicate, object_entity_id,
-        valid_from, valid_to, recorded_at,
-        source_type, source_ref,
-        confidence, confidence_label, modality)
-     VALUES (?, ?, 'addresses', ?, ?, NULL, ?, 'review', ?, 0.7, 'INFERRED', 'asserted')`,
-    [edgeId, commitEntityId, finding.finding_entity_id, acceptedCommit.committed_at, now, `review_finding#${finding.id}`]
-  );
-
-  return { edgeInserted: db.getRowsModified() > 0, signals: acceptedCommit.signals };
+  return { signals: acceptedCommit.signals };
 }
 
 // ── Main function ─────────────────────────────────────────────────────────────
@@ -415,14 +391,13 @@ function loadUnlinkedFindings(
     // コミット窓のアンカーは caravan_reviews.reviewed_at（実レビュー時刻）を使う。
     // caravan_review_findings.recorded_at は ingest 時刻なので、一括 re-ingest 後に
     // 全 finding が「今日」付けとなり、reviewed_at 直後の修正コミットを取りこぼす（誤り）。
-    // linkPrecedesBugs と同じ修正。
     // target_repo が NULL の行は照合対象から外す（fail-closed）。NULL は
     // 「対象がどのリポジトリのものか確認できなかった」を意味し、ここで単一の
     // repoName を仮定して照合すると別リポジトリの同名ファイルへ誤リンクする。
     // source_kind='judgment_log' の source_ref は `<session_id>#<task_id>:L<行>`。SQL 側で切り出さず
     // 生値を取り、経路の判別と分解は TypeScript 側で行う。
     const result = db.exec(`
-      SELECT mrf.id, mrf.finding_entity_id, mrf.target_file_path, mrf.target_repo,
+      SELECT mrf.id, mrf.target_file_path, mrf.target_repo,
              mrf.finding_text, r.reviewed_at, r.source_kind, r.source_ref, mrf.addressed_at IS NOT NULL
       FROM caravan_review_findings mrf
       JOIN caravan_reviews r ON r.id = mrf.review_id
@@ -437,13 +412,12 @@ function loadUnlinkedFindings(
 
     return rows.values.map((r) => ({
       id: String(r[0]),
-      finding_entity_id: String(r[1]),
-      target_file_path: String(r[2]),
-      target_repo: String(r[3]),
-      finding_text: String(r[4]),
-      reviewed_at: String(r[5]),
-      review_session_id: reviewSessionId(String(r[6]), String(r[7])),
-      written_fixed: Number(r[8]) === 1,
+      target_file_path: String(r[1]),
+      target_repo: String(r[2]),
+      finding_text: String(r[3]),
+      reviewed_at: String(r[4]),
+      review_session_id: reviewSessionId(String(r[5]), String(r[6])),
+      written_fixed: Number(r[7]) === 1,
     }));
   } catch (err) {
     logger.warn(
@@ -457,7 +431,6 @@ function loadUnlinkedFindings(
 type LinkTotals = {
   findingsLinked: number;
   failures: number;
-  edgesInserted: number;
   linkedWithSameSession: number;
   linkedWithReviewMarker: number;
 };
@@ -465,10 +438,9 @@ type LinkTotals = {
 /** 成立した 1 件のリンク結果を集計へ反映する。 */
 function accumulateLinkResult(
   totals: LinkTotals,
-  result: { edgeInserted: boolean; signals: LinkSignal[] },
+  result: { signals: LinkSignal[] },
 ): void {
   totals.findingsLinked += 1;
-  if (result.edgeInserted) totals.edgesInserted += 1;
   if (result.signals.includes('same_session')) totals.linkedWithSameSession += 1;
   if (result.signals.includes('review_marker')) totals.linkedWithReviewMarker += 1;
 }
@@ -484,7 +456,6 @@ function linkAllFindings(args: {
   const totals: LinkTotals = {
     findingsLinked: 0,
     failures: 0,
-    edgesInserted: 0,
     linkedWithSameSession: 0,
     linkedWithReviewMarker: 0,
   };
@@ -516,7 +487,6 @@ export function linkAddresses(input: LinkAddressesInput): LinkAddressesResult {
     /** 母集合を作れなかったときの戻り値。除外内訳だけは残す（調査の起点になる）。 */
     return {
       findings_linked: 0,
-      edges_inserted: 0,
       failures: 1,
       candidates: 0,
       no_matching_commit: 0,
@@ -526,7 +496,7 @@ export function linkAddresses(input: LinkAddressesInput): LinkAddressesResult {
     };
   }
 
-  const { findingsLinked, failures, edgesInserted, linkedWithSameSession, linkedWithReviewMarker } =
+  const { findingsLinked, failures, linkedWithSameSession, linkedWithReviewMarker } =
     linkAllFindings({ db, findings, effectiveWindowDays, logger });
 
   const skipText =
@@ -545,7 +515,6 @@ export function linkAddresses(input: LinkAddressesInput): LinkAddressesResult {
 
   return {
     findings_linked: findingsLinked,
-    edges_inserted: edgesInserted,
     failures,
     candidates: findings.length,
     no_matching_commit: findings.length - findingsLinked,

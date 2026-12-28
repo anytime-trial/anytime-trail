@@ -2,7 +2,16 @@ import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 import { openCaravanBookDb } from '../../../src/db/connection';
-import { EXPECTED_MIGRATION_COUNTS } from '../../../src/db/migrations/runner';
+import { BetterSqlite3CaravanDb } from '../../../src/db/connection/BetterSqlite3CaravanDb';
+import { EXPECTED_MIGRATION_COUNTS, runMigrations } from '../../../src/db/migrations/runner';
+
+/** 058（知識グラフの廃止）より前の DB。旧い表を使う過去の移行の検証に使う。 */
+function openPre058(): { db: BetterSqlite3CaravanDb; close: () => void } {
+  const db = BetterSqlite3CaravanDb.openInCaravan();
+  db.run('PRAGMA foreign_keys = ON');
+  runMigrations(db, (version) => version < 58);
+  return { db, close: () => db.close() };
+}
 
 function makeTmpDb(): string {
   return path.join(os.tmpdir(), `memory-phase2_7-${process.pid}-${Date.now()}.db`);
@@ -52,7 +61,7 @@ describe('Phase 2.7 migration (005_phase2_7_doc_session)', () => {
   }, 30000);
 
   test('seed: reviewed_by relation type exists', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     const result = db.exec(
       "SELECT predicate FROM caravan_relation_types WHERE predicate = 'reviewed_by'"
@@ -63,7 +72,7 @@ describe('Phase 2.7 migration (005_phase2_7_doc_session)', () => {
   }, 30000);
 
   test('seed: flagged relation type exists', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     const result = db.exec(
       "SELECT predicate FROM caravan_relation_types WHERE predicate = 'flagged'"
@@ -74,7 +83,7 @@ describe('Phase 2.7 migration (005_phase2_7_doc_session)', () => {
   }, 30000);
 
   test('seed: addresses relation type exists', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     const result = db.exec(
       "SELECT predicate FROM caravan_relation_types WHERE predicate = 'addresses'"
@@ -85,7 +94,7 @@ describe('Phase 2.7 migration (005_phase2_7_doc_session)', () => {
   }, 30000);
 
   test('seed: precedes relation type exists', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     const result = db.exec(
       "SELECT predicate FROM caravan_relation_types WHERE predicate = 'precedes'"
@@ -126,7 +135,7 @@ describe('Phase 2.7 migration (005_phase2_7_doc_session)', () => {
   }, 30000);
 
   test('FK: insert caravan_review_findings with non-existent review_id throws', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     // Insert a real entity for finding_entity_id
     db.run(
@@ -149,7 +158,7 @@ describe('Phase 2.7 migration (005_phase2_7_doc_session)', () => {
   }, 30000);
 
   test('CHECK: source_kind invalid value throws', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     // Need a valid entity for review_entity_id
     db.run(
@@ -172,7 +181,7 @@ describe('Phase 2.7 migration (005_phase2_7_doc_session)', () => {
   }, 30000);
 
   test('CHECK: reviewed_at malformed timestamp throws', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     db.run(
       `INSERT INTO caravan_entities
@@ -194,7 +203,7 @@ describe('Phase 2.7 migration (005_phase2_7_doc_session)', () => {
   }, 30000);
 
   test('UNIQUE: (source_kind, source_ref) duplicate insert throws', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     db.run(
       `INSERT INTO caravan_entities
@@ -230,7 +239,7 @@ describe('Phase 2.7 migration (005_phase2_7_doc_session)', () => {
   }, 30000);
 
   test('FK: insert caravan_reviews with non-existent review_entity_id throws', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     expect(() => {
       db.run(
@@ -245,7 +254,7 @@ describe('Phase 2.7 migration (005_phase2_7_doc_session)', () => {
   }, 30000);
 
   test('ON DELETE CASCADE: delete caravan_reviews removes linked findings', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     // Insert entity for review_entity_id
     db.run(

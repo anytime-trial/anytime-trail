@@ -31,7 +31,7 @@ describe('migration 051・052: ドリフトイベントの削除', () => {
     seedSpecSources(db);
     expect(ids(db, `SELECT id FROM caravan_drift_events`)).toEqual(['d']);
 
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
 
     expect(REMOVED.filter((t) => tableExists(db, t))).toEqual([]);
     expect(ids(db, `SELECT name FROM sqlite_master WHERE name LIKE '%drift_events%'`)).toEqual([]);
@@ -52,21 +52,21 @@ describe('migration 051・052: ドリフトイベントの削除', () => {
       execMany(sql);
     });
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
     jest.restoreAllMocks();
     expect(tableExists(db, 'caravan_drift_events')).toBe(false);
     db.close();
 
     // FTS5 の有無は接続ごとに覚えるので、開き直す
     db = new BetterSqlite3CaravanDb({ filePath: path.join(tmpDir, 'caravan-book.db') });
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
 
     expect(tableExists(db, 'caravan_entities_fts')).toBe(true);
     expect(REMOVED.filter((t) => tableExists(db, t))).toEqual([]);
   });
 
   it('未登録の 044 を後から当てても失敗しない', () => {
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
     expect(() => applyDestructivePurgeLegacyJudgmentRecords(db)).not.toThrow();
   });
 });

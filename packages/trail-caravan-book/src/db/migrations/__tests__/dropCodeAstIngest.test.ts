@@ -83,7 +83,7 @@ describe('migration 049・050: コード解析（AST）の取り込みが残し�
   });
 
   it('AST 由来の表・辺・ノード・述語だけを消し、ほかの取り込みの行は残す', () => {
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
 
     expect(tableExists(db, 'caravan_code_facts')).toBe(false);
     expect(ids(db, 'SELECT id FROM caravan_edges ORDER BY id')).toEqual(['e-bug', 'e-comment', 'e-pkg']);
@@ -97,7 +97,7 @@ describe('migration 049・050: コード解析（AST）の取り込みが残し�
 
   it('消したノードは全文索引からも外れ、残したノードは引ける', () => {
     expect(ftsIds(db, 'zzfileast')).toHaveLength(1);
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
     expect(ftsIds(db, 'zzfileast')).toEqual([]);
     expect(ftsIds(db, 'zzfilegraph')).toHaveLength(1);
   });
@@ -108,7 +108,7 @@ describe('migration 049・050: コード解析（AST）の取り込みが残し�
        VALUES ('e-conv', 'bug', 'extends', 'pkg', ?, ?, 'conversation', 'x')`,
       [AT, AT],
     );
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
     expect(ids(db, `SELECT predicate FROM caravan_relation_types WHERE predicate IN ('calls', 'extends', 'defines')`)).toEqual(['extends']);
   });
 
@@ -118,7 +118,7 @@ describe('migration 049・050: コード解析（AST）の取り込みが残し�
        VALUES ('code_incremental', 'idle', ?), ('review_incremental', 'idle', ?)`,
       [AT, AT],
     );
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
     // review_incremental の行は 054 が消す
     expect(ids(db, `SELECT scope || ' ' || last_processed_at FROM caravan_pipeline_state ORDER BY scope`)).toEqual([
       'code_incremental 1970-01-01T00:00:00.000Z',

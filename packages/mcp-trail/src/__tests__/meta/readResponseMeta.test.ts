@@ -35,12 +35,11 @@ function writeActivityDb(opts: { generatedAt?: string | null; generatedAtB?: str
   db.close();
 }
 
-function writeCaravanDb(rows: Array<[string, string, string, string]>, layoutAt?: string): void {
+function writeCaravanDb(rows: Array<[string, string, string, string]>): void {
   const db = openBetterSqlite3(path.join(dbDir(), 'caravan-book.db'), { readonly: false });
   db.exec(`
     CREATE TABLE caravan_pipeline_state (scope TEXT PRIMARY KEY, status TEXT, last_processed_at TEXT, error_detail TEXT);
     CREATE TABLE caravan_pipeline_runs (scope TEXT, status TEXT, started_at TEXT, finished_at TEXT, error_detail TEXT);
-    CREATE TABLE caravan_entity_layout (entity_id TEXT PRIMARY KEY, community_id INTEGER, graph_version TEXT, recorded_at TEXT);
   `);
   for (const [scope, status, at, detail] of rows) {
     // 判断ログの取り込みは caravan_pipeline_state に行を持たず、実行の台帳にだけ残る
@@ -50,7 +49,6 @@ function writeCaravanDb(rows: Array<[string, string, string, string]>, layoutAt?
       db.prepare('INSERT INTO caravan_pipeline_state VALUES (?, ?, ?, ?)').run(scope, status, at, detail);
     }
   }
-  if (layoutAt) db.prepare("INSERT INTO caravan_entity_layout VALUES ('e1', 0, 'v1', ?)").run(layoutAt);
   db.close();
 }
 
@@ -114,7 +112,7 @@ describe('readResponseMeta: R2（取込の時点）', () => {
   });
 
   it('caravan-book.db が無ければ例外にせず asOf: null と理由を返す', async () => {
-    const meta = await readResponseMeta('search_caravan_book', { workspacePath: ws });
+    const meta = await readResponseMeta('get_bug_history', { workspacePath: ws });
     expect(meta.asOf).toBeNull();
     expect(meta.incomplete).toEqual([expect.objectContaining({ kind: 'as_of_unavailable' })]);
   });
@@ -160,13 +158,6 @@ describe('readResponseMeta: R3（解析の時点）', () => {
     writeActivityDb({ committedAt: ['2026-11-01T00:00:00.000Z', '2026-11-29T10:42:29.000Z'] });
     const meta = await readResponseMeta('get_cochange_partners', { workspacePath: ws, repoName: 'repo-a' });
     expect(meta).toEqual({ asOf: '2026-11-29T10:42:29.000Z', asOfSource: 'session_commits' });
-  });
-
-  it('知識グラフのコミュニティは layout の最新の記録時刻を返す', async () => {
-    writeActivityDb();
-    writeCaravanDb([], '2026-11-27T13:31:17.680Z');
-    const meta = await readResponseMeta('list_caravan_communities', { workspacePath: ws });
-    expect(meta).toEqual({ asOf: '2026-11-27T13:31:17.680Z', asOfSource: 'caravan_layout' });
   });
 
   it('activity.db が無ければ例外にせず asOf: null と理由を返す', async () => {

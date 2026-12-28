@@ -8,17 +8,10 @@ import { CaravanBookService, PipelineRunLedger, createPipelineRunLedgerFactory }
 import {
   type CaravanBookLogSink,
   type LepStage,
-  countLlmGeneratedMemory,
-  countRepairableDanglingReferences,
-  countUndeterminedEntities,
   getCaravanBookDbPath,
   getTrailHome,
   openCaravanBookDb,
-  rebuildContentlessFtsIndexes,
-  unsafePurgeLlmGeneratedMemory,
-  unsafeRepairDanglingReferences,
 } from '@anytime-markdown/trail-caravan-book';
-import { RebuildScheduler } from './caravan-chat/rebuildScheduler';
 import { TrailDataServer } from './server/TrailDataServer';
 import { LogService } from './services/LogService';
 import { DaemonLifecycle } from './runtime/DaemonLifecycle';
@@ -82,10 +75,9 @@ program
     // CLI は standalone（typescript 同梱）のため /api/trail/refresh の release 解析は
     // in-process `analyze` を analyzeReleaseFn として注入する（daemon は analyze-child へ委譲）。
     const { analyze } = await import('@anytime-markdown/trail-activity/analyze');
-    // caravan-book.db は activity.db と同じ dbStorageDir に置かれる。ここで明示的に渡す
-    // （CaravanApiHandler 側の cwd 基準の暗黙解決を廃したため。解決結果は従来と同一）。
+    // caravan-book.db は activity.db と同じ dbStorageDir に置かれる。
     const caravanDbPath = join(dbStorageDir, 'caravan-book.db');
-    const server = new TrailDataServer(distPath, trailDb, logger, gitRoots[0], caravanDbPath, undefined, analyze);
+    const server = new TrailDataServer(distPath, trailDb, logger, gitRoots[0], undefined, analyze);
 
     // nativeBinding: webpack-bundled 実行時は bindings package の getFileName が
     // call stack を辿って .node のパスを推測できず crash する。__dirname
@@ -141,17 +133,6 @@ program
         logger.info(ctx ? `${msg} ${JSON.stringify(ctx)}` : msg),
       error: (msg: string, err?: unknown) => logger.error(msg, err),
     };
-
-    const rebuildScheduler = new RebuildScheduler({
-      caravanDbPath: MEMORY_DB_PATH,
-      logger: caravanLogger,
-    });
-    const rebuildSchedulerDisposable = rebuildScheduler.start(
-      lepConfig.memory.fts.rebuildIntervalMinutes * 60 * 1000,
-    );
-    logger.info('rebuild scheduler started', {
-      intervalMin: lepConfig.memory.fts.rebuildIntervalMinutes,
-    });
 
     // AnalyzeAllRunner は importAll → trail-caravan-book runOnce('periodic') を順次実行する
     // (= VS Code 拡張の anytime-trail.analyzeAll コマンドと同じデータフロー)。
@@ -234,7 +215,6 @@ program
       lc,
       analyzeAllRunner,
       caravanBookService,
-      rebuildSchedulerDisposable,
       server,
       trailDb,
       trailDbPath,
@@ -303,133 +283,6 @@ analyzeAllCmd
   .description('Show current analyzeAll pipeline status from the running daemon')
   .action(async () => {
     await callDaemonAnalyzeAll('status');
-  });
-
-/** ファイル名に使える形の UTC タイムスタンプ。 */
-function stampForFileName(): string {
-  return new Date().toISOString().replace(/[:.]/g, '');
-}
-
-/**
- * 本コマンドが扱えない外部キー違反が残っていれば、件数を出して exit code を 1 にする。
- * 「数えていない種別が 0 件として表示される」のを避けるための出口。
- */
-function reportUnhandledViolations(counts: {
-  totalForeignKeyViolations: number;
-  missingReviewEntities: number;
-  unreconstructableReviewEntities: number;
-}): void {
-  const handled = counts.missingReviewEntities;
-  const unhandled = counts.totalForeignKeyViolations - handled;
-  console.log(`foreign_key_check: total=${counts.totalForeignKeyViolations} handled=${handled} unhandled=${unhandled}`);
-  if (unhandled > 0) {
-    console.error(`本コマンドが扱わない外部キー違反が ${unhandled} 件あります（別途対応が必要）`);
-    process.exitCode = 1;
-  }
-  if (counts.unreconstructableReviewEntities > 0) {
-    console.error(
-      `決定的に復元できない Review エンティティが ${counts.unreconstructableReviewEntities} 件あります`,
-    );
-    process.exitCode = 1;
-  }
-}
-
-const caravanCmd = program
-  .command('caravan')
-  .description('Maintenance commands for the caravan-book knowledge graph');
-
-caravanCmd
-  .command('repair-references')
-  .description(
-    '参照先を失った行（外部キー違反）を数える。--apply を付けたときだけ修復する' +
-      '（既定は件数の表示のみ）',
-  )
-  .option('--apply', '実際に修復する（事前にバックアップを取ること）', false)
-  .action(async (opts: { apply: boolean }) => {
-    const memDb = await openCaravanBookDb(MEMORY_DB_PATH);
-    try {
-      console.log(`caravan-book=${MEMORY_DB_PATH}`);
-      const before = countRepairableDanglingReferences(memDb.db);
-      console.log(JSON.stringify(before, null, 2));
-      reportUnhandledViolations(before);
-      if (!opts.apply) {
-        console.log('（表示のみ。修復するには --apply を付ける）');
-        return;
-      }
-
-      // 退避は散文の依頼ではなくコードで担保する（rules/code-quality.md §15）。
-      // VACUUM INTO は WAL を畳んだ整合コピーを 1 文で作る。失敗すれば例外で止まり、
-      // 修復には入らない。better-sqlite3 は書込を即座に永続化するため、
-      // ここを通り過ぎた後には巻き戻す手段が無い。
-      const backupPath = `${MEMORY_DB_PATH}.before-fk-repair-${stampForFileName()}`;
-      memDb.db.run('VACUUM INTO ?', [backupPath]);
-      console.log(`backup=${backupPath}`);
-
-      const repaired = unsafeRepairDanglingReferences({
-        db: memDb.db,
-        logger: { info: (m) => console.log(m), error: (m, e) => console.error(m, e) },
-      });
-      console.log('repaired:', JSON.stringify(repaired, null, 2));
-      // caravan_entities を増やしたので contentless FTS5 索引を作り直す。
-      const fts = rebuildContentlessFtsIndexes(memDb.db, {
-        info: (m) => console.log(m),
-        error: (m, e) => console.error(m, e),
-      });
-      console.log(`fts rebuild: entities=${fts.entities}`);
-
-      // 受入証拠。「直った」を出力で語れるようにする。
-      const after = countRepairableDanglingReferences(memDb.db);
-      const integrity = memDb.db.exec('PRAGMA integrity_check')[0]?.values?.[0]?.[0];
-      console.log(`after: ${JSON.stringify(after)} integrity_check=${String(integrity)}`);
-      reportUnhandledViolations(after);
-      // better-sqlite3 では no-op（COMMIT 済みで既に永続化されている）。sql.js 実装へ
-      // 差し替わったときのために残す。
-      memDb.save();
-    } finally {
-      memDb.close();
-    }
-  });
-
-caravanCmd
-  .command('purge-llm-generated')
-  .description(
-    '廃止したローカル LLM の取り込みが残した行（会話から抽出した辺・仕様書の主張と要約・推論カテゴリ・埋め込み）を' +
-      '数える。--apply を付けたときだけ削除する（既定は件数の表示のみ。元に戻せない）',
-  )
-  .option('--apply', '実際に削除する（直前にバックアップを自動で取る）', false)
-  .action(async (opts: { apply: boolean }) => {
-    const logger = {
-      info: (m: string) => console.log(m),
-      error: (m: string, e?: unknown) => console.error(m, e),
-    };
-    const memDb = await openCaravanBookDb(MEMORY_DB_PATH);
-    try {
-      console.log(`caravan-book=${MEMORY_DB_PATH}`);
-      console.log(JSON.stringify(countLlmGeneratedMemory(memDb.db), null, 2));
-      console.log(`由来を確定できないため残す実体: ${countUndeterminedEntities(memDb.db)} 件`);
-      if (!opts.apply) {
-        console.log('（表示のみ。削除するには --apply を付ける）');
-        return;
-      }
-
-      // 退避に失敗したら例外で止まり、削除には入らない（repair-references と同じ）。
-      const backupPath = `${MEMORY_DB_PATH}.before-llm-purge-${stampForFileName()}`;
-      memDb.db.run('VACUUM INTO ?', [backupPath]);
-      console.log(`backup=${backupPath}`);
-
-      unsafePurgeLlmGeneratedMemory(memDb.db, logger);
-      rebuildContentlessFtsIndexes(memDb.db, logger);
-
-      const remaining = countLlmGeneratedMemory(memDb.db);
-      const integrity = memDb.db.exec('PRAGMA integrity_check')[0]?.values?.[0]?.[0];
-      const fkViolations = memDb.db.exec('PRAGMA foreign_key_check')[0]?.values.length ?? 0;
-      console.log(
-        `after: ${JSON.stringify(remaining)} integrity_check=${String(integrity)} foreign_key_violations=${fkViolations}`,
-      );
-      memDb.save();
-    } finally {
-      memDb.close();
-    }
   });
 
 program.parse();
@@ -654,7 +507,6 @@ interface DaemonShutdownDeps {
   readonly lc: DaemonLifecycle;
   readonly analyzeAllRunner: AnalyzeAllRunner;
   readonly caravanBookService: CaravanBookService;
-  readonly rebuildSchedulerDisposable: { dispose(): void };
   readonly server: TrailDataServer;
   readonly trailDb: TrailDatabase;
   readonly trailDbPath: string;
@@ -671,7 +523,6 @@ async function shutdownDaemon(signal: string, deps: DaemonShutdownDeps): Promise
   logger.info('shutdown requested', { signal });
   try { await deps.analyzeAllRunner.dispose(); } catch (err) { logger.error('analyze-all runner dispose failed', err); }
   try { await deps.caravanBookService.dispose(); } catch (err) { logger.error('trail-caravan-book dispose failed', err); }
-  try { deps.rebuildSchedulerDisposable.dispose(); } catch (err) { logger.error('rebuild scheduler dispose failed', err); }
   try { await deps.server.stop(); } catch (err) { logger.error('server stop failed', err); }
   lc.removeDaemonJson();
   try { removeServerEndpoint(deps.trailDbPath); } catch (err) { logger.error('server endpoint removal failed', err); }

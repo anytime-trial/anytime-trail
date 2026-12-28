@@ -32,7 +32,6 @@ export interface BackfillReviewTargetsResult {
   readonly after: ReviewTargetStats;
   readonly resolve: ResolveReviewTargetsResult | null;
   readonly linkedFindings: number;
-  readonly linkedEdges: number;
 }
 
 function count(db: CaravanDbConnection, sql: string): number {
@@ -80,13 +79,12 @@ export function backfillReviewTargets(input: {
         `findings=${before.findings} path=${before.findingsWithPath} ` +
         `targetRepo=${before.findingsWithTargetRepo} addressed=${before.findingsAddressed}`,
     );
-    return { applied: false, before, after: before, resolve: null, linkedFindings: 0, linkedEdges: 0 };
+    return { applied: false, before, after: before, resolve: null, linkedFindings: 0 };
   }
 
   const resolve = resolveReviewTargets({ db, logger });
 
   let linkedFindings = 0;
-  let linkedEdges = 0;
   if (relink) {
     // addressed_at が NULL の行だけを対象にする挙動は linkAddresses 側が持つ。
     // 既存のリンク済み 28 件は上書きされない。
@@ -96,7 +94,6 @@ export function backfillReviewTargets(input: {
       logger: { warn: (msg: string) => logger.info(msg) },
     });
     linkedFindings = linkResult.findings_linked;
-    linkedEdges = linkResult.edges_inserted;
   }
 
   const after = collectReviewTargetStats(db);
@@ -109,5 +106,5 @@ export function backfillReviewTargets(input: {
       `addressed=${before.findingsAddressed}→${after.findingsAddressed}`,
   );
 
-  return { applied: true, before, after, resolve, linkedFindings, linkedEdges };
+  return { applied: true, before, after, resolve, linkedFindings };
 }

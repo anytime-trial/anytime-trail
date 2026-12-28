@@ -8,15 +8,13 @@ import { GetReviewHistoryInputSchema } from '../../tools/getReviewHistory';
 import { ListRecurringBugsInputSchema } from '../../tools/listRecurringBugs';
 import { ListReviewTargetHintsInputSchema } from '../../tools/listReviewTargetHints';
 import { ListUnaddressedReviewFindingsInputSchema } from '../../tools/listUnaddressedReviewFindings';
-import { SearchCaravanBookInputSchema } from '../../tools/searchCaravanBook';
 
 /**
- * FR-22（提案 K3）: R2 の 8 本が `exclude_trust` を受け取り、取得関数まで渡すことを固定する。
+ * FR-22（提案 K3）: R2 の 7 本が `exclude_trust` を受け取り、取得関数まで渡すことを固定する。
  * 除外の効き方そのものは trail-caravan-book の trustOnItems.test.ts（AC-10）が確かめる。
  * ここで塞ぐのは配線の抜け（schema にはあるが server.ts の inputSchema に載らない、handler が詰め替えで落とす）。
  */
 const R2_TOOLS = {
-  search_caravan_book: ['searchCaravanBook.ts', SearchCaravanBookInputSchema],
   get_plan_context: ['getPlanContext.ts', GetPlanContextInputSchema],
   get_bug_causality: ['getBugCausality.ts', GetBugCausalityInputSchema],
   get_bug_history: ['getBugHistory.ts', GetBugHistoryInputSchema],
@@ -53,12 +51,5 @@ describe('exclude_trust の配線（R2 の 8 本）', () => {
     expect(/\.\.\.input\b/.test(text) || text.includes('exclude_trust: input.exclude_trust')).toBe(true);
   });
 
-  it('search_caravan_book から、効いていなかった source_type を外した', () => {
-    expect('source_type' in SearchCaravanBookInputSchema.shape).toBe(false);
-    expect(registrationBlock('search_caravan_book')).not.toContain('source_type');
-  });
 
-  it('共通部品は既定で何も除外しない（省略を許す）', () => {
-    expect(excludeTrustParam.parse(undefined)).toBeUndefined();
-  });
 });

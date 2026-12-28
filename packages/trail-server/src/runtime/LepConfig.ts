@@ -20,7 +20,6 @@ export const LEP_CONFIG_VERSION = 1;
 
 /** Layer 3 (memory) analyzer の ID。 */
 export const MEMORY_ANALYZER_IDS = [
-  'CodeCaravanAnalyzer',
   'BugHistoryCaravanAnalyzer',
   'JudgmentLogCaravanAnalyzer',
 ] as const;
@@ -63,16 +62,6 @@ export interface LepScheduleConfig {
   intervalSec: number;
   runOnStart: boolean;
   startupDelaySec: number;
-}
-
-/** FTS5 インデックス再構築スケジュール。 */
-export interface LepFtsConfig {
-  rebuildIntervalMinutes: number;
-}
-
-/** trail-caravan-book 取込・検索のパラメータ群 (旧 config.json `caravan.*` から統合)。 */
-export interface LepCaravanConfig {
-  fts: LepFtsConfig;
 }
 
 export interface LepAnalyzerToggle {
@@ -162,7 +151,6 @@ export interface LepConfig {
   version: number;
   stage: LepStage;
   schedule: LepScheduleConfig;
-  memory: LepCaravanConfig;
   analyzers: LepAnalyzersConfig;
   sources: LepSourcesConfig;
   database: LepDatabaseConfig;
@@ -255,9 +243,6 @@ export interface PartialLepConfig {
   version?: number;
   stage?: LepStage;
   schedule?: Partial<LepScheduleConfig>;
-  memory?: {
-    fts?: Partial<LepFtsConfig>;
-  };
   analyzers?: LepAnalyzersConfig;
   sources?: {
     claude?: Partial<LepClaudeSourceConfig>;
@@ -279,9 +264,6 @@ export const DEFAULT_LEP_CONFIG: LepConfig = {
   version: LEP_CONFIG_VERSION,
   stage: 'disabled',
   schedule: { intervalSec: 1800, runOnStart: false, startupDelaySec: 30 },
-  memory: {
-    fts: { rebuildIntervalMinutes: 60 },
-  },
   analyzers: Object.fromEntries(
     KNOWN_ANALYZER_IDS.map((id) => [id, { enabled: true }]),
   ) as LepAnalyzersConfig,
@@ -327,11 +309,11 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
 ]);
 
 /**
- * 廃止した機能（ローカル LLM・設計書の取り込み・横断集計）のキー。既存の lep.json に残っていても起動を止めず、
+ * 廃止した機能（ローカル LLM・設計書の取り込み・横断集計・知識グラフ）のキー。既存の lep.json に残っていても起動を止めず、
  * 綴り違いの「未知のキー」とは区別して、消してよいことを伝える。
  */
 const RETIRED_TOP_LEVEL_KEYS = new Set(['llm', 'throttle']);
-const RETIRED_MEMORY_KEYS = ['rag', 'conversation', 'workspaceScope'] as const;
+const RETIRED_MEMORY_KEYS = ['rag', 'conversation', 'workspaceScope', 'fts'] as const;
 const RETIRED_ANALYZER_IDS = new Set([
   'ConversationCaravanAnalyzer',
   'EmbeddingBackfillAnalyzer',
@@ -340,6 +322,7 @@ const RETIRED_ANALYZER_IDS = new Set([
   'CrossSourceCorrelator',
   'ReviewFindingCaravanAnalyzer',
   'DriftCaravanAnalyzer',
+  'CodeCaravanAnalyzer',
 ]);
 
 function retiredKeyWarning(sourceLabel: string, key: string): string {
@@ -352,24 +335,16 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-function validateCaravanSection(
-  raw: unknown,
-  sourceLabel: string,
-  warnings: string[],
-): NonNullable<PartialLepConfig['memory']> | undefined {
-  if (raw === undefined) return undefined;
+/** memory 節に残る設定は全部廃止済み。残っていれば、消してよいことだけ伝える。 */
+function warnRetiredMemoryKeys(raw: unknown, sourceLabel: string, warnings: string[]): void {
+  if (raw === undefined) return;
   if (!isPlainObject(raw)) {
     warnings.push(`${sourceLabel}: memory はオブジェクトである必要があります (無視)`);
-    return undefined;
+    return;
   }
-  const memory: NonNullable<PartialLepConfig['memory']> = {};
   for (const key of RETIRED_MEMORY_KEYS) {
     if (raw[key] !== undefined) warnings.push(retiredKeyWarning(sourceLabel, `memory.${key}`));
   }
-  if (isPlainObject(raw['fts']) && typeof raw['fts']['rebuildIntervalMinutes'] === 'number') {
-    memory.fts = { rebuildIntervalMinutes: raw['fts']['rebuildIntervalMinutes'] };
-  }
-  return memory;
 }
 
 function validateAnalyzersSection(
@@ -611,8 +586,7 @@ export function validateLepConfigInput(
   const scheduleResult = validateScheduleSection(raw['schedule'], sourceLabel, warnings);
   if (scheduleResult !== undefined) value.schedule = scheduleResult;
 
-  const memResult = validateCaravanSection(raw['memory'], sourceLabel, warnings);
-  if (memResult !== undefined) value.memory = memResult;
+  warnRetiredMemoryKeys(raw['memory'], sourceLabel, warnings);
 
   const analyzersResult = validateAnalyzersSection(raw['analyzers'], sourceLabel, warnings);
   if (analyzersResult !== undefined) value.analyzers = analyzersResult;
@@ -641,12 +615,6 @@ export function mergeLepConfig(base: LepConfig, override: PartialLepConfig): Lep
       intervalSec: override.schedule?.intervalSec ?? base.schedule.intervalSec,
       runOnStart: override.schedule?.runOnStart ?? base.schedule.runOnStart,
       startupDelaySec: override.schedule?.startupDelaySec ?? base.schedule.startupDelaySec,
-    },
-    memory: {
-      fts: {
-        rebuildIntervalMinutes:
-          override.memory?.fts?.rebuildIntervalMinutes ?? base.memory.fts.rebuildIntervalMinutes,
-      },
     },
     // analyzers は id 単位で上書き (未指定 id は base を維持)
     analyzers: override.analyzers ? { ...base.analyzers, ...override.analyzers } : { ...base.analyzers },
@@ -682,8 +650,6 @@ export interface LegacyLepConfigInput {
   analyzeAll?: Partial<LepScheduleConfig>;
   /** `TrailServerConfig.gitRoots` */
   gitRoots?: string[];
-  /** `TrailServerConfig.memory.fts` */
-  fts?: Partial<LepFtsConfig>;
 }
 
 /**
@@ -705,9 +671,6 @@ export function migrateLegacyToLepConfig(legacy: LegacyLepConfigInput): PartialL
 
   if (legacy.gitRoots && legacy.gitRoots.length > 0) out.sources = { gitRoots: legacy.gitRoots };
 
-  const memory = migrateLegacyCaravan(legacy);
-  if (memory) out.memory = memory;
-
   return out;
 }
 
@@ -720,14 +683,6 @@ function migrateLegacySchedule(
   if (typeof analyzeAll.runOnStart === 'boolean') schedule.runOnStart = analyzeAll.runOnStart;
   if (typeof analyzeAll.startupDelaySec === 'number') schedule.startupDelaySec = analyzeAll.startupDelaySec;
   return Object.keys(schedule).length > 0 ? schedule : null;
-}
-
-function migrateLegacyCaravan(
-  legacy: LegacyLepConfigInput,
-): NonNullable<PartialLepConfig['memory']> | null {
-  const memory: NonNullable<PartialLepConfig['memory']> = {};
-  if (legacy.fts && typeof legacy.fts.rebuildIntervalMinutes === 'number') memory.fts = legacy.fts;
-  return Object.keys(memory).length > 0 ? memory : null;
 }
 
 /**
@@ -744,9 +699,6 @@ export function legacyFromConfigJson(raw: unknown): LegacyLepConfigInput {
 
   const gitRoots = legacyGitRoots(raw['gitRoots']);
   if (gitRoots) out.gitRoots = gitRoots;
-
-  const mem = isPlainObject(raw['memory']) ? raw['memory'] : undefined;
-  if (mem) applyLegacyMemorySection(mem, out);
 
   return out;
 }
@@ -767,12 +719,6 @@ function legacyGitRoots(raw: unknown): string[] | undefined {
   return undefined;
 }
 
-/** 旧 config.json の `memory` セクションを LegacyLepConfigInput へ写像する（型不一致は黙って無視）。 */
-function applyLegacyMemorySection(mem: Record<string, unknown>, out: LegacyLepConfigInput): void {
-  if (isPlainObject(mem['fts']) && typeof mem['fts']['rebuildIntervalMinutes'] === 'number') {
-    out.fts = { rebuildIntervalMinutes: mem['fts']['rebuildIntervalMinutes'] };
-  }
-}
 
 export interface LoadLepConfigOptions {
   /** workspace ルート (tier 1/2 の lep.json / lep.local.json 探索に使用) */
@@ -883,15 +829,13 @@ const LEP_TOP_COMMENT = {
     '実行する Wave (Layer) 範囲。disabled=何もしない / sources=Wave1のみ / primary=Wave1+2 / memory=Wave3のみ / primary+memory=Wave1+2+3 / all=全Wave(現在は primary+memory と同じ)。Wave1=sources取込, Wave2=primary解析, Wave3=memory(記憶)。',
   schedule: 'パイプラインの定期実行設定。',
   analyzers:
-    '各 analyzer の有効/無効。Layer2(primary)=Release/Coverage/Behavior/CommitFiles/SubagentType/MessageCommit(取込・解析を個別抑止可), Layer3(memory)=4個。SessionImporter 等の核 analyzer は toggle 不可。enabled以外のキーは無視される。',
+    '各 analyzer の有効/無効。Layer2(primary)=Release/Coverage/Behavior/CommitFiles/SubagentType/MessageCommit(取込・解析を個別抑止可), Layer3(memory)=2個。SessionImporter 等の核 analyzer は toggle 不可。enabled以外のキーは無視される。',
   sources:
     '外部ソース取込設定 (Layer1)。gitRoots=解析対象 git リポジトリのルート群(拡張・daemon 共通。拡張は anytimeTrail.workspace.path も追加) / claude=セッションログ探索元 / codex=Codexセッション探索元。',
-  memory: 'memory pipeline のパラメータ。stage が memory を含む(memory/primary+memory/all)時のみ効く。',
 } as const;
 
 /** analyzer ごとの注釈。`analyzers.<id>._comment` として埋め込む。 */
 const LEP_ANALYZER_COMMENTS: Record<string, string> = {
-  CodeCaravanAnalyzer: 'Layer3 memory。コードグラフ→記憶。',
   BugHistoryCaravanAnalyzer: 'Layer3 memory。バグ履歴→記憶。',
   JudgmentLogCaravanAnalyzer: 'Layer3 memory。判断ログ(log.md)→判断・指示・レビュー指摘・レビュー対処。',
   ReleaseResolver: 'Layer2 primary。git tag→releases 解決 + release codegraph 連動。無効化でリリース取込を停止。',
@@ -917,11 +861,6 @@ export function serializeLepConfigWithComments(config: LepConfig): string {
       _comment:
         'intervalSec=実行間隔(秒, 1800=30分) / runOnStart=拡張起動時に1回実行 / startupDelaySec=起動後この秒数待ってから初回実行',
       ...config.schedule,
-    },
-    memory: {
-      _comment:
-        'stage が memory を含む(memory/primary+memory/all)時のみ有効。fts=全文索引再構築間隔(分)。',
-      fts: { ...config.memory.fts },
     },
     analyzers: Object.fromEntries(
       Object.entries(config.analyzers).map(([id, a]) => [
@@ -1137,7 +1076,7 @@ function applyMigratedGapsToLepJson(
   const lepObj = lepRaw as Record<string, unknown>;
   const migratedRecord = migrated as unknown as Record<string, unknown>;
   let injected = false;
-  for (const key of ['stage', 'sources', 'schedule', 'memory'] as const) {
+  for (const key of ['stage', 'sources', 'schedule'] as const) {
     if (!(key in lepObj) && migratedRecord[key] !== undefined) {
       lepObj[key] = migratedRecord[key];
       injected = true;

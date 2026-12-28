@@ -58,35 +58,23 @@ let tmpDir: string;
 let handle: Awaited<ReturnType<typeof openCaravanBookDb>>;
 let db: CaravanDbConnection;
 
-function insertEntity(id: string, type: string): void {
-  db.run(
-    `INSERT INTO caravan_entities
-       (id, type, canonical_name, display_name, aliases_json, tags_json, attributes_json,
-        summary, first_seen_at, last_updated_at, recorded_at)
-     VALUES (?, ?, ?, ?, '[]', '[]', '{}', '', ?, ?, ?)`,
-    [id, type, id, id, NOW, NOW, NOW],
-  );
-}
-
 function insertBugFix(i: number, pkg: string, committedAt: string): void {
-  insertEntity(`bug${i}`, 'Bug');
   db.run(
     `INSERT INTO caravan_bug_fixes
-       (id, commit_sha, bug_entity_id, package, category, subject_summary,
+       (id, commit_sha, package, category, subject_summary,
         affected_file_paths_json, committed_at, recorded_at, workspace)
-     VALUES (?, ?, ?, ?, 'logic', 'fix', ?, ?, ?, 'test-repo')`,
-    [`bf${i}`, `sha${i}`, `bug${i}`, pkg, JSON.stringify([`packages/${pkg}/src/f${i}.ts`]), committedAt, NOW],
+     VALUES (?, ?, ?, 'logic', 'fix', ?, ?, ?, 'test-repo')`,
+    [`bf${i}`, `sha${i}`, pkg, JSON.stringify([`packages/${pkg}/src/f${i}.ts`]), committedAt, NOW],
   );
 }
 
 let findingIndex = 0;
 function insertFinding(id: string, filePath: string | null): void {
-  insertEntity(`ent-${id}`, 'ReviewFinding');
   db.run(
     `INSERT INTO caravan_review_findings
-       (id, review_id, finding_entity_id, finding_index, target_file_path, category, severity, finding_text, recorded_at)
-     VALUES (?, 'r1', ?, ?, ?, 'logic', 'error', 'x', ?)`,
-    [id, `ent-${id}`, findingIndex++, filePath, NOW],
+       (id, review_id, finding_index, target_file_path, category, severity, finding_text, recorded_at)
+     VALUES (?, 'r1', ?, ?, 'logic', 'error', 'x', ?)`,
+    [id, findingIndex++, filePath, NOW],
   );
 }
 
@@ -94,12 +82,10 @@ beforeEach(async () => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'caravan-k9-'));
   handle = await openCaravanBookDb(path.join(tmpDir, 'caravan-book.db'));
   db = handle.db;
-  insertEntity('subject', 'File');
-  insertEntity('rev1', 'Review');
   db.run(
     `INSERT INTO caravan_reviews
-       (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-     VALUES ('log.md', 'r1', 'judgment_log', 'test.md', 'rev1', 'code', 'test review', ?, ?)`,
+       (source_path, id, source_kind, source_ref, target_kind, title, reviewed_at, recorded_at)
+     VALUES ('log.md', 'r1', 'judgment_log', 'test.md', 'code', 'test review', ?, ?)`,
     [NOW, NOW],
   );
 });
@@ -114,21 +100,20 @@ describe('listRecurringBugs', () => {
     expect(() => listRecurringBugs({ db: brokenDb(), package: 'web-app', logger })).toThrow(/no such table/);
   });
 
-  test('caused_by の修正コミットの取得の失敗も飛ばさずに投げる', () => {
+  test('file_path 指定の修正コミットの取得の失敗も飛ばさずに投げる', () => {
     insertBugFix(0, 'web-app', NOW);
-    db.run(
-      `INSERT INTO caravan_edges
-         (id, subject_entity_id, predicate, object_entity_id, valid_from, recorded_at, source_type, source_ref)
-       VALUES ('e-cause', 'bug0', 'caused_by', 'subject', ?, ?, 'bug_history', 'sha0')`,
-      [NOW, NOW],
-    );
     expect(() =>
-      listRecurringBugs({ db: failingOn(db, /FROM caravan_bug_fixes/), caused_by_entity_id: 'subject', minCount: 1, logger }),
+      listRecurringBugs({
+        db: failingOn(db, /FROM caravan_bug_fixes/),
+        file_path: 'packages/web-app/src/f0.ts',
+        minCount: 1,
+        logger,
+      }),
     ).toThrow(/injected failure/);
   });
 
   test('絞り込み条件なしは空を返さず投げる', () => {
-    expect(() => listRecurringBugs({ db, logger })).toThrow(/requires one of package, file_path or caused_by_entity_id/);
+    expect(() => listRecurringBugs({ db, logger })).toThrow(/requires package or file_path/);
   });
 
   test('bugs を limit で新しい順に切り、bug_count は切る前の件数を残す', () => {

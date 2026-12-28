@@ -1,4 +1,5 @@
 import type { CaravanDbConnection } from '../connection/types';
+import { isUtc } from './utcCheck';
 
 /**
  * 054: レビュー指摘の取り込み元を log.md だけにする（spec 31.trail/24 §8）。
@@ -52,12 +53,6 @@ export function applyDestructiveReviewFromJudgmentLog(conn: CaravanDbConnection)
     conn.execMany('ROLLBACK');
     throw err;
   }
-}
-
-/** UTC の ISO 8601（ミリ秒は任意）だけを通す CHECK の式 */
-function isUtc(column: string): string {
-  const base = '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9]';
-  return `(${column} GLOB '${base}.[0-9][0-9][0-9]Z' OR ${column} GLOB '${base}Z')`;
 }
 
 const CREATE_REVIEWS = `

@@ -32,42 +32,6 @@
       "expected_facts": ["markdown-viewer"]
     },
     {
-      "id": "search-identifier-blockalignment",
-      "kind": "search",
-      "input": { "query": "blockAlignment" },
-      "expected_facts": ["useBlockAlignment"]
-    },
-    {
-      "id": "search-identifier-knowledgegraphpanel",
-      "kind": "search",
-      "input": { "query": "knowledgeGraphPanel" },
-      "expected_facts": ["knowledgeGraphPanel"]
-    },
-    {
-      "id": "search-tool-graphrag",
-      "kind": "search",
-      "input": { "query": "GraphRAG" },
-      "expected_facts": ["GraphRAG"]
-    },
-    {
-      "id": "search-concept-nameless-suppression",
-      "kind": "search",
-      "input": { "query": "孤立エンティティ 知識グラフ 取込抑制" },
-      "expected_facts": ["無名エンティティ"]
-    },
-    {
-      "id": "search-concept-community-summary",
-      "kind": "search",
-      "input": { "query": "コミュニティ要約 段階付与" },
-      "expected_facts": ["コミュニティ"]
-    },
-    {
-      "id": "search-semantic-old-alignment",
-      "kind": "search",
-      "input": { "query": "ブロック整列 エディタ 位置合わせ" },
-      "expected_facts": ["Alignment"]
-    },
-    {
       "id": "plan-caravan-retrieve",
       "kind": "plan_context",
       "input": { "target_paths": ["packages/trail-caravan-book/src/retrieve"] },

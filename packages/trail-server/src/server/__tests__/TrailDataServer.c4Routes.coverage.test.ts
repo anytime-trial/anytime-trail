@@ -179,7 +179,7 @@ describe('GET /api/c4/coverage — DB-only (FS フォールバック廃止)', ()
     // payload を非 null にして coverage 分岐へ到達させる (activity_current_coverage 空のため model は未使用)。
     mockedFetchC4Model.mockResolvedValue({ model: { elements: [], relationships: [] }, boundaries: [] } as never);
     // gitRoot = tmpDir, defaultRepoName = repoName で旧 FS スキャンのガードを通過させる。
-    server = new TrailDataServer('/tmp', db, makeMockLogger(), tmpDir, undefined, { defaultRepoName: repoName });
+    server = new TrailDataServer('/tmp', db, makeMockLogger(), tmpDir, { defaultRepoName: repoName });
     await server.start(0);
     port = server.port;
   });

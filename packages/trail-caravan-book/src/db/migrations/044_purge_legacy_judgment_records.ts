@@ -72,7 +72,8 @@ function purgeStatements(present: ReadonlySet<string>): string[] {
          AND resolution_source_path IS NULL
          AND substr(resolution_note, 1, 5) != 'auto:'`);
   }
-  if (present.has('caravan_review_findings')) {
+  // 手動リンクは辺の確信度で見分ける。058 が辺の表を消した後の DB では見分けられないので、指摘の対処はそのまま残す
+  if (present.has('caravan_review_findings') && present.has('caravan_edges')) {
     statements.push(...manualReviewLinkStatements(present.has('caravan_edge_invalidations')));
   }
   return statements;
@@ -130,6 +131,8 @@ const PURGE_TABLES = [
   'caravan_drift_events',
   'caravan_review_findings',
   'caravan_edge_invalidations',
+  // 消す対象ではなく、手動リンクの巻き戻しが要るかの判定に使う（058 の後は無い）
+  'caravan_edges',
 ] as const;
 
 function existingTables(conn: CaravanDbConnection): ReadonlySet<string> {

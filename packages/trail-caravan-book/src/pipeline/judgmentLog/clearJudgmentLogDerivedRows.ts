@@ -1,4 +1,3 @@
-import { entityId } from '../../canonical/entityId';
 import type { CaravanDbConnection } from '../../db/connection/types';
 
 /** 判断ログの取り込みの警告・失敗を積む caravan_failed_items.scope（FR-JL-5）。 */
@@ -16,11 +15,6 @@ export type ExternalTargetTable = (typeof EXTERNAL_TARGET_TABLES)[number];
 export function existingTables(db: CaravanDbConnection): ReadonlySet<string> {
   const rows = db.exec(`SELECT name FROM sqlite_master WHERE type = 'table'`);
   return new Set((rows[0]?.values ?? []).map((r) => String(r[0])));
-}
-
-/** `addresses` 辺の ID（linkReviewToCommit / linkAddresses と同じ組み立て）。 */
-export function addressesEdgeId(commitSha: string, findingEntityId: string): string {
-  return entityId('edge', `addresses:${entityId('Commit', commitSha)}:${findingEntityId}`);
 }
 
 /**
@@ -59,32 +53,17 @@ export function clearJudgmentLogDerivedRows(
 }
 
 /**
- * このファイルが入れた指摘の対処を外し、コミットへの `addresses` 辺を消す。
+ * このファイルが入れた指摘の対処を外す。
  *
  * 未対処へ戻すだけで、自動リンクの再計算はしない。次の review の取り込み（linkAddresses）が
- * addressed_at IS NULL の指摘として照合し直し、合えば辺を INFERRED で作り直す。
+ * addressed_at IS NULL の指摘として照合し直す。
  */
 function resetReviewAddresses(db: CaravanDbConnection, sourcePath: string): void {
-  const rows = db.exec(
-    `SELECT id, addressed_commit_sha, finding_entity_id FROM caravan_review_findings WHERE addressed_source_path = ?`,
+  db.run(
+    `UPDATE caravan_review_findings
+        SET addressed_commit_sha = NULL, addressed_at = NULL, addressed_signals_json = NULL,
+            addressed_source_path = NULL, disposition = NULL
+      WHERE addressed_source_path = ?`,
     [sourcePath],
   );
-  for (const r of rows[0]?.values ?? []) {
-    const [findingId, sha, findingEntityId] = [String(r[0]), r[1], String(r[2])];
-    if (typeof sha === 'string') {
-      const edgeId = addressesEdgeId(sha, findingEntityId);
-      db.run(
-        `DELETE FROM caravan_edges WHERE id = ? AND source_ref = ?`,
-        [edgeId, `review_finding#${findingId}`],
-      );
-    }
-    db.run(
-      `UPDATE caravan_review_findings
-          SET addressed_commit_sha = NULL, addressed_at = NULL, addressed_signals_json = NULL,
-              addressed_source_path = NULL, disposition = NULL
-        WHERE id = ?`,
-      [findingId],
-    );
-  }
 }
-

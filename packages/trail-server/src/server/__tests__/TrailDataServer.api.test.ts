@@ -826,7 +826,7 @@ describe('GET /api/config/commit-categories — configPaths override (gitRoot �
       'utf-8',
     );
     // gitRoot は渡さない (第4引数 undefined) → configPaths が効いていることを確認できる。
-    server = new TrailDataServer('/tmp', db, makeMockLogger(), undefined, undefined, {
+    server = new TrailDataServer('/tmp', db, makeMockLogger(), undefined, {
       configPaths: { commitCategories: file },
     });
     await server.start(0);
@@ -856,7 +856,7 @@ describe('GET /api/c4/tree — defaultRepoName 注入 (gitRoot basename 非依�
   beforeEach(async () => {
     db = await createTestTrailDatabase();
     // gitRoot の basename は 'wrong-repo' だが、defaultRepoName で 'injected-repo' を注入する。
-    server = new TrailDataServer('/tmp', db, makeMockLogger(), '/tmp/wrong-repo', undefined, {
+    server = new TrailDataServer('/tmp', db, makeMockLogger(), '/tmp/wrong-repo', {
       defaultRepoName: 'injected-repo',
     });
     await server.start(0);

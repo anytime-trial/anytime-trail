@@ -94,14 +94,6 @@ function sessionCommitsMeta(db: Database, tool: MetaToolName, ctx: MetaContext):
   return { asOf: row.at, asOfSource: 'session_commits' };
 }
 
-function caravanLayoutMeta(db: Database): ResponseMeta {
-  const row = tableExists(db, 'caravan_entity_layout')
-    ? get<{ at: string | null }>(db, 'SELECT MAX(recorded_at) AS at FROM caravan_entity_layout')
-    : undefined;
-  if (!row?.at) return unavailable('caravan_layout', 'caravan_layout', 'knowledge-graph layout not computed');
-  return { asOf: row.at, asOfSource: 'caravan_layout' };
-}
-
 /**
  * ツールの応答に付ける meta を読む（FR-04）。
  *
@@ -118,8 +110,6 @@ export async function readResponseMeta(tool: MetaToolName, ctx: MetaContext): Pr
         return await withTrailDb(ctx, (db) => codeGraphMeta(db, tool, ctx));
       case 'session_commits':
         return await withTrailDb(ctx, (db) => sessionCommitsMeta(db, tool, ctx));
-      case 'caravan_layout':
-        return await withCaravanDb(ctx, caravanLayoutMeta);
       default: {
         const exhaustive: never = source;
         throw new Error(`Unhandled meta source: ${JSON.stringify(exhaustive)}`);

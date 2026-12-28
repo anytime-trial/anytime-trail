@@ -23,7 +23,5 @@ export type {
   SerializableCaravanBookConfig,
   SerializableHttpServerOptions,
   SerializableLogServiceConfig,
-  SerializableRebuildSchedulerConfig,
-  SerializableKnowledgeGraphLayoutConfig,
   SerializableSetDocsPathRequest,
 } from './trailDaemonProtocol';

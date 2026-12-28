@@ -25,13 +25,7 @@ import { type DbLogger, resolveBundledNativeBinding, TrailDatabase } from '@anyt
 import { AnalyzeAllRunner, type AnalyzeAllRunnerOptions } from '../runner/AnalyzeAllRunner';
 import { TrailDataServer } from '../server/TrailDataServer';
 import { CodeGraphService } from '../analyze/CodeGraphService';
-import { RebuildScheduler } from '../caravan-chat/rebuildScheduler';
 import { LogService } from '../services/LogService';
-import { DaemonScheduler } from '../runtime/DaemonScheduler';
-import {
-  createKnowledgeGraphLayoutJob,
-  type KnowledgeGraphLayoutJobHandle,
-} from '../pipeline/knowledgeGraphLayoutJob';
 import type { Logger } from '../runtime/Logger';
 import {
   runAnalyzeCurrentCodePipeline,
@@ -147,7 +141,7 @@ function buildErrorLine(msg: string, err?: unknown, meta?: Record<string, unknow
 
 /**
  * Logger adapter: daemonLogger (イベントブリッジ) を runtime/Logger の Logger インタフェースに
- * 適合させる薄いラッパ。TrailDataServer / CodeGraphService / RebuildScheduler が
+ * 適合させる薄いラッパ。TrailDataServer / CodeGraphService が
  * 期待する Logger を満たす。新規ファイルは作らず daemon entry 内に局所定義する。
  * scope を伴う child() も同じ factory を再帰利用し、root / child の実装重複を排除する。
  */
@@ -171,13 +165,6 @@ function emitAnalyzeReleaseProgress(message: string): void {
   sendEvent('progress', { message });
 }
 
-/** startHttpServer() で構築した RebuildScheduler disposable。 */
-let httpRebuildSchedulerDisposable: { dispose(): void } | null = null;
-/** startHttpServer() で構築した知識グラフレイアウト job（scheduler と DB 接続を持つ）。 */
-let httpKnowledgeGraphLayout: {
-  scheduler: DaemonScheduler;
-  job: KnowledgeGraphLayoutJobHandle;
-} | null = null;
 /** startHttpServer() で構築した LogService 用 caravan-book.db 接続。 */
 let httpLogLedgerDb: CaravanBookDb | null = null;
 /** daemon の生存期間を表す wave='system' の run。disposeAll() で閉じる。 */
@@ -203,8 +190,6 @@ export function _resetForTest(): void {
   httpCodeGraphService = null;
   httpTrailDb = null;
   httpPort = null;
-  httpRebuildSchedulerDisposable = null;
-  httpKnowledgeGraphLayout = null;
   httpLogLedgerDb = null;
   httpPipelineRunLedgerFactory = null;
 }
@@ -373,7 +358,6 @@ async function startHttpServer(opts: SerializableHttpServerOptions): Promise<voi
     trailDb,
     daemonLoggerAsLogger,
     opts.gitRoot,
-    opts.caravanDbPath,
     {
       configPaths: opts.configPaths,
       defaultRepoName: opts.defaultRepoName,
@@ -385,7 +369,6 @@ async function startHttpServer(opts: SerializableHttpServerOptions): Promise<voi
   // ---- 付属オブジェクトの構築と wire ----
 
   await wireLogService(server, opts);
-  wireOptionalDaemonServices(server, opts);
   wireVsCodeBridgeCallbacks(server);
   wireAnalyzeCallbacks(server, opts);
 
@@ -480,42 +463,6 @@ async function wireLogService(
       logger: daemonLoggerAsLogger,
     });
     daemonLogger.info(`[daemon] LogService wired: ${opts.caravanDbPath}`);
-  }
-}
-
-/** RebuildScheduler / 知識グラフレイアウト job を、指定があるものだけ wire する。 */
-function wireOptionalDaemonServices(
-  server: TrailDataServer,
-  opts: SerializableHttpServerOptions,
-): void {
-  // RebuildScheduler
-  if (opts.rebuildScheduler) {
-    const rsCfg = opts.rebuildScheduler;
-    const rebuildScheduler = new RebuildScheduler({
-      caravanDbPath: rsCfg.caravanDbPath,
-      caravanNativeBinding: rsCfg.caravanNativeBinding,
-      logger: daemonLoggerAsLogger.child('rebuildScheduler'),
-    });
-    const intervalMs = rsCfg.intervalMs ?? 60 * 60 * 1000; // default 60 min
-    httpRebuildSchedulerDisposable = rebuildScheduler.start(intervalMs);
-    daemonLogger.info('[daemon] RebuildScheduler wired');
-  }
-
-  // 知識グラフのレイアウト事前計算。DaemonScheduler は job 単位の起動遅延・間隔・多重実行防止を
-  // 持つため、RebuildScheduler のような専用クラスを増やさずここへ載せる（RebuildScheduler も
-  // 将来この scheduler へ寄せられるが、本変更では触らない）。
-  if (opts.knowledgeGraphLayout) {
-    const kgCfg = opts.knowledgeGraphLayout;
-    const layoutJob = createKnowledgeGraphLayoutJob({
-      caravanDbPath: kgCfg.caravanDbPath,
-      caravanNativeBinding: kgCfg.caravanNativeBinding,
-      intervalMs: kgCfg.intervalMs,
-      logger: daemonLoggerAsLogger.child('knowledgeGraphLayout'),
-    });
-    const scheduler = new DaemonScheduler([layoutJob.job], daemonLoggerAsLogger);
-    scheduler.start();
-    httpKnowledgeGraphLayout = { scheduler, job: layoutJob };
-    daemonLogger.info('[daemon] knowledge graph layout job wired');
   }
 }
 
@@ -683,17 +630,6 @@ async function disposeAll(): Promise<void> {
   if (caravanBookService) {
     await caravanBookService.dispose();
     caravanBookService = null;
-  }
-  if (httpRebuildSchedulerDisposable) {
-    httpRebuildSchedulerDisposable.dispose();
-    httpRebuildSchedulerDisposable = null;
-  }
-  if (httpKnowledgeGraphLayout) {
-    // scheduler を先に止めてから接続を閉じる（逆順だと実行中の run が閉じた接続を触る）。
-    const layout = httpKnowledgeGraphLayout;
-    await disposeQuietly('knowledge graph layout scheduler stop', () => layout.scheduler.stop());
-    layout.job.dispose();
-    httpKnowledgeGraphLayout = null;
   }
   if (publishedTrailDbPath !== null) {
     const trailDbPath = publishedTrailDbPath;

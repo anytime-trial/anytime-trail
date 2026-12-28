@@ -6,7 +6,6 @@ import * as fs from 'fs';
 import { openCaravanBookDb } from '../../../src/db/connection';
 import { attachTrailDbFromHandle } from '../../../src/db/attach';
 import { resolveReviewTargets } from '../../../src/ingest/review/resolveReviewTargets';
-import { entityId } from '../../../src/canonical/entityId';
 
 const TS = '2026-01-01T00:00:00.000Z';
 
@@ -71,32 +70,19 @@ async function buildFixture(opts: FixtureOptions): Promise<{ db: CaravanDbConnec
   attachTrailDbFromHandle(db, trail);
 
   for (const review of opts.reviews) {
-    const reviewEntity = entityId('Concept', `rev-${review.id}`);
     db.run(
-      `INSERT INTO caravan_entities (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
-       VALUES (?, 'Concept', ?, ?, ?, ?, ?)`,
-      [reviewEntity, `rev-${review.id}`, review.id, TS, TS, TS],
-    );
-    db.run(
-      `INSERT INTO caravan_reviews (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, workspace, reviewed_at, recorded_at)
-       VALUES ('log.md', ?, ?, ?, ?, 'code', ?, ?, ?, ?)`,
-      [review.id, 'judgment_log', review.sourceRef, reviewEntity, review.id, review.workspace ?? '', TS, TS],
+      `INSERT INTO caravan_reviews (source_path, id, source_kind, source_ref, target_kind, title, workspace, reviewed_at, recorded_at)
+       VALUES ('log.md', ?, ?, ?, 'code', ?, ?, ?, ?)`,
+      [review.id, 'judgment_log', review.sourceRef, review.id, review.workspace ?? '', TS, TS],
     );
     let index = 0;
     for (const finding of review.findings) {
-      const findingEntity = entityId('Concept', `f-${finding.id}`);
       db.run(
-        `INSERT INTO caravan_entities (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
-         VALUES (?, 'Concept', ?, ?, ?, ?, ?)`,
-        [findingEntity, `f-${finding.id}`, finding.id, TS, TS, TS],
-      );
-      db.run(
-        `INSERT INTO caravan_review_findings (id, review_id, finding_entity_id, finding_index, target_file_path, severity, finding_text, recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO caravan_review_findings (id, review_id, finding_index, target_file_path, severity, finding_text, recorded_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [
           finding.id,
           review.id,
-          findingEntity,
           index++,
           finding.targetFilePath,
           finding.severity ?? 'warn',

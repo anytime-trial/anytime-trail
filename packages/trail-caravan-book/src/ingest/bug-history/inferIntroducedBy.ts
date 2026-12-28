@@ -1,24 +1,19 @@
 import * as child_process from 'node:child_process';
 import { resolveGitExecutable } from '@anytime-trial/process-core';
 import type { CaravanDbConnection } from '../../db/connection/types';
-import { entityId } from '../../canonical/entityId';
 import { parseFixCommit } from './parseFixCommit';
 import type { CaravanLogger } from '../../logger';
 
 export interface InferIntroducedByInput {
   db: CaravanDbConnection;
-  bugEntityId: string;
   fixCommitSha: string;
   affectedFilePaths: string[];
   repoRoot: string;
-  recordedAt: string;
-  valid_from: string;
   logger: CaravanLogger;
 }
 
 export interface InferIntroducedByResult {
   introduced_commit_sha: string | null;
-  edges_inserted: number;
 }
 
 function execFileSync(file: string, args: string[], cwd: string): string {
@@ -155,58 +150,19 @@ function pickIntroducedCandidate(
 }
 
 export function inferIntroducedBy(input: InferIntroducedByInput): InferIntroducedByResult {
-  const { db, bugEntityId, fixCommitSha, affectedFilePaths, repoRoot, recordedAt, valid_from, logger } = input;
+  const { db, fixCommitSha, affectedFilePaths, repoRoot, logger } = input;
 
   const shaCount = countBlameShas({ fixCommitSha, affectedFilePaths, repoRoot, logger });
 
   if (shaCount.size === 0) {
-    return { introduced_commit_sha: null, edges_inserted: 0 };
+    return { introduced_commit_sha: null };
   }
 
   const candidate = pickIntroducedCandidate(db, shaCount);
 
   if (!candidate) {
-    return { introduced_commit_sha: null, edges_inserted: 0 };
+    return { introduced_commit_sha: null };
   }
 
-  // Upsert Commit entity for introduced commit
-  const commitId = entityId('Commit', candidate);
-  try {
-    db.run(
-      `INSERT OR IGNORE INTO caravan_entities
-         (id, type, canonical_name, display_name,
-          aliases_json, tags_json, attributes_json,
-          first_seen_at, last_updated_at, recorded_at)
-       VALUES (?, 'Commit', ?, ?, '[]', '[]', '{}', ?, ?, ?)`,
-      [commitId, candidate, candidate, recordedAt, recordedAt, recordedAt]
-    );
-  } catch (err) {
-    logger.error(
-      `[anytime-memory] inferIntroducedBy: failed to upsert Commit entity for sha=${candidate}`,
-      err
-    );
-    return { introduced_commit_sha: candidate, edges_inserted: 0 };
-  }
-
-  // Insert introduced_by edge
-  const edgeIdVal = entityId('edge', `introduced_by:${bugEntityId}:${commitId}`);
-  try {
-    db.run(
-      `INSERT OR IGNORE INTO caravan_edges
-         (id, subject_entity_id, predicate, object_entity_id,
-          valid_from, valid_to, recorded_at,
-          source_type, source_ref,
-          confidence, confidence_label, modality)
-       VALUES (?, ?, 'introduced_by', ?, ?, NULL, ?, 'bug_history', ?, 0.7, 'INFERRED', 'asserted')`,
-      [edgeIdVal, bugEntityId, commitId, valid_from, recordedAt, `git_blame#${fixCommitSha}`]
-    );
-  } catch (err) {
-    logger.error(
-      `[anytime-memory] inferIntroducedBy: failed to insert introduced_by edge`,
-      err
-    );
-    return { introduced_commit_sha: candidate, edges_inserted: 0 };
-  }
-
-  return { introduced_commit_sha: candidate, edges_inserted: 1 };
+  return { introduced_commit_sha: candidate };
 }
