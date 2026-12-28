@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Removed the `medium` (code changed in last 7 days) and `low` (no review in last 90 days) candidates from `list_review_target_hints`. `priority` is now always `high`.
 - Removed the `detect_drift` and `explain_drift` tools, as drift detection was discontinued.
+- Removed the `list_boundary_drift` tool, as boundary drift detection was discontinued.
 - Removed the `get_important_files` tool, as the analysis results it read were discontinued.
 - Removed candidates based on unaddressed review findings from `list_review_target_hints`. It returns only files touched by regression fixes in the last 30 days.
 - Removed the `check_alignment` tool (spec alignment check).

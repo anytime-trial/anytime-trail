@@ -151,7 +151,7 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
     }
   }
 
-  // ── judgment log (log.md → 判断・指示・レビュー指摘・レビュー対処・振り返りの訂正) ──────────
+  // ── judgment log (log.md → 判断・指示・レビュー指摘・レビュー対処) ──────────
   runJudgmentLog(): Promise<ScopeResult> {
     // 取り込みは同期処理。executor 内の例外は reject になり、他の scope と同じ契約を保つ。
     return new Promise((resolve) => resolve(this.ingestJudgmentLog()));

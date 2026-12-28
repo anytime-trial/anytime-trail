@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Removed
 
+- Removed the Flight Record tab, `CaravanReader`, and the `Caravan*` types. `?tab=9` now opens the Activity tab.
+- Removed "Zoom to commits" from the code graph, along with `commit` of `useCodeGraph`.
 - Removed the Drift tab and the recurring bugs strip of the Bug Fixed tab from Flight Record, along with `listDriftEvents`, `getDriftHistoryByDay`, `getDriftEventDetail`, and `listRecurringBugs` of `CaravanReader`.
 - Removed the "User feedback" section from Flight Record retrospectives, along with `feedback` of `RetrospectiveViewProps` and the `UserFeedbackDto` type.
 - Removed `listInvalidations` of `CaravanReader` and the `CaravanInvalidationRow` type.

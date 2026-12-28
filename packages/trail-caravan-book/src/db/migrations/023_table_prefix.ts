@@ -8,8 +8,8 @@ import { tableExists } from '../tableExists';
  * SQL ファイルでなく code migration にするのは、ALTER TABLE に IF EXISTS が無く、
  * 「migration 本体 COMMIT 後・_migrations 記帳前」のクラッシュ窓で再実行されたとき
  * SQL 直書きだと no such table で起動不能になるため（存在ガードで冪等化する）。
- * Flight Record 系の表（instructions 等）は FlightRecordDatabase / mcp-trail サイドカーの
- * open 経路が改名するため、ここでは扱わない（tablePrefixMigration.ts の分担コメント参照）。
+ * 指示と判断の表（instructions 等）は判断ログの取り込みと mcp-trail の
+ * 作成の前の処理が改名するため、ここでは扱わない（tablePrefixMigration.ts の分担コメント参照）。
  */
 
 const CARAVAN_RUNNER_TABLE_RENAMES: readonly TableRename[] = [

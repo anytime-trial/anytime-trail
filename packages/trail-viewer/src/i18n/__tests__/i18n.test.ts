@@ -50,19 +50,15 @@ describe('C4 popup i18n keys exist (regression)', () => {
 });
 
 /**
- * 2026-08-05: Memory > Bugs を Flight Record > Bug Fixed へ移設した際、i18n キーを
- * `caravan.bug.*` → `flightRecord.bugfix.*` へ一括改名した。パネル側の `t` は引数が
- * `string` 型のため、改名漏れがあっても tsc / jest は通り、実機だけ生キー表示になる。
- * ソースの `t('...')` リテラルを走査し、en / ja 双方に実在することを機械で固定する。
+ * パネル側の `t` は引数が `string` 型のため、キーの消し漏れや改名漏れがあっても tsc / jest は通り、
+ * 実機だけ生キー表示になる。ソースの `t('...')` リテラルを走査し、en / ja 双方に実在することを固定する。
  */
-describe('移設パネルが参照する i18n キーは実在する', () => {
+describe('パネルが参照する i18n キーは実在する', () => {
   const fs = require('node:fs') as typeof import('node:fs');
   const path = require('node:path') as typeof import('node:path');
 
   const targets = [
-    '../../views/flightRecordPanel.ts',
-    '../../views/caravan/bugHistoryPanel.ts',
-    '../../views/caravan/bugCausalPanel.ts',
+    '../../views/knowledgeGraphPanel.ts',
   ];
 
   it.each(targets)('%s の参照キーが en / ja に揃っている', (relative) => {

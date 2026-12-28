@@ -36,4 +36,18 @@ export const RETIRED_ACTIVITY_TABLES: readonly string[] = [
   'activity_current_function_analysis',
   'current_file_analysis',
   'current_function_analysis',
+  // 境界ずれの検知（2026-12-28 廃止）。記録するだけで、読む MCP ツールが使われていなかった。
+  'activity_boundary_drift_warnings',
+  'activity_boundary_drift_runs',
+  'boundary_drift_warnings',
+  'boundary_drift_runs',
+  // コミット時点のコードグラフ（2026-12-28 廃止）。スライダーのコミット粒度ごと廃止した。リリース時点のグラフは残る。
+  'activity_commit_code_graphs',
+  'commit_code_graphs',
+  // セーフポイント（2026-12-28 廃止）。記録していた Stop フックを先に廃止していた。
+  'activity_safe_points',
+  'safe_points',
+  // 振り返り（2026-12-28 廃止）。caravan-book.db へ移す前（2026-08-07 まで）の表と、移すときの退避。移した先は caravan-book の 057 が消す。
+  'flight_reviews',
+  'flight_reviews__pre_move_backup',
 ];

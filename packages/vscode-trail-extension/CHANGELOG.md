@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Changed
 
 - Reviews and review findings are now read only from the task records (`log.md`). A finding is ingested from a `指摘: #N` line, or from a `決定` / `却下` / `残り` line whose material starts with `レビュー指摘`. Findings written only in a conversation, in `review/*.md`, or in a GitHub pull request are no longer ingested.
-- Findings now have a disposition: fixed, will not fix, or deferred. The Flight Record shows "will not fix" separately from "addressed". Findings fixed without a commit hash also count as addressed.
+- Findings now have a disposition: fixed, will not fix, or deferred. Findings fixed without a commit hash also count as addressed.
 
 ### Fixed
 
@@ -33,8 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The acceptance ledger and its endpoints (`/api/trail/acceptance` and `/api/trail/acceptance/miss-rate`). **The records (`caravan_acceptance_records` in `caravan-book.db`, and `acceptance_records` left in `activity.db` by older versions) are deleted when the databases are first opened with this version. This cannot be undone.** To keep them, quit VS Code and copy both `caravan-book.db` and `activity.db` before updating. The MCP tool `get_acceptance_review` does not use these records and is kept.
 - The instruction tables left under their old names in `caravan-book.db` (`instructions` and `instruction_sessions`). **They are deleted with any remaining rows when the database is first opened with this version. This cannot be undone.** To keep them, quit VS Code and copy `caravan-book.db` before updating. Both are kept if either renamed table (`caravan_instructions` or `caravan_instruction_sessions`) is missing, or is empty while its old table still has rows, or if another table references the old tables.
 - The emergency audit log (`activity_emergency_log`) and the record of corrective prompts (`activity_user_feedback_entries`) in `activity.db`, with their endpoints (`/api/trail/emergency-log` and `/api/trail/user-feedback`). **They are deleted with any remaining rows when the database is first opened with this version. This cannot be undone.** To keep them, quit VS Code and copy `activity.db` before updating. No screen showed the audit log, and the hook that recorded corrective prompts had already been removed.
-  - The "User feedback" section no longer appears in Flight Record retrospectives, including those of past sessions.
-  - Rollbacks to a safe point, knowledge base restores, and sharp drops in graph size are now written to the log as warnings. The notification about a sharp drop is unchanged.
+  - Knowledge base restores and sharp drops in graph size are now written to the log as warnings. The notification about a sharp drop is unchanged.
   - `緊急操作` entries in `log.md` are now only stored as records of a decision.
 - The per-file and per-function analysis results in `activity.db` (`activity_current_file_analysis` and `activity_current_function_analysis`), with every feature that used them. **They are deleted with any remaining rows when the database is first opened with this version. This cannot be undone.** To keep them, quit VS Code and copy `activity.db` before updating.
   - The C4 diagram no longer has color overlays for importance, structure (centrality and function roles), dead code, size, and the UI-to-logic ratio. Defect risk and bus factor are now under the "Change risk" category. The "Architecture" category only colors layers.
@@ -42,6 +41,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - The MCP tool `get_important_files` and the endpoints `/api/c4/file-analysis` and `/api/c4/function-analysis` are gone.
   - `.anytime/dead-code-ignore` is no longer created. Existing files are kept, but nothing reads them, so you can delete them.
   - The results are no longer synced to Supabase or PostgreSQL. To drop the two tables left in Supabase, run `DROP TABLE IF EXISTS trail_current_file_analysis, trail_current_function_analysis CASCADE;`. Applying `001_schema.sql` again also drops them, but it recreates every sync table, so all synced data is deleted too.
+- The Flight Record tab, with its Instructions, Bug Fixed and Review views. `?tab=9` now opens the Activity tab.
+  - The retrospective records (`caravan_flight_reviews` in `caravan-book.db`). **They are deleted with any remaining rows when the database is first opened with this version. This cannot be undone.** `flight_reviews` and `flight_reviews__pre_move_backup`, left in `activity.db` by older versions, are deleted too. To keep them, quit VS Code and copy both `caravan-book.db` and `activity.db` before updating. Automatic recording had already been removed.
+  - Records of instructions, reviews and bugs are kept. Use the MCP tools (`list_open_instructions`, `get_review_history`, `get_bug_history` and others) to read them.
+  - `振り返り訂正` entries in `log.md` are now only stored as records of a decision.
+  - The endpoints `/api/trail/flight-reviews`, `/api/trail/instructions`, `/api/trail/workspaces`, `/api/caravan/bugs/*`, `/api/caravan/reviews/*` and `/api/caravan/rationale` are gone.
+  - Instruction records that versions before August 7, 2026 left in `activity.db` are no longer moved to `caravan-book.db`. They are not deleted.
+- Safe points (`activity_safe_points` in `activity.db`), with the "Record Safe Point" and "Rollback to Safe Point" commands and the `/api/trail/safe-points` endpoint. **They are deleted with any remaining rows when the database is first opened with this version. This cannot be undone.** To keep them, quit VS Code and copy `activity.db` before updating.
+- Detection of drift between the design and the code (`activity_boundary_drift_runs` and `activity_boundary_drift_warnings`), with the MCP tool `list_boundary_drift`. **They are deleted with any remaining rows when the database is first opened with this version. This cannot be undone.**
+- Code graphs of individual commits (`activity_commit_code_graphs`), with "Zoom to commits" in the code graph and the endpoints `/api/analyze/commit` and `/api/code-graph/commits`. `/api/code-graph?commit=` returns 400. **They are deleted with any remaining rows when the database is first opened with this version. This cannot be undone.** Release graphs, the diff view and playback are kept.
 - Bundled skill `anytime-dev-retro`: the cognitive complexity metrics (`hotspots` and `hotspotOver15`) and the proposal condition based on them.
 - Ingestion of GitHub pull request reviews (`sources.github` in `lep.json`), the `ReviewFindingCaravanAnalyzer` analyzer, and `memory.workspaceScope`. If they remain in `lep.json`, they are ignored with a warning (no warning if `sources.github` is disabled).
 - The `purge-foreign-workspace` command.

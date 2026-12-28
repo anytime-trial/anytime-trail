@@ -18,7 +18,5 @@
   "command.reinstallSkills": "スキル再インストール",
   "command.registerMcpServer": "MCP サーバーを登録 (.mcp.json を更新)",
   "command.killExtensionHost": "Extension Host を Kill",
-  "command.recordSafePoint": "セーフポイントを記録",
-  "command.rollbackToSafePoint": "セーフポイントへロールバック（recover ブランチ作成）",
   "command.restoreKnowledgeBaseSnapshot": "知識ベーススナップショットを復元（activity.db 全体）"
 }

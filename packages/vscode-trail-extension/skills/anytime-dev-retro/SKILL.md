@@ -7,13 +7,13 @@ description: "手動起動専用（`/anytime-dev-retro`。モデルは自動起�
 
 # anytime-dev-retro — 開発のふりかえり（定期分析＋インシデント要件化＋doctrine 抽出）
 
-更新日: 2026-12-28（ドリフトの集計を廃止。2026-12-25: スナップショットと健全性レポートの出力先を、タスクのフォルダと log.md に変更。2026-12-23: 改善提案の起票先を GitHub issue に変更。2026-12-22: 振り返りの自動記録の廃止に合わせ、`flightRecord.reviews30d` と `staleDays` の指標を削除。2026-12-20: Anytime Markdown の文書検索の廃止に合わせ、`docCore` の指標を削除。2026-09-29: チケットリポジトリの既定値の記述を削除し、チケットを使わない運用を `ticketStatus: "not-used"` として未起票と区別。2026-08-22 に旧 `anytime-reverse-doctrine` を doctrine 抽出モードとして統合）
+更新日: 2026-12-28（ドリフトの集計を廃止。振り返りの表の廃止に合わせ、指示の件数だけで読み先を選ぶ。2026-12-25: スナップショットと健全性レポートの出力先を、タスクのフォルダと log.md に変更。2026-12-23: 改善提案の起票先を GitHub issue に変更。2026-12-22: 振り返りの自動記録の廃止に合わせ、`flightRecord.reviews30d` と `staleDays` の指標を削除。2026-12-20: Anytime Markdown の文書検索の廃止に合わせ、`docCore` の指標を削除。2026-09-29: チケットリポジトリの既定値の記述を削除し、チケットを使わない運用を `ticketStatus: "not-used"` として未起票と区別。2026-08-22 に旧 `anytime-reverse-doctrine` を doctrine 抽出モードとして統合）
 
 Trail が蓄積する 2 つのローカル DB を横断分析し、**前回からの変化（デルタ）に基づく**健全性レポートを出力する。変化が閾値を超えたシグナルだけ改善提案に昇格させ、提案書に加えて GitHub issue を起票する（毎回同じ指摘を繰り返さないのが本スキルの肝）。
 
 コスト面は**セッション粒度の LLM コスト分析**（Opus 占有率・cache_read 二乗膨張・「高コスト×compact 未使用」のセッション衛生・週次トレンド。旧 `anytime-token-budget` を 2026-07-18 に統合）を含む。実装は専用 grounding（`grounding.token-budget.cjs`）で、2DB 横断の grounding（`grounding.cjs`）と 2 本立てで実行する。
 
-- 分析対象 DB（read-only）: `<workspace>/.anytime/trail/db/{activity.db, caravan-book.db}`。Flight Record（`caravan_flight_reviews` / `instructions` / `caravan_instruction_sessions`）は 2026-08-07 に activity.db から caravan-book.db へ移設した。grounding はテーブル実在で読み先を選ぶ（未移行 DB では activity.db 側フォールバック。`flightRecord.source` に読み先を出力する）。コスト詳細は `activity.db` の `activity_session_costs`（session×model 別・`estimated_cost_usd`）/ `sessions`（`message_count` / `peak_context_tokens` / `compact_count` / `sub_agent_count` / `git_branch`）を `grounding.token-budget.cjs` で集計する。
+- 分析対象 DB（read-only）: `<workspace>/.anytime/trail/db/{activity.db, caravan-book.db}`。指示の台帳（`caravan_instructions` / `caravan_instruction_sessions`）は 2026-08-07 に activity.db から caravan-book.db へ移設した。grounding は行数で読み先を選ぶ（未移行 DB では activity.db 側フォールバック。`flightRecord.source` に読み先を出力する）。コスト詳細は `activity.db` の `activity_session_costs`（session×model 別・`estimated_cost_usd`）/ `sessions`（`message_count` / `peak_context_tokens` / `compact_count` / `sub_agent_count` / `git_branch`）を `grounding.token-budget.cjs` で集計する。
 - 分析対象ソース（read-only 走査）: ワークスペース配下の `SHORTCUT:` 意図的簡略化マーカー（台帳化・`no-trigger` 検出。判定はスキル同梱 `shortcutMarkers.cjs` に一本化する）。書式は `SHORTCUT: <内容>. ceiling: <上限>. upgrade: <契機>.`。
 - 分析対象メモリ（read-only 走査）: プロジェクトメモリ（`~/.claude/projects/<project>/memory/*.md`）の再発シグナル（スキル同梱 `recurrence.cjs`）。「同種の罠 2 回再発で constraint 昇格」「スキル乖離 2 回でスキル本文反映」の昇格候補を機械提示する。**検出のみで自動書き込みはしない**（メモリ領域は保護領域。作成はユーザー承認後）。
 - 出力先: タスクのフォルダ `<docsRoot>/records/tasks/TASK-<YYYYMMDD>-dev-retro/`（`signals.json`・`signals.token-budget.json` ＝スナップショット、`log.md` ＝健全性レポート）と、`<docsRoot>/proposal/`（閾値超の改善提案）。スナップショットと健全性レポートは実行結果なので、`report/` には置かない
@@ -131,7 +131,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
     - 同一シグナルに対する新規提案は作らない（重複提案は滞留を増やすだけ）。
 
     issue の集計は `gh` の認証に依存するため、grounding では行わずレポート作成時の手順として実施する。
-- **Flight Record**（`flightRecord`・30 日窓）: 滞留指示（openOver7d）と、指示単位コスト上位 `topInstructionsByCost30d`（caravan_instruction_sessions × trail.activity_session_costs の突合。セッション粒度のコスト分析を「1 指示にいくら掛かったか」の作業単位へ引き上げる）。`source` が `trail(pre-migration)` の場合は移行未完了と明記する。
+- **指示の台帳**（`flightRecord`・30 日窓）: 滞留指示（openOver7d）と、指示単位コスト上位 `topInstructionsByCost30d`（caravan_instruction_sessions × trail.activity_session_costs の突合。セッション粒度のコスト分析を「1 指示にいくら掛かったか」の作業単位へ引き上げる）。`source` が `trail(legacy)` の場合は、旧版が `activity.db` に残した記録だけを数えたと明記する。`residualTrail` は、数えていない旧版の記録の件数である。
 - **具体化観点の候補**（`doctrineGap`）: `missedCount` が 1 件以上なら `missedSamples` を**毎回列挙**する（subject / promptShape / originPrompt）。各件は「着手前に聞けたはずの論点」で、§4 の閾値を満たしたら具体化観点への昇格提案＋issueへ回す。`available: false`（DCT-14 未マイグレーション）・`missedCount` が 0 のときもその旨を明記する（沈黙させない）。`unreadableDeclarations` が 1 件以上なら申告率の解釈を保留する旨を添える。
 - **評価ケース層**（§4.2）: `grep -rhoE "EVAL-[0-9]+" packages/*/__tests__ | sort -u | wc -l` の件数と前回比、`test.failing`（昇格待ち）の件数。2 回連続で増分 0 なら §4.2 の抽出運用見直しを提案候補にする。
 - **grounding errors**（あれば）: 測定不能だったシグナル。手順 1 (3) の突合スモークで検出した観測経路の故障もここへ含める。
@@ -157,7 +157,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 - **委任テンプレの成績悪化**: `delegation.byVersion` の現行版数の差し戻し率が前回比 +20pt 以上または 50% 超 → `references/delegation.md`（anytime-dev-cycle）の契約書式改訂候補として提案。記録件数が 5 件未満の版は判定しない（少数標本の偽シグナル抑制）。
 - **委譲先の成績悪化（モデル別）**: `delegation.byModel` の特定モデル／実行系の差し戻し率が 50% 超（記録 5 件以上）→ そのモデルへの委譲を減らす／`anytime-dev-cycle` §1 委譲先選択・§3.1 モデル表の見直しを提案する。
 - **較正表の乖離（見積り予実）**: `delegation.estimates.referenceClass` のあるカテゴリ × モデルで **n≥5 かつ誤差比中央値（`medianErrorOut` または `medianErrorWall`）が 2.0 超 or 0.5 未満** → `references/delegation.md` §2.3 較正表の当該セルの改訂（実測中央値へ置換）を提案する。n<5 の組は判定しない。改訂が 2 回連続で誤差を縮めない場合は表の値でなく機構側（カテゴリ語彙の切り方・ペアリング規則）の改訂を提案する（メタ機構の健全性点検と同原則）。誤差評価は同一実行系内で閉じる（Claude 系とCodex のコスト単位は非互換のためモデル間比較しない）。`modelBehavior` は記述的シグナルであり**それ単独では提案昇格の閾値にしない**（交絡があり因果を主張できないため、あくまで役割分担議論の材料）。
-- **Flight Record の悪化**: `flightRecord.instructions.openOver7d` が前回比 +5 以上（指示の塩漬け）。
+- **指示の滞留**: `flightRecord.instructions.openOver7d` が前回比 +5 以上（指示の塩漬け）。
 - `recurrence.danglingClusters` に前回スナップショットと同一の target が残存（2 回目の観測 = constraint メモリ昇格を提案）、または `recurrence.uncoveredBugFiles` に新規ファイルが出現（教訓化されていない再発バグ領域）。3 回目以降の dangling target は新しい個別メモリを「作成しない」判断を確定させ、参照元リンクの書き換え、または既存の索引メモリへ寄せる作業をタスク化する。提案には対象 target / referrers / ファイルを明記し、メモリ作成・書き換え自体はユーザー承認後に行う。
   - 完了済みの作業単位を指す target は、個別メモリを作らず既存の索引メモリへ寄せてよい。ただしメモリ領域は保護領域であり、作成・書き換えは必ずユーザー承認後に行う。
   - **作成前に `<docsRoot>/plan/` を検索する**。target が指す作業単位の本体がプランファイルとして既に存在することが多く、その場合は教訓を書き起こさず `type: reference` のポインタメモリ（本体パス＋要点 1〜2 行＋参照元リンク）で解消する。

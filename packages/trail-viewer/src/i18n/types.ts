@@ -281,17 +281,6 @@ export interface TrailI18n {
   'codeGraph.scrubber.generatingOther': string;
   'codeGraph.scrubber.busy': string;
   'codeGraph.scrubber.heatmapDisabled': string;
-  'codeGraph.scrubber.zoomToCommits': string;
-  'codeGraph.scrubber.zoomToReleases': string;
-  'codeGraph.scrubber.zoomUnavailable': string;
-  'codeGraph.scrubber.granularityRelease': string;
-  'codeGraph.scrubber.granularityCommit': string;
-  'codeGraph.scrubber.rangeOldest': string;
-  'codeGraph.scrubber.generateCommit': string;
-  'codeGraph.scrubber.commitsEmpty': string;
-  'codeGraph.scrubber.commitsLoading': string;
-  'codeGraph.scrubber.commitsError': string;
-  'codeGraph.scrubber.retry': string;
   'codeGraph.playback.play': string;
   'codeGraph.playback.pause': string;
   'codeGraph.playback.speed': string;
@@ -433,33 +422,6 @@ export interface TrailI18n {
   'analytics.combined.agent.description': string;
   'analytics.combined.missingRate': string;
 
-  // memory tab
-  'caravan.loading': string;
-  // bug sub-tab
-  'flightRecord.bugfix.empty': string;
-  'flightRecord.bugfix.history': string;
-  'flightRecord.bugfix.filterPackage': string;
-  'flightRecord.bugfix.filterCategory': string;
-  'flightRecord.bugfix.column.summary': string;
-  'flightRecord.bugfix.column.date': string;
-  'flightRecord.bugfix.column.category': string;
-  'flightRecord.bugfix.causedBy.title': string;
-  'flightRecord.bugfix.causedBy.empty': string;
-  'flightRecord.bugfix.precededByCount': string;
-  'flightRecord.bugfix.causal.thisBug': string;
-  'flightRecord.bugfix.causal.sibling': string;
-  'flightRecord.bugfix.causal.sibling.tooltip': string;
-  'flightRecord.bugfix.causal.preceding': string;
-  'flightRecord.bugfix.causal.introducedBy': string;
-  'flightRecord.bugfix.causal.affectedFiles': string;
-  'flightRecord.bugfix.causal.rootCauses': string;
-  'flightRecord.bugfix.causal.noCauses': string;
-  'flightRecord.bugfix.causal.bugsUnit': string;
-  'flightRecord.bugfix.causal.findingsUnit': string;
-  // review sub-tab
-  // pipeline sub-tab
-
-
   // metrics
   'metrics.deploymentFrequency.name': string;
   'metrics.deploymentFrequency.description': string;
@@ -476,8 +438,6 @@ export interface TrailI18n {
   'metrics.empty': string;
   // c4 call hierarchy
   // logs (extension/daemon log streaming)
-  // flightReview (Phase 6 S3: Flight Review UI)
-  'viewer.tab.flightRecord': string;
   'viewer.tab.knowledgeGraph': string;
   'knowledgeGraph.loading': string;
   'knowledgeGraph.loadFailed': string;
@@ -498,124 +458,5 @@ export interface TrailI18n {
   'knowledgeGraph.egoShownCount': string;
   'knowledgeGraph.egoClear': string;
   'knowledgeGraph.entityNotFound': string;
-  'flightRecord.filter.outcome': string;
-  'flightRecord.filter.outcomeAll': string;
-  'flightRecord.filter.since': string;
-  'flightRecord.filter.until': string;
-  'flightRecord.filter.tag': string;
   /** サブタブ上のワークスペース選択（3 タブ共通の絞り込み）。 */
-  'flightRecord.filter.workspace': string;
-  'flightRecord.filter.workspaceAll': string;
-  'flightRecord.filter.workspacePartial': string;
-  'flightRecord.filter.workspaceLoadFailed': string;
-  'flightRecord.exportCsv': string;
-  'flightRecord.loadFailed': string;
-  'flightRecord.loading': string;
-  'flightRecord.empty': string;
-  'flightRecord.outcome.achieved': string;
-  'flightRecord.outcome.partial': string;
-  'flightRecord.outcome.unachieved': string;
-  'flightRecord.outcome.unknown': string;
-  'flightRecord.source.machine': string;
-  'flightRecord.source.self': string;
-  'flightRecord.source.manual': string;
-  'flightRecord.column.instruction': string;
-  'flightRecord.column.workspace': string;
-  'flightRecord.column.sessions': string;
-  'flightRecord.column.deliverables': string;
-  'flightRecord.column.tokens': string;
-  'flightRecord.column.cost': string;
-  'flightRecord.undeclared': string;
-  'flightRecord.notImported': string;
-  'flightRecord.deliverableCounts': string;
-  'flightRecord.detail.startedAt': string;
-  'flightRecord.detail.deliverables': string;
-  'flightRecord.detail.uncommitted': string;
-  'flightRecord.detail.bugFixed': string;
-  'flightRecord.detail.bugFixedAll': string;
-  'flightRecord.detail.tokenUsage': string;
-  'flightRecord.detail.sessions': string;
-  'flightRecord.token.model': string;
-  'flightRecord.token.input': string;
-  'flightRecord.token.output': string;
-  'flightRecord.token.cacheRead': string;
-  'flightRecord.token.cacheCreation': string;
-  'flightRecord.token.cost': string;
-  'flightRecord.column.session': string;
-  'flightRecord.column.endedAt': string;
-  'flightRecord.column.duration': string;
-  'flightRecord.column.outcome': string;
-  'flightRecord.column.source': string;
-  'flightRecord.column.rework': string;
-  'flightRecord.column.toolFailures': string;
-  'flightRecord.column.tags': string;
-  'flightRecord.column.findings': string;
-  'flightRecord.tab.instruction': string;
-  'flightRecord.tab.review': string;
-  'flightRecord.tab.bugfix': string;
-  'flightRecord.findings.title': string;
-  'flightRecord.findings.none': string;
-  'flightRecord.findings.loadFailed': string;
-  'flightRecord.findings.unknown': string;
-  'flightRecord.findings.targetUnresolved': string;
-  'flightRecord.findings.openFile': string;
-  'flightRecord.findings.addressed': string;
-  'flightRecord.findings.dismissed': string;
-  'flightRecord.findings.notAddressed': string;
-  'flightRecord.findings.notLinkable': string;
-  'flightRecord.findings.notLinkableHint': string;
-  'flightRecord.findings.scopeNote': string;
-  'flightRecord.findings.severity.error': string;
-  'flightRecord.findings.severity.warn': string;
-  'flightRecord.findings.severity.info': string;
-  'flightRecord.findings.column.severity': string;
-  'flightRecord.findings.column.category': string;
-  'flightRecord.findings.column.target': string;
-  'flightRecord.findings.column.finding': string;
-  'flightRecord.findings.column.reviewedAt': string;
-  'flightRecord.findings.column.status': string;
-  'flightRecord.findings.noneFiltered': string;
-  'flightRecord.findings.filter.severity': string;
-  'flightRecord.findings.filter.severityAll': string;
-  'flightRecord.findings.filter.category': string;
-  'flightRecord.findings.filter.categoryAll': string;
-  'flightRecord.findings.filter.status': string;
-  'flightRecord.findings.filter.statusAll': string;
-  'flightRecord.findings.summary.addressedRate': string;
-  'flightRecord.findings.summary.untrackable': string;
-  'flightRecord.findings.summary.untrackableHint': string;
-  'flightRecord.findings.summary.inferred': string;
-  'flightRecord.findings.summary.inferredHint': string;
-  'flightRecord.findings.summary.weakLinked': string;
-  'flightRecord.findings.summary.weakLinkedHint': string;
-  'flightRecord.findings.summary.info': string;
-  'flightRecord.findings.summary.total': string;
-  'flightRecord.findings.summary.unavailable': string;
-  'flightRecord.findings.summary.scopeHint': string;
-  'flightRecord.detail.title': string;
-  'flightRecord.detail.close': string;
-  'flightRecord.detail.keyEvents': string;
-  'flightRecord.detail.toolCalls': string;
-  'flightRecord.detail.unresolved': string;
-  'flightRecord.detail.nextConcerns': string;
-  'flightRecord.detail.lessonCandidates': string;
-  'flightRecord.detail.none': string;
-  'flightRecord.correction.title': string;
-  'flightRecord.correction.tags': string;
-  'flightRecord.correction.notes': string;
-  'flightRecord.correction.hint': string;
-  // flightReview rationale audit (Phase 6 S4)
-  'flightRecord.column.audit': string;
-  'flightRecord.audit.label': string;
-  'flightRecord.audit.save': string;
-  'flightRecord.audit.unaudited': string;
-  'flightRecord.audit.valid': string;
-  'flightRecord.audit.needsFix': string;
-  'flightRecord.audit.rejected': string;
-  'flightRecord.rationale.title': string;
-  'flightRecord.rationale.confidenceFilter': string;
-  'flightRecord.rationale.filterAll': string;
-  'flightRecord.rationale.empty': string;
-  'flightRecord.audit.saveSuccess': string;
-  'flightRecord.audit.saveError': string;
 }

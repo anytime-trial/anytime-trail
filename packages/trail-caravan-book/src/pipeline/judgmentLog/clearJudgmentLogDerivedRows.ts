@@ -4,13 +4,12 @@ import type { CaravanDbConnection } from '../../db/connection/types';
 /** 判断ログの取り込みの警告・失敗を積む caravan_failed_items.scope（FR-JL-5）。 */
 export const JUDGMENT_LOG_FAILED_SCOPE = 'judgment_log';
 
-/** 導出先のうち、旧名からの改名待ち・振り返りの未作成で無いことがあるテーブル。 */
+/** 導出先のうち、旧名からの改名を見送った DB で無いことがあるテーブル。 */
 export const EXTERNAL_TARGET_TABLES = [
   'caravan_instructions',
   'caravan_instruction_sessions',
   'caravan_doctrine_judgments',
   'caravan_doctrine_point_resolutions',
-  'caravan_flight_reviews',
 ] as const;
 export type ExternalTargetTable = (typeof EXTERNAL_TARGET_TABLES)[number];
 
@@ -29,13 +28,12 @@ export function addressesEdgeId(commitSha: string, findingEntityId: string): str
  * 呼び出し側のトランザクションの中で呼ぶ。throw はそのまま上げる（ロールバックさせるため）。
  *
  * 副作用: caravan-book.db の項目表・指示・セッション・判断・論点の回答の行の DELETE と、
- * 指摘・振り返りの行のうちこのファイルが入れた列の巻き戻し（UPDATE）、警告の DELETE。
+ * 指摘の行のうちこのファイルが入れた列の巻き戻し（UPDATE）、警告の DELETE。
  */
 export function clearJudgmentLogDerivedRows(
   db: CaravanDbConnection,
   sourcePath: string,
   tables: ReadonlySet<string>,
-  now: string,
 ): void {
   db.run(`DELETE FROM caravan_judgment_log_entries WHERE source_path = ?`, [sourcePath]);
   if (tables.has('caravan_doctrine_point_resolutions')) {
@@ -53,7 +51,6 @@ export function clearJudgmentLogDerivedRows(
     if (tables.has(table)) db.run(`DELETE FROM ${table} WHERE source_path = ?`, [sourcePath]);
   }
   resetReviewAddresses(db, sourcePath);
-  if (tables.has('caravan_flight_reviews')) resetFlightCorrections(db, sourcePath, now);
   db.run(
     `DELETE FROM caravan_failed_items
       WHERE scope = ? AND substr(item_key, 1, length(?) + 1) = ? || '#'`,
@@ -91,22 +88,3 @@ function resetReviewAddresses(db: CaravanDbConnection, sourcePath: string): void
   }
 }
 
-/**
- * このファイルが入れた振り返りの手動訂正を、機械集計の状態へ戻す。
- *
- * 訂正の前の自己評価（outcome_source='self'）は上書き済みで復元できない。自己評価は Stop フックで
- * 1 回だけ入るので、戻す先は機械集計の既定（outcome='unknown'・tags '[]'・notes ''）にする。
- * 同じ訂正が log.md に残っていれば、同じトランザクションで入れ直されるので結果は変わらない。
- * 変わるのは訂正を消した（ファイルを書き換えた・消した）ときだけ。
- * SHORTCUT: 訂正前の自己評価を退避しない. ceiling: 訂正を消すと自己評価ではなく unknown に戻る.
- * upgrade: 訂正を取り消す運用が出てきたら、訂正前の outcome 系列を退避する列を足す.
- */
-function resetFlightCorrections(db: CaravanDbConnection, sourcePath: string, now: string): void {
-  db.run(
-    `UPDATE caravan_flight_reviews
-        SET outcome = 'unknown', outcome_source = 'machine', tags = '[]', notes = '',
-            correction_source_path = NULL, updated_at = ?
-      WHERE correction_source_path = ?`,
-    [now, sourcePath],
-  );
-}

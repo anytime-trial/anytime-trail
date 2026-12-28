@@ -1,5 +1,3 @@
-export { FlightRecordDatabase } from './FlightRecordDatabase';
-export type { FlightRecordDatabaseOptions } from './FlightRecordDatabase';
 // バンドル済み better_sqlite3.node のパス構成を知る唯一の関数。trail-db 外（trail-server /
 // 拡張本体）が trail-caravan-book へ nativeBinding を渡すときも、パスを組み立て直さずこれを使う。
 export { resolveBundledNativeBinding } from './internal/loadBetterSqlite3';
@@ -31,7 +29,6 @@ export type {
   ImportAllPhase,
   ImportAllPhaseEvent,
   ImportAllLepOptions,
-  CommitCodeGraphAvailability,
   ReleaseCodeGraphAvailability,
 } from './TrailDatabase';
 export { SyncService } from './SyncService';

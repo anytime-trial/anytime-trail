@@ -32,7 +32,6 @@ import {
 import * as vscode from 'vscode';
 
 import { registerMcpRegistrationCommand, reconcileMcpServerRegistration } from './commands/mcpRegistrationCommand';
-import { registerEmergencyCommands } from './commands/emergencyCommands';
 import { registerNoWorkspaceFallback } from './noWorkspaceFallback';
 import { resolveInside, resolveInsideAny } from './utils/pathContainment';
 import { settleWithin } from './utils/settleWithin';
@@ -863,12 +862,6 @@ export async function activate(context: vscode.ExtensionContext) {
 			}
 		}),
 	);
-
-	// Emergency Protocol commands (Phase 5 S1): Kill Switch / safe points / rollback
-	registerEmergencyCommands(context, {
-		getWorkspacePath: getEffectiveWorkspacePath,
-		getServerUrl: TrailPanel.getDaemonUrl,
-	});
 
 	// KB Persistence commands (Phase 5 S3): snapshot restore
 	registerKbSnapshotCommands(context, {

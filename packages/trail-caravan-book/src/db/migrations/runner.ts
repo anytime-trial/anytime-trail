@@ -90,6 +90,7 @@ const MIGRATIONS: MigrationDef[] = [
   // 54 が消したノードを索引から外す。必ず 54 の後に当てる
   { version: 55, apply: applyRebuildContentlessFts, requiresFts5: true },
   { version: 56, apply: applyDestructiveDropLegacyInstructionTables },
+  { version: 57, file: '057_drop_flight_reviews.sql' },
 ]
 // 未登録の migration（ファイルはあるが、まだ MIGRATIONS に入れない）:
 //   44: 044_purge_legacy_judgment_records.ts の applyDestructivePurgeLegacyJudgmentRecords（MCP が書いた

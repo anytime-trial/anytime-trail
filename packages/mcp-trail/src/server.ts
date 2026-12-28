@@ -45,7 +45,6 @@ import {
 import { handleGetDoctrineAgreement, GetDoctrineAgreementInputSchema } from './tools/getDoctrineAgreement.js';
 import { handleGetThreatFramework, GetThreatFrameworkInputSchema } from './tools/getThreatFramework.js';
 import { handleGetAcceptanceReview, GetAcceptanceReviewInputSchema } from './tools/getAcceptanceReview.js';
-import { handleListBoundaryDrift, ListBoundaryDriftInputSchema } from './tools/listBoundaryDrift.js';
 import { handleSearchCaravanBook,SearchCaravanBookInputSchema } from './tools/searchCaravanBook.js';
 import { handleGetBugCausality, GetBugCausalityInputSchema } from './tools/getBugCausality.js';
 import { handleGetPlanContext, GetPlanContextInputSchema } from './tools/getPlanContext.js';
@@ -320,13 +319,13 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   );
 
   // -------------------------------------------------------------------------
-  //  Flight Record: 指示（タスク。判断ログ log.md から取り込まれる）
+  //  指示（タスク。判断ログ log.md から取り込まれる）
   // -------------------------------------------------------------------------
 
   server.registerTool(
     'list_instruction_judgments',
     {
-      description: 'Return grounding judgments belonging to one Flight Record instruction in chronological order (subject / tool_name / action_scope / gate_verdict / human_decision / delegated_at / materials / artifactVersions; the last two are null when the 承認 entry has no such children). Lets humans audit whether MCP tool calls at the always stage stayed within the original instruction scope (DCT-13). Read-only.',
+      description: 'Return grounding judgments belonging to one instruction in chronological order (subject / tool_name / action_scope / gate_verdict / human_decision / delegated_at / materials / artifactVersions; the last two are null when the 承認 entry has no such children). Lets humans audit whether MCP tool calls at the always stage stayed within the original instruction scope (DCT-13). Read-only.',
       inputSchema: { ...ListInstructionJudgmentsInputSchema.shape },
     },
     async (args) => {
@@ -338,7 +337,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   server.registerTool(
     'record_plan_snapshot',
     {
-      description: 'Record a fingerprint of every heading section of a plan markdown file (sha256 per section) linked to this session\'s Flight Record instruction. Call it when you start executing a plan; before each task call verify_plan_snapshot and, if the human edited the plan since, stop and re-confirm the changed sections instead of continuing.',
+      description: 'Record a fingerprint of every heading section of a plan markdown file (sha256 per section) linked to this session\'s instruction. Call it when you start executing a plan; before each task call verify_plan_snapshot and, if the human edited the plan since, stop and re-confirm the changed sections instead of continuing.',
       inputSchema: { ...RecordPlanSnapshotInputSchema.shape },
     },
     async (args) => {
@@ -434,22 +433,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     }, },
     async (args) => {
       const result = await handleGetAcceptanceReview(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'list_boundary_drift',
-    { description: 'List architectural boundary drift warnings: communities that span many packages (boundary_spanning) or packages split across many communities (package_fragmentation). Sorted by severity. Defaults to each repository latest detection run. An empty result carries a reason: no-warnings (analyzed and healthy) vs no-detection (never analyzed).', inputSchema: {
-      repoName: ListBoundaryDriftInputSchema.shape.repoName,
-      kind: ListBoundaryDriftInputSchema.shape.kind,
-      minSeverity: ListBoundaryDriftInputSchema.shape.minSeverity,
-      includeHistory: ListBoundaryDriftInputSchema.shape.includeHistory,
-      limit: ListBoundaryDriftInputSchema.shape.limit,
-      workspacePath: ListBoundaryDriftInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleListBoundaryDrift(args);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     },
   );

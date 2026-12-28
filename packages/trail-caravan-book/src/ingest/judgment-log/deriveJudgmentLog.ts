@@ -124,14 +124,6 @@ export interface DerivedReviewAddress {
   readonly lineNo: number;
 }
 
-export interface DerivedFlightCorrection {
-  readonly sessionId: string;
-  readonly outcome: 'achieved' | 'partial' | 'unachieved';
-  readonly tags: readonly string[];
-  readonly notes: string | null;
-  readonly lineNo: number;
-}
-
 export interface JudgmentLogDerivation {
   readonly taskId: string;
   readonly entries: readonly DerivedEntryRow[];
@@ -141,7 +133,6 @@ export interface JudgmentLogDerivation {
   readonly judgments: readonly DerivedJudgment[];
   readonly reviews: readonly DerivedReview[];
   readonly reviewAddresses: readonly DerivedReviewAddress[];
-  readonly flightCorrections: readonly DerivedFlightCorrection[];
   /** ブロックをまたいで初めて分かる問題（引き継いだ未回答の論点による代行の不成立）。項目単位の警告は parsed 側 */
   readonly warnings: readonly JudgmentLogWarning[];
 }
@@ -169,7 +160,6 @@ export function deriveJudgmentLog(
     judgments,
     reviews: acc.findings.reviews(),
     reviewAddresses: [...acc.reviewAddresses.values()],
-    flightCorrections: [...acc.flights.values()],
     warnings,
   };
 }
@@ -270,7 +260,6 @@ class DerivationAccumulator {
   readonly findings = new FindingAccumulator();
   readonly warnings: JudgmentLogWarning[] = [];
   readonly reviewAddresses = new Map<string, DerivedReviewAddress>();
-  readonly flights = new Map<string, DerivedFlightCorrection>();
   private readonly sessionOrder = new Map<string, string>();
   private first: JudgmentLogBlock | null = null;
   private purpose: string | null = null;
@@ -311,15 +300,6 @@ class DerivationAccumulator {
           findingId: detail.findingId,
           commitSha: detail.commitSha,
           addressedAt: block.headingAt,
-          lineNo: entry.lineNo,
-        });
-        return;
-      case 'flight_review_correction':
-        this.flights.set(detail.sessionId, {
-          sessionId: detail.sessionId,
-          outcome: detail.outcome,
-          tags: detail.tags,
-          notes: detail.notes,
           lineNo: entry.lineNo,
         });
         return;

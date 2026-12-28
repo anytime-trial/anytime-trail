@@ -23,13 +23,6 @@ import {
   computeSubagentTypeConfidenceCoupling,
   computeSubagentTypeCoupling,
   computeTemporalCoupling,
-  boundaryDriftTargetKey,
-  type BoundaryDriftBreakdownEntry,
-  type BoundaryDriftKind,
-  type BoundaryDriftWarning,
-  CREATE_BOUNDARY_DRIFT_INDEXES,
-  CREATE_BOUNDARY_DRIFT_RUNS,
-  CREATE_BOUNDARY_DRIFT_WARNINGS,
   CREATE_CODE_DECISION_COMMENTS,
   CREATE_COMMIT_FILES,
   CREATE_CURRENT_CODE_GRAPH_COMMUNITIES,
@@ -38,7 +31,6 @@ import {
   CREATE_CURRENT_COVERAGE_INDEXES,
   CREATE_CURRENT_GRAPHS,
   CREATE_DAILY_COUNTS,
-  CREATE_SAFE_POINT_INDEXES,
   CREATE_INDEXES,
   CREATE_MESSAGE_COMMITS,
   CREATE_MESSAGE_TOOL_CALLS,
@@ -46,7 +38,6 @@ import {
   CREATE_MESSAGES,
   CREATE_PR_REVIEWS,
   CREATE_RELEASE_CODE_GRAPH_COMMUNITIES,
-  CREATE_COMMIT_CODE_GRAPHS,
   CREATE_RELEASE_CODE_GRAPHS,
   CREATE_RELEASE_COVERAGE,
   REDUNDANT_INDEXES,
@@ -55,7 +46,6 @@ import {
   CREATE_RELEASE_INDEXES,
   CREATE_RELEASES,
   CREATE_REPOS,
-  CREATE_SAFE_POINTS,
   CREATE_SESSION_COMMIT_RESOLUTIONS,
   CREATE_SESSION_COMMITS,
   CREATE_SESSION_COSTS,
@@ -95,8 +85,6 @@ import {
   type ReleaseCoverageRow,
   type ReleaseFileRow,
   type ReleaseRow,
-  type SafePoint,
-  type SafePointInput,
   type SessionFileRow,
   type SubagentTypeFileRow,
   type TemporalCouplingEdge,
@@ -266,13 +254,6 @@ import {
 export type { IntegrityAlert } from './DatabaseIntegrityMonitor';
 
 /**
- * activity_boundary_drift_warnings の 1 行。
- *
- * 判定結果（trail-activity の BoundaryDriftWarning）は kind による discriminated union だが、
- * 永続化層は 1 テーブルに正規化するため指標列を null 許容の平坦な形で持つ。
- * kind と指標の整合は CREATE TABLE の CHECK が担保する。
- */
-/**
  * Time Scrubber の目盛り 1 件。リリースと、その時点の履歴版コードグラフの在庫有無。
  * グラフ本体は含めない（`listReleaseCodeGraphAvailability` の docstring を参照）。
  */
@@ -283,58 +264,6 @@ export interface ReleaseCodeGraphAvailability {
   readonly hasGraph: boolean;
 }
 
-/**
- * Time Scrubber をコミット粒度へズームしたときの目盛り 1 件。
- * こちらもグラフ本体は含めない（区間に数百件並ぶため）。
- */
-export interface CommitCodeGraphAvailability {
-  readonly sha: string;
-  readonly shortSha: string;
-  /** UTC ISO 8601。目盛りの並び順の基準。 */
-  readonly committedAt: string;
-  /** コミットメッセージの 1 行目。 */
-  readonly subject: string;
-  readonly hasGraph: boolean;
-}
-
-export interface BoundaryDriftWarningRow {
-  readonly id: number;
-  readonly repoId: number;
-  readonly detectedAt: string;
-  readonly kind: BoundaryDriftKind;
-  /** boundary_spanning ならコミュニティ id の文字列、package_fragmentation ならパッケージ名。 */
-  readonly targetKey: string;
-  /** 再クラスタリングを跨いだ同一性追跡用。未解決は空文字。 */
-  readonly stableKey: string;
-  readonly spanCount: number | null;
-  readonly dominance: number | null;
-  readonly communityCount: number | null;
-  readonly nodeCount: number;
-  readonly severity: number;
-  readonly breakdown: readonly BoundaryDriftBreakdownEntry[];
-}
-
-/**
- * 検出回の 1 行。警告が 0 件でも積まれる。
- * 「解析して健全だった」と「まだ解析していない」の区別はこの行の有無で行う。
- */
-export interface BoundaryDriftRunRow {
-  readonly id: number;
-  readonly repoId: number;
-  readonly detectedAt: string;
-  readonly warningCount: number;
-  /** 判定対象にしたノード数。0 件警告が「健全」か「グラフが空」かの区別に要る。 */
-  readonly nodeCount: number;
-}
-
-export interface BoundaryDriftQuery {
-  readonly repoId?: number;
-  readonly kind?: BoundaryDriftKind;
-  readonly minSeverity?: number;
-  /** 特定の検出時刻に絞る（同一解析回の結果だけを見たいとき）。 */
-  readonly detectedAt?: string;
-  readonly limit?: number;
-}
 export { DatabaseIntegrityMonitor } from './DatabaseIntegrityMonitor';
 export type { ITrailStorage } from './ITrailStorage';
 export type { BackupEntry } from './ITrailStorage';
@@ -3084,7 +3013,7 @@ export class TrailDatabase {
     this.destructiveDropRetiredTables(db);
     this.createRepoSessionAndAnalysisTables(db);
     this.migrateLegacyDerivedTables(db);
-    this.createOperationsTables(db);
+    this.reconcileIndexes(db);
     this.applyLegacyColumnsAndBackfills(db);
   }
 
@@ -3203,7 +3132,6 @@ export class TrailDatabase {
     this.migrateTrailGraphsTable(db);
     db.run(CREATE_CURRENT_CODE_GRAPHS);
     db.run(CREATE_RELEASE_CODE_GRAPHS);
-    db.run(CREATE_COMMIT_CODE_GRAPHS);
     db.run(CREATE_CODE_DECISION_COMMENTS);
     db.run(CREATE_CURRENT_CODE_GRAPH_COMMUNITIES);
     db.run(CREATE_RELEASE_CODE_GRAPH_COMMUNITIES);
@@ -3244,7 +3172,7 @@ export class TrailDatabase {
    * 旧 DB に残る pr_reviews の repo_id 化と repo_name 列の撤去。
    *
    * pr_reviews / pr_review_comments / pr_review_findings は caravan_reviews 系へ統合した（2026-08-07）。
-   * activity.db 側では作成しない（残存する旧テーブルは FlightRecordDatabase の移行が 0 行時のみ回収）。
+   * activity.db 側では作成しない。残存する旧テーブルは消さずに残す。
    */
   private migrateLegacyDerivedTables(db: Database): void {
     // Phase F flip: repo_id を追加し backfill する。Phase H-1 の撤去より先に呼ぶ。
@@ -3257,26 +3185,8 @@ export class TrailDatabase {
     this.migrateDropDerivedRepoName(db);
   }
 
-  /** セーフポイントと境界ドリフトの作成。 */
-  private createOperationsTables(db: Database): void {
-    // Phase 5 S1 (Emergency Protocol)。新規テーブルのみ。
-    db.run(CREATE_SAFE_POINTS);
-    for (const idx of CREATE_SAFE_POINT_INDEXES) {
-      db.run(idx);
-    }
-    // Flight Review / Flight Record（caravan_flight_reviews / instructions / caravan_instruction_sessions）は
-    // caravan-book.db へ移設した（2026-08-07・FlightRecordDatabase が所有）。activity.db 側では
-    // 作成しない。既存 DB の残存テーブルは FlightRecordDatabase.migrateFromTrailDb が
-    // コピー検証後に DROP する。
-    // ドクトリン接地判断 (caravan_doctrine_judgments) は caravan-book.db へ移設した（2026-08-07）。
-    // activity.db 側では作成しない。残存テーブルは mcp-trail の遅延移行が回収する。
-    // Architectural Drift Detection (管制塔 §2.3)。新規テーブルのみ。
-    // CREATE TABLE IF NOT EXISTS なので既存 DB も次回オープンで冪等に追加される。
-    db.run(CREATE_BOUNDARY_DRIFT_WARNINGS);
-    db.run(CREATE_BOUNDARY_DRIFT_RUNS);
-    for (const idx of CREATE_BOUNDARY_DRIFT_INDEXES) {
-      db.run(idx);
-    }
+  /** ツール呼び出しの一意性の担保を確かめ、旧世代と重複するインデックスを落とす。 */
+  private reconcileIndexes(db: Database): void {
     // message_uuid + call_index の一意性は、現行 DDL では CREATE TABLE 内 UNIQUE 制約
     // (sqlite_autoindex) が担う。テーブル制約を持たない旧スキーマの DB のみ明示 UNIQUE
     // インデックスで補い、制約が在る DB では冗長な明示インデックスを DROP して一本化する
@@ -6694,168 +6604,6 @@ export class TrailDatabase {
     }));
   }
 
-  /**
-   * 任意コミット時点のコードグラフを取得する（Snapshot per Commit）。
-   *
-   * `repoName` は省略可能にしない。`activity_commit_code_graphs` の PK は `(repo_id, commit_sha)` で、
-   * repo を渡し忘れると別リポジトリのグラフを掴み得る（release 側で同じ欠陥を出した）。
-   */
-  getCommitCodeGraph(sha: string, repoName: string): CodeGraph | null {
-    const db = this.ensureDb();
-    const repoId = this.repoIdForNameReadonly(repoName);
-    const result = db.exec(
-      'SELECT graph_json FROM activity_commit_code_graphs WHERE repo_id = ? AND commit_sha = ?',
-      [repoId, sha],
-    );
-    const json = result[0]?.values?.[0]?.[0];
-    if (typeof json !== 'string') return null;
-    return JSON.parse(json) as CodeGraph;
-  }
-
-  /**
-   * コミット時点のコードグラフを保存し、保持上限を超えた分を古い順に落とす。
-   *
-   * SHORTCUT: communities を別テーブルへ分けず graph_json へ丸ごと入れる.
-   * ceiling: release / current 側が持つ AI 生成コミュニティ名の引き継ぎ（stable_key による
-   * 名寄せ）はコミット粒度では効かない. upgrade: コミットスナップショットにも名前付き
-   * コミュニティを出すことになったら release 側と同じ 2 テーブル構成へ移す.
-   *
-   * @param retentionPerRepo リポジトリあたりの保持本数。超過分は行の書き込み時刻（`updated_at`）が
-   *   古い順に削除する。0 以下・非有限値は「上限なし（1 本も削除しない）」を意味する
-   */
-  saveCommitCodeGraph(
-    sha: string,
-    repoName: string,
-    graph: CodeGraph,
-    retentionPerRepo: number,
-  ): void {
-    const db = this.ensureDb();
-    this.maybeSnapshotKb('activity_commit_code_graphs');
-    const repoId = this.repoIdForName(repoName);
-    db.run(
-      `INSERT OR REPLACE INTO activity_commit_code_graphs
-         (repo_id, commit_sha, graph_json, generated_at, updated_at)
-       VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`,
-      [repoId, sha, JSON.stringify(graph), graph.generatedAt],
-    );
-    this.evictCommitCodeGraphs(db, repoId, repoName, retentionPerRepo);
-    this.save();
-  }
-
-  /**
-   * 保持上限を超えたコミットスナップショットを、行の書き込み時刻が古い順に落とす。
-   *
-   * 参照時刻ではなく生成時刻で落とす（LRU にしない）。LRU は読み取り経路に書き込みを
-   * 持ち込むため。よく見るコミットでも古ければ消える点は仕様 §10 に既知の穴として記載。
-   * 削除は件数と sha をログに残す（黙って消さない）。
-   *
-   * 順序は `generated_at` ではなく **`updated_at`（行の書き込み時刻）と rowid** で決める。
-   * `generated_at` はグラフ自身が名乗る生成時刻で、同じ値を持つ 2 本が並ぶと順序が
-   * sha の辞書順に落ちる（どちらが古いかと無関係に消える）。`updated_at` は保存時に
-   * DB 側の時計で入れ、同一ミリ秒の同着は挿入順（rowid）で解く。
-   */
-  private evictCommitCodeGraphs(
-    db: Database,
-    repoId: number,
-    repoName: string,
-    retentionPerRepo: number,
-  ): void {
-    if (!Number.isFinite(retentionPerRepo) || retentionPerRepo <= 0) return;
-    const result = db.exec(
-      `SELECT commit_sha FROM activity_commit_code_graphs
-        WHERE repo_id = ?
-        ORDER BY updated_at DESC, rowid DESC
-        LIMIT -1 OFFSET ?`,
-      [repoId, retentionPerRepo],
-    );
-    const evicted = (result[0]?.values ?? []).map((row) => asText(row[0] ?? ''));
-    if (evicted.length === 0) return;
-    const stmt = db.prepare('DELETE FROM activity_commit_code_graphs WHERE repo_id = ? AND commit_sha = ?');
-    for (const sha of evicted) stmt.run([repoId, sha]);
-    stmt.free();
-    this.logger.info(
-      `[saveCommitCodeGraph] evicted ${evicted.length} commit code graph(s) for repo=${repoName} ` +
-        `(retention=${retentionPerRepo}): ${evicted.join(', ')}`,
-    );
-  }
-
-  /**
-   * リリース区間内のコミットを、コミットスナップショットの在庫有無つきで列挙する。
-   *
-   * 母集合は `activity_session_commits`（Trail が把握しているコミット）で、git は叩かない。
-   * サーバが作業ツリーの状態に依存しないようにするためで、**Trail が把握していない
-   * コミットは目盛りに出ない**（仕様 §10 の既知の穴）。
-   *
-   * 区間は `released_at` で切る（タグの到達可能性ではない）。`fromTag` を省略すると
-   * 最古から `toTag` までになる。`toTag` / `fromTag` が `releases` に無ければ空配列を返す
-   * （「全件」へ広げると、打ち間違いが数千件の目盛りとして現れる）。
-   *
-   * 境界は ISO 8601 文字列の比較で判定する。`committed_at` / `released_at` の CHECK は
-   * ミリ秒あり・なしの双方を許すため、同一秒内で桁が異なると（`...:00Z` と `...:00.500Z`）
-   * 文字列順が実時刻と逆転しうる。実データは双方ミリ秒付きで書かれる前提に依存している。
-   */
-  listCommitCodeGraphAvailability(
-    repoName: string,
-    toTag: string,
-    fromTag?: string,
-  ): CommitCodeGraphAvailability[] {
-    const db = this.ensureDb();
-    const repoId = this.repoIdForNameReadonly(repoName);
-    const toAt = this.releasedAtForRepoTag(db, repoId, toTag);
-    if (toAt == null) return [];
-    let fromAt: string | null = null;
-    if (fromTag != null) {
-      fromAt = this.releasedAtForRepoTag(db, repoId, fromTag);
-      // 指定された下端が引けないなら区間が決まらない。下限なし（最古から）へ縮退させると、
-      // タグの打ち間違いが「区間の全コミット」でなく「リポジトリの全コミット」を返す。
-      // 上端が引けないときに空を返すのと同じ扱いにする。
-      if (fromAt == null) return [];
-    }
-
-    const params: Array<string | number> = [repoId, toAt];
-    let lowerBound = '';
-    if (fromAt != null) {
-      lowerBound = ' AND sc.committed_at > ?';
-      params.push(fromAt);
-    }
-    const result = db.exec(
-      `SELECT sc.commit_hash,
-              MIN(sc.committed_at) AS committed_at,
-              MIN(sc.commit_message) AS commit_message,
-              MAX(g.commit_sha IS NOT NULL) AS has_graph
-         FROM activity_session_commits sc
-         LEFT JOIN activity_commit_code_graphs g
-                ON g.repo_id = sc.repo_id AND g.commit_sha = sc.commit_hash
-        WHERE sc.repo_id = ?
-          AND sc.committed_at IS NOT NULL
-          AND sc.committed_at != ''
-          AND sc.committed_at <= ?${lowerBound}
-        GROUP BY sc.commit_hash
-        ORDER BY committed_at ASC, sc.commit_hash ASC`,
-      params,
-    );
-    return (result[0]?.values ?? []).map((row) => {
-      const sha = asText(row[0] ?? '');
-      return {
-        sha,
-        shortSha: sha.slice(0, 8),
-        committedAt: asText(row[1] ?? ''),
-        subject: asText(row[2] ?? '').split('\n')[0] ?? '',
-        hasGraph: Number(row[3] ?? 0) === 1,
-      };
-    });
-  }
-
-  /** `releases` から `released_at` を引く。repo 内でタグは一意（UNIQUE (repo_id, tag)）。 */
-  private releasedAtForRepoTag(db: Database, repoId: number, tag: string): string | null {
-    const result = db.exec(
-      'SELECT released_at FROM activity_releases WHERE repo_id = ? AND tag = ?',
-      [repoId, tag],
-    );
-    const value = result[0]?.values?.[0]?.[0];
-    return typeof value === 'string' && value !== '' ? value : null;
-  }
-
   deleteCurrentCodeGraphs(): void {
     const db = this.ensureDb();
     // 意図的な全消去のため Shrink Audit は掛けない（常に誤警報になる）。snapshot のみ。
@@ -7787,204 +7535,6 @@ export class TrailDatabase {
     } finally {
       stmt.free();
     }
-  }
-
-  // ---------------------------------------------------------------------------
-  //  Phase 5 S1: Emergency Protocol (activity_safe_points)
-  // ---------------------------------------------------------------------------
-
-  /** セーフポイント保持上限。超過分は record 時に古い順で削除する（肥大化防止）。 */
-  private static readonly SAFE_POINT_RETENTION = 500;
-
-  /**
-   * 副作用: activity_safe_points へ INSERT（+ 保持上限超過分の DELETE）。永続化は呼び出し側の save() 契約に従う。
-   * 全列一致の既存行があれば挿入しない（内容キーで冪等）。Stop フックの記録は spool drain の
-   * at-least-once 再送（POST 成功をクライアントのタイムアウトが失敗扱いにし再送し得る）を
-   * 経由するため、再送をここで吸収する。
-   */
-  recordSafePoint(input: SafePointInput): void {
-    const db = this.ensureDb();
-    const stmt = db.prepare(
-      `INSERT INTO activity_safe_points (created_at, commit_hash, branch, worktree, label, source, session_id)
-       SELECT ?, ?, ?, ?, ?, ?, ?
-       WHERE NOT EXISTS (
-         SELECT 1 FROM activity_safe_points
-         WHERE created_at = ? AND commit_hash = ? AND branch = ? AND worktree = ?
-           AND label = ? AND source = ? AND session_id IS ?
-       )`,
-    );
-    const values = [
-      input.createdAt,
-      input.commitHash,
-      input.branch,
-      input.worktree,
-      input.label,
-      input.source,
-      input.sessionId,
-    ];
-    try {
-      stmt.run([...values, ...values]);
-    } finally {
-      stmt.free();
-    }
-    db.run(
-      `DELETE FROM activity_safe_points WHERE id NOT IN (
-         SELECT id FROM activity_safe_points ORDER BY created_at DESC, id DESC LIMIT ${TrailDatabase.SAFE_POINT_RETENTION}
-       )`,
-    );
-  }
-
-  /** created_at 降順。 */
-  listSafePoints(limit = 100): SafePoint[] {
-    const db = this.ensureDb();
-    const res = db.exec(
-      `SELECT id, created_at, commit_hash, branch, worktree, label, source, session_id
-       FROM activity_safe_points ORDER BY created_at DESC, id DESC LIMIT ?`,
-      [limit],
-    );
-    if (!res[0]) return [];
-    return res[0].values.map((row) => ({
-      id: row[0] as number,
-      createdAt: row[1] as string,
-      commitHash: row[2] as string,
-      branch: row[3] as string,
-      worktree: row[4] as string,
-      label: row[5] as string,
-      source: row[6] as SafePoint['source'],
-      sessionId: (row[7] as string | null) ?? null,
-    }));
-  }
-
-  /**
-   * 副作用: activity_boundary_drift_runs と activity_boundary_drift_warnings へ INSERT。
-   * 永続化は呼び出し側の save() 契約に従う。
-   *
-   * 洗い替えはしない。境界の劣化・改善の推移を追うため履歴として積む。
-   * 同一 (repo_id, detected_at, kind, target_key) の再投入は DB の UNIQUE インデックスが
-   * 弾く（解析の再実行で同じ検出時刻の行を二重に積まないため）。戻り値は挿入した警告件数。
-   *
-   * **警告が 0 件でも検出回（activity_boundary_drift_runs）は必ず記録する。** 警告行だけでは
-   * 「解析して健全だった」と「まだ解析していない」を区別できず、警告が解消された回が
-   * 残らないため、照会側が解消済みの古い警告を最新として返し続ける。
-   *
-   * @param nodeCount 判定対象にしたノード数（検出回の規模。0 件警告の解釈に要る）
-   */
-  recordBoundaryDriftWarnings(
-    repoId: number,
-    detectedAt: string,
-    warnings: readonly BoundaryDriftWarning[],
-    stableKeyByCommunityId: ReadonlyMap<number, string> = new Map(),
-    nodeCount = 0,
-  ): number {
-    const db = this.ensureDb();
-    db.run(
-      `INSERT OR REPLACE INTO activity_boundary_drift_runs (repo_id, detected_at, warning_count, node_count)
-       VALUES (?, ?, ?, ?)`,
-      [repoId, detectedAt, warnings.length, nodeCount],
-    );
-    const stmt = db.prepare(
-      `INSERT OR IGNORE INTO activity_boundary_drift_warnings
-         (repo_id, detected_at, kind, target_key, stable_key,
-          span_count, dominance, community_count, node_count, severity, breakdown_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    let inserted = 0;
-    try {
-      for (const warning of warnings) {
-        const targetKey = boundaryDriftTargetKey(warning);
-        const stableKey =
-          warning.kind === 'boundary_spanning'
-            ? (stableKeyByCommunityId.get(warning.communityId) ?? '')
-            : '';
-        stmt.run([
-          repoId,
-          detectedAt,
-          warning.kind,
-          targetKey,
-          stableKey,
-          warning.kind === 'boundary_spanning' ? warning.spanCount : null,
-          warning.kind === 'boundary_spanning' ? warning.dominance : null,
-          warning.kind === 'package_fragmentation' ? warning.communityCount : null,
-          warning.nodeCount,
-          warning.severity,
-          JSON.stringify(warning.breakdown),
-        ]);
-        inserted += db.getRowsModified();
-      }
-    } finally {
-      stmt.free();
-    }
-    return inserted;
-  }
-
-  /** 検出回の一覧（新しい順）。警告 0 件の回も含む。 */
-  listBoundaryDriftRuns(options: { repoId?: number; limit?: number } = {}): BoundaryDriftRunRow[] {
-    const db = this.ensureDb();
-    const where = options.repoId === undefined ? '' : 'WHERE repo_id = ?';
-    const params: Array<string | number> = options.repoId === undefined ? [] : [options.repoId];
-    const res = db.exec(
-      `SELECT id, repo_id, detected_at, warning_count, node_count
-         FROM activity_boundary_drift_runs ${where}
-        ORDER BY detected_at DESC
-        LIMIT ?`,
-      [...params, options.limit ?? 50],
-    );
-    if (!res[0]) return [];
-    return res[0].values.map((row) => ({
-      id: row[0] as number,
-      repoId: row[1] as number,
-      detectedAt: row[2] as string,
-      warningCount: row[3] as number,
-      nodeCount: row[4] as number,
-    }));
-  }
-
-  /** severity 降順。kind / 最小 severity で絞り込める。 */
-  listBoundaryDriftWarnings(options: BoundaryDriftQuery = {}): BoundaryDriftWarningRow[] {
-    const db = this.ensureDb();
-    const conditions: string[] = [];
-    const params: Array<string | number> = [];
-    if (options.repoId !== undefined) {
-      conditions.push('repo_id = ?');
-      params.push(options.repoId);
-    }
-    if (options.kind !== undefined) {
-      conditions.push('kind = ?');
-      params.push(options.kind);
-    }
-    if (options.minSeverity !== undefined) {
-      conditions.push('severity >= ?');
-      params.push(options.minSeverity);
-    }
-    if (options.detectedAt !== undefined) {
-      conditions.push('detected_at = ?');
-      params.push(options.detectedAt);
-    }
-    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-    params.push(options.limit ?? 100);
-
-    const res = db.exec(
-      `SELECT id, repo_id, detected_at, kind, target_key, stable_key,
-              span_count, dominance, community_count, node_count, severity, breakdown_json
-       FROM activity_boundary_drift_warnings ${where}
-       ORDER BY severity DESC, detected_at DESC, id DESC LIMIT ?`,
-      params,
-    );
-    if (!res[0]) return [];
-    return res[0].values.map((row) => ({
-      id: row[0] as number,
-      repoId: row[1] as number,
-      detectedAt: row[2] as string,
-      kind: row[3] as BoundaryDriftKind,
-      targetKey: row[4] as string,
-      stableKey: row[5] as string,
-      spanCount: (row[6] as number | null) ?? null,
-      dominance: (row[7] as number | null) ?? null,
-      communityCount: (row[8] as number | null) ?? null,
-      nodeCount: row[9] as number,
-      severity: row[10] as number,
-      breakdown: JSON.parse(row[11] as string) as BoundaryDriftBreakdownEntry[],
-    }));
   }
 
   markMessageCommitsResolved(sessionId: string, resolvedAt: string): void {

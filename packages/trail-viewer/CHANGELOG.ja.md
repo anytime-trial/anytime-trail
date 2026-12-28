@@ -8,6 +8,8 @@
 
 ### 削除
 
+- 「フライトレコード」タブ、`CaravanReader`、型 `Caravan*` を削除しました。`?tab=9` はアクティビティを開きます。
+- コードグラフの「コミットへズーム」と、`useCodeGraph` の `commit` を削除しました。
 - 「フライトレコード」の Drift タブと、Bug Fixed タブの「繰り返しバグ」を削除しました。`CaravanReader` の `listDriftEvents`・`getDriftHistoryByDay`・`getDriftEventDetail`・`listRecurringBugs` も削除しています。
 - 「フライトレコード」の振り返りから「ユーザーフィードバック」の欄を削除しました。`RetrospectiveViewProps` の `feedback` と、型 `UserFeedbackDto` も削除しています。
 - C4 図の色分け（重要度、構造、未使用コード、サイズ、UI とロジックの比率）、関数の散布図、未使用コードの詳細、選択した要素の「規模」と「重要度」の欄を削除しました。`importanceMatrix`・`deadCodeMatrix`・`centralityMatrix`・`roleMatrix`・`fileAnalysisEntries`・`functionAnalysisEntries` の props も削除しています。欠陥リスクと属人度の分類名は「変更リスク」に変わります。

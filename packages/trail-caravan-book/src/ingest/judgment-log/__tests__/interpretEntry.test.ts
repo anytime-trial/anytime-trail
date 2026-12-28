@@ -1,7 +1,7 @@
 import { interpretEntry } from '../interpretEntry';
 import type { JudgmentLogChild, JudgmentLogLabel } from '../types';
 
-// 構造を持つラベル（承認・レビュー対処・振り返り訂正）の解釈（spec §2.2・§2.3）
+// 構造を持つラベル（承認・レビュー対処）の解釈（spec §2.2・§2.3）
 
 function child(key: string, value: string, lineNo = 10): JudgmentLogChild {
   return { key, value, lineNo };
@@ -376,28 +376,7 @@ describe('interpretEntry: 緊急操作', () => {
 });
 
 describe('interpretEntry: 振り返り訂正', () => {
-  it('結果を outcome に写し、タグとメモを読む', () => {
-    const sid = '8156d790-91b4-4ea6-9e67-4eb8e3349dcf';
-    const r = run('振り返り訂正', `${sid} 結果=failed`, [child('タグ', 'a, b ,, c'), child('メモ', '本文')]);
-    expect(r.warnings).toEqual([]);
-    expect(r.detail).toEqual({
-      kind: 'flight_review_correction',
-      sessionId: sid,
-      outcome: 'unachieved',
-      tags: ['a', 'b', 'c'],
-      notes: '本文',
-    });
-  });
-
-  it.each([
-    ['success', 'achieved'],
-    ['partial', 'partial'],
-  ])('%s → %s、タグ・メモは省ける', (result, outcome) => {
-    const r = run('振り返り訂正', `8156d790-91b4-4ea6-9e67-4eb8e3349dcf 結果=${result}`);
-    expect(r.detail).toMatchObject({ outcome, tags: [], notes: null });
-  });
-
-  it.each(['x 結果=success', '8156d790-91b4-4ea6-9e67-4eb8e3349dcf 結果=ok'])('書式外は invalid: %s', (body) => {
-    expect(run('振り返り訂正', body).detail.kind).toBe('invalid');
+  it.each(['8156d790-91b4-4ea6-9e67-4eb8e3349dcf 結果=failed', '自由な文'])('反映先が無いので、書式を問わず記録として読む: %s', (body) => {
+    expect(run('振り返り訂正', body)).toEqual({ detail: { kind: 'note', label: '振り返り訂正', review: null }, warnings: [] });
   });
 });

@@ -63,7 +63,7 @@ export function upsertBugFix(
     bodyExcerpt: string;
     /**
      * 取込元リポジトリの repo_name。caravan-book.db は複数ワークスペースを 1 つの DB へ
-     * 集約するため、これが無いと Flight Record で他ワークスペースのバグが混ざる。
+     * 集約するため、これが無いと他ワークスペースのバグと区別できない。
      * '' は未解決（推測で埋めない。016_review_workspace.sql と同じ規約）。
      */
     workspace: string;

@@ -7,14 +7,14 @@
  * 成功してしまい「渡していない」ことが症状として現れないので、渡した .node が実際に使われる
  * ことを、壊れた .node を渡して失敗するかで検査する（渡っていなければ成功してしまう＝落ちる）。
  *
- * 2026-08-08: FlightRecordDatabase がこの手当てを欠き、配布済み拡張 0.43.0 で
- * flight 系エンドポイントが全滅した（viewer は「Trail サーバー停止の可能性」と表示）。
+ * 2026-08-08: caravan-book.db を開くクラス（廃止済み）がこの手当てを欠き、配布済み拡張 0.43.0 で
+ * そのクラスを使う API が全滅した（viewer は「Trail サーバー停止の可能性」と表示）。
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { FlightRecordDatabase } from '../FlightRecordDatabase';
+import { FileTrailStorage, TrailDatabase } from '../TrailDatabase';
 import { openBetterSqlite3, resolveBundledNativeBinding } from '../internal/loadBetterSqlite3';
 
 /** dist レイアウトを模した一時ディレクトリ。`content` が壊れた .node の中身になる。 */
@@ -30,7 +30,7 @@ describe('better-sqlite3 native binding resolution', () => {
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flight-record-native-binding-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'native-binding-'));
   });
 
   afterEach(() => {
@@ -104,21 +104,11 @@ describe('better-sqlite3 native binding resolution', () => {
     }
   });
 
-  it('FlightRecordDatabase forwards distPath to the connection', () => {
+  it('TrailDatabase forwards distPath to the connection', async () => {
     const distPath = createFakeDist(tempDir, 'not-a-real-addon');
-    const db = new FlightRecordDatabase(path.join(tempDir, 'caravan-book.db'), { distPath });
+    const db = new TrailDatabase(distPath, new FileTrailStorage(path.join(tempDir, 'activity.db'), 0));
     try {
-      expect(() => db.init()).toThrow(/better_sqlite3\.node/);
-    } finally {
-      db.close();
-    }
-  });
-
-  it('FlightRecordDatabase still initializes without distPath', () => {
-    const db = new FlightRecordDatabase(path.join(tempDir, 'caravan-book.db'));
-    try {
-      expect(() => db.init()).not.toThrow();
-      expect(db.listInstructionRecords({ limit: 1 })).toEqual([]);
+      await expect((async () => db.init())()).rejects.toThrow(/better_sqlite3\.node/);
     } finally {
       db.close();
     }

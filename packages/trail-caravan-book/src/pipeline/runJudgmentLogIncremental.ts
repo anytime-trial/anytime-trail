@@ -26,7 +26,7 @@ import { runReviewLinks } from './runReviewLinks';
  * 解釈の規則の版。内容ハッシュに含め、規則（見出しの種類・必須の子項目・代行の条件・警告の分類）を変えたら上げる。
  * 上げないと、本文の変わらない取り込み済みの log.md は読み直されず、古い規則の解釈が DB に残る。
  */
-export const JUDGMENT_LOG_INTERPRETER_VERSION = 'judgment-log-interpreter/6';
+export const JUDGMENT_LOG_INTERPRETER_VERSION = 'judgment-log-interpreter/7';
 
 /**
  * 判断ログ（`<docsRoot>/records/tasks/<タスク ID>/log.md`）の取り込み（spec 31.trail/24 FR-JL-1〜5）。
@@ -263,7 +263,7 @@ function processFile(args: ProcessFileArgs): void {
     db.run('BEGIN IMMEDIATE');
     begun = true;
     const tables = existingTables(db);
-    clearJudgmentLogDerivedRows(db, file, tables, now);
+    clearJudgmentLogDerivedRows(db, file, tables);
     const parsed = parseJudgmentLog(content, file);
     const derivation = deriveJudgmentLog(parsed, { indexSummary });
     const inserted =
@@ -376,7 +376,7 @@ function removeVanishedSources(
     try {
       db.run('BEGIN IMMEDIATE');
       begun = true;
-      clearJudgmentLogDerivedRows(db, sourcePath, existingTables(db), now);
+      clearJudgmentLogDerivedRows(db, sourcePath, existingTables(db));
       const entitiesRemoved = deleteReviewsOfSource(db, sourcePath);
       db.run(`DELETE FROM caravan_judgment_log_sources WHERE source_path = ?`, [sourcePath]);
       db.run('COMMIT');

@@ -73,7 +73,7 @@ function ensureStyle(doc: Document, tokens: TrailThemeTokens): void {
   const c = tokens.colors;
   style.textContent = `
 /* タブパネルの器は overflow:hidden。viewer ホストが flex:1 + min-height:0 を持たないと
-   canvas の高さが 0 になる（flex 既定 min-height:auto の罠。flightRecordPanel と同じ理由）。 */
+   canvas の高さが 0 になる（flex 既定 min-height:auto の罠）。 */
 [data-am-kg-root] {
   display: flex; flex-direction: column; gap: 8px; padding: 12px; color: ${c.textPrimary};
   flex: 1 1 auto; min-height: 0; box-sizing: border-box; overflow: hidden;

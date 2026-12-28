@@ -21,7 +21,7 @@ import { ensureJudgmentLogSourceColumns } from './043_judgment_log_entries';
  *   自動リンク（linkAddresses。INFERRED）は残す。未対処に戻した指摘は、次の自動リンクで
  *   条件を満たせば結び直される
  *
- * 消さないもの: caravan_flight_reviews の手動訂正（§4.1 の対象外）、caravan_plan_snapshots の
+ * 消さないもの: caravan_flight_reviews の手動訂正（§4.1 の対象外。表は 057 が消す）、caravan_plan_snapshots の
  * instruction_id（指示が消えると参照先の無い値になるが、プラン指紋は範囲外のため触らない）。
  *
  * テーブルが無ければその手順を飛ばす。出所の列が無ければ（043 の後に旧 DDL で作られたテーブル）

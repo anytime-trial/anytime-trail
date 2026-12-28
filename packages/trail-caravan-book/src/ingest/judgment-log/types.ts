@@ -26,8 +26,9 @@ export type JudgmentLogLabel = (typeof JUDGMENT_LOG_LABELS)[number];
  * 承認を伴わない判断の記録。構造を持たず、本文をそのまま残す。
  * `drift 解決` は設計書とコードの食い違いを直した・受け入れた記録で、反映先の表は無い。
  * `緊急操作` は巻き戻しなどの理由の記録で、これも反映先の表は無い。
+ * `振り返り訂正` は反映先の振り返りの表を廃止した。書式には残っているので、項目としてだけ取り込む。
  */
-export type JudgmentLogNoteLabel = '決定' | '却下' | '訂正' | '残り' | 'drift 解決' | '緊急操作';
+export type JudgmentLogNoteLabel = '決定' | '却下' | '訂正' | '残り' | 'drift 解決' | '緊急操作' | '振り返り訂正';
 
 /** 子項目 `  - <キー>: <値>`。 */
 export interface JudgmentLogChild {
@@ -259,15 +260,6 @@ export interface ReviewAddressDetail {
   readonly commitSha: string;
 }
 
-export interface FlightReviewCorrectionDetail {
-  readonly kind: 'flight_review_correction';
-  readonly sessionId: string;
-  /** `結果=` の値を caravan_flight_reviews.outcome へ写したもの */
-  readonly outcome: 'achieved' | 'partial' | 'unachieved';
-  readonly tags: readonly string[];
-  readonly notes: string | null;
-}
-
 export type JudgmentLogDetail =
   | { readonly kind: 'purpose' }
   | { readonly kind: 'completion' }
@@ -275,7 +267,6 @@ export type JudgmentLogDetail =
   | FindingDetail
   | ApprovalDetail
   | ReviewAddressDetail
-  | FlightReviewCorrectionDetail
   | {
       readonly kind: 'invalid';
       readonly message: string;
