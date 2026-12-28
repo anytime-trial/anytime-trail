@@ -7,6 +7,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { trailToC4 } from '@anytime-markdown/trail-activity/transform';
 import type { TrailGraph } from '@anytime-markdown/trail-activity/model';
+import { decodeGraphPayload } from '@anytime-markdown/trail-activity/graphPayload';
 import type {
   C4ModelEntry,
   C4ModelResult,
@@ -94,7 +95,7 @@ export class C4Reader implements IC4ModelStore {
       .eq('repo_id', repoId)
       .maybeSingle<CurrentGraphRow>();
     if (error || !data) return null;
-    const graph = C4Reader.parseGraph(data.graph_json);
+    const graph = await C4Reader.parseGraph(data.graph_json);
     if (!graph) return null;
     return { graph, commitId: data.commit_id };
   }
@@ -142,16 +143,16 @@ export class C4Reader implements IC4ModelStore {
     return entries;
   }
 
-  private static parseGraph(json: string): TrailGraph | null {
+  private static async parseGraph(stored: string): Promise<TrailGraph | null> {
     try {
-      const parsed: unknown = JSON.parse(json);
+      const parsed: unknown = JSON.parse(await decodeGraphPayload(stored));
       if (parsed && typeof parsed === 'object') {
         return parsed as TrailGraph;
       }
       return null;
     } catch (parseError) {
       console.warn('C4Reader.parseGraph: failed to parse graph json', {
-        context: { length: json?.length ?? 0 },
+        context: { length: stored?.length ?? 0 },
         error: parseError instanceof Error
           ? { message: parseError.message, stack: parseError.stack }
           : { value: String(parseError) },

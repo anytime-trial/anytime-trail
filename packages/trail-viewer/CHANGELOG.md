@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- `C4Reader` can now read graphs stored in compressed form. Uncompressed graphs are still supported.
+
 ### Removed
 
 - Removed the Flight Record tab, `CaravanReader`, and the `Caravan*` types. `?tab=9` now opens the Activity tab.
