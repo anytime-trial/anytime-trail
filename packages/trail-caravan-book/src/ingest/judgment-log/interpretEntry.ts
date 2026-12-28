@@ -399,7 +399,11 @@ function interpretFinding(entry: JudgmentLogRawEntry): InterpretedEntry {
   const detail = parseFindingBody(entry.body, entry.children);
   if (detail !== null) return ok(detail);
   const w = unreadableFinding(entry.lineNo);
-  return { detail: { kind: 'invalid', message: w.message }, warnings: [w] };
+  const number = /^#(\d{1,4})(?!\d)/.exec(entry.body)?.[1];
+  return {
+    detail: { kind: 'invalid', message: w.message, ...(number === undefined ? {} : { findingNumber: Number(number) }) },
+    warnings: [w],
+  };
 }
 
 function unreadableFinding(lineNo: number): JudgmentLogWarning {

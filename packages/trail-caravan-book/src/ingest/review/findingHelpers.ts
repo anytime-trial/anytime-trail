@@ -1,6 +1,5 @@
+import type { FindingSeverity } from '../judgment-log/types';
 import { KNOWN_FILE_EXT_SOURCE, normalizeTargetPath } from './normalizeTargetPath';
-
-export type FindingSeverity = 'info' | 'warn' | 'error';
 
 /**
  * 指摘群の最大重大度を返す（error > warn > info）。caravan_reviews.severity_overall に使う。

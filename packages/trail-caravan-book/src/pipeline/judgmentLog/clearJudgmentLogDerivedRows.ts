@@ -62,7 +62,7 @@ export function clearJudgmentLogDerivedRows(
 }
 
 /**
- * このファイルが入れた指摘の対処を外し、作った `addresses` 辺（EXTRACTED）を消す。
+ * このファイルが入れた指摘の対処を外し、コミットへの `addresses` 辺を消す。
  *
  * 未対処へ戻すだけで、自動リンクの再計算はしない。次の review の取り込み（linkAddresses）が
  * addressed_at IS NULL の指摘として照合し直し、合えば辺を INFERRED で作り直す。
@@ -77,7 +77,7 @@ function resetReviewAddresses(db: CaravanDbConnection, sourcePath: string): void
     if (typeof sha === 'string') {
       const edgeId = addressesEdgeId(sha, findingEntityId);
       db.run(
-        `DELETE FROM caravan_edges WHERE id = ? AND source_ref = ? AND confidence_label = 'EXTRACTED'`,
+        `DELETE FROM caravan_edges WHERE id = ? AND source_ref = ?`,
         [edgeId, `review_finding#${findingId}`],
       );
     }

@@ -199,6 +199,11 @@ class FindingAccumulator {
     this.push(block, { lineNo, number, severity, category, target, text, suggestion }, d.raisedByCodex);
   }
 
+  /** 読めなかった指摘の番号を外す。残すと、後の参照が前のレビューの無関係な指摘を対処済みにする */
+  forget(number: number): void {
+    this.byNumber.delete(number);
+  }
+
   /** 返り値は、前に無かった番号 */
   addNote(block: JudgmentLogBlock, entry: JudgmentLogEntry, ref: NoteReviewReference): number[] {
     const targets = ref.numbers.map((n) => this.byNumber.get(n)).filter((f) => f !== undefined);
@@ -324,8 +329,10 @@ class DerivationAccumulator {
       case 'note':
         this.addReviewNote(block, entry, detail.review);
         return;
-      case 'emergency':
       case 'invalid':
+        if (detail.findingNumber !== undefined) this.findings.forget(detail.findingNumber);
+        return;
+      case 'emergency':
         // 緊急操作・drift 解決は項目表だけに入る。緊急操作の理由は activity.db にあり、
         // この DB からは書けないので、読み手が項目表から引く（query/judgmentLogEmergencyReasons）
         return;

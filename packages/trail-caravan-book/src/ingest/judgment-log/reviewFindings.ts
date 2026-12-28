@@ -128,11 +128,11 @@ function expandNumbers(list: string): number[] {
   return [...out];
 }
 
-/** 括弧の中の最初のコミット SHA。数字だけの語（日付など）は SHA と読まない。 */
+/** 括弧の中の最初のコミット SHA（小文字に揃える）。数字だけの語（日付など）は SHA と読まない。 */
 function findCommitSha(body: string): string | null {
   for (const paren of body.matchAll(/（([^（）]*)）/g)) {
-    for (const word of paren[1].matchAll(/(?<![0-9A-Za-z_./-])[0-9a-f]{7,40}(?![0-9A-Za-z_./-])/g)) {
-      if (/\d/.test(word[0]) && /[a-f]/.test(word[0])) return word[0];
+    for (const word of paren[1].matchAll(/(?<![0-9A-Za-z_./-])[0-9a-fA-F]{7,40}(?![0-9A-Za-z_./-])/g)) {
+      if (/[a-f]/i.test(word[0])) return word[0].toLowerCase();
     }
   }
   return null;

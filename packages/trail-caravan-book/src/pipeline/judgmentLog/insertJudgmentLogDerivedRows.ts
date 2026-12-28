@@ -41,6 +41,8 @@ export interface InsertResult {
   readonly issues: readonly DerivationIssue[];
   /** 書き込み先のテーブルがまだ無いため入れられなかった導出の数 */
   readonly missingTargets: number;
+  /** 消した指摘・レビューの実体の数 */
+  readonly entitiesRemoved: number;
 }
 
 /** 消した後の空の状態へ、ファイル全体から導出した行を入れる（FR-JL-2 の後半）。 */
@@ -70,12 +72,12 @@ export function insertJudgmentLogDerivedRows(ctx: InsertContext, d: JudgmentLogD
     const withPoints = ctx.tables.has('caravan_doctrine_point_resolutions');
     for (const j of d.judgments) insertJudgment(ctx, d.taskId, j, withPoints, issues);
   }
-  upsertReviews(ctx, d.taskId, d.reviews);
+  const entitiesRemoved = upsertReviews(ctx, d.taskId, d.reviews);
   for (const r of d.reviewAddresses) applyReviewAddress(ctx, r, issues);
   if (d.flightCorrections.length > 0 && need('caravan_flight_reviews', 1)) {
     for (const c of d.flightCorrections) applyFlightCorrection(ctx, c, issues);
   }
-  return { entriesInserted: d.entries.length, issues, missingTargets };
+  return { entriesInserted: d.entries.length, issues, missingTargets, entitiesRemoved };
 }
 
 function changes(db: CaravanDbConnection): number {

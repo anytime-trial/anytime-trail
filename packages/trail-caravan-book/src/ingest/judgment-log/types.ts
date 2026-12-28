@@ -295,4 +295,9 @@ export type JudgmentLogDetail =
   | ReviewAddressDetail
   | EmergencyDetail
   | FlightReviewCorrectionDetail
-  | { readonly kind: 'invalid'; readonly message: string };
+  | {
+      readonly kind: 'invalid';
+      readonly message: string;
+      /** 読めなかった `指摘: #N` の番号。後の参照が、前のレビューの同じ番号の指摘に付くのを防ぐ */
+      readonly findingNumber?: number;
+    };

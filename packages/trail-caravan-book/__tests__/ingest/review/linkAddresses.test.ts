@@ -6,6 +6,7 @@ import * as fs from 'fs';
 import { openCaravanBookDb } from '../../../src/db/connection';
 import { attachTrailDbFromHandle } from '../../../src/db/attach';
 import { linkAddresses, hasReviewFixMarker, scoreCandidate } from '../../../src/ingest/review/linkAddresses';
+import { linkPrecedesBugs } from '../../../src/ingest/review/linkPrecedesBugs';
 import { entityId } from '../../../src/canonical/entityId';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -188,6 +189,36 @@ async function buildSetup(opts: {
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe('linkAddresses', () => {
+  test('log.md に「直した」とだけ書かれた指摘は、書かれた時刻を残してコミットを補う。「対応しない」は対象にしない', async () => {
+    for (const [disposition, linked] of [['fixed', 1], ['dismissed', 0]] as const) {
+      const { db, findingId, close } = await buildSetup({
+        findingText: 'border 1px fix needed for the button element',
+        severity: 'warn',
+        targetFilePath: 'src/foo.ts',
+        commitFile: 'src/foo.ts',
+        commitMessage: 'fix(css): border 1px に変更',
+        commitAt: TS_PLUS_1,
+      });
+      db.run(
+        `UPDATE caravan_review_findings SET disposition = ?, addressed_at = '2026-04-30T00:00:00.000Z', addressed_source_path = 'log.md' WHERE id = ?`,
+        [disposition, findingId],
+      );
+      const result = linkAddresses({ db, logger: makeLogger() });
+      expect([result.findings_linked, result.failures]).toEqual([linked, 0]);
+      const row = db.exec(`SELECT addressed_at, addressed_source_path, disposition, addressed_commit_sha IS NOT NULL FROM caravan_review_findings`);
+      expect(row[0].values).toEqual([['2026-04-30T00:00:00.000Z', 'log.md', disposition, linked]]);
+      close();
+    }
+  }, 30000);
+
+  test('母集合を読めなければ失敗として数える', async () => {
+    const { db, close } = await buildSetup({ findingText: 'x', severity: 'warn', targetFilePath: 'src/foo.ts' });
+    db.run('ALTER TABLE caravan_review_findings RENAME TO moved');
+    expect(linkAddresses({ db, logger: makeLogger() }).failures).toBe(1);
+    expect(linkPrecedesBugs({ db, logger: makeLogger() }).failures).toBe(1);
+    close();
+  }, 30000);
+
   // Test 1: Happy path
   test('happy path — matching commit sets addressed fields and inserts edge', async () => {
     const { db, findingId, findingEntityId, close } = await buildSetup({

@@ -108,6 +108,12 @@ function sanitizeCandidate(raw: string): string | null {
   return value;
 }
 
+/**
+ * Next.js の動的ルートのセグメント（`[locale]` / `[...slug]` / `[[...slug]]` / `[id].tsx`）。
+ * glob の文字クラスと同じ記号だが、実在するフォルダ・ファイルの名前なので受理する。
+ */
+const DYNAMIC_ROUTE_SEGMENT_RE = /^(?:\[(?:\.\.\.)?\w+\]|\[\[\.\.\.\w+\]\])(?:\.\w+)*$/;
+
 /** 正規化済みの値がパスとして受理できるか（長さ・相対参照・glob・先頭ハイフン・セグメント形）。 */
 function isAcceptablePath(value: string): boolean {
   if (value.length > MAX_PATH_LENGTH) return false;
@@ -118,7 +124,7 @@ function isAcceptablePath(value: string): boolean {
   ) {
     return false;
   }
-  if (/[*?[\]]/.test(value)) return false;
+  if (value.split('/').some((segment) => /[*?[\]]/.test(segment) && !DYNAMIC_ROUTE_SEGMENT_RE.test(segment))) return false;
   if (value.startsWith('-')) return false;
 
   // ディレクトリ区切りも拡張子も持たない単語（`node` / `レビュー対象`）はパスではない。

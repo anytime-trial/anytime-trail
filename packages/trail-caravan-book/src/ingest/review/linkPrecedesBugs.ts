@@ -11,6 +11,8 @@ export type LinkPrecedesBugsInput = {
 
 export type LinkPrecedesBugsResult = {
   edges_inserted: number;
+  /** 指摘の読み出しと、指摘ごとの処理の失敗の件数。 */
+  failures: number;
 };
 
 // ── Private helpers ───────────────────────────────────────────────────────────
@@ -38,13 +40,13 @@ function resolveWindowDays(requested: number | undefined = 60): number {
 }
 
 /**
- * 突合対象の指摘を読み出す。取得できなければ空配列（呼び出し側は 0 件で終わる）。
+ * 突合対象の指摘を読み出す。取得できなければ null（0 件と区別する）。
  *
  * 「いつレビューが行われたか」は caravan_reviews.reviewed_at を使う。
  * caravan_review_findings.recorded_at は ingest 時刻なので、re-ingest 後に
  * 全 finding が「今日」付けとなり、過去の bug が future として検索されないため誤り。
  */
-function loadFindings(db: CaravanDbConnection, logger: LinkPrecedesBugsInput['logger']): Finding[] {
+function loadFindings(db: CaravanDbConnection, logger: LinkPrecedesBugsInput['logger']): Finding[] | null {
   try {
     const result = db.exec(`
       SELECT rf.id, rf.finding_entity_id, rf.target_file_path, rf.target_symbol, r.reviewed_at
@@ -68,7 +70,7 @@ function loadFindings(db: CaravanDbConnection, logger: LinkPrecedesBugsInput['lo
     logger.warn(
       `[anytime-memory] linkPrecedesBugs: failed to query review findings: ${String(err)}`
     );
-    return [];
+    return null;
   }
 }
 
@@ -155,16 +157,20 @@ export function linkPrecedesBugs(input: LinkPrecedesBugsInput): LinkPrecedesBugs
   const { db, windowDays, logger } = input;
   const effectiveWindowDays = resolveWindowDays(windowDays);
 
+  const findings = loadFindings(db, logger);
+  if (findings === null) return { edges_inserted: 0, failures: 1 };
   const counter = { edgesInserted: 0 };
-  for (const finding of loadFindings(db, logger)) {
+  let failures = 0;
+  for (const finding of findings) {
     try {
       linkFinding(db, { finding, windowDays: effectiveWindowDays }, counter);
     } catch (err) {
+      failures += 1;
       logger.warn(
         `[anytime-memory] linkPrecedesBugs: failed to process finding id=${finding.id}: ${String(err)}`
       );
     }
   }
 
-  return { edges_inserted: counter.edgesInserted };
+  return { edges_inserted: counter.edgesInserted, failures };
 }

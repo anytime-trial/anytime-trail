@@ -163,3 +163,11 @@ describe('normalizeTargetPath', () => {
     });
   });
 });
+
+it.each(['src/app/[locale]/page.tsx', 'src/app/[...slug]/page.tsx', 'src/app/[[...slug]]/page.tsx', 'pages/[id].tsx'])(
+  '動的ルートの %s を受理する',
+  (p) => expect(normalizeTargetPath(p)?.path).toBe(p),
+);
+it.each(['src/[a-z]*.ts', 'src/[abc', 'src/x[1].ts', 'src/[[slug]/a.ts'])('glob や壊れた括弧の %s は拒否する', (p) =>
+  expect(normalizeTargetPath(p)).toBeNull(),
+);

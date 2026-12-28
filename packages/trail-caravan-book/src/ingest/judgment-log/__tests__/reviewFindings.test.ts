@@ -54,6 +54,28 @@ describe('指摘型', () => {
   });
 });
 
+it('動的ルートのパスを読む', () => {
+  const { findings, warnings } = derive([
+    '- 指摘: #1 色（warn、a11y、`packages/web/src/app/[locale]/press/press.module.css:3`、合意: x）',
+    '- 指摘: #2 型（warn、logic、`packages/web/src/app/[[...slug]]/page.tsx`、合意: x）',
+  ]);
+  expect(warnings).toEqual([]);
+  expect(findings.map((f) => f.path)).toEqual([
+    'packages/web/src/app/[locale]/press/press.module.css',
+    'packages/web/src/app/[[...slug]]/page.tsx',
+  ]);
+});
+
+it('読めない指摘の番号を後で参照しても、前のレビューの同じ番号の指摘には付けない', () => {
+  const { findings, warnings } = derive(F1, ['- 指摘: #1 別件（warn、logic、パスなし、合意: x）', '- 決定: 指摘 #1 を直した（abc1234）']);
+  expect(findings.map((f) => [f.number, f.disposition])).toEqual([[1, null]]);
+  expect(warnings.map((w) => w.kind)).toEqual(['unreadable_finding', 'unreadable_finding']);
+});
+
+it.each([['abcdefa', 'abcdefa'], ['ABC1234', 'abc1234'], ['20261222', null]])('括弧の中の %s をコミット %s と読む', (word, sha) => {
+  expect(derive(F1, [`- 決定: 指摘 #1 を直した（${word}）`]).findings[0]).toMatchObject({ disposition: 'fixed', commitSha: sha });
+});
+
 describe('行型', () => {
   it('決定・却下・残りを、対処の状態つきの指摘にする', () => {
     const { findings, warnings } = derive([

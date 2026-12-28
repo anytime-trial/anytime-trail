@@ -33,6 +33,8 @@ export type LinkAddressesResult = {
   edges_inserted: number;
   /** 照合を試みた指摘（母集合）の件数。 */
   candidates: number;
+  /** 母集合の読み出しと、指摘ごとの処理の失敗の件数。 */
+  failures: number;
   /** 母集合に入ったが窓内に一致するコミットが無かった指摘。 */
   no_matching_commit: number;
   /** 理由別の除外件数。集計に失敗したときは null（0 件と区別する）。 */
@@ -199,6 +201,8 @@ type FindingRow = {
   target_repo: string;
   finding_text: string;
   reviewed_at: string;
+  /** log.md に「直した」と書かれ、コミットが書かれていない指摘か。 */
+  written_fixed: boolean;
   /**
    * レビューを取り込んだセッション。`source_kind='judgment_log'` の `source_ref`
    * （`<session_id>#<task_id>:L<行>`）から取る。それ以外の経路は null で、
@@ -324,11 +328,13 @@ function linkOneFinding(
 
   const now = new Date().toISOString();
 
+  // log.md に「直した」とだけ書かれた指摘は、書かれた時刻を残してコミットだけを補う
+  const signals = finding.written_fixed ? ['judgment_log', ...acceptedCommit.signals] : acceptedCommit.signals;
   db.run(
     `UPDATE caravan_review_findings
-        SET addressed_commit_sha = ?, addressed_at = ?, addressed_signals_json = ?
+        SET addressed_commit_sha = ?, addressed_at = COALESCE(addressed_at, ?), addressed_signals_json = ?
       WHERE id = ?`,
-    [acceptedCommit.commit_hash, now, JSON.stringify(acceptedCommit.signals), finding.id]
+    [acceptedCommit.commit_hash, now, JSON.stringify(signals), finding.id]
   );
 
   const commitEntityId = entityId('Commit', acceptedCommit.commit_hash);
@@ -357,6 +363,12 @@ function linkOneFinding(
 // ── Main function ─────────────────────────────────────────────────────────────
 
 /**
+ * コミットが決まっていない指摘。log.md に「直した」とだけ書かれた指摘も含め（FR-JL-20）、
+ * 「対応しない」と書かれた指摘は含めない。
+ */
+const UNLINKED_CONDITION = `(addressed_at IS NULL OR (disposition = 'fixed' AND addressed_commit_sha IS NULL))`;
+
+/**
  * 未リンクの指摘が母集合から外れた理由を数える。
  *
  * 理由は排他（severity → パス → リポジトリの順に 1 つだけ数える）。重複して数えると
@@ -376,7 +388,7 @@ function countSkips(
         SUM(CASE WHEN severity != 'info' AND target_file_path IS NOT NULL
                   AND target_repo IS NULL THEN 1 ELSE 0 END)
       FROM caravan_review_findings
-      WHERE addressed_at IS NULL
+      WHERE ${UNLINKED_CONDITION}
     `);
     const row = result[0]?.values[0];
     if (!row) return { severity_info: 0, no_target_path: 0, unresolved_repo: 0 };
@@ -404,7 +416,6 @@ function loadUnlinkedFindings(
     // caravan_review_findings.recorded_at は ingest 時刻なので、一括 re-ingest 後に
     // 全 finding が「今日」付けとなり、reviewed_at 直後の修正コミットを取りこぼす（誤り）。
     // linkPrecedesBugs と同じ修正。
-    // log.md に「直した」「対応しない」と書かれた指摘は、取り込みが addressed_at を入れるので対象にならない。
     // target_repo が NULL の行は照合対象から外す（fail-closed）。NULL は
     // 「対象がどのリポジトリのものか確認できなかった」を意味し、ここで単一の
     // repoName を仮定して照合すると別リポジトリの同名ファイルへ誤リンクする。
@@ -412,19 +423,17 @@ function loadUnlinkedFindings(
     // 生値を取り、経路の判別と分解は TypeScript 側で行う。
     const result = db.exec(`
       SELECT mrf.id, mrf.finding_entity_id, mrf.target_file_path, mrf.target_repo,
-             mrf.finding_text, r.reviewed_at, r.source_kind, r.source_ref
+             mrf.finding_text, r.reviewed_at, r.source_kind, r.source_ref, mrf.addressed_at IS NOT NULL
       FROM caravan_review_findings mrf
       JOIN caravan_reviews r ON r.id = mrf.review_id
-      WHERE mrf.addressed_at IS NULL
+      WHERE ${UNLINKED_CONDITION}
         AND mrf.target_file_path IS NOT NULL
         AND mrf.target_repo IS NOT NULL
         AND mrf.severity != 'info'
     `);
 
     const rows = result[0];
-    if (!rows) {
-      return null;
-    }
+    if (!rows) return [];
 
     return rows.values.map((r) => ({
       id: String(r[0]),
@@ -434,6 +443,7 @@ function loadUnlinkedFindings(
       finding_text: String(r[4]),
       reviewed_at: String(r[5]),
       review_session_id: reviewSessionId(String(r[6]), String(r[7])),
+      written_fixed: Number(r[8]) === 1,
     }));
   } catch (err) {
     logger.warn(
@@ -446,6 +456,7 @@ function loadUnlinkedFindings(
 /** リンク成立件数の集計。シグナル別の内訳もここに束ねる。 */
 type LinkTotals = {
   findingsLinked: number;
+  failures: number;
   edgesInserted: number;
   linkedWithSameSession: number;
   linkedWithReviewMarker: number;
@@ -472,6 +483,7 @@ function linkAllFindings(args: {
   const { db, findings, effectiveWindowDays, logger } = args;
   const totals: LinkTotals = {
     findingsLinked: 0,
+    failures: 0,
     edgesInserted: 0,
     linkedWithSameSession: 0,
     linkedWithReviewMarker: 0,
@@ -484,6 +496,7 @@ function linkAllFindings(args: {
         accumulateLinkResult(totals, result);
       }
     } catch (err) {
+      totals.failures += 1;
       logger.warn(
         `[anytime-memory] linkAddresses: failed to process finding id=${finding.id}: ${String(err)}`
       );
@@ -504,6 +517,7 @@ export function linkAddresses(input: LinkAddressesInput): LinkAddressesResult {
     return {
       findings_linked: 0,
       edges_inserted: 0,
+      failures: 1,
       candidates: 0,
       no_matching_commit: 0,
       skipped,
@@ -512,7 +526,7 @@ export function linkAddresses(input: LinkAddressesInput): LinkAddressesResult {
     };
   }
 
-  const { findingsLinked, edgesInserted, linkedWithSameSession, linkedWithReviewMarker } =
+  const { findingsLinked, failures, edgesInserted, linkedWithSameSession, linkedWithReviewMarker } =
     linkAllFindings({ db, findings, effectiveWindowDays, logger });
 
   const skipText =
@@ -532,6 +546,7 @@ export function linkAddresses(input: LinkAddressesInput): LinkAddressesResult {
   return {
     findings_linked: findingsLinked,
     edges_inserted: edgesInserted,
+    failures,
     candidates: findings.length,
     no_matching_commit: findings.length - findingsLinked,
     skipped,

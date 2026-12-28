@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { openCaravanBookDb, type CaravanBookDb } from '../../src/db/connection';
+import { rebuildContentlessFtsIndexes } from '../../src/maintenance/rebuildContentlessFts';
 import { runJudgmentLogIncremental } from '../../src/pipeline/runJudgmentLogIncremental';
 import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
 
@@ -113,4 +114,56 @@ it('log.md が消えたら、そこから作ったレビューも消す', async 
   fs.rmSync(path.dirname(file), { recursive: true });
   await runJudgmentLogIncremental({ db: book.db, tasksDir: dir, workspacePath: dir, logger: noop });
   expect(query(`SELECT COUNT(*) FROM caravan_reviews`)).toEqual([[0]]);
+});
+
+it('同じ行に別の指摘が来たら、前の指摘の対処と辺を引き継がない', async () => {
+  await ingest(BASE + block(`- レビュー対処: #1 → ${SHA}`));
+  const [[first]] = query(`SELECT finding_entity_id FROM caravan_review_findings WHERE finding_index = 5`);
+  book.db.run(`UPDATE caravan_review_findings SET addressed_commit_sha = 'auto', addressed_at = '2026-12-28T03:00:00.000Z' WHERE finding_index = 7`);
+  // 先頭の指摘（2 行）を消すと、#2 が #1 の行へ、#3 が次の行へずれる
+  await ingest(BASE.replace(/- 指摘: #1.*\n.*\n/, ''));
+  expect(findings()).toEqual([
+    ['関数分割', null, null, 0],
+    ['命名', null, null, 0],
+  ]);
+  expect(query(`SELECT finding_index FROM caravan_review_findings WHERE finding_entity_id = '${String(first)}'`)).toEqual([[5]]);
+  expect(query(`SELECT COUNT(*) FROM caravan_edges WHERE predicate = 'addresses'`)).toEqual([[0]]);
+});
+
+it('別の log.md が付けた対処は、元の log.md を読み直しても残る', async () => {
+  await ingest(BASE);
+  const [[id]] = query(`SELECT id FROM caravan_review_findings WHERE finding_index = 5`);
+  const other = path.join(dir, 'TASK-20261228-y');
+  fs.mkdirSync(other);
+  fs.writeFileSync(path.join(other, 'log.md'), block(`- レビュー対処: #${String(id)} → ${SHA}`));
+  await ingest(BASE);
+  expect(findings()[0]).toEqual(['null 参照\n\n落ちる', 'fixed', SHA, 1]);
+  await ingest(BASE + block('- 残り: 指摘 #1 の実機での確認'));
+  expect(findings()[0]).toEqual(['null 参照\n\n落ちる', 'fixed', SHA, 1]);
+});
+
+it('指摘を消した回に、全文索引からも除く', async () => {
+  const hits = (): unknown => query(`SELECT COUNT(*) FROM caravan_entities_fts`)[0][0];
+  await ingest(BASE);
+  rebuildContentlessFtsIndexes(book.db);
+  const before = Number(hits());
+  await ingest(BASE.replace(/- 指摘: #3.*\n/, ''));
+  expect(hits()).toBe(before - 1);
+});
+
+it('対処したコミットの実体が既にあれば、表示名を変えない', async () => {
+  await ingest(BASE + block(`- レビュー対処: #1 → ${SHA}`));
+  book.db.run(`UPDATE caravan_entities SET display_name = 'abcdef123456' WHERE type = 'Commit'`);
+  await ingest(BASE + block(`- レビュー対処: #1 → ${SHA}`, '- 決定: 何か'));
+  expect(query(`SELECT display_name FROM caravan_entities WHERE type = 'Commit'`)).toEqual([['abcdef123456']]);
+});
+
+it('コミット・バグとの結び付けに失敗したら、取り込みと実行台帳を partial にする', async () => {
+  // activity.db の代わりに、必要な表の無い空の DB をつなぐ
+  book.db.run(`ATTACH DATABASE ':memory:' AS trail`);
+  book.db.run(`CREATE TABLE trail.activity_session_commits (commit_hash TEXT)`);
+  fs.writeFileSync(file, BASE);
+  const result = await runJudgmentLogIncremental({ db: book.db, tasksDir: dir, workspacePath: dir, logger: noop });
+  expect(result).toMatchObject({ status: 'partial', items_processed: 1, items_failed: 0 });
+  expect(query(`SELECT status FROM caravan_pipeline_runs WHERE scope = 'judgment_log_incremental'`)).toEqual([['partial']]);
 });

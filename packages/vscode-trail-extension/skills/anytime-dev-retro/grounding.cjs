@@ -244,8 +244,10 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
     ).map((r) => ({ file: r.file, count: r.c })),
     // 観点キー (P2): checklist_ref='none' はチェックリスト該当章なし＝観点の穴の候補。
     // カテゴリ×パッケージで束ね 2 件以上を昇格候補クラスタとして掲載する。
-    // 列は trail-caravan-book migration 015 で追加。未マイグレーション DB では null（測定不能）。
+    // 列が無いか、観点が 1 件も記録されていなければ null（測定不能）。log.md の指摘の書式に観点は無く、
+    // 0 と出すと「観点の穴が無い」と読めてしまう。
     ...(num(q(db, "SELECT COUNT(*) c FROM pragma_table_info('caravan_review_findings') WHERE name = 'checklist_ref'"), 'c') > 0
+      && num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE checklist_ref IS NOT NULL'), 'c') > 0
       ? {
           checklistNone: num(q(db, "SELECT COUNT(*) c FROM caravan_review_findings WHERE checklist_ref = 'none'"), 'c'),
           checklistRefRecorded: num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE checklist_ref IS NOT NULL'), 'c'),

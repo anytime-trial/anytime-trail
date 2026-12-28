@@ -3,7 +3,6 @@ import * as path from 'node:path';
 import type { CaravanBookDb } from '../db/connection';
 import { runCodeIncremental } from '../pipeline/runCodeIncremental';
 import { runBugHistoryIncremental } from '../pipeline/runBugHistoryIncremental';
-import { runReviewLinks } from '../pipeline/runReviewLinks';
 import { JUDGMENT_LOG_SCOPE, runJudgmentLogIncremental } from '../pipeline/runJudgmentLogIncremental';
 import { resolveJudgmentLogTasksDir } from '../ingest/judgment-log/resolveTasksDir';
 import { resolveMainWorktreeRoot } from '../ingest/judgment-log/mainWorktreeRoot';
@@ -170,13 +169,11 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
         workspacePath: resolveMainWorktreeRoot(this.deps.gitRoot),
         logger: this.logger,
       });
-      const links = runReviewLinks({ db: memDb.db, logger: this.logger });
-      const status = links.failures > 0 && result.status === 'success' ? 'partial' : result.status;
-      this.status?.finish(JUDGMENT_LOG_SCOPE, status, result.items_processed, result.items_failed);
+      this.status?.finish(JUDGMENT_LOG_SCOPE, result.status, result.items_processed, result.items_failed);
       this.save();
       return {
         scope: JUDGMENT_LOG_SCOPE,
-        status,
+        status: result.status,
         itemsProcessed: result.items_processed,
         itemsFailed: result.items_failed,
       };
