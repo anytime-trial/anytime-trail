@@ -3,7 +3,6 @@ import * as path from 'node:path';
 import { entityId } from '../../canonical/entityId';
 import type { CaravanDbConnection } from '../../db/connection/types';
 import type {
-  DerivedFlightCorrection,
   DerivedJudgment,
   DerivedReviewAddress,
   JudgmentLogDerivation,
@@ -17,7 +16,6 @@ export interface DerivationIssue {
   readonly lineNo: number;
   readonly reason:
     | 'unknown_finding'
-    | 'unknown_flight_session'
     | 'finding_already_addressed'
     | 'owned_by_other_log';
   readonly message: string;
@@ -74,9 +72,6 @@ export function insertJudgmentLogDerivedRows(ctx: InsertContext, d: JudgmentLogD
   }
   const entitiesRemoved = upsertReviews(ctx, d.taskId, d.reviews);
   for (const r of d.reviewAddresses) applyReviewAddress(ctx, r, issues);
-  if (d.flightCorrections.length > 0 && need('caravan_flight_reviews', 1)) {
-    for (const c of d.flightCorrections) applyFlightCorrection(ctx, c, issues);
-  }
   return { entriesInserted: d.entries.length, issues, missingTargets, entitiesRemoved };
 }
 
@@ -292,34 +287,3 @@ function readSignals(ctx: InsertContext, findingId: string, value: unknown): str
   }
 }
 
-/**
- * 振り返りの手動訂正（outcome / tags / notes を outcome_source=manual で上書き）。行は Stop フックが作る。
- *
- * log.md 以外で入った手動訂正（outcome_source=manual で correction_source_path が NULL）は引き取らない。
- * 引き取ると、log.md が消えたときの巻き戻し（resetFlightCorrections）がその訂正ごと消してしまう。
- */
-function applyFlightCorrection(ctx: InsertContext, c: DerivedFlightCorrection, issues: DerivationIssue[]): void {
-  ctx.db.run(
-    `UPDATE caravan_flight_reviews
-        SET outcome = ?, outcome_source = 'manual', tags = ?, notes = ?, correction_source_path = ?, updated_at = ?
-      WHERE session_id = ? AND (outcome_source != 'manual' OR correction_source_path IS NOT NULL)`,
-    [c.outcome, JSON.stringify(c.tags), c.notes ?? '', ctx.sourcePath, ctx.now, c.sessionId],
-  );
-  if (changes(ctx.db) > 0) return;
-  const exists = (ctx.db.exec(`SELECT 1 FROM caravan_flight_reviews WHERE session_id = ?`, [c.sessionId])[0]?.values.length ?? 0) > 0;
-  if (exists) {
-    issues.push({
-      lineNo: c.lineNo,
-      reason: 'owned_by_other_log',
-      message: `セッション ${c.sessionId} の振り返りは log.md 以外で手動訂正済みのため、このファイルからは入れません`,
-      retry: false,
-    });
-    return;
-  }
-  issues.push({
-    lineNo: c.lineNo,
-    reason: 'unknown_flight_session',
-    message: `セッション ${c.sessionId} の振り返りがまだありません`,
-    retry: true,
-  });
-}

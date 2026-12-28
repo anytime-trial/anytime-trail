@@ -35,7 +35,7 @@ export const PLAYBACK_MIN_DWELL_MS: Readonly<Record<CodeGraphPlaybackSpeed, numb
 /** 連続してこの本数の取得に失敗したら再生を止める（サーバ障害を再生ループで叩き続けない）。 */
 export const PLAYBACK_MAX_CONSECUTIVE_FAILURES = 3;
 
-/** 再生列の目盛り 1 件。`id` は取得と生成要求に使う識別子（タグ / SHA / 「現在」の番兵）。 */
+/** 再生列の目盛り 1 件。`id` は取得と生成要求に使う識別子（タグ / 「現在」の番兵）。 */
 export interface CodeGraphPlaybackTick {
   readonly id: string;
   readonly label: string;
@@ -49,13 +49,7 @@ export interface CodeGraphPlaybackList {
 
 /** `buildPlaybackList` の入力。目盛りの型は `codeGraphPanel.ts` の構造だけを要求する。 */
 export interface CodeGraphPlaybackListInput {
-  readonly granularity: 'release' | 'commit';
   readonly releases: readonly { readonly tag: string; readonly hasGraph: boolean }[];
-  readonly commits: readonly {
-    readonly sha: string;
-    readonly shortSha: string;
-    readonly hasGraph: boolean;
-  }[];
   /** 「現在」を表す番兵 ID（`CURRENT_RELEASE`）。 */
   readonly currentId: string;
   /** 「現在」の表示ラベル（i18n 済み）。 */
@@ -70,13 +64,6 @@ export interface CodeGraphPlaybackListInput {
  * 飛ばした本数は `skipped` として返し、呼び出し側が常時表示する。
  */
 export function buildPlaybackList(input: CodeGraphPlaybackListInput): CodeGraphPlaybackList {
-  if (input.granularity === 'commit') {
-    const available = input.commits.filter((c) => c.hasGraph);
-    return {
-      ticks: available.map((c) => ({ id: c.sha, label: c.shortSha })),
-      skipped: input.commits.length - available.length,
-    };
-  }
   const available = input.releases.filter((r) => r.hasGraph);
   return {
     // 「現在」は常に在庫がある（現行のコードグラフそのもの）ので末尾に置く。

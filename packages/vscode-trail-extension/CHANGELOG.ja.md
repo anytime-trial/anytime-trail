@@ -9,7 +9,7 @@
 ### 変更
 
 - レビューと指摘を、タスクの記録（`log.md`）だけから取り込むようにしました。取り込むのは「指摘: #N」の行と、材料が「レビュー指摘」で始まる「決定」「却下」「残り」の行です。会話、`review/*.md`、GitHub のプルリクエストだけに書いた指摘は取り込みません。
-- 指摘に、対処の状態（直した・対応しない・後で対応）を持たせました。Flight Record では「対応しない」を「対処済み」と分けて表示します。コミットを書かずに「直した」とした指摘も、対処済みに数えます。
+- 指摘に、対処の状態（直した・対応しない・後で対応）を持たせました。コミットを書かずに「直した」とした指摘も、対処済みに数えます。
 
 ### 修正
 
@@ -33,8 +33,7 @@
 - 受入台帳と、その API（`/api/trail/acceptance`、`/api/trail/acceptance/miss-rate`）を削除しました。**記録（`caravan-book.db` の `caravan_acceptance_records` と、古い版が `activity.db` に残した `acceptance_records`）は、この版で最初にデータベースを開いたときに消えます。元に戻せません。** 残したい場合は、更新の前に VS Code を終了し、`caravan-book.db` と `activity.db` を複製してください。MCP の `get_acceptance_review` は、この記録を使わないので残ります。
 - `caravan-book.db` に古い名前のまま残っていた、指示の記録のテーブル（`instructions`、`instruction_sessions`）を削除しました。**この版で最初にデータベースを開いたときに、残っている行ごと消えます。元に戻せません。** 残したい場合は、更新の前に VS Code を終了し、`caravan-book.db` を複製してください。新しい名前のテーブル（`caravan_instructions`、`caravan_instruction_sessions`）が無いデータベース、古いテーブルに行があるのに新しいテーブルが空のデータベース、ほかのテーブルが古いテーブルを参照しているデータベースでは、どちらも消しません。
 - `activity.db` の緊急操作の監査ログ（`activity_emergency_log`）と修正指示の記録（`activity_user_feedback_entries`）を、API（`/api/trail/emergency-log`、`/api/trail/user-feedback`）ごと削除しました。**この版で最初にデータベースを開いたときに、残っている行ごと消えます。元に戻せません。** 残したい場合は、更新の前に VS Code を終了し、`activity.db` を複製してください。監査ログは表示する画面が無く、修正指示は記録するフックを先に廃止していました。
-  - フライトレコードの振り返りに「ユーザーフィードバック」の欄が出なくなります。過去のセッションも同じです。
-  - セーフポイントへのロールバック、知識ベースの復元、グラフの急な縮小は、警告ログに残します。縮小の通知はこれまでどおり出ます。
+  - 知識ベースの復元と、グラフの急な縮小は、警告ログに残します。縮小の通知はこれまでどおり出ます。
   - `log.md` の `緊急操作` は、判断の記録としてだけ取り込みます。
 - `activity.db` のファイル別・関数別の解析結果（`activity_current_file_analysis`、`activity_current_function_analysis`）を、それを使う機能ごと削除しました。**この版で最初にデータベースを開いたときに、残っている行ごと消えます。元に戻せません。** 残したい場合は、更新の前に VS Code を終了し、`activity.db` を複製してください。
   - C4 図の色分けから、重要度、構造（中心性・関数の役割）、未使用コード、サイズ、UI とロジックの比率がなくなります。欠陥リスクと属人度は、分類「変更リスク」にまとめました。分類「アーキテクチャ」は層の色分けだけになります。
@@ -42,6 +41,15 @@
   - MCP ツール `get_important_files` と、API `/api/c4/file-analysis`、`/api/c4/function-analysis` がなくなります。
   - `.anytime/dead-code-ignore` を自動で作らなくなります。すでにあるファイルは消しません。どこからも読まれないので、消してもかまいません。
   - Supabase と PostgreSQL への同期の対象から外れます。Supabase に残っている 2 つのテーブルを消すには、`DROP TABLE IF EXISTS trail_current_file_analysis, trail_current_function_analysis CASCADE;` を実行してください。`001_schema.sql` の再適用でも消えますが、同期用の全テーブルを作り直すので、同期済みのデータもすべて消えます。
+- 「フライトレコード」タブを、指示一覧・Bug Fixed・Review の画面ごと削除しました。`?tab=9` はアクティビティを開きます。
+  - 振り返りの記録（`caravan-book.db` の `caravan_flight_reviews`）を削除しました。**この版で最初にデータベースを開いたときに、残っている行ごと消えます。元に戻せません。** 残したい場合は、更新の前に VS Code を終了し、`caravan-book.db` を複製してください。自動の記録は、すでに廃止していました。
+  - 指示・レビュー・バグの記録は消えません。MCP ツール（`list_open_instructions`・`get_review_history`・`get_bug_history` など）で引けます。
+  - `log.md` の `振り返り訂正` は、判断の記録としてだけ取り込みます。
+  - API `/api/trail/flight-reviews`、`/api/trail/instructions`、`/api/trail/workspaces`、`/api/caravan/bugs/*`、`/api/caravan/reviews/*`、`/api/caravan/rationale` がなくなります。
+  - 2026 年 8 月 7 日より前の版が `activity.db` に残した指示の記録は、`caravan-book.db` へ移さなくなります。データは消しません。
+- セーフポイント（`activity.db` の `activity_safe_points`）を、コマンド「セーフポイントを記録」「セーフポイントへロールバック」と API `/api/trail/safe-points` ごと削除しました。**この版で最初にデータベースを開いたときに、残っている行ごと消えます。元に戻せません。** 残したい場合は、更新の前に VS Code を終了し、`activity.db` を複製してください。
+- 設計と実装のずれの検出（`activity_boundary_drift_runs`、`activity_boundary_drift_warnings`）を、MCP ツール `list_boundary_drift` ごと削除しました。**この版で最初にデータベースを開いたときに、残っている行ごと消えます。元に戻せません。**
+- コミット時点のコードグラフ（`activity_commit_code_graphs`）を、コードグラフの「コミットへズーム」と API `/api/analyze/commit`、`/api/code-graph/commits` ごと削除しました。`/api/code-graph?commit=` は 400 を返します。**この版で最初にデータベースを開いたときに、残っている行ごと消えます。元に戻せません。** リリースごとのグラフ、差分、自動再生は残ります。
 - 同梱スキル `anytime-dev-retro`: 認知的複雑度の集計（`hotspots`、`hotspotOver15`）と、それを使った提案の条件を削除しました。
 - GitHub のプルリクエストのレビューの取り込み（`lep.json` の `sources.github`）、解析処理 `ReviewFindingCaravanAnalyzer`、設定 `memory.workspaceScope` を削除しました。`lep.json` に残っていても、警告を出して無視します（`sources.github` が無効なら警告しません）。
 - コマンド `purge-foreign-workspace` を削除しました。

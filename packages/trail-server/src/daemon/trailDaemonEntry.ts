@@ -34,12 +34,9 @@ import {
 } from '../pipeline/knowledgeGraphLayoutJob';
 import type { Logger } from '../runtime/Logger';
 import {
-  resolveGitRootForRepo,
   runAnalyzeCurrentCodePipeline,
-  runAnalyzeCommitCodePipeline,
   runAnalyzeReleaseCodePipeline,
   toAnalyzeReleaseScope,
-  UnknownRepoError,
 } from '../analyze/AnalyzePipeline';
 import { resolveDefaultTsconfig } from '../analyze/analyzeUtils';
 import type { AnalyzeCurrentOpts, AnalyzeReleaseOpts } from '../analyze/AnalyzePipeline';
@@ -604,27 +601,6 @@ function wireAnalyzeCallbacks(
       onProgress: emitAnalyzeReleaseProgress,
     };
     return runAnalyzeReleaseCodePipeline(opts3);
-  };
-
-  // Snapshot per Commit: 1 コミット分のみ生成する。release と違い全量ループは持たない。
-  server.onAnalyzeCommitCode = async (req) => {
-    const state = requireHttpAnalyzeState();
-    const primaryGitRoot = requireStartHttpServerGitRoot(opts);
-    // 保存先は req.repo が決めるので、解析対象の git root も req.repo から引く。
-    // primary をそのまま渡すと、別リポジトリ名で primary の断面を保存し得る。
-    const gitRoot = resolveGitRootForRepo([primaryGitRoot], req.repo);
-    if (!gitRoot) throw new UnknownRepoError(req.repo);
-    return runAnalyzeCommitCodePipeline({
-      trailDb: state.trailDb,
-      codeGraphService: state.codeGraphService,
-      gitRoot,
-      sha: req.sha,
-      repoName: req.repo,
-      // daemon はバンドル環境なので TS 解析は必ず子プロセスへ隔離する。
-      compute: { kind: 'child', analyzeChildPath },
-      logger: daemonLoggerAsLogger,
-      onProgress: emitAnalyzeReleaseProgress,
-    });
   };
 
   server.onAnalyzeAll = async () => {

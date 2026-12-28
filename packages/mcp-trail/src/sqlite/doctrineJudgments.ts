@@ -12,7 +12,7 @@ import {
   CREATE_DOCTRINE_JUDGMENT_INDEXES,
   CREATE_DOCTRINE_POINT_RESOLUTIONS,
 } from '@anytime-markdown/trail-activity';
-import { renameLegacyFlightRecordTables } from './instructions';
+import { renameLegacyInstructionTables } from './instructions';
 import type { ResolvedCitation } from '../doctrine/resolveCitations';
 import type { OddResolution } from '@anytime-markdown/trail-activity';
 
@@ -170,7 +170,7 @@ const ADDED_COLUMNS: ReadonlyArray<{ readonly name: string; readonly ddl: string
 
 export function ensureDoctrineJudgmentsTable(db: Database): void {
   // 旧名（doctrine_judgments）が残る DB の改名を IF NOT EXISTS より先に済ませる（split-brain 防止）
-  renameLegacyFlightRecordTables(db);
+  renameLegacyInstructionTables(db);
   db.exec(CREATE_DOCTRINE_JUDGMENTS);
   for (const idx of CREATE_DOCTRINE_JUDGMENT_INDEXES) {
     db.exec(idx);

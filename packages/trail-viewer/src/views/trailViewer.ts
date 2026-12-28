@@ -25,11 +25,7 @@ import { mountAnalyticsPanel } from './analytics/analyticsPanel';
 import type { AnalyticsPanelViewProps } from './analytics/analyticsPanel';
 import { mountC4Viewer } from './c4/c4Viewer';
 import type { C4ViewerViewProps } from './c4/c4Viewer';
-import { mountFlightRecordPanel, type FlightRecordPanelProps } from './flightRecordPanel';
 import { mountKnowledgeGraphPanel, type KnowledgeGraphPanelProps } from './knowledgeGraphPanel';
-import { createFlightReviewStore, type FlightReviewStore } from '../data/flightReviewStore';
-import { createInstructionStore, type InstructionStore } from '../data/instructionStore';
-import { createFlightFindingStore, type FlightFindingStore } from '../data/flightFindingStore';
 import { mountFilterBar } from './filterBar';
 import type { FilterBarProps } from './filterBar';
 import { mountSessionList } from './sessionList';
@@ -196,12 +192,7 @@ export function mountTrailViewer(
   // ── Sub-mount handles (keyed by tab number) ──
   let analyticsHandle: ReturnType<typeof mountAnalyticsPanel> | null = null;
   let c4Handle: ReturnType<typeof mountC4Viewer> | null = null;
-  let flightRecordHandle: ReturnType<typeof mountFlightRecordPanel> | null = null;
   let knowledgeGraphHandle: ReturnType<typeof mountKnowledgeGraphPanel> | null = null;
-  let flightReviewStore: FlightReviewStore | null = null;
-  let instructionStore: InstructionStore | null = null;
-  let flightFindingStore: FlightFindingStore | null = null;
-  let flightRecordStoreUrl: string | null = null;
 
   // ── React island handles ──
   let promptsIsland: ReturnType<typeof mountReactIsland<PromptManagerIslandProps>> | null = null;
@@ -343,41 +334,6 @@ export function mountTrailViewer(
       containerHeight: '100%',
       t: props.t,
       locale: props.locale,
-    };
-  }
-
-  // ── Derive FlightRecordPanel props ──
-  // 一覧は指示単位（instructionStore）、詳細ペインのセッション振り返り・訂正は
-  // セッション単位（flightReviewStore）。2 つの store は同じ serverUrl を共有する。
-  function buildFlightRecordProps(): FlightRecordPanelProps {
-    const serverUrl = props.serverUrl ?? '';
-    // serverUrl が変わったら旧接続先の store を破棄して作り直す（panel 側が購読を張り替える）
-    if (flightRecordStoreUrl !== serverUrl) {
-      flightReviewStore?.dispose();
-      flightReviewStore = null;
-      instructionStore?.dispose();
-      instructionStore = null;
-      flightFindingStore?.dispose();
-      flightFindingStore = null;
-    }
-    instructionStore ??= createInstructionStore(serverUrl, { enabled: true });
-    // セッション詳細は行選択のたびに取り直すため、こちらはポーリングしない
-    flightReviewStore ??= createFlightReviewStore(serverUrl);
-    flightFindingStore ??= createFlightFindingStore(serverUrl);
-    flightRecordStoreUrl = serverUrl;
-    return {
-      isDark: props.isDark ?? true,
-      tokens: props.tokens,
-      t: props.t,
-      store: instructionStore,
-      reviewStore: flightReviewStore,
-      findingStore: flightFindingStore,
-      // Bug Fixed サブタブは trail-caravan-book を直接読む（指示 store とは別経路）
-      serverUrl,
-      // 指摘の対象ファイルを開けるのは host（VS Code 拡張）が居るときだけ。配線は C4 の
-      // 「ファイルを開く」と同じ props.c4.onOpenFile を共有する（経路を二重に持たない）。
-      // 未配線ならリンクにせずテキストで出す（押せないボタンを出さない）。
-      ...(props.c4?.onOpenFile ? { onOpenFile: props.c4.onOpenFile } : {}),
     };
   }
 
@@ -718,12 +674,6 @@ export function mountTrailViewer(
         }
         break;
       }
-      case 9: {
-        if (!flightRecordHandle && props.serverUrl) {
-          flightRecordHandle = mountFlightRecordPanel(panelEl, buildFlightRecordProps());
-        }
-        break;
-      }
       case 11: {
         if (!knowledgeGraphHandle && props.serverUrl) {
           knowledgeGraphHandle = mountKnowledgeGraphPanel(panelEl, buildKnowledgeGraphProps());
@@ -780,9 +730,6 @@ export function mountTrailViewer(
       const c4Props = buildC4Props();
       if (c4Props) c4Handle.update(c4Props);
     }
-    if (flightRecordHandle) {
-      flightRecordHandle.update(buildFlightRecordProps());
-    }
     if (knowledgeGraphHandle) {
       knowledgeGraphHandle.update(buildKnowledgeGraphProps());
     }
@@ -810,14 +757,6 @@ export function mountTrailViewer(
 
     analyticsHandle?.destroy();
     c4Handle?.destroy();
-    flightRecordHandle?.destroy();
-    flightRecordHandle = null;
-    flightReviewStore?.dispose();
-    flightReviewStore = null;
-    instructionStore?.dispose();
-    instructionStore = null;
-    flightFindingStore?.dispose();
-    flightFindingStore = null;
     knowledgeGraphHandle?.destroy();
     knowledgeGraphHandle = null;
     promptsIsland?.destroy();

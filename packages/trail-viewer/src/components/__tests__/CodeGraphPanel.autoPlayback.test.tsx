@@ -88,9 +88,9 @@ beforeEach(() => {
   lastViewProps = {};
   useCodeGraphReleasesMock.mockReturnValue({ releases: RELEASES, refetch: jest.fn() });
   // 要求された時点のグラフが即座に載る（取得完了と描画完了の合流を模す）。
-  useCodeGraphMock.mockImplementation((_url: string, options: { release?: string; commit?: string }) => ({
+  useCodeGraphMock.mockImplementation((_url: string, options: { release?: string }) => ({
     graph: GRAPH,
-    graphKey: options.commit ?? options.release ?? 'current',
+    graphKey: options.release ?? 'current',
     loading: false,
     error: null,
     refetch: jest.fn(),
@@ -177,8 +177,8 @@ describe('CodeGraphPanel: Auto Playback', () => {
 
   it('取得に失敗した時点は飛ばし、失敗件数を数える', () => {
     // v1.18.0 だけ取得できない状態を作る。
-    useCodeGraphMock.mockImplementation((_url: string, options: { release?: string; commit?: string }) => {
-      const key = options.commit ?? options.release ?? 'current';
+    useCodeGraphMock.mockImplementation((_url: string, options: { release?: string }) => {
+      const key = options.release ?? 'current';
       if (key === 'v1.18.0') {
         return { graph: null, graphKey: null, loading: false, error: 'HTTP 500', refetch: jest.fn() };
       }

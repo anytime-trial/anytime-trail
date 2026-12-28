@@ -416,7 +416,7 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     expect(createTables).not.toThrow();
   });
 
-  it('廃止した緊急イベントの監査ログと修正指示の記録を、新旧の名前とも初期化時に DROP し、セーフポイントは残す（冪等）', async () => {
+  it('廃止した緊急イベントの監査ログと修正指示の記録を、新旧の名前とも初期化時に DROP する（冪等）', async () => {
     const db = await createTestTrailDatabase();
     const inner = (db as unknown as { db: Database }).db;
     const createTables = (): void => (db as unknown as { createTables(): void }).createTables();
@@ -431,14 +431,47 @@ describe('TrailDatabase: legacy DB migration on init', () => {
       inner.run(`INSERT INTO ${name} (occurred_at) VALUES ('2026-08-01T00:00:00.000Z')`);
     }
     inner.run(`CREATE INDEX idx_emergency_log_occurred_at ON activity_emergency_log(occurred_at)`);
-    db.recordSafePoint({
-      createdAt: '2026-08-01T00:00:00.000Z', commitHash: 'abc', branch: 'develop', worktree: '/ws', label: '', source: 'manual', sessionId: null,
-    });
 
     createTables();
     expect(existing()).toEqual([]);
     expect(createTables).not.toThrow();
-    expect(db.listSafePoints()).toHaveLength(1);
+  });
+
+  it('廃止した境界ずれ・コミット時点のグラフ・セーフポイント・振り返りを、新旧の名前とも初期化時に DROP し、リリース時点のグラフは残す（冪等）', async () => {
+    const db = await createTestTrailDatabase();
+    const inner = (db as unknown as { db: Database }).db;
+    const createTables = (): void => (db as unknown as { createTables(): void }).createTables();
+    const bases = ['boundary_drift_runs', 'boundary_drift_warnings', 'commit_code_graphs', 'safe_points'];
+    const names = [...bases, ...bases.map((b) => `activity_${b}`), 'flight_reviews', 'flight_reviews__pre_move_backup'];
+    const existing = (): string[] =>
+      (inner.exec("SELECT name FROM sqlite_master WHERE type = 'table'")[0]?.values ?? [])
+        .map((r: ReadonlyArray<unknown>) => String(r[0]))
+        .filter((n) => names.includes(n));
+    expect(existing()).toEqual([]);
+
+    inner.run("INSERT INTO activity_repos (repo_name, created_at) VALUES ('keep', '2026-08-01T00:00:00.000Z')");
+    const repoId = Number(inner.exec("SELECT repo_id FROM activity_repos WHERE repo_name = 'keep'")[0]?.values?.[0]?.[0]);
+    inner.run(
+      `INSERT INTO activity_releases (tag, released_at, repo_id) VALUES ('v1', '2026-08-01T00:00:00.000Z', ?)`,
+      [repoId],
+    );
+    inner.run(
+      `INSERT INTO activity_release_code_graphs (release_id, graph_json, generated_at)
+       SELECT release_id, '{}', '2026-08-01T00:00:00.000Z' FROM activity_releases WHERE tag = 'v1'`,
+    );
+    for (const name of names) {
+      inner.run(`CREATE TABLE ${name} (id INTEGER PRIMARY KEY, repo_id INTEGER REFERENCES activity_repos(repo_id) ON DELETE CASCADE)`);
+      inner.run(`INSERT INTO ${name} (repo_id) VALUES (?)`, [repoId]);
+    }
+    inner.run('CREATE INDEX idx_safe_points_created_at ON activity_safe_points(id)');
+    expect(existing().sort()).toEqual([...names].sort());
+
+    createTables();
+    expect(existing()).toEqual([]);
+    expect(createTables).not.toThrow();
+    expect(inner.exec("SELECT COUNT(*) FROM sqlite_master WHERE name = 'idx_safe_points_created_at'")[0]?.values?.[0]?.[0]).toBe(0);
+    expect(Number(inner.exec('SELECT COUNT(*) FROM activity_release_code_graphs')[0]?.values?.[0]?.[0])).toBe(1);
+    expect(Number(inner.exec('SELECT COUNT(*) FROM activity_repos WHERE repo_id = ?', [repoId])[0]?.values?.[0]?.[0])).toBe(1);
   });
 
   it('廃止したファイル単位・関数単位の解析結果を、新旧の名前とも初期化時に DROP し、コードグラフとカバレッジは残す（冪等）', async () => {
@@ -1088,7 +1121,7 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     expect(idxNames).not.toContain('idx_pr_reviews_repo_pr');
     // 新 repo_id 先頭索引は CREATE_PR_REVIEW_INDEXES が張っていたが、caravan_reviews 統合
     //（2026-08-07）で activity.db 側の DDL 適用を撤去したため作成されない（残存テーブルは
-    // FlightRecordDatabase の移行が回収する過渡期のみ存在する）。
+    // 消さずに残す）。
 
     // 書き込み API（upsertPrReview）は caravan_reviews 統合（2026-08-07）で撤去済のため、
     // ここでは additive migration の結果（列・索引・backfill）だけを検証する。

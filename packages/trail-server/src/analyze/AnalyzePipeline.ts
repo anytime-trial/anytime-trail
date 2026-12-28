@@ -13,7 +13,6 @@ import { loadAnalyzeExclude, seedAnalyzeExclude } from '@anytime-markdown/trail-
 
 import type { Logger } from '../runtime/Logger';
 import type { CodeGraphService } from './CodeGraphService';
-import { recordBoundaryDrift } from './recordBoundaryDrift';
 import { isTestDirectoryExcluded } from './isTestDirectoryExcluded';
 export { findTsconfigCandidates, hasPythonFiles } from './analyzeUtils';
 export type { TsconfigCandidate } from './analyzeUtils';
@@ -221,10 +220,6 @@ async function analyzePythonOnlyBranch(
 
 /**
  * コードグラフを生成し、in-memory cache を DB と join 済みの内容で再構築する。
- *
- * @returns 生成が成功したか。`getGraph()` は cache を返すだけで失敗時に invalidate されず、
- * 長寿命の daemon では前回グラフがそのまま残るため、後段が「今回のグラフ」を要求する
- * 処理（境界ドリフト判定）は本戻り値で成否を判別する。
  */
 async function generateCodeGraph(args: {
   codeGraphService: CodeGraphService;
@@ -235,7 +230,7 @@ async function generateCodeGraph(args: {
   onProgress: AnalyzeCurrentOpts['onProgress'];
   logger: Logger;
   warnings: string[];
-}): Promise<boolean> {
+}): Promise<void> {
   const { codeGraphService, repoName, analysisRoot, trailGraph, callbacks, onProgress, logger, warnings } = args;
   // per-call の analysisRoot を activity_current_code_graphs / communities 生成へ貫通させる。
   // codeGraphService は activate 時に固定した repositories を持つため、上書きしないと
@@ -260,12 +255,10 @@ async function generateCodeGraph(args: {
       logger.warn(`C4 analysis [${repoName}]: cache compose failed (loadFromDb): ${err instanceof Error ? err.message : String(err)}`);
     }
     callbacks.notifyCodeGraphUpdated();
-    return true;
   } catch (err) {
     const msg = `code graph generation failed: ${err instanceof Error ? err.message : String(err)}`;
     logger.error(`C4 analysis [${repoName}]: ${msg}`, err);
     warnings.push(msg);
-    return false;
   }
 }
 
@@ -385,23 +378,7 @@ export async function runAnalyzeCurrentCodePipeline(
       metadata: { ...graph.metadata, fileCount: nodes.filter(node => node.type === 'file').length },
     };
   }
-  const codeGraphGenerated = await generateCodeGraph({ codeGraphService, repoName, analysisRoot, trailGraph: codeGraphInput, callbacks, onProgress, logger, warnings });
-
-  // コードグラフ保存後にのみ意味を持つ（community 付与済みノードが要る）ため、
-  // generateCodeGraph の直後に置く。fail-open は recordBoundaryDrift 側が担う。
-  // 生成失敗回は判定しない。getGraph() は cache を返すだけなので、呼ぶと前回グラフに
-  // 対する判定が「今回の検出回」として記録されてしまう。
-  if (codeGraphGenerated) {
-    recordBoundaryDrift({
-      repoName,
-      graph: codeGraphService.getGraph(repoName),
-      trailDb,
-      logger,
-      warnings,
-    });
-  } else {
-    logger.warn(`C4 analysis [${repoName}]: boundary drift skipped (code graph generation failed)`);
-  }
+  await generateCodeGraph({ codeGraphService, repoName, analysisRoot, trailGraph: codeGraphInput, callbacks, onProgress, logger, warnings });
 
   importCurrentCoverageStep(trailDb, analysisRoot, stepCtx);
 
@@ -524,9 +501,6 @@ function cleanupWorktree(gitRoot: string, worktreeRoot: string, logger: Logger):
 
 /**
  * 指定コミットの worktree を切って、その時点のコードグラフを 1 本作る。
- *
- * release 遡及生成とコミット単位のオンデマンド生成が共有する本体。**振る舞いは
- * release 経路から動かしていない**（ref を tag から解決するか sha を直接使うかだけが違う）。
  *
  * `persist: false` により `activity_current_code_graphs` は汚さない。保存は呼び出し元が行う。
  * `trailGraphByRepoId` に空オブジェクトを明示するのは、undefined だと `trailGraphProvider`
@@ -674,107 +648,4 @@ export async function runAnalyzeReleaseCodePipeline(
     releaseCount,
     durationMs: Date.now() - startedAt,
   };
-}
-
-/** リポジトリあたりのコミットスナップショット保持本数の既定。約 60 MB 相当。 */
-export const DEFAULT_COMMIT_CODE_GRAPH_RETENTION = 30;
-
-/** 要求された `repo` に対応する git root が構成に無いことを表す。呼び元は 400 で断る。 */
-export class UnknownRepoError extends Error {
-  constructor(readonly repoName: string) {
-    super(`unknown repo: ${repoName}`);
-    this.name = 'UnknownRepoError';
-  }
-}
-
-/**
- * `repo` 名から解析対象の git root を選ぶ。
- *
- * リポジトリ ID は git root の basename で作られている（`CodeGraphService` の
- * `repositories`）。**渡された `repo` を検証せず primary の git root で解析すると、
- * 別リポジトリ名で primary の断面が `activity_commit_code_graphs` に残る**（保存先は `repo` が
- * 決めるのに、解析対象は gitRoot が決めるため）。一致が無ければ null を返し、
- * 呼び元が要求を拒否する。
- */
-export function resolveGitRootForRepo(
-  gitRoots: readonly string[],
-  repoName: string,
-): string | null {
-  for (const root of gitRoots) {
-    if (path.basename(root) === repoName) return root;
-  }
-  return null;
-}
-
-export interface AnalyzeCommitOpts {
-  trailDb: TrailDatabase;
-  codeGraphService: CodeGraphService;
-  gitRoot: string;
-  /** 対象コミット。省略可能にしない（渡し忘れが「現在の断面を過去として保存」に化ける）。 */
-  sha: string;
-  /** 保存先リポジトリ名。`activity_commit_code_graphs` の PK 構成列で、省略すると別リポへ書き得る。 */
-  repoName: string;
-  /** TS 解析の実行方式。release 経路と同じく省略不可。 */
-  compute: AnalyzeComputeMode;
-  /** グラフ内のリポジトリ名。省略時は gitRoot の basename を使う。 */
-  repoLabel?: string;
-  /** リポジトリあたりの保持本数。既定 30。 */
-  retentionPerRepo?: number;
-  logger?: Logger;
-  onProgress?: (msg: string) => void;
-}
-
-export interface AnalyzeCommitResult {
-  sha: string;
-  nodeCount: number;
-  edgeCount: number;
-  durationMs: number;
-}
-
-/**
- * 指定コミット 1 本のコードグラフを生成して保存する（Snapshot per Commit）。
- *
- * **1 コミットのみ。** 複数指定も全量遡及も受けない（実測 5,102 コミット × 約 2 MB ≒ 10 GB）。
- * 指定 sha 以外のスナップショットは消さない。保持上限の超過分だけが古い順に落ちる。
- *
- * 失敗（tsconfig 欠如・当時の依存構成・不正な sha）は握りつぶさず throw する。release 経路は
- * 全量ループなので 1 タグの失敗を warn で流して続行するが、こちらは 1 件の要求に対する
- * 1 件の応答であり、失敗を成功と区別できないと UI が「生成したのに出ない」状態になる。
- */
-export async function runAnalyzeCommitCodePipeline(
-  opts: AnalyzeCommitOpts,
-): Promise<AnalyzeCommitResult> {
-  const { trailDb, codeGraphService, gitRoot, sha, repoName, compute, onProgress } = opts;
-  const logger = opts.logger ?? NOOP_LOGGER;
-  const repoLabel = opts.repoLabel || path.basename(gitRoot);
-  const retentionPerRepo = opts.retentionPerRepo ?? DEFAULT_COMMIT_CODE_GRAPH_RETENTION;
-  const startedAt = Date.now();
-  // sha はそのままパスへ入るため、worktree 名に使う前にパス区切りを潰す。
-  const worktreeRoot = path.join(os.tmpdir(), `trail-cg-commit-${sha.replaceAll('/', '-')}`);
-
-  onProgress?.(`Generating code graph for commit ${sha.slice(0, 8)}...`);
-  try {
-    const graph = await generateCodeGraphAtCommit({
-      codeGraphService,
-      gitRoot,
-      commitHash: sha,
-      worktreeRoot,
-      compute,
-      repoLabel,
-      logger,
-    });
-    if (!graph) {
-      throw new Error(`no code graph generated for commit ${sha}`);
-    }
-    trailDb.saveCommitCodeGraph(sha, repoName, graph, retentionPerRepo);
-    onProgress?.(`Commit ${sha.slice(0, 8)}: code graph saved`);
-    return {
-      sha,
-      nodeCount: graph.nodes.length,
-      edgeCount: graph.edges.length,
-      durationMs: Date.now() - startedAt,
-    };
-  } finally {
-    cleanupWorktree(gitRoot, worktreeRoot, logger);
-  }
 }

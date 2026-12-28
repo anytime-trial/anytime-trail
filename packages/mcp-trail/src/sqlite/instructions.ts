@@ -1,4 +1,4 @@
-// Flight Record: 指示台帳（caravan_instructions / caravan_instruction_sessions）の読み取り。
+// 指示台帳（caravan_instructions / caravan_instruction_sessions）の読み取り。
 // 保存先は caravan-book.db。行は判断ログ（<docsRoot>/records/tasks/*/log.md）の取り込みが書き、
 // MCP からの宣言（record_instruction）は spec 31.trail/24 FR-JL-9 で削除した。
 
@@ -7,7 +7,7 @@ import {
   CREATE_INSTRUCTIONS,
   CREATE_INSTRUCTION_SESSIONS,
   CREATE_INSTRUCTION_INDEXES,
-  CARAVAN_FLIGHT_RECORD_RENAMES,
+  CARAVAN_INSTRUCTION_RENAMES,
   planTableRenames,
 } from '@anytime-markdown/trail-activity';
 import { resolveMainWorktreeRoot } from '@anytime-markdown/trail-caravan-book';
@@ -22,18 +22,18 @@ export interface OpenInstructionRow {
 }
 
 /**
- * 旧名 FR テーブル（instructions 等）が残る caravan-book.db を caravan_ 接頭辞へ改名する
+ * 旧名のテーブル（instructions 等）が残る caravan-book.db を caravan_ 接頭辞へ改名する
  * （存在ガード付き・冪等）。ensure（IF NOT EXISTS）より先に呼ばないと、新名の空テーブルが
  * でき旧名側のデータと分裂する。REFERENCES 句の書き換えは foreign_keys=ON のときだけ
  * 行われるため、改名中のみ ON へ切り替えて元値に戻す。
  */
-export function renameLegacyFlightRecordTables(db: Database): void {
+export function renameLegacyInstructionTables(db: Database): void {
   const existing = new Set(
     (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as Array<{ name: string }>).map(
       (r) => r.name,
     ),
   );
-  const statements = planTableRenames(existing, CARAVAN_FLIGHT_RECORD_RENAMES);
+  const statements = planTableRenames(existing, CARAVAN_INSTRUCTION_RENAMES);
   if (statements.length === 0) return;
   const fkWasOn = Number(db.pragma('foreign_keys', { simple: true })) === 1;
   db.pragma('foreign_keys = ON');
@@ -53,7 +53,7 @@ export function renameLegacyFlightRecordTables(db: Database): void {
 
 /** 台帳を冪等に作る（旧名の改名を含む）。本番の書き手は判断ログの取り込みで、ここはテストのスキーマ作成に使う。 */
 export function ensureInstructionTables(db: Database): void {
-  renameLegacyFlightRecordTables(db);
+  renameLegacyInstructionTables(db);
   db.exec(CREATE_INSTRUCTIONS);
   db.exec(CREATE_INSTRUCTION_SESSIONS);
   for (const idx of CREATE_INSTRUCTION_INDEXES) db.exec(idx);

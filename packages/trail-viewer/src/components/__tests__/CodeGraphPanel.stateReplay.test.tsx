@@ -102,10 +102,10 @@ describe('CodeGraphPanel: State Replay の状態管理', () => {
     useCodeGraphMock.mockReset();
     useCodeGraphReleasesMock.mockReset();
     // graphKey は「保持しているグラフがどの時点のものか」。ラッパはこれを今のベースラインと
-    // 突き合わせて差分の可否を決めるため、素の release/commit をそのまま返す実物に合わせる。
-    useCodeGraphMock.mockImplementation((_url: string, opts: { release?: string; commit?: string }) => ({
+    // 突き合わせて差分の可否を決めるため、素の release をそのまま返す実物に合わせる。
+    useCodeGraphMock.mockImplementation((_url: string, opts: { release?: string }) => ({
       graph: graph(['keep']),
-      graphKey: opts.commit ?? opts.release ?? 'current',
+      graphKey: opts.release ?? 'current',
       loading: false,
       error: null,
       refetch: jest.fn(),

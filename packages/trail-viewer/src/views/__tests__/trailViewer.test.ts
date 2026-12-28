@@ -209,7 +209,7 @@ describe('mountTrailViewer', () => {
     expect(container.children.length).toBe(0);
   });
 
-  it('タブは アクティビティ / 実行記録 / 知識グラフ の順に並ぶ', () => {
+  it('タブは アクティビティ / 知識グラフ の順に並ぶ', () => {
     const container = document.createElement('div');
     // C4 のデータが無い props なので、C4 依存タブ（4）は出ない。
     const h = mountTrailViewer(container, makeBaseProps({ initialTab: 0 }));
@@ -218,7 +218,7 @@ describe('mountTrailViewer', () => {
     const tabValues = [...container.querySelectorAll('[role="tab"]')].map((el) =>
       el.getAttribute('data-value'),
     );
-    expect(tabValues).toEqual(['0', '9', '11']);
+    expect(tabValues).toEqual(['0', '11']);
 
     h.destroy();
   });

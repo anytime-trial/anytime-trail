@@ -1,7 +1,4 @@
-import {
-  FLIGHT_REVIEW_CORRECTION_SOURCE_PATH_COLUMN,
-  JUDGMENT_LOG_SOURCE_PATH_COLUMN,
-} from '@anytime-markdown/trail-activity';
+import { JUDGMENT_LOG_SOURCE_PATH_COLUMN } from '@anytime-markdown/trail-activity';
 import { columnExists } from '../columnExists';
 import type { CaravanDbConnection } from '../connection/types';
 
@@ -14,16 +11,15 @@ import type { CaravanDbConnection } from '../connection/types';
  *      caravan_doctrine_judgments / caravan_doctrine_point_resolutions（行ごと log.md から導出する）
  *    - `resolution_source_path`: caravan_drift_events（行は機械の検出が作り、解決だけを log.md から入れる）
  *    - `addressed_source_path`: caravan_review_findings（同上。対処のリンクだけを log.md から入れる）
- *    - `correction_source_path`: caravan_flight_reviews（同上。手動訂正だけを log.md から入れる）
  *
  * ## runner の外で作るテーブルへの ALTER
- * 上の 4 テーブルと caravan_flight_reviews は caravan-book.db に在るが、この runner では作らない。
- * 作るのは取り込み（pipeline/judgmentLog/ensureJudgmentLogTargetTables）と trail-db の
- * FlightRecordDatabase（DDL の正本は trail-activity の tables.ts）。そのため次のようにする。
+ * 上の 4 テーブルは caravan-book.db に在るが、この runner では作らない。作るのは取り込み
+ * （pipeline/judgmentLog/ensureJudgmentLogTargetTables。DDL の正本は trail-activity の tables.ts）。
+ * そのため次のようにする。
  *
  * - テーブルが在れば列を足し、無ければ何もしない。後から作られるテーブルは trail-activity の DDL が
  *   列を持つ（CREATE と ALTER は同じ列定義の定数を参照する）。
- * - ここで CREATE IF NOT EXISTS はしない。FlightRecordDatabase の旧名（instructions 等）からの改名は
+ * - ここで CREATE IF NOT EXISTS はしない。旧名（instructions 等）からの改名は
  *   「新名が無いとき」だけ行うので、旧名を確かめずに新名の空テーブルを作ると旧名側のデータと分裂する。
  *   旧名を確かめてから作るのは取り込み側の責務。
  * - 043 を当てた後に旧 DDL の書き手（リリース前の拡張）がテーブルを新規に作ると、列が欠ける。
@@ -103,11 +99,6 @@ const SOURCE_COLUMNS: readonly SourceColumn[] = [
     table: 'caravan_doctrine_point_resolutions',
     column: 'source_path',
     definition: JUDGMENT_LOG_SOURCE_PATH_COLUMN,
-  },
-  {
-    table: 'caravan_flight_reviews',
-    column: 'correction_source_path',
-    definition: FLIGHT_REVIEW_CORRECTION_SOURCE_PATH_COLUMN,
   },
   {
     table: 'caravan_drift_events',

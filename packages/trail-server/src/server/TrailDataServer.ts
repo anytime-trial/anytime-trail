@@ -3,7 +3,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
-import { computeBusFactor, type CurrentCoverageRow, type FlightOutcome, type RationaleAuditStatus, type ReleaseCoverageRow, type TrailGraph } from '@anytime-markdown/trail-activity';
+import { computeBusFactor, type CurrentCoverageRow, type ReleaseCoverageRow, type TrailGraph } from '@anytime-markdown/trail-activity';
 import type { C4Model, C4ModelPayload, DsmMatrix, FeatureMatrix,MessageInput } from '@anytime-markdown/trail-activity/c4';
 import {
   aggregateCoverageFromDb,
@@ -50,7 +50,6 @@ import {
   type SessionCommitRow,
   type SessionRow,
   type TrailDatabase,
-  FlightRecordDatabase,
   MetricsThresholdsLoader,
   resolveBundledNativeBinding,
 } from '@anytime-markdown/trail-db';
@@ -58,11 +57,9 @@ import { type WebSocket,WebSocketServer } from 'ws';
 
 import type { C4SourceFileInput } from '../analyze/analyzeChildProtocol';
 import type {
-  AnalyzeCommitResult,
   AnalyzeCurrentResult,
   AnalyzeReleaseResult,
 } from '../analyze/AnalyzePipeline';
-import { UnknownRepoError } from '../analyze/AnalyzePipeline';
 import type { CodeGraphService } from '../analyze/CodeGraphService';
 import { runC4SourceAnalyze } from '../analyze/runC4SourceAnalyze';
 import type { AnalyzeAllRunner } from '../runner/AnalyzeAllRunner';
@@ -296,21 +293,13 @@ export class TrailDataServer {
   onAnalyzeReleaseCode:
     | ((req: { tags?: readonly string[] }) => Promise<AnalyzeReleaseResult>)
     | undefined;
-  /**
-   * POST /api/analyze/commit ハンドラ。1 コミット分のスナップショットだけを生成する。
-   * `sha` / `repo` はいずれも必須で、省略可能にしない（渡し忘れが別リポジトリへの
-   * 書き込みや「現在の断面を過去として保存」に化ける）。
-   */
-  onAnalyzeCommitCode:
-    | ((req: { sha: string; repo: string }) => Promise<AnalyzeCommitResult>)
-    | undefined;
   /** POST /api/analyze/all ハンドラ */
   onAnalyzeAll:
     | (() => Promise<AnalyzeAllPipelineResult>)
     | undefined;
 
   /** 現在進行中の解析タスク種別。並行実行時の 409 判定に使う */
-  private analysisInProgress: { kind: 'current' | 'release' | 'commit' | 'all'; startedAt: number } | null = null;
+  private analysisInProgress: { kind: 'current' | 'release' | 'all'; startedAt: number } | null = null;
 
   private codeGraphService: CodeGraphService | undefined;
   private analyzeAllRunner: AnalyzeAllRunner | undefined;
@@ -322,12 +311,6 @@ export class TrailDataServer {
   private readonly communityApi: CommunityApiHandler;
   private readonly codeGraphApi: CodeGraphApiHandler;
   private readonly docsApi: DocsApiHandler;
-  /**
-   * Flight Record（caravan_flight_reviews / instructions / caravan_instruction_sessions）の永続化層。
-   * 保存先は caravan-book.db（2026-08-07 移設）のため caravanDbPath 未注入の構成では null になり、
-   * flight 系エンドポイントはエラーを返す（暗黙の activity.db フォールバックはしない）。
-   */
-  private readonly flightRecordDb: FlightRecordDatabase | null = null;
 
   constructor(
     private readonly distPath: string,
@@ -370,41 +353,6 @@ export class TrailDataServer {
       caravanDbPath ?? null,
       nativeBinding ?? undefined,
     );
-    // Flight Record ストア（caravan-book.db 主接続 + activity.db ATTACH）。
-    // 初期化失敗・移行失敗は fail-open（他エンドポイントを巻き込まない）。移行は毎起動の
-    // 冪等実行で、activity.db 側に旧テーブルが残っていればコピー検証後に回収する。
-    if (caravanDbPath !== undefined && caravanDbPath !== '') {
-      const flightLogger = this.logger.child('FlightRecordDatabase');
-      const flightDbLogger = {
-        info: (msg: string) => flightLogger.info(msg),
-        warn: (msg: string) => flightLogger.warn(msg),
-        error: (msg: string, err?: unknown) => flightLogger.error(msg, err),
-        debugSql: () => {},
-      };
-      try {
-        const flightDb = new FlightRecordDatabase(caravanDbPath, {
-          trailDbPath: path.join(path.dirname(caravanDbPath), 'activity.db'),
-          // バンドル済み拡張では distPath 配下の .node を渡さないと init() が必ず throw する。
-          distPath: this.distPath,
-          logger: flightDbLogger,
-        });
-        flightDb.init();
-        this.flightRecordDb = flightDb;
-        try {
-          const migration = flightDb.destructiveMigrateFromTrailDb();
-          if (migration?.status === 'verification_failed') {
-            flightLogger.error(
-              `flight record migration verification failed; trail-side tables kept (missing: ${JSON.stringify(migration.missingRows)})`,
-              new Error('flight record migration verification failed'),
-            );
-          }
-        } catch (e) {
-          flightLogger.error('flight record migration from activity.db failed (will retry on next start)', e);
-        }
-      } catch (e) {
-        flightLogger.error('FlightRecordDatabase init failed; flight record endpoints will be unavailable', e);
-      }
-    }
     this.promptsApi = new PromptsApiHandler(this.logger.child('PromptsApiHandler'));
     this.communityApi = new CommunityApiHandler(
       this.trailDb,
@@ -588,7 +536,6 @@ export class TrailDataServer {
       this.logCleanupTimer = null;
     }
     this.caravanApi.dispose();
-    this.flightRecordDb?.close();
     for (const ws of this.clients) {
       ws.close();
     }
@@ -692,7 +639,6 @@ export class TrailDataServer {
     this.registerCodeGraphRoutes(table);
     this.registerInsightRoutes(table);
     this.registerCaravanKnowledgeRoutes(table);
-    this.registerCaravanInsightRoutes(table);
     this.routeTable = table;
     return table;
   }
@@ -824,7 +770,6 @@ export class TrailDataServer {
   private registerAnalyzeRoutes(t: RouteTable): void {
     t.exact('POST', '/api/analyze/current', ({ req, res }) => this.handleAnalyzeCurrent(req, res));
     t.exact('POST', '/api/analyze/release', ({ req, res }) => this.handleAnalyzeRelease(req, res));
-    t.exact('POST', '/api/analyze/commit', ({ req, res }) => this.handleAnalyzeCommit(req, res));
     t.exact('POST', '/api/analyze/all', ({ req, res }) => this.handleAnalyzeAll(req, res));
     t.exact('GET', '/api/analyze/status', ({ res }) => this.handleAnalyzeStatus(res));
     t.exact('POST', '/api/analyze-all/pause', ({ req, res }) => this.handleAnalyzeAllPause(req, res));
@@ -832,23 +777,9 @@ export class TrailDataServer {
     t.exact('GET', '/api/analyze-all/status', ({ res }) => this.handleAnalyzeAllStatus(res));
   }
 
-  /** セッション記録系（安全点・運航後レビュー）。 */
+  /** セッション記録系（トークン使用量・コミットの対応づけ）。 */
   private registerRecordRoutes(t: RouteTable): void {
     t.exact('POST', '/api/trail/token-budget', ({ req, res }) => this.handleSessionUsage(req, res));
-    t.exact('POST', '/api/trail/safe-points', ({ req, res }) => this.handleRecordSafePoint(req, res));
-    t.exact('GET', '/api/trail/safe-points', ({ res, url }) => this.handleListSafePoints(res, url.searchParams));
-    t.exact('GET', '/api/trail/flight-reviews', ({ res, url }) => this.handleListFlightReviews(res, url.searchParams));
-    t.pattern('PATCH', /^\/api\/trail\/flight-reviews\/([^/]+)$/, ({ req, res, params }) =>
-      this.handleUpdateFlightReviewAudit(req, res, decodeURIComponent(params[0] ?? '')));
-    // Flight Record: 指示単位の実行記録。/open は :id パターンより先に登録する
-    // （後だと 'open' が指示 ID として食われる）。
-    // Flight Record のワークスペース選択肢。activity.db（指示・実行記録）と trail-caravan-book
-    // （バグ修正・レビュー・乖離）は別 DB なので、両方の distinct を統合して 1 本で返す。
-    t.exact('GET', '/api/trail/workspaces', ({ res }) => this.handleListWorkspaces(res));
-    t.exact('GET', '/api/trail/instructions/open', ({ res, url }) => this.handleListOpenInstructions(res, url.searchParams));
-    t.exact('GET', '/api/trail/instructions', ({ res, url }) => this.handleListInstructionRecords(res, url.searchParams));
-    t.pattern('GET', /^\/api\/trail\/instructions\/([^/]+)\/sessions$/, ({ res, params }) =>
-      this.handleListInstructionSessions(res, decodeURIComponent(params[0] ?? '')));
     t.exact('POST', '/api/message-commits', ({ req, res }) => {
       if (!this.requireJsonContentType(req, res)) return;
       this.handleInsertMessageCommit(req, res);
@@ -917,26 +848,16 @@ export class TrailDataServer {
 
   private registerCodeGraphRoutes(t: RouteTable): void {
     t.exact('GET', '/api/code-graph', (ctx) => {
-      const commit = ctx.queryOpt('commit');
-      const release = ctx.queryOpt('release');
-      // release と commit の同時指定は「どちらを優先しても指定と違う時点の絵が出る」形で
-      // しか現れないため、優先順位を決めずに断る。
-      if (commit !== undefined && release !== undefined) {
+      // 廃止したコミット時点の指定を黙って無視すると、現在のグラフを過去の断面として返してしまう。
+      if (ctx.queryOpt('commit') !== undefined) {
         ctx.res.writeHead(400, JSON_HEADERS);
-        ctx.res.end(JSON.stringify({ error: 'release and commit are mutually exclusive' }));
+        ctx.res.end(JSON.stringify({ error: 'commit is not supported' }));
         return;
       }
-      if (commit !== undefined) {
-        this.codeGraphApi.handleGetCommit(ctx.res, commit, ctx.queryOpt('repo'));
-        return;
-      }
-      return this.codeGraphApi.handleGet(ctx.res, release ?? 'current', ctx.queryOpt('repo'));
+      return this.codeGraphApi.handleGet(ctx.res, ctx.queryOpt('release') ?? 'current', ctx.queryOpt('repo'));
     });
     t.exact('GET', '/api/code-graph/releases', (ctx) =>
       this.codeGraphApi.handleGetReleases(ctx.res, ctx.queryOpt('repo')));
-    t.exact('GET', '/api/code-graph/commits', (ctx) =>
-      this.codeGraphApi.handleGetCommits(
-        ctx.res, ctx.queryOpt('repo'), ctx.queryOpt('to'), ctx.queryOpt('from')));
     t.exact('GET', '/api/code-graph/query', (ctx) => {
       const depthRaw = ctx.url.searchParams.get('depth');
       const depth = depthRaw === null ? undefined : clampInt(depthRaw, 0, 0, 3);
@@ -974,21 +895,8 @@ export class TrailDataServer {
     });
   }
 
-  /** Caravan API: 状態・根拠・知識グラフ。 */
+  /** Caravan API: 知識グラフ。 */
   private registerCaravanKnowledgeRoutes(t: RouteTable): void {
-    t.exact('GET', '/api/caravan/rationale', (ctx) => {
-      const sessionId = ctx.queryOpt('sessionId');
-      if (!sessionId) {
-        ctx.res.writeHead(400, JSON_HEADERS);
-        ctx.res.end(JSON.stringify({ error: 'sessionId required' }));
-        return;
-      }
-      return this.caravanApi.listRationaleNodes({ sessionId }).then((rationale) => {
-        ctx.res.writeHead(200, JSON_HEADERS);
-        ctx.res.end(JSON.stringify({ rationale }));
-      });
-    });
-
     // 知識グラフ（共起ネットワーク表示用）。DB 未設定・不在は 200 + null（0 件の空配列と区別する）
     t.exact('GET', '/api/caravan/knowledge-graph', (ctx) =>
       this.respondCaravanJson(ctx.res, '/api/caravan/knowledge-graph', this.caravanApi.getKnowledgeGraph({
@@ -1016,80 +924,6 @@ export class TrailDataServer {
         }));
     });
 
-  }
-
-  /** Caravan API: 不具合・レビュー・パイプライン・エンティティ。 */
-  private registerCaravanInsightRoutes(t: RouteTable): void {
-    t.exact('GET', '/api/caravan/bugs/history', (ctx) => {
-      // sessionIds は「指定なし（絞り込み無し）」と「指定したが 0 件」を区別する。
-      // パラメータ自体が無いときだけ undefined にする（空文字は 0 件の絞り込み）。
-      const rawSessionIds = ctx.queryOpt('sessionIds');
-      const sessionIds = rawSessionIds === undefined
-        ? undefined
-        : rawSessionIds.split(',').map((s) => s.trim()).filter(Boolean);
-      this.respondCaravanJson(ctx.res, '/api/caravan/bugs/history', this.caravanApi.getBugHistory({
-        package: ctx.queryOpt('pkg'),
-        filePath: ctx.queryOpt('filePath'),
-        category: ctx.queryOpt('category'),
-        sessionIds,
-        workspace: ctx.queryOpt('workspace'),
-        limit: clampInt(ctx.url.searchParams.get('limit'), 50, 1, 200),
-      }));
-    });
-
-    t.exact('GET', '/api/caravan/bugs/causal', (ctx) => {
-      const bugEntityId = ctx.queryOpt('bugEntityId');
-      if (!bugEntityId) {
-        ctx.res.writeHead(400, JSON_HEADERS);
-        ctx.res.end(JSON.stringify({ error: 'bugEntityId required' }));
-        return;
-      }
-      this.respondCaravanJson(ctx.res, '/api/caravan/bugs/causal', this.caravanApi.getBugCausalInfo(bugEntityId));
-    });
-
-    t.exact('GET', '/api/caravan/reviews/unaddressed', (ctx) =>
-      this.respondCaravanJson(ctx.res, '/api/caravan/reviews/unaddressed', this.caravanApi.listUnaddressedReviewFindings({
-        category: ctx.queryOpt('category'),
-        severity: ctx.queryOpt('severity'),
-        daysSinceMin: ctx.queryOpt('daysSinceMin')
-          ? clampInt(ctx.url.searchParams.get('daysSinceMin'), 0, 0, 365)
-          : undefined,
-        limit: clampInt(ctx.url.searchParams.get('limit'), 50, 1, 200),
-      })));
-
-    t.exact('GET', '/api/caravan/reviews/history', (ctx) =>
-      this.respondCaravanJson(ctx.res, '/api/caravan/reviews/history', this.caravanApi.getReviewHistory({
-        targetFilePath: ctx.queryOpt('targetFilePath'),
-        package: ctx.queryOpt('pkg'),
-        limit: clampInt(ctx.url.searchParams.get('limit'), 50, 1, 200),
-      })));
-
-    // Flight Record（指示単位）へ畳んだレビュー指摘。件数は一覧の列に出すため、
-    // limit で欠ける一覧クエリではなく SQL 集計の専用ルートから取る。
-    t.exact('GET', '/api/caravan/reviews/flight-counts', (ctx) =>
-      this.respondCaravanJson(ctx.res, '/api/caravan/reviews/flight-counts',
-        this.caravanApi.getFlightReviewFindingCounts()));
-
-    // 対処率の分母別集計（追跡対象 / info / 追跡不能）。一覧の limit に影響されない
-    // よう SQL 集計の専用ルートから取る。失敗時は null が返り、0 件と区別できる。
-    // workspace は一覧（flight-findings）と同じ値を受ける。集計だけ横断のままにすると、
-    // 画面でワークスペースを選んでいるのに対処率だけが他ワークスペース込みという
-    // 食い違いになる（コミットが取込まれていないワークスペースは構造的に追跡対象 0 件で、
-    // 分母だけを押し上げる）。
-    t.exact('GET', '/api/caravan/reviews/flight-summary', (ctx) =>
-      this.respondCaravanJson(ctx.res, '/api/caravan/reviews/flight-summary',
-        this.caravanApi.getFlightReviewFindingSummary({ workspace: ctx.queryOpt('workspace') })));
-
-    t.exact('GET', '/api/caravan/reviews/flight-findings', (ctx) => {
-      const raw = ctx.queryOpt('instructionIds');
-      const instructionIds = raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
-      this.respondCaravanJson(ctx.res, '/api/caravan/reviews/flight-findings',
-        this.caravanApi.getFlightReviewFindings({
-          instructionIds,
-          workspace: ctx.queryOpt('workspace'),
-          limit: clampInt(ctx.url.searchParams.get('limit'), 200, 1, 1000),
-        }));
-    });
   }
 
   // -------------------------------------------------------------------------
@@ -2359,10 +2193,6 @@ export class TrailDataServer {
     });
   }
 
-  // -------------------------------------------------------------------------
-  //  API: /api/trail/safe-points (Phase 5 S1)
-  // -------------------------------------------------------------------------
-
   /**
    * 状態変更 POST の CSRF 対策。Content-Type: application/json を必須にすることで、
    * クロスサイトの「simple request」（text/plain 等・preflight 不要）を弾く。
@@ -2377,273 +2207,6 @@ export class TrailDataServer {
       return false;
     }
     return true;
-  }
-
-  private handleRecordSafePoint(req: http.IncomingMessage, res: http.ServerResponse): void {
-    if (!this.requireJsonContentType(req, res)) {
-      return;
-    }
-    let body = '';
-    req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
-    req.on('end', () => {
-      try {
-        let parsed: Record<string, unknown>;
-        try {
-          parsed = JSON.parse(body) as Record<string, unknown>;
-        } catch {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'invalid JSON body' }));
-          return;
-        }
-        const source = parsed['source'];
-        if (
-          typeof parsed['createdAt'] !== 'string' ||
-          typeof parsed['commitHash'] !== 'string' ||
-          parsed['commitHash'] === '' ||
-          (source !== 'stop_hook' && source !== 'manual')
-        ) {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'createdAt, commitHash, source(stop_hook|manual) required' }));
-          return;
-        }
-        this.trailDb.recordSafePoint({
-          createdAt: parsed['createdAt'],
-          commitHash: parsed['commitHash'],
-          branch: typeof parsed['branch'] === 'string' ? parsed['branch'] : '',
-          worktree: typeof parsed['worktree'] === 'string' ? parsed['worktree'] : '',
-          label: typeof parsed['label'] === 'string' ? parsed['label'] : '',
-          source,
-          sessionId: typeof parsed['sessionId'] === 'string' && parsed['sessionId'] !== '' ? parsed['sessionId'] : null,
-        });
-        res.writeHead(200, JSON_HEADERS);
-        res.end(JSON.stringify({ ok: true }));
-      } catch (e) {
-        this.logger.error('handleRecordSafePoint failed', e);
-        sendServerError(res, 'Failed to record safe point');
-      }
-    });
-  }
-
-  private handleListSafePoints(res: http.ServerResponse, params: URLSearchParams): void {
-    try {
-      const limit = Number.parseInt(params.get('limit') ?? '100', 10);
-      const safePoints = this.trailDb.listSafePoints(Number.isNaN(limit) ? 100 : limit);
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify({ safePoints }));
-    } catch (e) {
-      this.logger.error('handleListSafePoints failed', e);
-      sendServerError(res, 'Failed to list safe points');
-    }
-  }
-
-  // -------------------------------------------------------------------------
-  //  API: /api/trail/flight-reviews (Phase 6 S1)
-  // -------------------------------------------------------------------------
-
-  /** flight record ストア。caravanDbPath 未注入・init 失敗時は明示エラー（暗黙の activity.db フォールバック禁止）。 */
-  private requireFlightRecordDb(): FlightRecordDatabase {
-    if (this.flightRecordDb === null) {
-      throw new Error('flight record store unavailable (caravanDbPath not configured or init failed)');
-    }
-    return this.flightRecordDb;
-  }
-
-  private handleListFlightReviews(res: http.ServerResponse, params: URLSearchParams): void {
-    try {
-      const outcomeParam = params.get('outcome');
-      if (outcomeParam !== null && !TrailDataServer.FLIGHT_REVIEW_FILTER_OUTCOMES.includes(outcomeParam)) {
-        res.writeHead(400, JSON_HEADERS);
-        res.end(JSON.stringify({ error: 'invalid outcome' }));
-        return;
-      }
-      const limit = Number.parseInt(params.get('limit') ?? '100', 10);
-      const flightReviews = this.requireFlightRecordDb().listFlightReviews({
-        sessionId: params.get('sessionId') ?? undefined,
-        since: params.get('since') ?? undefined,
-        until: params.get('until') ?? undefined,
-        outcome: (outcomeParam as FlightOutcome | null) ?? undefined,
-        tag: params.get('tag') ?? undefined,
-        limit: Number.isNaN(limit) ? 100 : limit,
-      });
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify({ flightReviews }));
-    } catch (e) {
-      this.logger.error('handleListFlightReviews failed', e);
-      sendServerError(res, 'Failed to list flight reviews');
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  //  Flight Record: 指示（instructions）
-  // ---------------------------------------------------------------------------
-
-  /**
-   * Flight Record のワークスペース選択肢（4 サブタブ共通）。
-   *
-   * activity.db 側は cwd 由来の workspace_path を作業ツリー根へ解決した名前、trail-caravan-book 側は
-   * 取込時に記録した repo_name。どちらもリポジトリ名なので同じ名前空間として統合する。
-   * 片方の DB が読めなくても残りを返す（選択肢が空になると絞り込み自体ができなくなるため、
-   * 部分的な結果でも出す）。
-   */
-  private async handleListWorkspaces(res: http.ServerResponse): Promise<void> {
-    const names = new Set<string>();
-    let partial = false;
-    try {
-      for (const w of this.requireFlightRecordDb().listInstructionWorkspaces()) names.add(w.name);
-    } catch (e) {
-      this.logger.error('handleListWorkspaces: flight record side failed', e);
-      partial = true;
-    }
-    try {
-      for (const name of await this.caravanApi.listWorkspaces()) names.add(name);
-    } catch (e) {
-      this.logger.error('handleListWorkspaces: trail-caravan-book side failed', e);
-      partial = true;
-    }
-    res.writeHead(200, JSON_HEADERS);
-    res.end(JSON.stringify({ workspaces: [...names].sort((a, b) => a.localeCompare(b)), partial }));
-  }
-
-  private handleListInstructionRecords(res: http.ServerResponse, params: URLSearchParams): void {
-    try {
-      const outcomeParam = params.get('outcome');
-      if (outcomeParam !== null && !TrailDataServer.FLIGHT_REVIEW_FILTER_OUTCOMES.includes(outcomeParam)) {
-        res.writeHead(400, JSON_HEADERS);
-        res.end(JSON.stringify({ error: 'invalid outcome' }));
-        return;
-      }
-      const limit = Number.parseInt(params.get('limit') ?? '100', 10);
-      const instructions = this.requireFlightRecordDb().listInstructionRecords({
-        since: params.get('since') ?? undefined,
-        until: params.get('until') ?? undefined,
-        outcome: (outcomeParam as FlightOutcome | null) ?? undefined,
-        tag: params.get('tag') ?? undefined,
-        workspacePath: params.get('workspacePath') ?? undefined,
-        workspaceName: params.get('workspace') ?? undefined,
-        limit: Number.isNaN(limit) ? 100 : limit,
-      });
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify({ instructions }));
-    } catch (e) {
-      this.logger.error('handleListInstructionRecords failed', e);
-      sendServerError(res, 'Failed to list instruction records');
-    }
-  }
-
-  /** 継続宣言の候補（未完了の指示）。 */
-  private handleListOpenInstructions(res: http.ServerResponse, params: URLSearchParams): void {
-    try {
-      const limit = Number.parseInt(params.get('limit') ?? '10', 10);
-      const instructions = this.requireFlightRecordDb().listOpenInstructions(
-        params.get('workspacePath') ?? undefined,
-        Number.isNaN(limit) ? 10 : limit,
-      );
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify({ instructions }));
-    } catch (e) {
-      this.logger.error('handleListOpenInstructions failed', e);
-      sendServerError(res, 'Failed to list open instructions');
-    }
-  }
-
-  private handleListInstructionSessions(res: http.ServerResponse, instructionId: string): void {
-    try {
-      const sessions = this.requireFlightRecordDb().listInstructionSessions(instructionId);
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify({ sessions }));
-    } catch (e) {
-      this.logger.error('handleListInstructionSessions failed', e);
-      sendServerError(res, 'Failed to list instruction sessions');
-    }
-  }
-
-  /** GET フィルタで受け付ける outcome（unknown を含む全 enum。手動訂正の入力とは別物）。 */
-  private static readonly FLIGHT_REVIEW_FILTER_OUTCOMES: string[] = [
-    'achieved',
-    'partial',
-    'unachieved',
-    'unknown',
-  ];
-
-  /** Rationale Audit（S4）で受け付ける監査ステータス（RationaleAuditStatus と同期）。 */
-  private static readonly FLIGHT_REVIEW_AUDIT_STATUSES: string[] = ['unaudited', 'valid', 'needs_fix', 'rejected'];
-
-  /**
-   * 成否・タグ・メモの手動訂正は受け付けない。訂正の書き込み口はタスクの log.md の `振り返り訂正`
-   * だけで、取り込みが outcome_source='manual' として反映する（spec 31.trail/24 FR-JL-12）。
-   * 黙って無視せず 400 で理由を返す（旧クライアントが「保存できた」と誤認しないため）。
-   */
-  private static readonly FLIGHT_REVIEW_LOG_ONLY_FIELDS = ['outcome', 'tags', 'notes'] as const;
-
-  /**
-   * Phase 6 S4: Rationale Audit の監査ステータスを更新する（outcome_source は変えない）。
-   * 検証はサーバー側が正 — UI の select 制約を境界と見なさない（localhost バインドは根拠にならない）。
-   */
-  private handleUpdateFlightReviewAudit(
-    req: http.IncomingMessage,
-    res: http.ServerResponse,
-    sessionId: string,
-  ): void {
-    if (!this.requireJsonContentType(req, res)) {
-      return;
-    }
-    let body = '';
-    req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
-    req.on('end', () => {
-      try {
-        let parsed: Record<string, unknown>;
-        try {
-          parsed = JSON.parse(body) as Record<string, unknown>;
-        } catch {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'invalid JSON body' }));
-          return;
-        }
-        const logOnly = TrailDataServer.FLIGHT_REVIEW_LOG_ONLY_FIELDS.filter((k) => parsed[k] !== undefined);
-        if (logOnly.length > 0) {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({
-            error: `${logOnly.join(' / ')} cannot be updated here; record the correction in the task log.md as "- 振り返り訂正: <session ID> 結果=<success | partial | failed>"`,
-          }));
-          return;
-        }
-        const audit = TrailDataServer.parseRationaleAuditStatus(parsed['rationaleAuditStatus']);
-        if (audit.kind === 'absent') {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'no updatable field (rationaleAuditStatus)' }));
-          return;
-        }
-        if (audit.kind === 'invalid') {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'invalid rationaleAuditStatus' }));
-          return;
-        }
-        if (!this.requireFlightRecordDb().markRationaleAudit(sessionId, audit.value)) {
-          res.writeHead(404, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'flight review not found' }));
-          return;
-        }
-        res.writeHead(200, JSON_HEADERS);
-        res.end(JSON.stringify({ ok: true }));
-      } catch (e) {
-        this.logger.error('handleUpdateFlightReviewAudit failed', e);
-        sendServerError(res, 'Failed to update flight review');
-      }
-    });
-  }
-
-  /** rationaleAuditStatus の検証。未指定は 'absent'、許可外の値は 'invalid'。 */
-  private static parseRationaleAuditStatus(
-    raw: unknown,
-  ):
-    | { readonly kind: 'absent' }
-    | { readonly kind: 'ok'; readonly value: RationaleAuditStatus }
-    | { readonly kind: 'invalid' } {
-    if (raw === undefined) return { kind: 'absent' };
-    if (typeof raw !== 'string' || !TrailDataServer.FLIGHT_REVIEW_AUDIT_STATUSES.includes(raw)) {
-      return { kind: 'invalid' };
-    }
-    return { kind: 'ok', value: raw as RationaleAuditStatus };
   }
 
   // -------------------------------------------------------------------------
@@ -3193,71 +2756,6 @@ export class TrailDataServer {
     } catch (err) {
       this.logger.error('handleAnalyzeRelease failed', err);
       sendServerError(res, 'analyze release failed');
-    } finally {
-      this.analysisInProgress = null;
-    }
-  }
-
-  /**
-   * POST /api/analyze/commit — 1 コミット分のコードグラフを生成する。
-   *
-   * `sha` / `repo` はどちらも必須。省略を「現在の断面」や「既定リポジトリ」へ縮退させない
-   * （release 側で同種の縮退が既存キャッシュの全消去を招いた）。
-   */
-  private async handleAnalyzeCommit(
-    req: http.IncomingMessage,
-    res: http.ServerResponse,
-  ): Promise<void> {
-    if (!this.onAnalyzeCommitCode) {
-      res.writeHead(503, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'analyze handler not registered' }));
-      return;
-    }
-    if (this.analysisInProgress) {
-      res.writeHead(409, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'analysis in progress', current: this.analysisInProgress }));
-      return;
-    }
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = await this.readJsonObjectBodyAllowEmpty(req);
-    } catch (err) {
-      this.logger.warn(
-        `[/api/analyze/commit] invalid JSON body: ${err instanceof Error ? err.message : String(err)}`,
-      );
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'invalid JSON body' }));
-      return;
-    }
-    const { sha, repo } = parsed;
-    if (typeof sha !== 'string' || sha === '' || typeof repo !== 'string' || repo === '') {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'sha and repo must be non-empty strings' }));
-      return;
-    }
-    // sha は git へそのまま渡り worktree のパスにもなる。オプション風の文字列やパス区切りを
-    // 通すと ref 解決とパス生成の双方で意図しない挙動になるため、16 進の commit hash に限る。
-    if (!/^[0-9a-f]{7,40}$/.test(sha)) {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'sha must be a hexadecimal commit hash' }));
-      return;
-    }
-    this.analysisInProgress = { kind: 'commit', startedAt: Date.now() };
-    try {
-      const result = await this.onAnalyzeCommitCode({ sha, repo });
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify(result));
-    } catch (err) {
-      // 構成に無い repo は要求側の誤りで、再試行しても成功しない。サーバ障害（500）と
-      // 区別して 400 で返す（UI が「別の解析が走っている」等と誤って案内しないため）。
-      if (err instanceof UnknownRepoError) {
-        this.logger.warn(`[/api/analyze/commit] unknown repo: ${repo}`);
-        res.writeHead(400, JSON_HEADERS);
-        res.end(JSON.stringify({ error: `unknown repo: ${repo}` }));
-        return;
-      }
-      this.logger.error('handleAnalyzeCommit failed', err);
-      sendServerError(res, 'analyze commit failed');
     } finally {
       this.analysisInProgress = null;
     }

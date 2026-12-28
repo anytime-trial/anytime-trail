@@ -108,16 +108,6 @@
         "icon": "$(debug-stop)"
       },
       {
-        "command": "anytime-trail.recordSafePoint",
-        "title": "%command.recordSafePoint%",
-        "category": "Anytime Trail"
-      },
-      {
-        "command": "anytime-trail.rollbackToSafePoint",
-        "title": "%command.rollbackToSafePoint%",
-        "category": "Anytime Trail"
-      },
-      {
         "command": "anytime-trail.restoreKnowledgeBaseSnapshot",
         "title": "%command.restoreKnowledgeBaseSnapshot%",
         "category": "Anytime Trail"

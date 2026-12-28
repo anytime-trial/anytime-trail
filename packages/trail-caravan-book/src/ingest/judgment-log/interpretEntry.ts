@@ -86,13 +86,12 @@ export function interpretEntry(entry: JudgmentLogRawEntry): InterpretedEntry {
       return interpretFinding(entry);
     case 'drift 解決':
     case '緊急操作':
+    case '振り返り訂正':
       return ok({ kind: 'note', label: entry.label, review: null });
     case '承認':
       return interpretApproval(entry);
     case 'レビュー対処':
       return interpretReviewAddress(entry);
-    case '振り返り訂正':
-      return interpretFlightReviewCorrection(entry);
     default: {
       const exhaustive: never = entry.label;
       return exhaustive;
@@ -378,12 +377,9 @@ function splitList(value: string): string[] {
     .filter((s) => s !== '');
 }
 
-// ── レビュー対処・振り返り訂正 ─────────────────────
+// ── レビュー対処 ─────────────────────
 
 const REVIEW_ADDRESS_BODY = /^#(\S+) → ([0-9a-fA-F]{7,40})$/;
-const FLIGHT_REVIEW_BODY = /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}) 結果=(success|partial|failed)$/;
-
-const FLIGHT_OUTCOMES = { success: 'achieved', partial: 'partial', failed: 'unachieved' } as const;
 
 function interpretNote(entry: JudgmentLogRawEntry, label: JudgmentLogNoteLabel): InterpretedEntry {
   const review = parseNoteReviewReference(label, entry.body);
@@ -410,34 +406,6 @@ function interpretReviewAddress(entry: JudgmentLogRawEntry): InterpretedEntry {
   const m = REVIEW_ADDRESS_BODY.exec(entry.body);
   if (!m) return invalid(entry, 'レビュー対処の本文は「#<finding ID> → <コミット SHA>」です');
   return ok({ kind: 'review_address', findingId: m[1], commitSha: m[2].toLowerCase() });
-}
-
-function interpretFlightReviewCorrection(entry: JudgmentLogRawEntry): InterpretedEntry {
-  const m = FLIGHT_REVIEW_BODY.exec(entry.body);
-  if (!m) return invalid(entry, '振り返り訂正の本文は「<セッション ID> 結果=<success | partial | failed>」です');
-  const outcomeKey = m[2] === 'success' || m[2] === 'partial' ? m[2] : 'failed';
-  const warnings: JudgmentLogWarning[] = [];
-  let tags: readonly string[] | null = null;
-  let notes: string | null = null;
-  for (const child of entry.children) {
-    if (child.key === 'タグ' && tags === null) tags = splitList(child.value);
-    else if (child.key === 'メモ' && notes === null) notes = child.value;
-    else if (child.key === 'タグ' || child.key === 'メモ') {
-      warnings.push(warning(child.lineNo, 'duplicate_child', `「${child.key}」が 2 回あります。最初の値を使います`));
-    } else {
-      warnings.push(warning(child.lineNo, 'unknown_child_key', `振り返り訂正は子項目「${child.key}」を取りません`));
-    }
-  }
-  return ok(
-    {
-      kind: 'flight_review_correction',
-      sessionId: m[1].toLowerCase(),
-      outcome: FLIGHT_OUTCOMES[outcomeKey],
-      tags: tags ?? [],
-      notes,
-    },
-    warnings,
-  );
 }
 
 /**

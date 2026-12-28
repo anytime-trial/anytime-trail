@@ -67,8 +67,8 @@ export interface OpenBetterSqlite3Options {
  * getFileName が call stack から .node のパスを推測する処理が壊れ（1 つのバンドル JS から
  * 呼ばれるため module path を判別できない）、`Cannot read properties of undefined
  * (reading 'indexOf')` で必ず throw する。この手当てをクラスごとに書き写す設計だと、
- * 1 クラス落ちただけでその機能が配布物でだけ丸ごと死ぬ（2026-08-08: FlightRecordDatabase が
- * これを欠き、Flight Record 系エンドポイントが 0.43.0 で全滅した）。
+ * 1 クラス落ちただけでその機能が配布物でだけ丸ごと死ぬ（2026-08-08 に、
+ * caravan-book.db を開くクラスがこれを欠き、使う API が 0.43.0 で全滅した。クラスは廃止済み）。
  *
  * ceiling: 集約できるのは「binding をどう解決するか」までで、`distPath` を注入元から
  * 受け取って渡す責務は呼び出し側に残る。distPath を渡し忘れた新クラスは同じ症状

@@ -7,7 +7,7 @@ const LEGACY_TABLES = ['instruction_sessions', 'instructions'] as const;
 /**
  * 056: 接頭辞を付ける前の名前で残った表 instructions・instruction_sessions を削除する。
  *
- * 改名（CARAVAN_FLIGHT_RECORD_RENAMES）は新名の表が無いときだけ行う。旧版の拡張が両方の名前を作った DB では、
+ * 改名（CARAVAN_INSTRUCTION_RENAMES）は新名の表が無いときだけ行う。旧版の拡張が両方の名前を作った DB では、
  * 改名されずに旧名の表が残り、読み書きする機能も無い。
  *
  * **旧名にしか無い行も、新名へ移さずに表ごと消す（戻せない）。** 指示は log.md から取り込む行だけを持つと

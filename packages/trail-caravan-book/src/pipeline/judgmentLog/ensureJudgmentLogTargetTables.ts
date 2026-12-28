@@ -1,11 +1,12 @@
 import {
-  CARAVAN_FLIGHT_RECORD_RENAMES,
+  CARAVAN_INSTRUCTION_RENAMES,
   CREATE_DOCTRINE_JUDGMENT_INDEXES,
   CREATE_DOCTRINE_JUDGMENTS,
   CREATE_DOCTRINE_POINT_RESOLUTIONS,
   CREATE_INSTRUCTION_INDEXES,
   CREATE_INSTRUCTION_SESSIONS,
   CREATE_INSTRUCTIONS,
+  planTableRenames,
 } from '@anytime-markdown/trail-activity';
 
 import type { CaravanDbConnection } from '../../db/connection/types';
@@ -44,26 +45,46 @@ function indexesOn(table: string, indexes: readonly string[]): string[] {
 }
 
 /**
- * 導出先のテーブルが無ければ作る（冪等）。
+ * 導出先のテーブルを使える状態にする（冪等）。接頭辞の無い旧名で残っていれば改名し、無ければ作る。
  *
- * 旧名のテーブル（FlightRecordDatabase が `caravan_` へ改名する instructions / doctrine_judgments 等）が
- * 在る DB では、そのテーブルを作らない。改名は「新名が無いとき」だけ行われるため、新名の空テーブルを
- * 先に作ると旧名側のデータと分裂する。その場合は従来どおり書き込みを待ち、改名後の回に入れる。
+ * 改名を先に行う。新名の空テーブルを先に作ると、旧名側のデータと分裂する。
  *
- * 副作用: caravan-book.db のスキーマ変更（CREATE TABLE / CREATE INDEX）。
+ * 副作用: caravan-book.db のスキーマ変更（ALTER TABLE RENAME / CREATE TABLE / CREATE INDEX）。
  */
 export function ensureJudgmentLogTargetTables(db: CaravanDbConnection, logger: CaravanLogger): void {
+  renameLegacyTables(db, logger);
   const tables = new Set(existingTables(db));
   for (const target of TARGET_TABLES) {
     if (tables.has(target.name)) continue;
-    const legacy = CARAVAN_FLIGHT_RECORD_RENAMES.find((r) => r.to === target.name)?.from;
-    if (legacy !== undefined && tables.has(legacy)) {
-      logger.info(`[judgment-log] ${target.name} not created: legacy table ${legacy} awaits rename`);
-      continue;
-    }
     if (target.parent !== undefined && !tables.has(target.parent)) continue;
     for (const sql of target.ddl) db.execMany(sql);
     tables.add(target.name);
     logger.info(`[judgment-log] created ${target.name}`);
   }
+}
+
+/**
+ * 旧名（instructions・instruction_sessions・doctrine_judgments）のテーブルを `caravan_` へ改名する。
+ *
+ * 他のテーブルの REFERENCES 句も追従させるため、改名の間だけ foreign_keys を ON にする。
+ * PRAGMA はトランザクションの中では効かないので、BEGIN の前に置く。失敗は巻き戻して throw する。
+ */
+function renameLegacyTables(db: CaravanDbConnection, logger: CaravanLogger): void {
+  const statements = planTableRenames(existingTables(db), CARAVAN_INSTRUCTION_RENAMES);
+  if (statements.length === 0) return;
+  const foreignKeysOn = Number(db.exec('PRAGMA foreign_keys')[0]?.values[0]?.[0] ?? 0) === 1;
+  db.execMany('PRAGMA foreign_keys = ON');
+  try {
+    db.execMany('BEGIN IMMEDIATE');
+    try {
+      for (const sql of statements) db.execMany(sql);
+      db.execMany('COMMIT');
+    } catch (err) {
+      db.execMany('ROLLBACK');
+      throw err;
+    }
+  } finally {
+    if (!foreignKeysOn) db.execMany('PRAGMA foreign_keys = OFF');
+  }
+  logger.info(`[judgment-log] renamed legacy tables: ${statements.join('; ')}`);
 }

@@ -263,7 +263,7 @@ function processFile(args: ProcessFileArgs): void {
     db.run('BEGIN IMMEDIATE');
     begun = true;
     const tables = existingTables(db);
-    clearJudgmentLogDerivedRows(db, file, tables, now);
+    clearJudgmentLogDerivedRows(db, file, tables);
     const parsed = parseJudgmentLog(content, file);
     const derivation = deriveJudgmentLog(parsed, { indexSummary });
     const inserted =
@@ -376,7 +376,7 @@ function removeVanishedSources(
     try {
       db.run('BEGIN IMMEDIATE');
       begun = true;
-      clearJudgmentLogDerivedRows(db, sourcePath, existingTables(db), now);
+      clearJudgmentLogDerivedRows(db, sourcePath, existingTables(db));
       const entitiesRemoved = deleteReviewsOfSource(db, sourcePath);
       db.run(`DELETE FROM caravan_judgment_log_sources WHERE source_path = ?`, [sourcePath]);
       db.run('COMMIT');

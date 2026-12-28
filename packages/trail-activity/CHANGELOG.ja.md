@@ -9,7 +9,8 @@
 ### 削除
 
 - 受入台帳の型（`AcceptanceRecord` など）、`IAcceptanceRepository`、`caravan_acceptance_records` の DDL を削除しました。`activity.db` に旧テーブル `acceptance_records` が残っていれば、DB の初期化時に消します。
-- 緊急イベントの型（`EmergencyEvent` など）、`IEmergencyRepository` の `recordEmergencyEvent`・`listEmergencyEvents`、修正指示の型（`UserFeedbackEntry` など）、`IUserFeedbackRepository`、2 つのテーブルの DDL を削除しました。`CREATE_EMERGENCY_INDEXES` は `CREATE_SAFE_POINT_INDEXES` に改名しました。`activity_emergency_log` と `activity_user_feedback_entries` は、DB の初期化時に消します。
+- 緊急イベントの型（`EmergencyEvent` など）、修正指示の型（`UserFeedbackEntry` など）、`IUserFeedbackRepository`、2 つのテーブルの DDL を削除しました。`activity_emergency_log` と `activity_user_feedback_entries` は、DB の初期化時に消します。
+- セーフポイント、振り返り（Flight Review）、指示一覧、境界ドリフトの型・判定と、`IEmergencyRepository`、`IFlightReviewRepository` を削除しました。`activity_safe_points`、`activity_boundary_drift_runs`、`activity_boundary_drift_warnings`、`activity_commit_code_graphs`、`caravan_flight_reviews` の DDL もなくなり、`activity.db` に残る表は DB の初期化時に消します。
 - ファイル別・関数別の解析値の型と計算（export `./importance`・`./centrality`・`./classify`・`./deadCode`、`buildSizeMatrix`、`buildArchitectureMatrix`）と、2 つのテーブルの DDL を削除しました。`computeColorMap` は、対応する引数がなくなり、残りの引数の位置が変わります。`activity_current_file_analysis` と `activity_current_function_analysis` は、DB の初期化時に消します。
 
 ## [2.4.2] - 2026-12-27

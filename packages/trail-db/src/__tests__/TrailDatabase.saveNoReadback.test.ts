@@ -73,15 +73,7 @@ describe('TrailDatabase.save() — file-backed では読み戻さない', () => 
   it('save() 後もデータは永続化されている（better-sqlite3 が書込済み）', () => {
     const db = createStorageBackedTestDb(new FileTrailStorage(dbPath, 0), silentLogger);
     db.init();
-    db.recordSafePoint({
-      createdAt: '2026-07-17T00:00:00.000Z',
-      commitHash: 'abc1234',
-      branch: 'develop',
-      worktree: dir,
-      label: 'test',
-      source: 'manual',
-      sessionId: null,
-    });
+    const repoId = db.repoIdForName('persisted');
     db.save();
     db.close();
 
@@ -89,8 +81,8 @@ describe('TrailDatabase.save() — file-backed では読み戻さない', () => 
     const reopened = createStorageBackedTestDb(new FileTrailStorage(dbPath, 0), silentLogger);
     reopened.init();
     try {
-      const points = reopened.listSafePoints(10);
-      expect(points.map((p) => p.commitHash)).toContain('abc1234');
+      expect(repoId).toBeGreaterThan(0);
+      expect(reopened.repoIdForName('persisted')).toBe(repoId);
     } finally {
       reopened.close();
     }

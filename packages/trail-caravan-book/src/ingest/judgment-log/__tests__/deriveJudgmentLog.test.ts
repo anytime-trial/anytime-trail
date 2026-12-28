@@ -130,10 +130,9 @@ describe('deriveJudgmentLog', () => {
     });
   });
 
-  it('指摘・振り返りは対象ごとに最後の記入を使う', () => {
+  it('指摘は対象ごとに最後の記入を使う', () => {
     const d = derive(LOG);
     expect(d.reviewAddresses).toEqual([expect.objectContaining({ findingId: 'f1', commitSha: 'abcdef1' })]);
-    expect(d.flightCorrections).toEqual([expect.objectContaining({ sessionId: S1, outcome: 'partial', tags: ['a', 'b'], notes: null })]);
   });
 
   it('全項目を項目表の行にする', () => {

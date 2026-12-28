@@ -13,7 +13,6 @@ import {
   mountCodeGraphPanel,
   type CodeGraphGenerateState,
   type CodeGraphPanelProps as VanillaProps,
-  type CodeGraphScrubberGranularity,
   type CodeGraphPlaybackResult,
 } from '../views/codeGraphPanel';
 import {
@@ -27,7 +26,6 @@ import {
   type CodeGraphPlaybackSpeed,
 } from '../views/codeGraphPlayback';
 import { useCodeGraphReleases } from '../hooks/useCodeGraphReleases';
-import { useCodeGraphCommits } from '../hooks/useCodeGraphCommits';
 import { diffCodeGraphs } from '@anytime-markdown/trail-activity/codeGraphDiff';
 import { useTrailI18n } from '../i18n';
 import type { TrailI18n } from '../i18n';
@@ -59,11 +57,6 @@ interface CodeGraphPanelProps {
 
 export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoName }: Readonly<CodeGraphPanelProps>): React.ReactElement {
   const [selectedRelease, setSelectedRelease] = useState<string>(CURRENT_RELEASE);
-  // スクラバの粒度。コミット粒度の間も selectedRelease は保持する（「リリースへ戻す」で
-  // 元のリリースへ戻すため。仕様 §5.1）。
-  const [granularity, setGranularity] = useState<CodeGraphScrubberGranularity>('release');
-  const [commitRange, setCommitRange] = useState<{ fromTag: string | null; toTag: string } | null>(null);
-  const [selectedCommit, setSelectedCommit] = useState<string | null>(null);
   const [generateState, setGenerateState] = useState<CodeGraphGenerateState>({ status: 'idle' });
   // 生成は非同期で、判定（二重要求の抑止・進捗の採否）はレンダー間に挟まる。state は
   // 再レンダーまで古い値を返すため、判定には ref を使う。
@@ -82,13 +75,9 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
   const { releases, refetch: refetchReleases } = useCodeGraphReleases(serverUrl, repoName);
 
   // リリース集合はリポジトリごとに異なるため、切替時に前の選択を持ち越さない（仕様 §4.2）。
-  // コミット粒度のズームも同じ理由で解除する（区間は元のリポジトリのタグで定義されている）。
   useEffect(() => {
     setSelectedRelease(CURRENT_RELEASE);
     setGenerateState({ status: 'idle' });
-    setGranularity('release');
-    setCommitRange(null);
-    setSelectedCommit(null);
   }, [repoName]);
 
   // 選択中のタグが一覧から消えたら現在へ戻す（仕様 §4.2）。ビュー側の目盛り丸めは表示だけの
@@ -99,41 +88,12 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
     if (releases.length === 0) return;
     if (releases.some((r) => r.tag === selectedRelease)) return;
     setSelectedRelease(CURRENT_RELEASE);
-    // 区間の上端が消えたのでズームも維持できない。リリース粒度へ戻す。
-    setGranularity('release');
-    setCommitRange(null);
-    setSelectedCommit(null);
   }, [releases, selectedRelease]);
-
-  const isCommitGranularity = granularity === 'commit';
-
-  const {
-    commits,
-    loading: commitsLoading,
-    error: commitsError,
-    refetch: refetchCommits,
-  } = useCodeGraphCommits(serverUrl, {
-    enabled: isCommitGranularity && !!repoName && !!commitRange,
-    repo: repoName,
-    to: commitRange?.toTag,
-    from: commitRange?.fromTag,
-  });
-
-  // ズーム直後は選択が未定。一覧が届いたら区間の上端（＝選択リリースに最も近いコミット）を選ぶ。
-  // 一覧が入れ替わって選択中の SHA が消えた場合も同じ扱いにする。
-  useEffect(() => {
-    if (!isCommitGranularity || commits.length === 0) return;
-    if (selectedCommit && commits.some((c) => c.sha === selectedCommit)) return;
-    setSelectedCommit(commits.at(-1)?.sha ?? null);
-  }, [isCommitGranularity, commits, selectedCommit]);
-
-  const activeCommit = isCommitGranularity ? selectedCommit : null;
 
   const { graph, graphKey, loading, error, refetch } = useCodeGraph(serverUrl, {
     repo: repoName,
-    enabled: !!repoName && (!isCommitGranularity || !!activeCommit),
+    enabled: !!repoName,
     release: selectedRelease,
-    commit: activeCommit ?? undefined,
   });
   const [highlightedNodes, setHighlightedNodes] = useState<ReadonlySet<string>>(new Set());
   const [selectedNode, setSelectedNode] = useState<CodeGraphNode | null>(null);
@@ -144,8 +104,7 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
 
   const { data: authorHeatmapData } = useAuthorHeatmap({
     // 集計は現在のグラフのノード集合に対するものなので、過去の時点では取得しない（仕様 §4.5）。
-    // コミット粒度は定義上すべて過去の時点なので、選択に関わらず取得しない。
-    enabled: isOverrideColorBy(colorBy) && !isCommitGranularity && selectedRelease === CURRENT_RELEASE,
+    enabled: isOverrideColorBy(colorBy) && selectedRelease === CURRENT_RELEASE,
     serverUrl,
     repo: repoName,
   });
@@ -168,16 +127,6 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
    * 過去の時点では在庫の有無に関わらず直前の目盛りを採る（未生成なら生成を要求できる）。
    */
   const baseline = useMemo<VanillaProps['baseline']>(() => {
-    // コミット粒度のベースラインは 1 つ前のコミット（仕様 §5.1）。区間の先頭には前版が無い。
-    if (isCommitGranularity) {
-      if (!selectedCommit) return null;
-      const index = commits.findIndex((c) => c.sha === selectedCommit);
-      if (index <= 0) return null;
-      const prev = commits[index - 1];
-      if (!prev) return null;
-      // tag は生成要求に使うため完全な SHA、表示は短縮 SHA（40 文字を凡例へ貼らない）。
-      return { tag: prev.sha, label: prev.shortSha, hasGraph: prev.hasGraph };
-    }
     if (releases.length === 0) return null;
     if (selectedRelease === CURRENT_RELEASE) {
       for (let i = releases.length - 1; i >= 0; i--) {
@@ -189,7 +138,7 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
     const index = releases.findIndex((r) => r.tag === selectedRelease);
     if (index <= 0) return null;
     return releases[index - 1] ?? null;
-  }, [isCommitGranularity, commits, selectedCommit, releases, selectedRelease]);
+  }, [releases, selectedRelease]);
 
   // ベースラインのグラフは差分表示を選んでいる間だけ取る（1 本 2 MB あるため）。
   const baselineId = baseline?.hasGraph ? baseline.tag : null;
@@ -203,7 +152,7 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
    * 時点のものか」を graphKey で守っており、キャッシュを差し込むとその防御と衝突する）。
    *
    * 「現在」は時間とともに中身が変わるため保持しない。ベースラインが `current` になる
-   * 経路も無い（`baseline` はタグか SHA を返す）。
+   * 経路も無い（`baseline` はタグを返す）。
    *
    * キャッシュは **state ではなく ref** に置く。state にすると、保持したこと自体が再レンダー
    * を呼び、そのレンダーが取得フックの `enabled` とベースラインの同一性を揺らして
@@ -229,8 +178,7 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
   const { graph: fetchedBaselineGraph, graphKey: fetchedBaselineKey } = useCodeGraph(serverUrl, {
     repo: repoName,
     enabled: !!repoName && colorBy === 'diff' && !!baselineId && !cachedBaselineGraph,
-    release: isCommitGranularity ? CURRENT_RELEASE : (baselineId ?? CURRENT_RELEASE),
-    commit: isCommitGranularity ? (baselineId ?? undefined) : undefined,
+    release: baselineId ?? CURRENT_RELEASE,
   });
   const baselineGraph = cachedBaselineGraph ?? fetchedBaselineGraph;
   // キャッシュから採ったときの鍵は引いた ID そのもの。取得フック側の鍵と混ぜない。
@@ -238,7 +186,7 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
 
   const diff = useMemo<VanillaProps['diff']>(() => {
     if (colorBy !== 'diff' || !graph || !baselineGraph) return null;
-    // 保持しているベースラインが**今のベースライン**のものか確かめる。粒度を切り替えると
+    // 保持しているベースラインが**今のベースライン**のものか確かめる。時点を切り替えると
     // 新しいベースラインは未生成（`hasGraph:false` → 取得しない）のことが多く、フックは
     // 直前のグラフを保持し続ける。突き合わせないと、凡例には新しいベースラインを出しながら
     // 実際は前の時点との差分を描く（「選んだ時点と違う絵」）。
@@ -326,13 +274,11 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
   }, [serverUrl]);
 
   /**
-   * 未生成の時点（リリース / コミット）のオンデマンド生成。明示操作からのみ呼ばれる。
+   * 未生成の時点のオンデマンド生成。明示操作からのみ呼ばれる。
    *
-   * `POST /api/analyze/{release,commit}` は生成完了まで応答を返さない同期エンドポイントなので、
+   * `POST /api/analyze/release` は生成完了まで応答を返さない同期エンドポイントなので、
    * 待っている間の進捗は WebSocket の `code-graph-progress` から拾う。
    * 完了後は在庫一覧とグラフの双方を取り直す（在庫フラグが変わるため）。
-   *
-   * `tag` は進捗・失敗の表示に使う識別子で、リリース粒度ではタグ、コミット粒度では SHA。
    */
   const runGeneration = useCallback(async (
     tag: string,
@@ -419,58 +365,14 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
     );
   }, [runGeneration, serverUrl, refetch, refetchReleases]);
 
-  /**
-   * コミット時点のグラフ生成。`repo` はサーバ側で必須（省略を「既定リポジトリ」へ縮退させない）
-   * なので、リポジトリ未選択では要求しない。
-   */
-  const handleGenerateCommit = useCallback((sha: string) => {
-    if (!repoName) return;
-    void runGeneration(
-      sha,
-      () => fetch(`${serverUrl}/api/analyze/commit`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ repo: repoName, sha }),
-      }),
-      () => {
-        refetchCommits();
-        refetch();
-      },
-    );
-  }, [runGeneration, serverUrl, repoName, refetch, refetchCommits]);
-
-  /**
-   * コミット粒度へのズーム。区間は `前のリリース..選択リリース`（仕様 §5.1）。
-   * 「現在」は特定のリリースではないため区間の上端にできず、ズームしない。
-   */
-  const handleZoomToCommits = useCallback(() => {
-    const index = releases.findIndex((r) => r.tag === selectedRelease);
-    if (index < 0) return;
-    setCommitRange({ toTag: selectedRelease, fromTag: releases[index - 1]?.tag ?? null });
-    setSelectedCommit(null);
-    setGranularity('commit');
-  }, [releases, selectedRelease]);
-
-  /** リリース粒度へ戻す。選択は元のリリースのまま（ズーム中も持ち越していた）。 */
-  const handleZoomToReleases = useCallback(() => {
-    setGranularity('release');
-    setCommitRange(null);
-    setSelectedCommit(null);
-  }, []);
-
   // Build graphState for vanilla view
   const graphState = useMemo<VanillaProps['graphState']>(() => {
     if (!repoName) return { status: 'no-repo' };
-    // ズーム直後（一覧取得中・区間が空）は直前のリリースのグラフを出さない。
-    // 選んだ時点と違う絵をそのまま残すと、差分の読みが狂う。
-    if (isCommitGranularity && !activeCommit) {
-      return commitsLoading ? { status: 'loading' } : { status: 'no-graph' };
-    }
     if (loading) return { status: 'loading' };
     if (error) return { status: 'error', message: error };
     if (!graph) return { status: 'no-graph' };
     return { status: 'ready', graph };
-  }, [loading, error, repoName, graph, isCommitGranularity, activeCommit, commitsLoading]);
+  }, [loading, error, repoName, graph]);
 
   // --- Auto Playback（機能仕様書 spec/31.trail/02.trail-viewer/auto-playback） ---
 
@@ -491,26 +393,14 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
   const playbackList = useMemo(
     () =>
       buildPlaybackList({
-        granularity,
         releases,
-        commits,
         currentId: CURRENT_RELEASE,
         currentLabel: t('codeGraph.scrubber.current'),
       }),
-    [granularity, releases, commits, t],
+    [releases, t],
   );
   const playbackListRef = useRef(playbackList);
   playbackListRef.current = playbackList;
-
-  const activeTickId = isCommitGranularity ? selectedCommit : selectedRelease;
-
-  const selectTick = useCallback(
-    (id: string) => {
-      if (isCommitGranularity) setSelectedCommit(id);
-      else setSelectedRelease(id);
-    },
-    [isCommitGranularity],
-  );
 
   const stopPlayback = useCallback((reason: CodeGraphPlaybackResult['reason']) => {
     if (!playingRef.current) return;
@@ -541,7 +431,7 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
       return;
     }
     if (!canPlay(playbackList)) return;
-    const start = playbackStartIndex(playbackList, activeTickId);
+    const start = playbackStartIndex(playbackList, selectedRelease);
     const tick = playbackList.ticks[start];
     if (!tick) return;
     consecutiveFailuresRef.current = 0;
@@ -553,8 +443,8 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
     setPlaybackResult(null);
     setPlaybackIndex(start);
     setPlaybackPlaying(true);
-    selectTick(tick.id);
-  }, [playbackList, activeTickId, selectTick, stopPlayback]);
+    setSelectedRelease(tick.id);
+  }, [playbackList, selectedRelease, stopPlayback]);
 
   /**
    * 送りの本体。1 フレームは「取得完了 → 描画完了 → 最小滞在時間の経過」で閉じる
@@ -573,7 +463,7 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
       return;
     }
     // 目標の目盛りがまだ選択へ反映されていない間は待つ。
-    if (activeTickId !== tick.id) return;
+    if (selectedRelease !== tick.id) return;
 
     const advance = (): void => {
       const next = nextPlaybackIndex(playbackListRef.current, playbackIndexRef.current);
@@ -588,7 +478,7 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
       }
       playbackIndexRef.current = next.index;
       setPlaybackIndex(next.index);
-      selectTick(nextTick.id);
+      setSelectedRelease(nextTick.id);
     };
 
     // 1 本の失敗で再生全体を止めない。ただし連続 3 本で止める（サーバ障害を叩き続けない）。
@@ -617,17 +507,16 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
     playbackPlaying,
     playbackIndex,
     playbackList,
-    activeTickId,
+    selectedRelease,
     graphState.status,
     graphKey,
     playbackSpeed,
-    selectTick,
     stopPlayback,
   ]);
 
-  // 粒度・リポジトリが変わると再生列そのものが入れ替わる。位置を持ち越さず停止する
+  // リポジトリが変わると再生列そのものが入れ替わる。位置を持ち越さず停止する
   // （機能仕様書 §4.6）。配色の変更では止めない。
-  const playbackResetKey = `${repoName ?? ''}|${granularity}`;
+  const playbackResetKey = repoName ?? '';
   const playbackResetRef = useRef(playbackResetKey);
   useEffect(() => {
     if (playbackResetRef.current === playbackResetKey) return;
@@ -682,17 +571,6 @@ export function CodeGraphPanel({ serverUrl, isDark, tcValue: tcValueProp, repoNa
     onGenerateRelease: handleGenerateRelease,
     baseline,
     diff,
-    granularity,
-    commits,
-    commitsLoading,
-    commitsError,
-    selectedCommit,
-    commitRange,
-    onZoomToCommits: handleZoomToCommits,
-    onZoomToReleases: handleZoomToReleases,
-    onCommitChange: setSelectedCommit,
-    onGenerateCommit: handleGenerateCommit,
-    onRefetchCommits: refetchCommits,
     playback: playbackView,
     onPlaybackToggle: handlePlaybackToggle,
     onPlaybackStop: handlePlaybackStop,
