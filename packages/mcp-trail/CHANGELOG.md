@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Removed
 
 - Removed `asOf`, `asOfSource`, and the `ingest_error` entry of `incomplete` from the `meta` of `get_bug_history`, `list_recurring_bugs`, `get_bug_causality`, `list_review_target_hints`, `get_review_history`, `list_unaddressed_review_findings`, and `get_plan_context`, because the tables `caravan_pipeline_state` and `caravan_pipeline_runs` were retired. The `meta` of these tools now carries only `incomplete`, and is an empty object when there is nothing to report. The `meta` of the code graph tools is unchanged.
-- Removed the MCP tools `evaluate_approval_policy`, `get_odd_policy`, `record_plan_snapshot`, `verify_plan_snapshot`, `get_threat_framework`, `get_doctrine_agreement`, `list_instruction_judgments`, `evaluate_doctrine_gate`, `get_acceptance_review`, and `list_review_target_hints`. `odd.json` is no longer read. The plan fingerprint table `caravan_plan_snapshots` is not dropped.
+- Removed the MCP tools `evaluate_approval_policy`, `get_odd_policy`, `record_plan_snapshot`, `verify_plan_snapshot`, `get_threat_framework`, `get_doctrine_agreement`, `list_instruction_judgments`, `evaluate_doctrine_gate`, `get_acceptance_review`, `list_review_target_hints`, and `evaluate_reverse_spec`. `odd.json` is no longer read. The plan fingerprint table `caravan_plan_snapshots` is not dropped.
 - Removed the `detect_drift` and `explain_drift` tools, as drift detection was discontinued.
 - Removed the `list_boundary_drift` tool, as boundary drift detection was discontinued.
 - Removed the `get_important_files` tool, as the analysis results it read were discontinued.

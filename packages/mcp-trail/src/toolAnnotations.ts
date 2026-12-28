@@ -17,7 +17,6 @@ const OVERWRITES: ToolAnnotations = { readOnlyHint: false, destructiveHint: true
 
 export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   // never
-  evaluate_reverse_spec: READ_ONLY,
   find_code_path: READ_ONLY,
   get_c4_model: READ_ONLY,
   get_analyze_status: READ_ONLY,

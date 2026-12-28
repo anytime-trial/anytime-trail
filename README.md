@@ -21,7 +21,7 @@ npm workspace で 14 パッケージを持つ。
 | `packages/code-analysis-core`・`code-analysis-typescript`・`code-analysis-python` | コード解析 |
 | `packages/database-core`・`database-viewer`・`vscode-database-extension` | Database 拡張と、その画面 |
 
-共通ライブラリ 9 本（`graph-core`・`ui-core`・`chart-core`・`spreadsheet-viewer`・`spreadsheet-core`・`process-core`・`vscode-common`・`markdown-catalog`・`markdown-eval-core`）は、npm の公開版（`@anytime-trial/<名前>`）を固定の版で使う。ソースは [anytime-markdown](https://github.com/anytime-trial/anytime-markdown) の `libs/` にある。`database-core` は、anytime-markdown にある同名パッケージの複製である。片方を直したら、もう片方へ手で反映する。
+共通ライブラリ 8 本（`graph-core`・`ui-core`・`chart-core`・`spreadsheet-viewer`・`spreadsheet-core`・`process-core`・`vscode-common`・`markdown-catalog`）は、npm の公開版（`@anytime-trial/<名前>`）を固定の版で使う。ソースは [anytime-markdown](https://github.com/anytime-trial/anytime-markdown) の `libs/` にある。`database-core` は、anytime-markdown にある同名パッケージの複製である。片方を直したら、もう片方へ手で反映する。
 
 ## 開発
 

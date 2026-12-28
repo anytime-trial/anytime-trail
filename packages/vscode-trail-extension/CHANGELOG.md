@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Removed
 
-- Removed the MCP tools `evaluate_approval_policy`, `get_odd_policy`, `record_plan_snapshot`, `verify_plan_snapshot`, `get_threat_framework`, `get_doctrine_agreement`, `list_instruction_judgments`, `evaluate_doctrine_gate`, `get_acceptance_review`, and `list_review_target_hints`. `odd.json` is no longer read. The `anytime-dev-retro` skill no longer reports the distribution of gate verdicts and reasons (`gateVerdicts` and `escalateReasons`). The plan fingerprint table `caravan_plan_snapshots` is not dropped.
+- Removed the MCP tools `evaluate_approval_policy`, `get_odd_policy`, `record_plan_snapshot`, `verify_plan_snapshot`, `get_threat_framework`, `get_doctrine_agreement`, `list_instruction_judgments`, `evaluate_doctrine_gate`, `get_acceptance_review`, `list_review_target_hints`, and `evaluate_reverse_spec`. `odd.json` is no longer read. The `anytime-dev-retro` skill no longer reports the distribution of gate verdicts and reasons (`gateVerdicts` and `escalateReasons`). The plan fingerprint table `caravan_plan_snapshots` is not dropped.
 
 ## [2.5.0] - 2026-12-28
 
