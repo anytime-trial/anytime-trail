@@ -729,14 +729,14 @@ export async function activate(context: vscode.ExtensionContext) {
 				);
 				const status = await analyzeAllRunner.getStatus();
 				const rawResult = await analyzeAllRunner.getLastImportResult();
-				const result = rawResult as { imported?: number; skipped?: number; commitsResolved?: number; releasesResolved?: number; releasesAnalyzed?: number; coverageImported?: number } | null;
+				const result = rawResult as { imported?: number; skipped?: number; commitsResolved?: number; releasesResolved?: number; releasesAnalyzed?: number } | null;
 				if (status.lastError) {
 					TrailLogger.error(`Trail DB [${repoName}]: import failed - ${status.lastError}`);
 					vscode.window.showWarningMessage(`Trail: refresh failed - ${status.lastError}`);
 				} else if (result) {
 					TrailLogger.info(`Trail DB [${repoName}]: import complete - imported=${result.imported}, skipped=${result.skipped}, commits=${result.commitsResolved}, releases=${result.releasesResolved}, analyzed=${result.releasesAnalyzed}`);
 					vscode.window.showInformationMessage(
-						`Trail: imported ${result.imported} sessions, ${result.commitsResolved} commits linked, ${result.releasesResolved} releases resolved, ${result.releasesAnalyzed} releases analyzed, ${result.coverageImported} coverage entries (${result.skipped} skipped)`,
+						`Trail: imported ${result.imported} sessions, ${result.commitsResolved} commits linked, ${result.releasesResolved} releases resolved, ${result.releasesAnalyzed} releases analyzed (${result.skipped} skipped)`,
 					);
 				} else {
 					TrailLogger.info(`Trail DB [${repoName}]: import complete (no result)`);

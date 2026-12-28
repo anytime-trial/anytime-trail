@@ -178,13 +178,14 @@ describe('validateLepConfigInput', () => {
           ReviewFindingCaravanAnalyzer: { enabled: true },
           DriftCaravanAnalyzer: { enabled: true },
           CodeCaravanAnalyzer: { enabled: false },
+          CoverageImporter: { enabled: true },
         },
         sources: { github: { enabled: true, tokenEnv: 'GH_PAT' } },
       },
       'test',
     );
     expect(value).toEqual({ version: 1, analyzers: {} });
-    expect(warnings).toHaveLength(15);
+    expect(warnings).toHaveLength(16);
     expect(warnings.every((w) => w.includes('廃止された設定'))).toBe(true);
     expect(mergeLepConfig(DEFAULT_LEP_CONFIG, value)).toEqual(DEFAULT_LEP_CONFIG);
   });
@@ -453,10 +454,9 @@ describe('serializeLepConfigWithComments', () => {
   });
 
   it('toggle 可能 Layer 2 analyzer を既定 (enabled) で含み、無効化を検出する', () => {
-    // 既定では 6 個の primary toggle analyzer が enabled:true で含まれる
+    // 既定では 5 個の primary toggle analyzer が enabled:true で含まれる
     for (const id of [
       'ReleaseResolver',
-      'CoverageImporter',
       'BehaviorAnalyzer',
       'CommitFilesBackfiller',
       'SubagentTypeBackfiller',

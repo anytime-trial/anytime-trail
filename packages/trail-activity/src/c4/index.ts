@@ -13,12 +13,6 @@ export type {
   FeatureMapping,
   FeatureMatrix,
   DocLink,
-  CoverageMetric,
-  CoverageEntry,
-  CoverageMatrix,
-  CoverageDelta,
-  CoverageDiffEntry,
-  CoverageDiffMatrix,
   C4ReleaseEntry,
 } from './types';
 
@@ -45,12 +39,6 @@ export { buildSourceMatrix } from './dsm/buildSourceMatrix';
 export { aggregateDsmToPackageLevel, aggregateDsmToC4SystemLevel, aggregateDsmToC4ContainerLevel, aggregateDsmToC4ComponentLevel, aggregateDsmToC4CodeLevel, sortDsmMatrixByName, filterDsmMatrix } from './dsm/aggregateDsm';
 export { detectCycles } from './dsm/detectCycles';
 export { clusterMatrix } from './dsm/cluster';
-
-export { parseCoverage } from './coverage/parseCoverage';
-export type { FileCoverage } from './coverage/parseCoverage';
-export { aggregateCoverage } from './coverage/aggregateCoverage';
-export { aggregateCoverageFromDb } from './coverage/aggregateCoverageFromDb';
-export { computeCoverageDiff } from './coverage/computeCoverageDiff';
 
 export { fetchC4Model, fetchC4ModelEntries } from './c4ModelService';
 export type { C4ModelPayload } from './c4ModelService';

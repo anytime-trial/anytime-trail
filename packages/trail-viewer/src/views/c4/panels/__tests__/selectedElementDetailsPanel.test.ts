@@ -24,12 +24,6 @@ function makeInfo(overrides: Partial<SelectedElementInfo> = {}): SelectedElement
     element: { id: 'pkg_foo/comp', type: 'component', name: 'comp' } as SelectedElementInfo['element'],
     incoming: 2,
     outgoing: 5,
-    coverage: {
-      elementId: 'pkg_foo/comp',
-      lines: { covered: 8, total: 10, pct: 80 },
-      branches: { covered: 5, total: 10, pct: 50 },
-      functions: { covered: 2, total: 4, pct: 50 },
-    },
     complexity: { elementId: 'pkg_foo/comp', mostFrequent: 'high-complexity', highest: 'high-complexity', totalCount: 3 },
     defectRisk: 55,
     busFactor: null,
@@ -60,9 +54,7 @@ function makeOpts(overrides: Partial<SelectedElementDetailOptions> = {}): Select
     isDark: true,
     codeGraph: { communities: { 7: 'Alpha', 3: 'Beta' } } as unknown as CodeGraph,
     featureMatrix: null,
-    matrixIconPath: 'M0 0h24v24H0z',
     graphIconPath: 'M0 0h24v24H0z',
-    onOpenMatrix: () => {},
     onOpenGraph: () => {},
     ...overrides,
   };
@@ -82,10 +74,12 @@ describe('appendSelectedElementDetailSections', () => {
     expect(text).toContain('c4.popup.metrics');
     expect(text).toContain('c4.popup.quality');
     expect(text).toContain('c4.popup.structure');
-    // 廃止した規模・重要度の欄は出さない
+    // 廃止した規模・重要度・カバレッジの欄は出さない
     expect(text).not.toContain('c4.popup.size');
     expect(text).not.toContain('c4.popup.metric.importance');
-    expect(text).toContain('80%'); // coverage lines pct
+    expect(text).not.toContain('c4.popup.metric.coverage');
+    expect(text).not.toContain('c4.popup.metric.branches');
+    expect(text).not.toContain('c4.popup.metric.functions');
     // Architecture layer（i18n キーは恒等関数で素通し: LAYER_LABEL_KEYS['service-domain']）
     expect(text).toContain('c4.popup.layer');
     expect(text).toContain('c4.layer.serviceDomain');
@@ -112,22 +106,14 @@ describe('appendSelectedElementDetailSections', () => {
     expect(tooSmall).toEqual([]);
   });
 
-  test('Matrix and Graph icon buttons fire callbacks', () => {
+  test('Graph icon button fires its callback, and the retired Matrix button is not rendered', () => {
     const host = document.createElement('div');
-    let matrixClicked = 0;
     let graphClicked = 0;
-    appendSelectedElementDetailSections(
-      host,
-      makeInfo(),
-      makeOpts({ onOpenMatrix: () => { matrixClicked++; }, onOpenGraph: () => { graphClicked++; } }),
-    );
-    const matrixBtn = host.querySelector('button[aria-label="viewer.tab.matrix"]') as HTMLButtonElement;
+    appendSelectedElementDetailSections(host, makeInfo(), makeOpts({ onOpenGraph: () => { graphClicked++; } }));
     const graphBtn = host.querySelector('button[aria-label="viewer.tab.graph"]') as HTMLButtonElement;
-    expect(matrixBtn).not.toBeNull();
     expect(graphBtn).not.toBeNull();
-    matrixBtn.click();
+    expect(host.querySelector('button[aria-label="viewer.tab.matrix"]')).toBeNull();
     graphBtn.click();
-    expect(matrixClicked).toBe(1);
     expect(graphClicked).toBe(1);
   });
 
@@ -138,7 +124,6 @@ describe('appendSelectedElementDetailSections', () => {
       makeInfo({
         incoming: null,
         outgoing: null,
-        coverage: null,
         complexity: null,
         defectRisk: null,
         hotspot: null,

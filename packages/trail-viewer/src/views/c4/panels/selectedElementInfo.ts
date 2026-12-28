@@ -11,8 +11,6 @@ import type {
   CommunityOverlayEntry,
   ComplexityEntry,
   ComplexityMatrix,
-  CoverageEntry,
-  CoverageMatrix,
   DsmMatrix,
   HotspotEntry,
   HotspotMap,
@@ -36,7 +34,6 @@ export interface SelectedElementInfo {
   readonly element: C4Element;
   readonly incoming: number | null;
   readonly outgoing: number | null;
-  readonly coverage: CoverageEntry | null;
   readonly complexity: ComplexityEntry | null;
   readonly defectRisk: number | null;
   /** Phase 6 S5-B: 属人度。score は minCommits 未満なら null */
@@ -78,7 +75,6 @@ export interface BuildSelectedElementInfoArgs {
   readonly element: C4Element;
   readonly c4Model: C4Model;
   readonly dsmDegreeMap: ReadonlyMap<string, DsmDegree> | null;
-  readonly coverageMatrix: CoverageMatrix | null;
   readonly complexityMatrix: ComplexityMatrix | null;
   readonly defectRiskMap: ReadonlyMap<string, number> | null;
   readonly busFactorMap: ReadonlyMap<string, BusFactorEntry> | null;
@@ -99,7 +95,6 @@ export function buildSelectedElementInfo(args: BuildSelectedElementInfoArgs): Se
     element,
     c4Model,
     dsmDegreeMap,
-    coverageMatrix,
     complexityMatrix,
     defectRiskMap,
     busFactorMap,
@@ -116,7 +111,6 @@ export function buildSelectedElementInfo(args: BuildSelectedElementInfoArgs): Se
     element,
     incoming: dsmDegree?.in ?? null,
     outgoing: dsmDegree?.out ?? null,
-    coverage: coverageMatrix?.entries.find((e) => e.elementId === element.id) ?? null,
     complexity: complexityMatrix?.entries.find((e) => e.elementId === element.id) ?? null,
     defectRisk: defectRiskMap?.get(element.id) ?? null,
     busFactor: busFactorMap?.get(element.id) ?? null,

@@ -437,7 +437,7 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     expect(createTables).not.toThrow();
   });
 
-  it('廃止したリリース間の変更ファイルを、新旧の名前とも初期化時に DROP し、リリースとカバレッジは残す（冪等）', async () => {
+  it('廃止したリリース間の変更ファイルを、新旧の名前とも初期化時に DROP し、リリースは残す（冪等）', async () => {
     const db = await createTestTrailDatabase();
     const inner = (db as unknown as { db: Database }).db;
     const createTables = (): void => (db as unknown as { createTables(): void }).createTables();
@@ -450,10 +450,6 @@ describe('TrailDatabase: legacy DB migration on init', () => {
 
     inner.run(`INSERT INTO activity_releases (tag, released_at) VALUES ('v1.0.0', '2026-05-20T00:00:00.000Z')`);
     const releaseId = Number(inner.exec(`SELECT release_id FROM activity_releases WHERE tag = 'v1.0.0'`)[0]?.values?.[0]?.[0]);
-    inner.run(
-      `INSERT INTO activity_release_coverage (release_id, package, file_path) VALUES (?, 'pkg', 'src/a.ts')`,
-      [releaseId],
-    );
     for (const name of ['activity_release_files', 'release_files']) {
       inner.run(`CREATE TABLE ${name} (release_id INTEGER NOT NULL REFERENCES activity_releases(release_id) ON DELETE CASCADE, file_path TEXT NOT NULL, PRIMARY KEY (release_id, file_path))`);
       inner.run(`INSERT INTO ${name} (release_id, file_path) VALUES (?, 'src/a.ts')`, [releaseId]);
@@ -463,7 +459,41 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     createTables();
     expect(existing()).toEqual([]);
     expect(count('activity_releases')).toBe(1);
-    expect(count('activity_release_coverage')).toBe(1);
+    expect(createTables).not.toThrow();
+  });
+
+  it('廃止したカバレッジを、新旧の名前とも初期化時に DROP し、リリースとリポジトリは残す（冪等）', async () => {
+    const db = await createTestTrailDatabase();
+    const inner = (db as unknown as { db: Database }).db;
+    const createTables = (): void => (db as unknown as { createTables(): void }).createTables();
+    const existing = (): string[] =>
+      (inner.exec(`SELECT name FROM sqlite_master WHERE name LIKE '%coverage%' ORDER BY name`)[0]?.values ?? [])
+        .map((r: ReadonlyArray<unknown>) => String(r[0]));
+    const count = (table: string): number => Number(inner.exec(`SELECT COUNT(*) FROM ${table}`)[0]?.values?.[0]?.[0]);
+    // 新規 DB には作らない
+    expect(existing()).toEqual([]);
+
+    inner.run("INSERT INTO activity_repos (repo_name, created_at) VALUES ('keep', '2026-08-01T00:00:00.000Z')");
+    const repoId = Number(inner.exec("SELECT repo_id FROM activity_repos WHERE repo_name = 'keep'")[0]?.values?.[0]?.[0]);
+    inner.run(`INSERT INTO activity_releases (tag, released_at, repo_id) VALUES ('v1.0.0', '2026-05-20T00:00:00.000Z', ?)`, [repoId]);
+    const releaseId = Number(inner.exec(`SELECT release_id FROM activity_releases WHERE tag = 'v1.0.0'`)[0]?.values?.[0]?.[0]);
+    for (const name of ['activity_current_coverage', 'current_coverage']) {
+      inner.run(`CREATE TABLE ${name} (repo_id INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE, package TEXT NOT NULL, file_path TEXT NOT NULL, PRIMARY KEY (repo_id, package, file_path))`);
+      inner.run(`INSERT INTO ${name} (repo_id, package, file_path) VALUES (?, 'pkg', 'src/a.ts')`, [repoId]);
+    }
+    for (const name of ['activity_release_coverage', 'release_coverage']) {
+      inner.run(`CREATE TABLE ${name} (release_id INTEGER NOT NULL REFERENCES activity_releases(release_id) ON DELETE CASCADE, package TEXT NOT NULL, file_path TEXT NOT NULL, PRIMARY KEY (release_id, package, file_path))`);
+      inner.run(`INSERT INTO ${name} (release_id, package, file_path) VALUES (?, 'pkg', 'src/a.ts')`, [releaseId]);
+    }
+    inner.run('CREATE INDEX idx_current_coverage_repo ON activity_current_coverage(repo_id)');
+    inner.run('CREATE INDEX idx_release_coverage_release_id ON activity_release_coverage(release_id)');
+    // 表 4 つ・明示の索引 2 つ・主キーの自動索引 4 つ
+    expect(existing()).toHaveLength(10);
+
+    createTables();
+    expect(existing()).toEqual([]);
+    expect(count('activity_releases')).toBe(1);
+    expect(count('activity_repos')).toBe(1);
     expect(createTables).not.toThrow();
   });
 
@@ -504,7 +534,7 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     expect(Number(inner.exec('SELECT COUNT(*) FROM activity_repos WHERE repo_id = ?', [repoId])[0]?.values?.[0]?.[0])).toBe(1);
   });
 
-  it('廃止したファイル単位・関数単位の解析結果を、新旧の名前とも初期化時に DROP し、コードグラフとカバレッジは残す（冪等）', async () => {
+  it('廃止したファイル単位・関数単位の解析結果を、新旧の名前とも初期化時に DROP し、コードグラフは残す（冪等）', async () => {
     const db = await createTestTrailDatabase();
     const inner = (db as unknown as { db: Database }).db;
     const createTables = (): void => (db as unknown as { createTables(): void }).createTables();
@@ -522,10 +552,6 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     }
     inner.run('CREATE INDEX idx_current_file_analysis_dead_code ON activity_current_file_analysis(repo_id, dead_code_score)');
     inner.run(
-      "INSERT INTO activity_current_coverage (repo_id, package, file_path, lines_total, lines_covered, lines_pct) VALUES (?, 'pkg', 'src/a.ts', 10, 8, 80)",
-      [repoId],
-    );
-    inner.run(
       `INSERT INTO activity_current_code_graphs (repo_id, graph_json) VALUES (?, '{"generatedAt":"2026-08-01T00:00:00.000Z","repositories":[],"nodes":[],"edges":[],"communities":{},"godNodes":[]}')`,
       [repoId],
     );
@@ -533,7 +559,6 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     createTables();
     expect(existing()).toEqual([]);
     expect(createTables).not.toThrow();
-    expect(db.getCurrentCoverage('keep')).toHaveLength(1);
     expect(db.getCurrentCodeGraph('keep')?.generatedAt).toBe('2026-08-01T00:00:00.000Z');
   });
 
@@ -669,35 +694,6 @@ describe('TrailDatabase: legacy DB migration on init', () => {
       [repoId],
     );
 
-    // activity_current_coverage (複合 PK + repo_name 残置)
-    inner.run('DROP TABLE IF EXISTS activity_current_coverage');
-    inner.run(`
-      CREATE TABLE activity_current_coverage (
-        repo_id   INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-        repo_name TEXT    NOT NULL DEFAULT '',
-        package   TEXT    NOT NULL,
-        file_path TEXT    NOT NULL,
-        lines_total INTEGER NOT NULL DEFAULT 0,
-        lines_covered INTEGER NOT NULL DEFAULT 0,
-        lines_pct REAL NOT NULL DEFAULT 0,
-        statements_total INTEGER NOT NULL DEFAULT 0,
-        statements_covered INTEGER NOT NULL DEFAULT 0,
-        statements_pct REAL NOT NULL DEFAULT 0,
-        functions_total INTEGER NOT NULL DEFAULT 0,
-        functions_covered INTEGER NOT NULL DEFAULT 0,
-        functions_pct REAL NOT NULL DEFAULT 0,
-        branches_total INTEGER NOT NULL DEFAULT 0,
-        branches_covered INTEGER NOT NULL DEFAULT 0,
-        branches_pct REAL NOT NULL DEFAULT 0,
-        updated_at TEXT,
-        PRIMARY KEY (repo_id, package, file_path)
-      ) STRICT
-    `);
-    inner.run(
-      "INSERT INTO activity_current_coverage (repo_id, repo_name, package, file_path, lines_total, lines_covered, lines_pct) VALUES (?, 'h3-repo', 'pkg-a', 'src/x.ts', 10, 8, 80)",
-      [repoId],
-    );
-
     // createTables を再実行 → H-3 drop migration が repo_name を撤去する。例外なく完了すること。
     expect(() => {
       (db as unknown as { createTables(): void }).createTables();
@@ -707,9 +703,8 @@ describe('TrailDatabase: legacy DB migration on init', () => {
       'activity_current_graphs',
       'activity_current_code_graphs',
       'activity_current_code_graph_communities',
-      'activity_current_coverage',
     ];
-    // 4 テーブルから repo_name が消え、repo_id は残っている。PK は不変。
+    // 3 テーブルから repo_name が消え、repo_id は残っている。PK は不変。
     for (const t of currentTables) {
       expect(colsOf(t)).not.toContain('repo_name');
       expect(colsOf(t)).toContain('repo_id');
@@ -717,7 +712,6 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     expect(pkOf('activity_current_graphs')).toEqual(['repo_id']);
     expect(pkOf('activity_current_code_graphs')).toEqual(['repo_id']);
     expect(pkOf('activity_current_code_graph_communities')).toEqual(['community_id', 'repo_id']);
-    expect(pkOf('activity_current_coverage')).toEqual(['file_path', 'package', 'repo_id']);
 
     // stable_key・mappings_json (ALTER 由来) が communities に保全されている。
     expect(colsOf('activity_current_code_graph_communities')).toContain('stable_key');
@@ -731,11 +725,9 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     expect(String(commRow?.[1])).toContain('primary'); // mappings_json 保全
 
     // repo_id データが保全されている。
-    expect(Number(inner.exec('SELECT repo_id FROM activity_current_coverage WHERE file_path = ?', ['src/x.ts'])[0]?.values?.[0]?.[0])).toBe(repoId);
+    expect(Number(inner.exec('SELECT repo_id FROM activity_current_code_graphs')[0]?.values?.[0]?.[0])).toBe(repoId);
 
     // read メソッドは repo_name を結果に含む契約を維持する (repos JOIN で復元)。
-    expect(db.getCurrentCoverage('h3-repo').map((r) => r.repo_name)).toEqual(['h3-repo']);
-    expect(db.getAllCurrentCoverage().map((r) => r.repo_name)).toContain('h3-repo');
     expect(db.getAllCurrentCodeGraphRaws().map((r) => r.repo_name)).toContain('h3-repo');
     const commRaws = db.getAllCurrentCodeGraphCommunityRaws();
     expect(commRaws.map((r) => r.repo_name)).toContain('h3-repo');
@@ -752,7 +744,7 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     for (const t of currentTables) {
       expect(colsOf(t)).not.toContain('repo_name');
     }
-    expect(db.getCurrentCoverage('h3-repo')).toHaveLength(1);
+    expect(db.getCurrentCodeGraph('h3-repo')).not.toBeNull();
 
     db.close();
   });

@@ -1,7 +1,7 @@
 /**
  * 配線テスト: `commitWatchRoots`（設計書リポジトリ等、コミット取込だけを行う追加
  * リポジトリ）が CommitResolver / CommitFilesBackfiller にだけ届き、コード解析側
- * （CodeGraphBuilder / ReleaseResolver / CoverageImporter）へは漏れないこと。
+ * （CodeGraphBuilder / ReleaseResolver）へは漏れないこと。
  *
  * レビュー指摘の対処判定などが設計書リポジトリのコミットを使うため、
  * 取込対象が渡ることを構築時の引数で確認する。

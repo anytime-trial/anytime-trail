@@ -118,18 +118,6 @@ export class SyncService {
       await this.syncReleaseGraphs(onProgress);
     }, 'Failed to sync release TrailGraphs');
 
-    errors += await this.syncStep('Syncing current coverage...', onProgress, async () => {
-      const rows = this.trailDb.getAllCurrentCoverage();
-      await this.store.unsafeClearCurrentCoverage();
-      if (rows.length > 0) await this.store.upsertCurrentCoverage(rows);
-    }, 'Failed to sync current coverage');
-
-    errors += await this.syncStep('Syncing release coverage...', onProgress, async () => {
-      const rows = this.trailDb.getAllReleaseCoverage();
-      await this.store.unsafeClearReleaseCoverage();
-      if (rows.length > 0) await this.store.upsertReleaseCoverage(rows);
-    }, 'Failed to sync release coverage');
-
     errors += await this.syncStep('Syncing current code graphs...', onProgress, async () => {
       const graphRows = this.trailDb.getAllCurrentCodeGraphRaws();
       const communityRows = this.trailDb.getAllCurrentCodeGraphCommunityRaws();

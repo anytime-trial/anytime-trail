@@ -36,7 +36,6 @@ export type CaravanAnalyzerId = (typeof MEMORY_ANALYZER_IDS)[number];
  */
 export const PRIMARY_TOGGLEABLE_ANALYZER_IDS = [
   'ReleaseResolver',
-  'CoverageImporter',
   'BehaviorAnalyzer',
   'CommitFilesBackfiller',
   'SubagentTypeBackfiller',
@@ -323,6 +322,7 @@ const RETIRED_ANALYZER_IDS = new Set([
   'ReviewFindingCaravanAnalyzer',
   'DriftCaravanAnalyzer',
   'CodeCaravanAnalyzer',
+  'CoverageImporter',
 ]);
 
 function retiredKeyWarning(sourceLabel: string, key: string): string {
@@ -829,7 +829,7 @@ const LEP_TOP_COMMENT = {
     '実行する Wave (Layer) 範囲。disabled=何もしない / sources=Wave1のみ / primary=Wave1+2 / memory=Wave3のみ / primary+memory=Wave1+2+3 / all=全Wave(現在は primary+memory と同じ)。Wave1=sources取込, Wave2=primary解析, Wave3=memory(記憶)。',
   schedule: 'パイプラインの定期実行設定。',
   analyzers:
-    '各 analyzer の有効/無効。Layer2(primary)=Release/Coverage/Behavior/CommitFiles/SubagentType/MessageCommit(取込・解析を個別抑止可), Layer3(memory)=2個。SessionImporter 等の核 analyzer は toggle 不可。enabled以外のキーは無視される。',
+    '各 analyzer の有効/無効。Layer2(primary)=Release/Behavior/CommitFiles/SubagentType/MessageCommit(取込・解析を個別抑止可), Layer3(memory)=2個。SessionImporter 等の核 analyzer は toggle 不可。enabled以外のキーは無視される。',
   sources:
     '外部ソース取込設定 (Layer1)。gitRoots=解析対象 git リポジトリのルート群(拡張・daemon 共通。拡張は anytimeTrail.workspace.path も追加) / claude=セッションログ探索元 / codex=Codexセッション探索元。',
 } as const;
@@ -839,7 +839,6 @@ const LEP_ANALYZER_COMMENTS: Record<string, string> = {
   BugHistoryCaravanAnalyzer: 'Layer3 memory。バグ履歴→記憶。',
   JudgmentLogCaravanAnalyzer: 'Layer3 memory。判断ログ(log.md)→判断・指示・レビュー指摘・レビュー対処。',
   ReleaseResolver: 'Layer2 primary。git tag→releases 解決 + release codegraph 連動。無効化でリリース取込を停止。',
-  CoverageImporter: 'Layer2 primary。カバレッジレポート取込。無効化でカバレッジ取込を停止。',
   BehaviorAnalyzer: 'Layer2 primary。ツール使用挙動の集計。無効化で behavior 解析を停止。',
   CommitFilesBackfiller: 'Layer2 primary。commit のファイル一覧補完。無効化で activity_commit_files 補完を停止。',
   SubagentTypeBackfiller: 'Layer2 primary。subagent 種別の補完。無効化で subagent 種別補完を停止。',

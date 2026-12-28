@@ -162,11 +162,6 @@ const ASCENDING_BAD: readonly SegmentBarItem[] = [
   { color: COVERAGE_MID, label: 'mid' },
   { color: COVERAGE_LOW, label: 'high' },
 ];
-const ASCENDING_GOOD: readonly SegmentBarItem[] = [
-  { color: COVERAGE_LOW, label: 'low' },
-  { color: COVERAGE_MID, label: 'mid' },
-  { color: COVERAGE_HIGH, label: 'high' },
-];
 const DSM_CYCLIC_SEGMENTS: readonly SegmentBarItem[] = [
   { color: COVERAGE_HIGH, label: 'ok' },
   { color: COVERAGE_LOW, label: 'cyclic' },
@@ -180,10 +175,6 @@ function buildMetricItems(
   isDark: boolean,
 ): HTMLElement | null {
   switch (overlay) {
-    case 'coverage-lines':
-    case 'coverage-branches':
-    case 'coverage-functions':
-      return makeSegmentBar(ASCENDING_GOOD, textColor, ['50', '80'], '0%', '100%');
     case 'dsm-out':
     case 'dsm-in':
       return makeGradientBar(
@@ -239,9 +230,6 @@ function buildHelpHeader(
 ): HTMLElement | null {
   type HelpKey = { titleKey: string; descKey: string };
   const helpMap: Partial<Record<MetricOverlay, HelpKey>> = {
-    'coverage-lines': { titleKey: 'c4.overlayHelp.coverage', descKey: 'c4.overlayHelp.coverage.description' },
-    'coverage-branches': { titleKey: 'c4.overlayHelp.coverage', descKey: 'c4.overlayHelp.coverage.description' },
-    'coverage-functions': { titleKey: 'c4.overlayHelp.coverage', descKey: 'c4.overlayHelp.coverage.description' },
     'dsm-out': { titleKey: 'c4.overlayHelp.dsmNeighbors', descKey: 'c4.overlayHelp.dsmNeighbors.description' },
     'dsm-in': { titleKey: 'c4.overlayHelp.dsmNeighbors', descKey: 'c4.overlayHelp.dsmNeighbors.description' },
     'dsm-cyclic': { titleKey: 'c4.overlayHelp.dsmCyclic', descKey: 'c4.overlayHelp.dsmCyclic.description' },

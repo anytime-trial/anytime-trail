@@ -5,8 +5,6 @@ import type {
   C4Model,
   C4ReleaseEntry,
   ComplexityMatrix,
-  CoverageDiffMatrix,
-  CoverageMatrix,
   DocLink,
   DsmMatrix,
   FeatureMatrix,
@@ -17,7 +15,6 @@ import {
   isComplexityPayload,
   isDsmMatrixPayload,
   isModelPayload,
-  parseCoveragePayload,
   parseDocsPayload,
   parseReleasesPayload,
 } from './c4WsMessages';
@@ -37,25 +34,23 @@ export function useRemoteInitialFetch(
   setBoundaries: (b: readonly BoundaryInfo[]) => void,
   setDsmMatrix: (m: DsmMatrix | null) => void,
   setFeatureMatrix: (m: FeatureMatrix | null) => void,
-  setCoverageMatrix: (m: CoverageMatrix | null) => void,
-  setCoverageDiff: (m: CoverageDiffMatrix | null) => void,
   setComplexityMatrix: (m: ComplexityMatrix | null) => void,
   setReleases: (entries: readonly C4ReleaseEntry[]) => void,
   setDocLinks: (docs: readonly DocLink[]) => void,
   enabled = true,
 ): void {
   useEffect(() => {
-    // C4 タブ未訪問の間は 6 本の初期 fetch を発行しない（起動時過剰取得の回避）。
+    // C4 タブ未訪問の間は 5 本の初期 fetch を発行しない（起動時過剰取得の回避）。
     if (!enabled) return;
     if (serverUrl === undefined) return;
 
     let cancelled = false;
-    // release/repo 切替やアンマウント時に in-flight な 6 本の fetch を中断する。
+    // release/repo 切替やアンマウント時に in-flight な 5 本の fetch を中断する。
     const controller = new AbortController();
     const signal = controller.signal;
 
     async function fetchInitial(): Promise<void> {
-      const { modelJson, dsmJson, covJson, complexityJson, docsJson, releasesRes } =
+      const { modelJson, dsmJson, complexityJson, docsJson, releasesRes } =
         await fetchC4InitialPayloads(serverUrl ?? '', selectedRelease, selectedRepo, signal);
       if (cancelled) return;
 
@@ -75,10 +70,6 @@ export function useRemoteInitialFetch(
         setDsmMatrix(null);
       }
 
-      const coverage = parseCoveragePayload(covJson);
-      setCoverageMatrix(coverage.coverageMatrix);
-      setCoverageDiff(coverage.coverageDiff);
-
       setComplexityMatrix(isComplexityPayload(complexityJson) ? complexityJson.complexityMatrix : null);
 
       const docs = parseDocsPayload(docsJson);
@@ -92,5 +83,5 @@ export function useRemoteInitialFetch(
 
     void fetchInitial();
     return () => { cancelled = true; controller.abort(); };
-  }, [enabled, serverUrl, selectedRelease, selectedRepo, setC4Model, setBoundaries, setDsmMatrix, setFeatureMatrix, setCoverageMatrix, setCoverageDiff, setComplexityMatrix, setReleases, setDocLinks]);
+  }, [enabled, serverUrl, selectedRelease, selectedRepo, setC4Model, setBoundaries, setDsmMatrix, setFeatureMatrix, setComplexityMatrix, setReleases, setDocLinks]);
 }

@@ -31,9 +31,6 @@
  *  9954         getCostOptimization         — daily array building
  *  9967         getCostOptimization         — actualDist loop
  *  9975         getCostOptimization         — skillDist loop
- *  9994-10049   importReleaseCoverageForPackage — main body
- *  10065        importCurrentCoverage       — readdirSync error path
- *  10076        importCurrentCoverage       — JSON parse error continue
  *  10549-10689  backfillExistingRelease / insertNewRelease / resolveReleases  (skipped: require git)
  *  10768-10852  analyzeReleases             (skipped: requires git + analyzeFn)
  *  11436        matchCodexSessionByTime     — binary search hi branch
@@ -539,111 +536,6 @@ describe('getCombinedData — error rate and commit file branches', () => {
     const result = db.getCombinedData('week', 90);
     expect(result).toBeDefined();
     expect(Array.isArray(result.toolCounts)).toBe(true);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 11. importReleaseCoverageForPackage via importCoverage (lines 9994-10049)
-// ---------------------------------------------------------------------------
-describe('importCoverage', () => {
-  let db: TrailDatabase;
-  let tmpDir: string;
-  beforeEach(async () => {
-    db = await createTestTrailDatabase();
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-cov-test-'));
-  });
-  afterEach(() => {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  });
-
-  it('returns 0 when there are no releases', () => {
-    const count = db.importCoverage(tmpDir);
-    expect(count).toBe(0);
-  });
-
-  it('returns 0 when packages dir does not exist (catch path line 10040)', () => {
-    insertRelease(db, 'v1.0.0', '2026-04-01T00:00:00.000Z');
-    const count = db.importCoverage('/nonexistent/path/that/cannot/exist');
-    expect(count).toBe(0);
-  });
-
-  it('imports coverage-summary.json for a release (lines 9994-10049)', () => {
-    insertRelease(db, 'v1.0.0', '2026-04-01T00:00:00.000Z');
-
-    // Create a fake packages/pkg-a/coverage/coverage-summary.json
-    const pkgDir = path.join(tmpDir, 'packages', 'pkg-a', 'coverage');
-    fs.mkdirSync(pkgDir, { recursive: true });
-    const summary = {
-      total: {
-        lines: { total: 100, covered: 80, pct: 80.0 },
-        statements: { total: 120, covered: 95, pct: 79.16 },
-        functions: { total: 20, covered: 18, pct: 90.0 },
-        branches: { total: 50, covered: 40, pct: 80.0 },
-      },
-      '/src/foo.ts': {
-        lines: { total: 50, covered: 40, pct: 80.0 },
-        statements: { total: 60, covered: 48, pct: 80.0 },
-        functions: { total: 10, covered: 9, pct: 90.0 },
-        branches: { total: 25, covered: 20, pct: 80.0 },
-      },
-    };
-    fs.writeFileSync(path.join(pkgDir, 'coverage-summary.json'), JSON.stringify(summary));
-
-    const count = db.importCoverage(tmpDir);
-    expect(count).toBeGreaterThanOrEqual(2); // total + /src/foo.ts
-  });
-
-  it('skips invalid coverage-summary.json (catch path inside importReleaseCoverageForPackage)', () => {
-    insertRelease(db, 'v1.0.0', '2026-04-01T00:00:00.000Z');
-    const pkgDir = path.join(tmpDir, 'packages', 'pkg-bad', 'coverage');
-    fs.mkdirSync(pkgDir, { recursive: true });
-    fs.writeFileSync(path.join(pkgDir, 'coverage-summary.json'), 'NOT_VALID_JSON{{{');
-    const count = db.importCoverage(tmpDir);
-    expect(count).toBe(0);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 12. importCurrentCoverage — error paths (lines 10065, 10076)
-// ---------------------------------------------------------------------------
-describe('importCurrentCoverage', () => {
-  let db: TrailDatabase;
-  let tmpDir: string;
-  beforeEach(async () => {
-    db = await createTestTrailDatabase();
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-curcov-test-'));
-  });
-  afterEach(() => {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  });
-
-  it('returns 0 when packages dir does not exist (line 10065)', () => {
-    const count = db.importCurrentCoverage('/nonexistent/path/that/cannot/exist', 'my-repo');
-    expect(count).toBe(0);
-  });
-
-  it('skips a package with invalid JSON (line 10076 continue)', () => {
-    const pkgDir = path.join(tmpDir, 'packages', 'bad-pkg', 'coverage');
-    fs.mkdirSync(pkgDir, { recursive: true });
-    fs.writeFileSync(path.join(pkgDir, 'coverage-summary.json'), 'INVALID{{{');
-    const count = db.importCurrentCoverage(tmpDir, 'my-repo');
-    expect(count).toBe(0);
-  });
-
-  it('returns count of inserted rows for valid coverage-summary.json', () => {
-    const pkgDir = path.join(tmpDir, 'packages', 'valid-pkg', 'coverage');
-    fs.mkdirSync(pkgDir, { recursive: true });
-    const summary = {
-      total: {
-        lines: { total: 100, covered: 80, pct: 80.0 },
-        statements: { total: 120, covered: 95, pct: 79.0 },
-        functions: { total: 20, covered: 18, pct: 90.0 },
-        branches: { total: 50, covered: 40, pct: 80.0 },
-      },
-    };
-    fs.writeFileSync(path.join(pkgDir, 'coverage-summary.json'), JSON.stringify(summary));
-    const count = db.importCurrentCoverage(tmpDir, 'my-repo');
-    expect(count).toBeGreaterThanOrEqual(1);
   });
 });
 

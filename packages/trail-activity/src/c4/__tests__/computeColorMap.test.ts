@@ -1,35 +1,6 @@
-import type { CoverageMatrix, ComplexityMatrix } from '../types';
+import type { ComplexityMatrix } from '../types';
 import type { DsmMatrix } from '../dsm/types';
 import { computeColorMap } from '../metrics/computeColorMap';
-
-// ─── Coverage ────────────────────────────────────────────────────────────────
-
-const coverage: CoverageMatrix = {
-  generatedAt: 0,
-  entries: [
-    { elementId: 'a', lines: { covered: 9, total: 10, pct: 90 }, branches: { covered: 5, total: 10, pct: 50 }, functions: { covered: 2, total: 10, pct: 20 } },
-    { elementId: 'b', lines: { covered: 5, total: 10, pct: 50 }, branches: { covered: 0, total: 0, pct: 0 }, functions: { covered: 6, total: 10, pct: 60 } },
-  ],
-};
-
-describe('computeColorMap — coverage-lines', () => {
-  it('pct>=80は緑', () => {
-    const m = computeColorMap('coverage-lines', coverage, null, null);
-    expect(m.get('a')).toBe('#2e7d32');
-  });
-  it('50<=pct<80は黄', () => {
-    const m = computeColorMap('coverage-lines', coverage, null, null);
-    expect(m.get('b')).toBe('#f9a825');
-  });
-  it('branches: total=0はデータなしグレー', () => {
-    const m = computeColorMap('coverage-branches', coverage, null, null);
-    expect(m.get('b')).toBe('#616161');
-  });
-  it('functions: pct<50は赤', () => {
-    const m = computeColorMap('coverage-functions', coverage, null, null);
-    expect(m.get('a')).toBe('#c62828');
-  });
-});
 
 // ─── DSM ─────────────────────────────────────────────────────────────────────
 
@@ -53,25 +24,25 @@ const dsm: DsmMatrix = {
 
 describe('computeColorMap — dsm-out', () => {
   it('出力数最大(2)は最高色', () => {
-    const m = computeColorMap('dsm-out', null, dsm, null);
+    const m = computeColorMap('dsm-out', dsm, null);
     const colorA = m.get('a')!;
     const colorC = m.get('c')!;
     expect(colorA).not.toBe(colorC); // aの方が色が強い
   });
   it('出力0は最低色(青)', () => {
-    const m = computeColorMap('dsm-out', null, dsm, null);
+    const m = computeColorMap('dsm-out', dsm, null);
     expect(m.get('c')).toBe('#1565c0');
   });
 });
 
 describe('computeColorMap — dsm-cyclic', () => {
   it('循環依存あり要素は赤', () => {
-    const m = computeColorMap('dsm-cyclic', null, dsm, null);
+    const m = computeColorMap('dsm-cyclic', dsm, null);
     expect(m.get('a')).toBe('#c62828');
     expect(m.get('b')).toBe('#c62828');
   });
   it('循環依存なし要素は緑', () => {
-    const m = computeColorMap('dsm-cyclic', null, dsm, null);
+    const m = computeColorMap('dsm-cyclic', dsm, null);
     expect(m.get('c')).toBe('#2e7d32');
   });
 });
@@ -88,25 +59,25 @@ const complexity: ComplexityMatrix = {
 
 describe('computeColorMap — edit-complexity-most', () => {
   it('high-complexityは赤', () => {
-    const m = computeColorMap('edit-complexity-most', null, null, complexity);
+    const m = computeColorMap('edit-complexity-most', null, complexity);
     expect(m.get('a')).toBe('#c62828');
   });
   it('low-complexityは緑', () => {
-    const m = computeColorMap('edit-complexity-most', null, null, complexity);
+    const m = computeColorMap('edit-complexity-most', null, complexity);
     expect(m.get('b')).toBe('#2e7d32');
   });
 });
 
 describe('computeColorMap — edit-complexity-highest', () => {
   it('highest=multi-file-editは黄', () => {
-    const m = computeColorMap('edit-complexity-highest', null, null, complexity);
+    const m = computeColorMap('edit-complexity-highest', null, complexity);
     expect(m.get('b')).toBe('#f9a825');
   });
 });
 
 describe('computeColorMap — none', () => {
   it('空Mapを返す', () => {
-    const m = computeColorMap('none', coverage, dsm, complexity);
+    const m = computeColorMap('none', dsm, complexity);
     expect(m.size).toBe(0);
   });
 });
@@ -118,26 +89,26 @@ describe('computeColorMap — hotspot', () => {
   ]);
 
   it('hotspot-frequency は amber 系色を返す', () => {
-    const m = computeColorMap('hotspot-frequency', null, null, null, null, hotspotMap);
+    const m = computeColorMap('hotspot-frequency', null, null, null, hotspotMap);
     expect(m.get('pkg_x')).toMatch(/^rgba\(232, 160, 18, /);
     expect(m.get('pkg_y')).toMatch(/^rgba\(232, 160, 18, /);
     expect(m.get('pkg_x')).not.toEqual(m.get('pkg_y'));
   });
 
   it('hotspot-risk は赤橙系色を返す', () => {
-    const m = computeColorMap('hotspot-risk', null, null, null, null, hotspotMap);
+    const m = computeColorMap('hotspot-risk', null, null, null, hotspotMap);
     expect(m.get('pkg_x')).toMatch(/^rgba\(232, 80, 28, /);
   });
 
   it('hotspotMap 未指定時は空 Map', () => {
-    const m = computeColorMap('hotspot-frequency', null, null, null);
+    const m = computeColorMap('hotspot-frequency', null, null);
     expect(m.size).toBe(0);
   });
 });
 
 describe('computeColorMap — dsm-in', () => {
   it('入力数に応じた色を返す', () => {
-    const m = computeColorMap('dsm-in', null, dsm, null);
+    const m = computeColorMap('dsm-in', dsm, null);
     // a: inbound from b (b→a), so 1 incoming
     // b: inbound from a (a→b), so 1 incoming
     // c: inbound from a (a→c), so 1 incoming
@@ -146,7 +117,7 @@ describe('computeColorMap — dsm-in', () => {
   });
 
   it('dsmMatrix 未指定時は空 Map', () => {
-    const m = computeColorMap('dsm-in', null, null, null);
+    const m = computeColorMap('dsm-in', null, null);
     expect(m.size).toBe(0);
   });
 });
@@ -159,22 +130,22 @@ describe('computeColorMap — defect-risk', () => {
   ]);
 
   it('スコア0.7以上は赤', () => {
-    const m = computeColorMap('defect-risk', null, null, null, defectRiskMap);
+    const m = computeColorMap('defect-risk', null, null, defectRiskMap);
     expect(m.get('pkg_high')).toBe('#c62828');
   });
 
   it('スコア0.35以上は amber', () => {
-    const m = computeColorMap('defect-risk', null, null, null, defectRiskMap);
+    const m = computeColorMap('defect-risk', null, null, defectRiskMap);
     expect(m.get('pkg_medium')).toBe('#f9a825');
   });
 
   it('スコア0.35未満は緑', () => {
-    const m = computeColorMap('defect-risk', null, null, null, defectRiskMap);
+    const m = computeColorMap('defect-risk', null, null, defectRiskMap);
     expect(m.get('pkg_low')).toBe('#2e7d32');
   });
 
   it('defectRiskMap 未指定時は空 Map', () => {
-    const m = computeColorMap('defect-risk', null, null, null);
+    const m = computeColorMap('defect-risk', null, null);
     expect(m.size).toBe(0);
   });
 });
@@ -183,7 +154,7 @@ describe('computeColorMap — bus-factor', () => {
   it('0.8 以上は赤、0.6 以上は黄、未満は緑（欠陥リスクの値は使わない）', () => {
     const defectRiskMap = new Map([['other', 1]]);
     const busFactorMap = new Map([['a', 0.8], ['b', 0.79], ['c', 0.6], ['d', 0.59]]);
-    const m = computeColorMap('bus-factor', null, null, null, defectRiskMap, null, null, null, busFactorMap);
+    const m = computeColorMap('bus-factor', null, null, defectRiskMap, null, null, null, busFactorMap);
     expect(Object.fromEntries(m)).toEqual({ a: '#c62828', b: '#f9a825', c: '#f9a825', d: '#2e7d32' });
   });
 });
@@ -191,15 +162,15 @@ describe('computeColorMap — bus-factor', () => {
 describe('computeColorMap — architecture-layer', () => {
   it('要素の層に対応する色を返し、層の行列が無ければ空 Map', () => {
     const colors = { 'service-domain': '#123456' } as never;
-    const m = computeColorMap('architecture-layer', null, null, null, null, null, { a: 'service-domain' }, colors);
+    const m = computeColorMap('architecture-layer', null, null, null, null, { a: 'service-domain' }, colors);
     expect(m.get('a')).toBe('#123456');
-    expect(computeColorMap('architecture-layer', null, null, null, null, null, null, colors).size).toBe(0);
+    expect(computeColorMap('architecture-layer', null, null, null, null, null, colors).size).toBe(0);
   });
 });
 
 describe('computeColorMap — unknown overlay fallback', () => {
   it('未知のオーバーレイタイプは空 Map を返す', () => {
-    const m = computeColorMap('unknown-overlay' as never, null, null, null);
+    const m = computeColorMap('unknown-overlay' as never, null, null);
     expect(m.size).toBe(0);
   });
 });

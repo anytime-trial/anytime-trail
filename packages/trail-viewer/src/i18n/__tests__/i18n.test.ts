@@ -1,7 +1,7 @@
 /**
  * i18n 完全性ガード。
  *
- * 過去、コードが参照するキー（c4.matrix.title など）が
+ * 過去、コードが参照するキー（c4.graph.title など）が
  * en/ja/types に未定義のまま残り、UI に生キーが表示される回帰が発生した。
  * en と ja のキー集合一致と、ポップアップ系キーの実在・非空を検証する。
  */
@@ -30,7 +30,6 @@ describe('C4 popup i18n keys exist (regression)', () => {
   // これらは過去 i18n 未定義で生キー表示されていた（ポップアップ題名 /
   // defect risk / filter）。en・ja 双方で実在し生キーでないことを保証する。
   const requiredKeys = [
-    'c4.matrix.title',
     'c4.graph.title',
     'c4.defectRisk.window',
     'c4.defectRisk.halfLife',

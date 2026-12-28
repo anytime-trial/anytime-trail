@@ -3,8 +3,6 @@ import type {
   C4Model,
   C4ReleaseEntry,
   ComplexityMatrix,
-  CoverageDiffMatrix,
-  CoverageMatrix,
   DocLink,
   DsmMatrix,
   FeatureMatrix,
@@ -17,8 +15,6 @@ export interface C4ViewerCoreProps {
   readonly boundaries: readonly BoundaryInfo[];
   readonly featureMatrix: FeatureMatrix | null;
   readonly dsmMatrix: DsmMatrix | null;
-  readonly coverageMatrix: CoverageMatrix | null;
-  readonly coverageDiff: CoverageDiffMatrix | null;
   readonly complexityMatrix?: ComplexityMatrix | null;
   readonly docLinks?: readonly DocLink[];
   readonly connected?: boolean;

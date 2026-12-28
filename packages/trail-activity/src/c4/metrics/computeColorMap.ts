@@ -1,15 +1,12 @@
 import { detectCycles } from '../dsm/detectCycles';
 import type { DsmMatrix } from '../dsm/types';
-import type { CoverageMatrix, ComplexityMatrix, MetricOverlay, ComplexityClass } from '../types';
+import type { ComplexityMatrix, MetricOverlay, ComplexityClass } from '../types';
 import type { HotspotMap } from '../../hotspot/types';
 import type { LayerMatrix } from './buildLayerMatrix';
 import type { ArchitectureLayer } from '../../codeGraph';
 
 // ─── Color constants ──────────────────────────────────────────────────────────
 
-const COLOR_HIGH_PCT = '#2e7d32';   // >=80%
-const COLOR_MID_PCT  = '#f9a825';   // 50-79%
-const COLOR_LOW_PCT  = '#c62828';   // <50%
 const COLOR_NO_DATA  = '#616161';   // データなし
 
 const COLOR_CYCLIC    = '#c62828';
@@ -23,12 +20,6 @@ const COMPLEXITY_COLORS: Record<ComplexityClass, string> = {
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function coverageHeatColor(pct: number): string {
-  if (pct >= 80) return COLOR_HIGH_PCT;
-  if (pct >= 50) return COLOR_MID_PCT;
-  return COLOR_LOW_PCT;
-}
 
 /** 0〜1 の t で青(min)→赤(max) を線形補間する */
 export function interpolateDsmColor(t: number): string {
@@ -76,26 +67,6 @@ function computeHotspotColorMap(
   for (const [elementId, entry] of hotspotMap) {
     const value = overlay === 'hotspot-risk' ? entry.risk : entry.churnNorm;
     map.set(elementId, hotspotColor(value, base));
-  }
-  return map;
-}
-
-function computeCoverageColorMap(
-  overlay: 'coverage-lines' | 'coverage-branches' | 'coverage-functions',
-  coverageMatrix: CoverageMatrix,
-): Map<string, string> {
-  let field: 'lines' | 'branches' | 'functions';
-  if (overlay === 'coverage-lines') {
-    field = 'lines';
-  } else if (overlay === 'coverage-branches') {
-    field = 'branches';
-  } else {
-    field = 'functions';
-  }
-  const map = new Map<string, string>();
-  for (const entry of coverageMatrix.entries) {
-    const metric = entry[field];
-    map.set(entry.elementId, metric.total > 0 ? coverageHeatColor(metric.pct) : COLOR_NO_DATA);
   }
   return map;
 }
@@ -182,7 +153,6 @@ function computeLayerColorMap(
  * 引数が多いため、分岐グループへは 1 オブジェクトに束ねて渡す。
  */
 interface ColorMapInputs {
-  coverageMatrix: CoverageMatrix | null;
   dsmMatrix: DsmMatrix | null;
   complexityMatrix: ComplexityMatrix | null;
   defectRiskMap: ReadonlyMap<string, number> | null;
@@ -201,7 +171,7 @@ function mapOrEmpty<T>(
 }
 
 /**
- * グラフ構造系 overlay（none / coverage / DSM / 編集複雑度）を担当する。
+ * グラフ構造系 overlay（none / DSM / 編集複雑度）を担当する。
  * どれにも該当しなければ null を返し、呼び出し側が次のグループへ委ねる。
  */
 function computeGraphOverlayColorMap(
@@ -209,11 +179,6 @@ function computeGraphOverlayColorMap(
   inputs: ColorMapInputs,
 ): Map<string, string> | null {
   if (overlay === 'none') return new Map();
-
-  // ── Coverage ──
-  if (overlay === 'coverage-lines' || overlay === 'coverage-branches' || overlay === 'coverage-functions') {
-    return mapOrEmpty(inputs.coverageMatrix, (m) => computeCoverageColorMap(overlay, m));
-  }
 
   // ── DSM out/in ──
   if (overlay === 'dsm-out' || overlay === 'dsm-in') {
@@ -278,7 +243,6 @@ function computeVolumeOverlayColorMap(
 
 export function computeColorMap(
   overlay: MetricOverlay,
-  coverageMatrix: CoverageMatrix | null,
   dsmMatrix: DsmMatrix | null,
   complexityMatrix: ComplexityMatrix | null,
   defectRiskMap: ReadonlyMap<string, number> | null = null,
@@ -289,7 +253,6 @@ export function computeColorMap(
   busFactorMap: ReadonlyMap<string, number> | null = null,
 ): Map<string, string> {
   const inputs: ColorMapInputs = {
-    coverageMatrix,
     dsmMatrix,
     complexityMatrix,
     defectRiskMap,

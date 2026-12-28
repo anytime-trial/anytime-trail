@@ -222,7 +222,6 @@ describe('AnalyzeAllRunner', () => {
     await runner.runOnce('manual');
     expect(phaseEvents).toContain('import_sessions');
     expect(phaseEvents).toContain('resolve_releases');
-    expect(phaseEvents).toContain('import_coverage');
     expect(phaseEvents).toContain('rebuild_costs');
     expect(phaseEvents).toContain('rebuild_counts');
     expect(afterRunCalled).toBe(1);
@@ -270,7 +269,6 @@ describe('AnalyzeAllRunner — disabledPrimaryAnalyzers (Layer 2 toggle)', () =>
 
   const TOGGLEABLE = [
     'ReleaseResolver',
-    'CoverageImporter',
     'BehaviorAnalyzer',
     'CommitFilesBackfiller',
     'SubagentTypeBackfiller',
@@ -292,11 +290,10 @@ describe('AnalyzeAllRunner — disabledPrimaryAnalyzers (Layer 2 toggle)', () =>
       logSink: makeLogSink(),
       statePath: join(dir, 's.json'),
       trailDb: makeFakeTrailDb(),
-      disabledPrimaryAnalyzers: ['ReleaseResolver', 'CoverageImporter', 'MessageCommitMatcher'],
+      disabledPrimaryAnalyzers: ['ReleaseResolver', 'MessageCommitMatcher'],
     });
     const ids = runner.getActiveAnalyzerIds();
     expect(ids).not.toContain('ReleaseResolver');
-    expect(ids).not.toContain('CoverageImporter');
     expect(ids).not.toContain('MessageCommitMatcher');
     // 無効化していない toggle 可能 analyzer は残る
     expect(ids).toContain('BehaviorAnalyzer');

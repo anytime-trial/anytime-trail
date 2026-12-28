@@ -104,8 +104,6 @@ export interface AnalyzeAllResult {
   commitsResolved: number;
   releasesResolved: number;
   releasesAnalyzed: number;
-  coverageImported: number;
-  currentCoverageImported: number;
   messageCommitsBackfilled: number;
   durationMs: number;
 }

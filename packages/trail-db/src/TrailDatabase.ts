@@ -25,8 +25,6 @@ import {
   CREATE_COMMIT_FILES,
   CREATE_CURRENT_CODE_GRAPH_COMMUNITIES,
   CREATE_CURRENT_CODE_GRAPHS,
-  CREATE_CURRENT_COVERAGE,
-  CREATE_CURRENT_COVERAGE_INDEXES,
   CREATE_CURRENT_GRAPHS,
   CREATE_DAILY_COUNTS,
   CREATE_INDEXES,
@@ -37,7 +35,6 @@ import {
   CREATE_PR_REVIEWS,
   CREATE_RELEASE_CODE_GRAPH_COMMUNITIES,
   CREATE_RELEASE_CODE_GRAPHS,
-  CREATE_RELEASE_COVERAGE,
   REDUNDANT_INDEXES,
   CREATE_RELEASE_GRAPHS,
   CREATE_RELEASE_INDEXES,
@@ -68,7 +65,6 @@ import {
   type CommitRiskRow,
   computeDefectRisk,
   type ConfidenceCouplingEdge,
-  type CurrentCoverageRow,
   type DefectRiskEntry,
   type FileAuthorCommitRow,
   type IC4ModelStore,
@@ -79,7 +75,6 @@ import {
   matchCommitsToMessages,
   type MessageCommitInput,
   type PricingSource,
-  type ReleaseCoverageRow,
   type ReleaseRow,
   type SessionFileRow,
   type SubagentTypeFileRow,
@@ -116,7 +111,6 @@ export type ImportAllPhase =
   | 'import_sessions'
   | 'resolve_releases'
   | 'analyze_releases'
-  | 'import_coverage'
   | 'rebuild_costs'
   | 'analyze_behavior'
   | 'rebuild_counts'
@@ -141,7 +135,7 @@ export interface ImportAllPhaseEvent {
  * 結果を受け渡すための options bag。
  *
  * `phasesToSkip` に列挙された phase は importAll() 内では実行されず、対応する処理は
- * LEP analyzer (SessionImporter / ReleaseResolver / CoverageImporter 等) 側で実施する。
+ * LEP analyzer (SessionImporter / ReleaseResolver 等) 側で実施する。
  * `externalCounters` は LEP analyzer が集計した件数を importAll() の戻り値にマージするための
  * バックチャネル。`externalSessionsToAnalyze` は SessionImporter が import に成功した session
  * 集合を Phase 6 (analyze_behavior) で再利用するためのもの。
@@ -180,8 +174,6 @@ export interface ImportAllLepOptions {
     skipped?: number;
     commitsResolved?: number;
     releasesResolved?: number;
-    coverageImported?: number;
-    currentCoverageImported?: number;
   };
 }
 import type { FileSessionCommitRow } from '@anytime-markdown/trail-activity/authorHeatmap';
@@ -197,7 +189,7 @@ import { JsonlSessionReader } from './JsonlSessionReader';
 import type { RawLine } from './rawLine';
 import { CLAUDE_SESSION_ID_PATTERN, collectClaudeCodeSessionDirs, type ImportAllSessionDir } from './sessionDirs';
 import { buildMessageInsertParams, extractAgentInfo, extractSessionMetaFromLines, parseJsonlLines, readSubagentMeta, type SessionRowMeta, toResponseUsageRow } from './sessionImport';
-export type { ReleaseCoverageRow, ReleaseRow } from '@anytime-markdown/trail-activity';
+export type { ReleaseRow } from '@anytime-markdown/trail-activity';
 
 declare const __non_webpack_require__: (id: string) => unknown;
 
@@ -283,7 +275,6 @@ function columnExists(db: Database, table: string, column: string): boolean {
 // migrateReleasesFlip の 12-step 再構築で `<table>__new` を作る際に使う。
 const RELEASE_CHILD_DDL: Readonly<Record<string, string>> = {
   activity_release_graphs: CREATE_RELEASE_GRAPHS,
-  activity_release_coverage: CREATE_RELEASE_COVERAGE,
   activity_release_code_graphs: CREATE_RELEASE_CODE_GRAPHS,
   activity_release_code_graph_communities: CREATE_RELEASE_CODE_GRAPH_COMMUNITIES,
 };
@@ -294,7 +285,6 @@ const CURRENT_REPO_ID_DDL: Readonly<Record<string, string>> = {
   activity_current_graphs: CREATE_CURRENT_GRAPHS,
   activity_current_code_graphs: CREATE_CURRENT_CODE_GRAPHS,
   activity_current_code_graph_communities: CREATE_CURRENT_CODE_GRAPH_COMMUNITIES,
-  activity_current_coverage: CREATE_CURRENT_COVERAGE,
 };
 
 // Phase D flip: session/commit 系テーブル名 → 新スキーマ (repo_id 化) DDL の対応表。
@@ -324,7 +314,6 @@ const CURRENT_DROP_REPO_NAME_DDL: Readonly<Record<string, string>> = {
   activity_current_graphs: CREATE_CURRENT_GRAPHS,
   activity_current_code_graphs: CREATE_CURRENT_CODE_GRAPHS,
   activity_current_code_graph_communities: CREATE_CURRENT_CODE_GRAPH_COMMUNITIES,
-  activity_current_coverage: CREATE_CURRENT_COVERAGE,
 };
 
 // Phase H-4: session/commit 系テーブル名 → 新スキーマ (repo_name 列を撤去した) DDL の対応表。
@@ -469,13 +458,6 @@ export type FetchDefectRiskOptions = {
 // ---------------------------------------------------------------------------
 //  Type definitions
 // ---------------------------------------------------------------------------
-
-interface CoverageSummaryEntry {
-  lines: { total: number; covered: number; skipped: number; pct: number };
-  statements: { total: number; covered: number; skipped: number; pct: number };
-  functions: { total: number; covered: number; skipped: number; pct: number };
-  branches: { total: number; covered: number; skipped: number; pct: number };
-}
 
 export interface SessionRow {
   readonly id: string;
@@ -1799,7 +1781,6 @@ export class TrailDatabase {
   // activity_release_graphs / activity_release_code_graphs は旧 PK が tag / release_tag だった。
   private static readonly RELEASE_CHILD_FLIP: ReadonlyArray<{ table: string; oldTagCol: string }> = [
     { table: 'activity_release_graphs', oldTagCol: 'tag' },
-    { table: 'activity_release_coverage', oldTagCol: 'release_tag' },
     { table: 'activity_release_code_graphs', oldTagCol: 'release_tag' },
     { table: 'activity_release_code_graph_communities', oldTagCol: 'release_tag' },
   ];
@@ -1980,12 +1961,11 @@ export class TrailDatabase {
     db.run(`ALTER TABLE "${table}__new" RENAME TO "${table}"`);
   }
 
-  // Phase C-2 flip 対象の current_* テーブル。repo_name を PK に含む 4 つ。
+  // Phase C-2 flip 対象の current_* テーブル。repo_name を PK に含む 3 つ。
   private static readonly CURRENT_REPO_ID_TABLES: readonly string[] = [
     'activity_current_graphs',
     'activity_current_code_graphs',
     'activity_current_code_graph_communities',
-    'activity_current_coverage',
   ];
 
   /**
@@ -2269,7 +2249,7 @@ export class TrailDatabase {
 
   /**
    * Phase H-3: current 系 4 テーブル (activity_current_graphs / activity_current_code_graphs /
-   * activity_current_code_graph_communities / activity_current_coverage) から非正規化キャッシュの repo_name 列を物理撤去する (冪等)。
+   * activity_current_code_graph_communities) から非正規化キャッシュの repo_name 列を物理撤去する (冪等)。
    * `~/.claude/rules/sqlite-table-definition.md` の 12-step テーブル再作成パターンに従う。
    *
    * - 各テーブルに repo_name 列が在る時のみ実行する (`columnExists` ガードで冪等)。
@@ -2898,7 +2878,6 @@ export class TrailDatabase {
   // release 子テーブルと、releases へ JOIN する際の tag 列名 (activity_release_graphs のみ tag)。
   private static readonly RELEASE_CHILD_TABLES: ReadonlyArray<{ table: string; tagCol: string }> = [
     { table: 'activity_release_graphs', tagCol: 'tag' },
-    { table: 'activity_release_coverage', tagCol: 'release_tag' },
     { table: 'activity_release_code_graphs', tagCol: 'release_tag' },
     { table: 'activity_release_code_graph_communities', tagCol: 'release_tag' },
   ];
@@ -3086,11 +3065,6 @@ export class TrailDatabase {
     // 新規 DB / 撤去済 DB では no-op。
     this.migrateDropReleaseSubtreeRepoName(db);
     db.run(CREATE_RELEASES);
-    db.run(CREATE_RELEASE_COVERAGE);
-    db.run(CREATE_CURRENT_COVERAGE);
-    for (const idx of CREATE_CURRENT_COVERAGE_INDEXES) {
-      db.run(idx);
-    }
     // 既存 DB に残った未使用テーブルを除去（行 0 件のため安全）。
     // release_file_analysis / release_function_analysis は書込が未配線のまま読取だけ実装されていた
     // release 分析の残骸（常に 0 件・2026-08-08 に機能ごと廃止）。
@@ -5410,32 +5384,6 @@ export class TrailDatabase {
     return releasesAnalyzed;
   }
 
-  private async importAllPhaseImportCoverage(
-    ctx: ImportAllPhaseContext,
-    gitRoot: string | undefined,
-    initial: { coverage: number; currentCoverage: number },
-  ): Promise<{ coverageImported: number; currentCoverageImported: number }> {
-    let coverageImported = initial.coverage;
-    let currentCoverageImported = initial.currentCoverage;
-    await this.runGitRootPhase('import_coverage', ctx, {
-      gitRoot,
-      steps: [
-        (root) => {
-          ctx.onProgress?.('Importing coverage data...', 0);
-          coverageImported = this.importCoverage(root);
-          ctx.onProgress?.(`Coverage imported: ${coverageImported} entries`, 0);
-        },
-        (root) => {
-          ctx.onProgress?.('Importing current coverage snapshot...', 0);
-          currentCoverageImported = this.importCurrentCoverage(root, path.basename(root));
-          ctx.onProgress?.(`Current coverage imported: ${currentCoverageImported} entries`, 0);
-        },
-      ],
-      finishCount: () => coverageImported + currentCoverageImported,
-    });
-    return { coverageImported, currentCoverageImported };
-  }
-
   private async importAllPhaseAnalyzeBehavior(
     onProgress: ((msg: string, inc?: number) => void) | undefined,
     onPhase: ((e: ImportAllPhaseEvent) => void) | undefined,
@@ -5746,7 +5694,7 @@ export class TrailDatabase {
     analyzeFn?: AnalyzeFunction,
     onPhase?: (event: ImportAllPhaseEvent) => void,
     lepOpts?: ImportAllLepOptions,
-  ): Promise<{ imported: number; skipped: number; commitsResolved: number; releasesResolved: number; releasesAnalyzed: number; coverageImported: number; currentCoverageImported: number; messageCommitsBackfilled: number }> {
+  ): Promise<{ imported: number; skipped: number; commitsResolved: number; releasesResolved: number; releasesAnalyzed: number; messageCommitsBackfilled: number }> {
     const projectsDir = path.join(os.homedir(), '.claude', 'projects');
     const codexSessionsDir = path.join(os.homedir(), '.codex', 'sessions');
     // 主リポジトリは gitRoots[0] とみなす（コード解析・Codex セッションのフィルタに使う既存挙動の互換）
@@ -5771,7 +5719,7 @@ export class TrailDatabase {
           skipped: externalCounters?.skipped ?? 0,
           commitsResolved: externalCounters?.commitsResolved ?? 0,
           releasesResolved: 0, releasesAnalyzed: 0,
-          coverageImported: 0, currentCoverageImported: 0, messageCommitsBackfilled: 0,
+          messageCommitsBackfilled: 0,
         };
       }
     }
@@ -5811,13 +5759,6 @@ export class TrailDatabase {
       onProgress, onPhase, yieldForUi, phasesToSkip, gitRoot, analyzeFn, excludePatterns,
     );
 
-    const { coverageImported, currentCoverageImported } = await this.importAllPhaseImportCoverage(
-      ctx, gitRoot, {
-        coverage: externalCounters?.coverageImported ?? 0,
-        currentCoverage: externalCounters?.currentCoverageImported ?? 0,
-      },
-    );
-
     // Rebuild activity_session_costs from messages
     await this.runGuardedPhase('rebuild_costs', ctx, () => {
       onProgress?.('Rebuilding session costs...', 0);
@@ -5850,8 +5791,6 @@ export class TrailDatabase {
       commitsResolved,
       releasesResolved,
       releasesAnalyzed,
-      coverageImported,
-      currentCoverageImported,
       messageCommitsBackfilled,
     };
   }
@@ -9188,188 +9127,6 @@ export class TrailDatabase {
     };
   }
 
-  /** Insert one package's coverage-summary.json into activity_release_coverage. Returns count of inserted rows. */
-  private importReleaseCoverageForPackage(
-    db: Database, latestReleaseId: number, pkgDir: string, summaryPath: string,
-  ): number {
-    let summary: Record<string, CoverageSummaryEntry>;
-    try {
-      summary = JSON.parse(fs.readFileSync(summaryPath, 'utf-8')) as Record<string, CoverageSummaryEntry>;
-    } catch {
-      return 0;
-    }
-    let count = 0;
-    for (const [key, entry] of Object.entries(summary)) {
-      if (!entry?.lines || !entry?.statements || !entry?.functions || !entry?.branches) continue;
-      const filePath = key === 'total' ? '__total__' : key;
-      try {
-        db.run(
-          `INSERT OR IGNORE INTO activity_release_coverage (
-            release_id, package, file_path,
-            lines_total, lines_covered, lines_pct,
-            statements_total, statements_covered, statements_pct,
-            functions_total, functions_covered, functions_pct,
-            branches_total, branches_covered, branches_pct
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            latestReleaseId, pkgDir, filePath,
-            entry.lines.total, entry.lines.covered, entry.lines.pct,
-            entry.statements.total, entry.statements.covered, entry.statements.pct,
-            entry.functions.total, entry.functions.covered, entry.functions.pct,
-            entry.branches.total, entry.branches.covered, entry.branches.pct,
-          ],
-        );
-        count++;
-      } catch { /* ignore */ }
-    }
-    return count;
-  }
-
-  importCoverage(gitRoot: string): number {
-    const db = this.ensureDb();
-
-    // flip 後 activity_release_coverage は release_id FK。最新リリースの release_id を取得する。
-    const latestResult = db.exec(
-      "SELECT release_id FROM activity_releases ORDER BY released_at DESC LIMIT 1",
-    );
-    const latestReleaseId = latestResult[0]?.values?.[0]?.[0];
-    if (latestReleaseId == null) return 0;
-
-    const packagesDir = path.join(gitRoot, 'packages');
-    let packageDirs: string[];
-    try {
-      packageDirs = fs.readdirSync(packagesDir);
-    } catch {
-      return 0;
-    }
-
-    let count = 0;
-    for (const pkgDir of packageDirs) {
-      const summaryPath = path.join(packagesDir, pkgDir, 'coverage', 'coverage-summary.json');
-      count += this.importReleaseCoverageForPackage(db, Number(latestReleaseId), pkgDir, summaryPath);
-    }
-    return count;
-  }
-
-  importCurrentCoverage(gitRoot: string, repoName: string): number {
-    const db = this.ensureDb();
-    // Phase C-2 flip: activity_current_coverage は (repo_id, package, file_path) PK。Phase H-3: repo_name 列は撤去済。
-    const repoId = this.repoIdForName(repoName);
-    // 洗い替え
-    db.run('DELETE FROM activity_current_coverage WHERE repo_id = ?', [repoId]);
-
-    const packagesDir = path.join(gitRoot, 'packages');
-    let count = 0;
-    let pkgDirs: string[];
-    try {
-      pkgDirs = fs.readdirSync(packagesDir);
-    } catch {
-      return 0;
-    }
-
-    const now = new Date().toISOString();
-    for (const pkgDir of pkgDirs) {
-      const summaryPath = path.join(packagesDir, pkgDir, 'coverage', 'coverage-summary.json');
-      if (!fs.existsSync(summaryPath)) continue;
-      let summary: Record<string, unknown>;
-      try {
-        summary = JSON.parse(fs.readFileSync(summaryPath, 'utf-8')) as Record<string, unknown>;
-      } catch {
-        continue;
-      }
-      const toPct = (v: number | string | undefined | null): number => { const n = Number(v ?? 0); return Number.isFinite(n) ? n : 0; };
-      for (const [key, entry] of Object.entries(summary)) {
-        const e = entry as Record<string, { total: number; covered: number; pct: number | string }>;
-        if (!e?.lines || !e?.statements || !e?.functions || !e?.branches) continue;
-        const filePath = key === 'total' ? '__total__' : key;
-        db.run(
-          `INSERT OR REPLACE INTO activity_current_coverage (
-            repo_id, package, file_path,
-            lines_total, lines_covered, lines_pct,
-            statements_total, statements_covered, statements_pct,
-            functions_total, functions_covered, functions_pct,
-            branches_total, branches_covered, branches_pct,
-            updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            repoId, pkgDir, filePath,
-            e.lines.total, e.lines.covered, toPct(e.lines.pct),
-            e.statements.total, e.statements.covered, toPct(e.statements.pct),
-            e.functions.total, e.functions.covered, toPct(e.functions.pct),
-            e.branches.total, e.branches.covered, toPct(e.branches.pct),
-            now,
-          ],
-        );
-        count++;
-      }
-    }
-    return count;
-  }
-
-  getCurrentCoverage(repoName: string): CurrentCoverageRow[] {
-    const db = this.ensureDb();
-    // Phase H-3: repo_name 列は撤去済。repos を LEFT JOIN して射影し、repo フィルタは repo_id = ? で行う。
-    // 純粋 read のため repoIdForNameReadonly で解決 (未登録は -1 → 空結果)。
-    const repoId = this.repoIdForNameReadonly(repoName);
-    const result = db.exec(
-      `SELECT COALESCE(r.repo_name, '') AS repo_name, c.package, c.file_path, c.lines_total, c.lines_covered, c.lines_pct, c.statements_total, c.statements_covered, c.statements_pct, c.functions_total, c.functions_covered, c.functions_pct, c.branches_total, c.branches_covered, c.branches_pct, c.updated_at
-       FROM activity_current_coverage c LEFT JOIN activity_repos r ON r.repo_id = c.repo_id WHERE c.repo_id = ?`,
-      [repoId],
-    );
-    const values = result[0]?.values ?? [];
-    return values.map((r) => ({
-      repo_name: asText(r[0] ?? ''),
-      package: asText(r[1] ?? ''),
-      file_path: asText(r[2] ?? ''),
-      lines_total: Number(r[3] ?? 0),
-      lines_covered: Number(r[4] ?? 0),
-      lines_pct: Number(r[5] ?? 0),
-      statements_total: Number(r[6] ?? 0),
-      statements_covered: Number(r[7] ?? 0),
-      statements_pct: Number(r[8] ?? 0),
-      functions_total: Number(r[9] ?? 0),
-      functions_covered: Number(r[10] ?? 0),
-      functions_pct: Number(r[11] ?? 0),
-      branches_total: Number(r[12] ?? 0),
-      branches_covered: Number(r[13] ?? 0),
-      branches_pct: Number(r[14] ?? 0),
-      updated_at: asText(r[15] ?? ''),
-    }));
-  }
-
-  getAllCurrentCoverage(): CurrentCoverageRow[] {
-    const db = this.ensureDb();
-    // Phase H-3: repo_name は activity_current_coverage に無い。repos を LEFT JOIN して射影する (結果キーは不変)。
-    // 未解決 repo_id (0/NULL) 行も同期から落とさないため LEFT JOIN + COALESCE(r.repo_name, '')。
-    const result = db.exec(
-      `SELECT COALESCE(r.repo_name, '') AS repo_name, c.package, c.file_path, c.lines_total, c.lines_covered, c.lines_pct, c.statements_total, c.statements_covered, c.statements_pct, c.functions_total, c.functions_covered, c.functions_pct, c.branches_total, c.branches_covered, c.branches_pct, c.updated_at, c.repo_id
-       FROM activity_current_coverage c LEFT JOIN activity_repos r ON r.repo_id = c.repo_id`,
-    );
-    const values = result[0]?.values ?? [];
-    // NaN-safe converter: istanbul/v8 stores "Unknown" for pct when total=0
-    // Number("Unknown") = NaN, which JSON.stringify serializes as null → Supabase NOT NULL violation
-    const toNum = (v: unknown): number => { const n = Number(v ?? 0); return Number.isFinite(n) ? n : 0; };
-    return values.map((r) => ({
-      repo_name: asText(r[0] ?? ''),
-      package: asText(r[1] ?? ''),
-      file_path: asText(r[2] ?? ''),
-      lines_total: toNum(r[3]),
-      lines_covered: toNum(r[4]),
-      lines_pct: toNum(r[5]),
-      statements_total: toNum(r[6]),
-      statements_covered: toNum(r[7]),
-      statements_pct: toNum(r[8]),
-      functions_total: toNum(r[9]),
-      functions_covered: toNum(r[10]),
-      functions_pct: toNum(r[11]),
-      branches_total: toNum(r[12]),
-      branches_covered: toNum(r[13]),
-      branches_pct: toNum(r[14]),
-      updated_at: asText(r[15] ?? ''),
-      repo_id: Number(r[16] ?? 0),
-    }));
-  }
-
   // -------------------------------------------------------------------------
   //  Releases
   // -------------------------------------------------------------------------
@@ -9816,109 +9573,6 @@ export class TrailDatabase {
     return res[0].values.map((row) => ({ tag: row[0] as string, released_at: row[1] as string }));
   }
 
-  getCoverageByTag(releaseTag: string): ReleaseCoverageRow[] {
-    const db = this.ensureDb();
-    const releaseId = this.releaseIdForTag(db, releaseTag);
-    if (releaseId == null) return [];
-    const result = db.exec(
-      `SELECT package, file_path,
-              lines_total, lines_covered, lines_pct,
-              statements_total, statements_covered, statements_pct,
-              functions_total, functions_covered, functions_pct,
-              branches_total, branches_covered, branches_pct
-         FROM activity_release_coverage WHERE release_id = ?`,
-      [releaseId],
-    );
-    if (!result[0]?.values) return [];
-    const toNum = (v: unknown): number => { const n = Number(v ?? 0); return Number.isFinite(n) ? n : 0; };
-    return result[0].values.map((r) => ({
-      release_tag: releaseTag,
-      package: asText(r[0] ?? ''),
-      file_path: asText(r[1] ?? ''),
-      lines_total: toNum(r[2]),
-      lines_covered: toNum(r[3]),
-      lines_pct: toNum(r[4]),
-      statements_total: toNum(r[5]),
-      statements_covered: toNum(r[6]),
-      statements_pct: toNum(r[7]),
-      functions_total: toNum(r[8]),
-      functions_covered: toNum(r[9]),
-      functions_pct: toNum(r[10]),
-      branches_total: toNum(r[11]),
-      branches_covered: toNum(r[12]),
-      branches_pct: toNum(r[13]),
-    }));
-  }
-
-  getAllReleaseCoverage(): ReleaseCoverageRow[] {
-    const db = this.ensureDb();
-    // flip 後は release_id FK。Supabase 同期は release_tag キーのため releases へ JOIN する。
-    // Supabase 正規化ミラー用に r.release_id を末尾へ additive 投影する (release_tag は互換のため保持)。
-    const result = db.exec(
-      `SELECT r.tag, rc.package, rc.file_path,
-              rc.lines_total, rc.lines_covered, rc.lines_pct,
-              rc.statements_total, rc.statements_covered, rc.statements_pct,
-              rc.functions_total, rc.functions_covered, rc.functions_pct,
-              rc.branches_total, rc.branches_covered, rc.branches_pct, r.release_id
-       FROM activity_release_coverage rc JOIN activity_releases r ON r.release_id = rc.release_id`,
-    );
-    const values = result[0]?.values ?? [];
-    const toNum = (v: unknown): number => { const n = Number(v ?? 0); return Number.isFinite(n) ? n : 0; };
-    return values.map((r) => ({
-      release_tag: asText(r[0] ?? ''),
-      package: asText(r[1] ?? ''),
-      file_path: asText(r[2] ?? ''),
-      lines_total: toNum(r[3]),
-      lines_covered: toNum(r[4]),
-      lines_pct: toNum(r[5]),
-      statements_total: toNum(r[6]),
-      statements_covered: toNum(r[7]),
-      statements_pct: toNum(r[8]),
-      functions_total: toNum(r[9]),
-      functions_covered: toNum(r[10]),
-      functions_pct: toNum(r[11]),
-      branches_total: toNum(r[12]),
-      branches_covered: toNum(r[13]),
-      branches_pct: toNum(r[14]),
-      release_id: Number(r[15] ?? 0),
-    }));
-  }
-
-  getCoverageSummary(releaseTag: string): ReleaseCoverageRow[] {
-    const db = this.ensureDb();
-    const releaseId = this.releaseIdForTag(db, releaseTag);
-    if (releaseId == null) return [];
-    const result = db.exec(
-      `SELECT package, file_path,
-              lines_total, lines_covered, lines_pct,
-              statements_total, statements_covered, statements_pct,
-              functions_total, functions_covered, functions_pct,
-              branches_total, branches_covered, branches_pct
-         FROM activity_release_coverage WHERE release_id = ? AND file_path = '__total__'`,
-      [releaseId],
-    );
-    if (!result[0]?.values) return [];
-    const toNum = (v: unknown): number => { const n = Number(v ?? 0); return Number.isFinite(n) ? n : 0; };
-    return result[0].values.map((r) => ({
-      release_tag: releaseTag,
-      package: asText(r[0] ?? ''),
-      file_path: asText(r[1] ?? ''),
-      lines_total: toNum(r[2]),
-      lines_covered: toNum(r[3]),
-      lines_pct: toNum(r[4]),
-      statements_total: toNum(r[5]),
-      statements_covered: toNum(r[6]),
-      statements_pct: toNum(r[7]),
-      functions_total: toNum(r[8]),
-      functions_covered: toNum(r[9]),
-      functions_pct: toNum(r[10]),
-      branches_total: toNum(r[11]),
-      branches_covered: toNum(r[12]),
-      branches_pct: toNum(r[13]),
-    }));
-  }
-
-  // ---------------------------------------------------------------------------
   //  Quality Metrics
   // ---------------------------------------------------------------------------
 

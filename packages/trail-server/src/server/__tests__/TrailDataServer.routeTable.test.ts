@@ -59,7 +59,6 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "GET", kind: "exact", path: "/api/c4/tree" },
   { method: "GET", kind: "exact", path: "/api/c4/doc-links" },
   { method: "GET", kind: "exact", path: "/api/docs-index" },
-  { method: "GET", kind: "exact", path: "/api/c4/coverage" },
   { method: "GET", kind: "exact", path: "/api/c4/complexity" },
   { method: "GET", kind: "exact", path: "/api/c4/exports" },
   { method: "GET", kind: "exact", path: "/api/c4/functions" },

@@ -31,7 +31,6 @@ jest.mock('@anytime-markdown/trail-db', () => ({
     setKbShrinkAlertHandler: jest.fn(),
     setIntegrityAlertHandler: jest.fn(),
     saveCurrentGraph: jest.fn(),
-    importCurrentCoverage: jest.fn(() => 0),
     deleteReleaseCodeGraphs: jest.fn(),
     analyzeReleaseCodeGraphsForce: jest.fn(async () => 0),
     close: jest.fn(),

@@ -3,10 +3,9 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
-import { computeBusFactor, type CurrentCoverageRow, type ReleaseCoverageRow, type TrailGraph } from '@anytime-markdown/trail-activity';
+import { computeBusFactor, type TrailGraph } from '@anytime-markdown/trail-activity';
 import type { C4Model, C4ModelPayload, DsmMatrix, FeatureMatrix,MessageInput } from '@anytime-markdown/trail-activity/c4';
 import {
-  aggregateCoverageFromDb,
   aggregateHeatmapColumnsToC4,
   buildC4ElementById,
   buildElementTree,
@@ -109,8 +108,6 @@ export interface AnalyzeAllPipelineResult {
   commitsResolved: number;
   releasesResolved: number;
   releasesAnalyzed: number;
-  coverageImported: number;
-  currentCoverageImported: number;
   messageCommitsBackfilled: number;
   durationMs: number;
 }
@@ -777,8 +774,6 @@ export class TrailDataServer {
     t.exact('GET', '/api/c4/tree', ({ res }) => this.handleC4TreeEndpoint(res));
     t.exact('GET', '/api/c4/doc-links', ({ res }) => this.docsApi.handleListDocLinks(res));
     t.exact('GET', '/api/docs-index', (ctx) => this.docsApi.handleDocsIndex(ctx.res, ctx.queryOpt('repo')));
-    t.exact('GET', '/api/c4/coverage', (ctx) =>
-      this.handleC4CoverageEndpoint(ctx.res, ctx.query('release', 'current'), ctx.queryOpt('repo')));
   }
 
   /** C4 解析系（複雑度・関数一覧・呼び出し関係）。 */
@@ -1622,80 +1617,6 @@ export class TrailDataServer {
 
     res.writeHead(200, JSON_HEADERS);
     res.end(JSON.stringify({ tree }));
-  }
-
-  private async handleC4CoverageEndpoint(res: http.ServerResponse, releaseId: string, repo?: string): Promise<void> {
-    try {
-      const provider = this.getC4Provider?.();
-      const repoName = repo ?? (this.defaultRepo());
-      const store = this.trailDb.asC4ModelStore();
-      const payload = await fetchC4Model(store, releaseId, repoName, provider?.featureMatrix);
-      if (!payload) {
-        res.writeHead(200, JSON_HEADERS);
-        res.end(JSON.stringify({ coverageMatrix: null, coverageDiff: null }));
-        return;
-      }
-
-      // 特定リリース要求: activity_release_coverage を repo 帰属確認のうえ取得
-      // ファイルスキャンへのフォールバックは行わない（過去スナップショットと現在ファイルが混ざる不整合を防止）
-      if (releaseId !== 'current') {
-        const releaseTagBelongsToRepo = this.trailDb.getReleases()
-          .some((r) => r.tag === releaseId && (!repoName || r.repo_name === repoName));
-        if (!releaseTagBelongsToRepo) {
-          res.writeHead(200, JSON_HEADERS);
-          res.end(JSON.stringify({ coverageMatrix: null, coverageDiff: null }));
-          return;
-        }
-        const dbRows = this.trailDb.getCoverageByTag(releaseId);
-        if (dbRows.length === 0) {
-          res.writeHead(200, JSON_HEADERS);
-          res.end(JSON.stringify({ coverageMatrix: null, coverageDiff: null }));
-          return;
-        }
-        const coverageMatrix = aggregateCoverageFromDb(dbRows, payload.model);
-        res.writeHead(200, JSON_HEADERS);
-        res.end(JSON.stringify({ coverageMatrix, coverageDiff: null }));
-        return;
-      }
-
-      // current 要求: activity_current_coverage を読む (他の current 系と同じく DB-only)。
-      if (repoName) {
-        const currentRows = this.trailDb.getCurrentCoverage(repoName);
-        if (currentRows.length > 0) {
-          const asReleaseRows: ReleaseCoverageRow[] = currentRows.map((r: CurrentCoverageRow) => ({
-            release_tag: '__current__',
-            package: r.package,
-            file_path: r.file_path,
-            lines_total: r.lines_total,
-            lines_covered: r.lines_covered,
-            lines_pct: r.lines_pct,
-            statements_total: r.statements_total,
-            statements_covered: r.statements_covered,
-            statements_pct: r.statements_pct,
-            functions_total: r.functions_total,
-            functions_covered: r.functions_covered,
-            functions_pct: r.functions_pct,
-            branches_total: r.branches_total,
-            branches_covered: r.branches_covered,
-            branches_pct: r.branches_pct,
-          }));
-          const coverageMatrix = aggregateCoverageFromDb(asReleaseRows, payload.model);
-          res.writeHead(200, JSON_HEADERS);
-          res.end(JSON.stringify({ coverageMatrix, coverageDiff: null }));
-          return;
-        }
-      }
-
-      // activity_current_coverage が空 (import 未実行) の場合は他の current 系と同じく空を返す。
-      // 旧 FS フォールバック (packages/*/coverage/coverage-final.json スキャン) は廃止し DB-only に統一。
-      // これにより current 系の表示は「DB が単一の真実源」に一本化され、gitRoot 依存も解消する。
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify({ coverageMatrix: null, coverageDiff: null }));
-    } catch (e) {
-      this.logger.error('[/api/c4/coverage] failed', e);
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify({ coverageMatrix: null, coverageDiff: null }));
-    }
   }
 
   private async handleC4ComplexityEndpoint(res: http.ServerResponse, repo?: string): Promise<void> {

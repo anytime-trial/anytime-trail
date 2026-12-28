@@ -98,7 +98,7 @@ export interface AnalyzeCurrentResult {
   edgeCount: number;
   commitId: string;
   durationMs: number;
-  /** 非致命的な警告（code graph / coverage 失敗時） */
+  /** 非致命的な警告（code graph 失敗時） */
   warnings: string[];
 }
 
@@ -282,22 +282,6 @@ function resolveHeadCommit(analysisRoot: string, ctx: AnalyzeStepCtx): string {
   }
 }
 
-/** activity_current_coverage の更新。失敗は warn + warnings で継続する。 */
-function importCurrentCoverageStep(
-  trailDb: TrailDatabase,
-  analysisRoot: string,
-  ctx: AnalyzeStepCtx,
-): void {
-  try {
-    const count = trailDb.importCurrentCoverage(analysisRoot, ctx.repoName);
-    ctx.logger.info(`C4 analysis [${ctx.repoName}]: activity_current_coverage updated (${count} entries)`);
-  } catch (err) {
-    const msg = `importCurrentCoverage failed: ${formatFailure(err)}`;
-    ctx.logger.warn(`C4 analysis [${ctx.repoName}]: ${msg}`);
-    ctx.warnings.push(msg);
-  }
-}
-
 /**
  * 解析結果グラフの規模をログへ出す。graph 未生成（両ブランチとも失敗）でも 0 件として記録する。
  */
@@ -362,8 +346,6 @@ export async function runAnalyzeCurrentCodePipeline(
     };
   }
   await generateCodeGraph({ codeGraphService, repoName, analysisRoot, trailGraph: codeGraphInput, callbacks, onProgress, logger, warnings });
-
-  importCurrentCoverageStep(trailDb, analysisRoot, stepCtx);
 
   callbacks.notifyProgress('', 100);
   onProgress?.('', 100);

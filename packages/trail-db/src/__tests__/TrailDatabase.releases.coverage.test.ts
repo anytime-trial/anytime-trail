@@ -1,6 +1,6 @@
 // releases ドメインの query / 解決メソッドのカバレッジ補完。
 // resolveReleaseTimes / findMinElapsedMinutes / getReleaseQualityInputs /
-// getReleasesInRange / getCoverageByTag を in-memory DB に
+// getReleasesInRange を in-memory DB に
 // 直接 seed して検証する (git 非依存の純粋 DB ロジックのみ)。
 
 import { TrailDatabase } from '../TrailDatabase';
@@ -9,14 +9,6 @@ import { createTestTrailDatabase } from './support/createTestDb';
 type SqlJsDb = { run: (sql: string, params?: ReadonlyArray<unknown>) => void };
 function inner(db: TrailDatabase): SqlJsDb {
   return (db as unknown as { db: SqlJsDb }).db;
-}
-
-// flip 後 release 子テーブルは release_id FK。tag から release_id を引くヘルパ。
-type SqlJsExecLite = { exec: (sql: string, params?: ReadonlyArray<unknown>) => Array<{ values: unknown[][] }> };
-function releaseIdForTag(db: TrailDatabase, tag: string): number {
-  const res = (db as unknown as { db: SqlJsExecLite }).db
-    .exec('SELECT release_id FROM activity_releases WHERE tag = ? LIMIT 1', [tag]);
-  return Number(res[0]?.values?.[0]?.[0]);
 }
 
 function insertSession(db: TrailDatabase, id: string): void {
@@ -37,21 +29,11 @@ function insertProdReleaseMessage(db: TrailDatabase, uuid: string, sessionId: st
 
 function insertRelease(db: TrailDatabase, tag: string, releasedAt: string | null): void {
   // Phase H-5: releases.repo_name 列は撤去済。repo 帰属は repo_id (repos FK) で表現する。
-  // 本テストは coverage / timing (release_id ベース) を検証するだけで repo 識別に依存しないため
+  // 本テストは timing (release_id ベース) を検証するだけで repo 識別に依存しないため
   // repo_id は省略 (NULL) のままにする。
   inner(db).run(
     `INSERT OR REPLACE INTO activity_releases (tag, released_at) VALUES (?, ?)`,
     [tag, releasedAt],
-  );
-}
-
-function insertReleaseCoverage(
-  db: TrailDatabase, tag: string, pkg: string, filePath: string, linesPct: number,
-): void {
-  inner(db).run(
-    `INSERT OR IGNORE INTO activity_release_coverage (release_id, package, file_path, lines_total, lines_covered, lines_pct)
-     VALUES (?, ?, ?, 100, ?, ?)`,
-    [releaseIdForTag(db, tag), pkg, filePath, Math.round(linesPct), linesPct],
   );
 }
 
@@ -171,15 +153,5 @@ describe('TrailDatabase release row getters', () => {
 
     const rows = db.getReleasesInRange('2026-05-20T00:00:00.000Z', '2026-05-21T00:00:00.000Z');
     expect(rows.map((r) => r.tag)).toEqual(['v2.0.0']);
-  });
-
-  it('getCoverageByTag returns [] when none and the rows when present', () => {
-    expect(db.getCoverageByTag('v1.0.0')).toEqual([]);
-    insertRelease(db, 'v1.0.0', '2026-05-20T00:00:00.000Z');
-    insertReleaseCoverage(db, 'v1.0.0', 'foo', 'src/a.ts', 85.5);
-    const rows = db.getCoverageByTag('v1.0.0');
-    expect(rows).toHaveLength(1);
-    expect(rows[0].package).toBe('foo');
-    expect(rows[0].lines_pct).toBeCloseTo(85.5, 1);
   });
 });

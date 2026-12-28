@@ -9,7 +9,6 @@
  *   - getSessionDelegatedTrackCounts  (5318-5363)
  *   - getSessionCommits        (5365-5377)
  *   - getCostOptimization      (7027-7112)
- *   - getCoverageSummary       (8292-8303)
  *   - computeToolMetrics (global path, 5954-5996)
  *   - getQualityMetricsInputs  (empty DB path)
  *   - fetchLinkedCodexSessionIdsInRange (5594-5617)
@@ -25,18 +24,6 @@ type RawDb = {
 
 function inner(db: TrailDatabase): RawDb {
   return (db as unknown as { db: RawDb }).db;
-}
-
-// flip 後 activity_release_coverage は release_id FK。tag の親 release を作り release_id を返す。
-// Phase H-5: releases.repo_name 列は撤去済。本テストは coverage (release_id ベース) を検証するだけで
-// repo 識別に依存しないため repo_id は省略 (NULL) のままにする。
-function seedReleaseAndGetId(db: TrailDatabase, tag: string): number {
-  inner(db).run(
-    `INSERT OR IGNORE INTO activity_releases (tag, released_at) VALUES (?, '2026-01-01T00:00:00.000Z')`,
-    [tag],
-  );
-  const res = inner(db).exec('SELECT release_id FROM activity_releases WHERE tag = ? LIMIT 1', [tag]);
-  return Number(res[0]?.values?.[0]?.[0]);
 }
 
 function insertSession(
@@ -395,67 +382,6 @@ describe('TrailDatabase.getCostOptimization', () => {
     const result = db.getCostOptimization();
     expect(result.actual.totalCost).toBeCloseTo(0.025, 5);
     expect(result.actual.byModel['claude-opus-4']).toBeCloseTo(0.025, 5);
-  });
-});
-
-// ---------------------------------------------------------------------------
-//  getCoverageSummary
-// ---------------------------------------------------------------------------
-describe('TrailDatabase.getCoverageSummary', () => {
-  let db: TrailDatabase;
-  beforeEach(async () => { db = await createTestTrailDatabase(); });
-  afterEach(() => db.close());
-
-  it('returns empty array for non-existent tag', () => {
-    const result = db.getCoverageSummary('v1.0.0');
-    expect(result).toEqual([]);
-  });
-
-  it('returns coverage row when inserted', () => {
-    const relId = seedReleaseAndGetId(db, 'v1.0.0');
-    inner(db).run(
-      `INSERT OR IGNORE INTO activity_release_coverage (
-         release_id, package, file_path,
-         lines_total, lines_covered, lines_pct,
-         statements_total, statements_covered, statements_pct,
-         functions_total, functions_covered, functions_pct,
-         branches_total, branches_covered, branches_pct
-       ) VALUES (?, 'trail-db', '__total__', 100, 80, 80.0, 200, 160, 80.0, 50, 40, 80.0, 120, 96, 80.0)`,
-      [relId],
-    );
-    const result = db.getCoverageSummary('v1.0.0');
-    expect(result).toHaveLength(1);
-    const row = result[0] as unknown as Record<string, unknown>;
-    expect(row['release_tag']).toBe('v1.0.0');
-    expect(row['file_path']).toBe('__total__');
-  });
-
-  it('only returns __total__ rows (not per-file rows)', () => {
-    const relId = seedReleaseAndGetId(db, 'v2.0.0');
-    inner(db).run(
-      `INSERT OR IGNORE INTO activity_release_coverage (
-         release_id, package, file_path,
-         lines_total, lines_covered, lines_pct,
-         statements_total, statements_covered, statements_pct,
-         functions_total, functions_covered, functions_pct,
-         branches_total, branches_covered, branches_pct
-       ) VALUES (?, 'trail-db', 'src/foo.ts', 10, 8, 80.0, 20, 16, 80.0, 5, 4, 80.0, 12, 10, 80.0)`,
-      [relId],
-    );
-    inner(db).run(
-      `INSERT OR IGNORE INTO activity_release_coverage (
-         release_id, package, file_path,
-         lines_total, lines_covered, lines_pct,
-         statements_total, statements_covered, statements_pct,
-         functions_total, functions_covered, functions_pct,
-         branches_total, branches_covered, branches_pct
-       ) VALUES (?, 'trail-db', '__total__', 100, 80, 80.0, 200, 160, 80.0, 50, 40, 80.0, 120, 96, 80.0)`,
-      [relId],
-    );
-    const result = db.getCoverageSummary('v2.0.0');
-    expect(result).toHaveLength(1);
-    const row = result[0] as unknown as Record<string, unknown>;
-    expect(row['file_path']).toBe('__total__');
   });
 });
 
