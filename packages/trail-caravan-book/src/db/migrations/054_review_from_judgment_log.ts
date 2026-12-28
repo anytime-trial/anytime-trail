@@ -1,7 +1,7 @@
 import type { CaravanDbConnection } from '../connection/types';
 
 /**
- * 053: レビュー指摘の取り込み元を log.md だけにする（spec 31.trail/24 §8）。
+ * 054: レビュー指摘の取り込み元を log.md だけにする（spec 31.trail/24 §8）。
  *
  * - レビュー会話・レビュー文書・GitHub の PR から取り込んだレビューと指摘を、実体（Review・ReviewFinding）、
  *   それに繋がる辺、レイアウトごと消す。コミットとファイルの実体は、ほかの取り込みも使うので残す
@@ -14,32 +14,32 @@ import type { CaravanDbConnection } from '../connection/types';
  * 上げてあるので、内容の変わらない log.md も読み直される）。
  *
  * superseded_by は索引の無い自己参照の外部キーなので、消す間だけ索引を張る（049 と同じ理由）。
- * 消した実体は contentless FTS5 に残るので、054 で索引を作り直す。
+ * 消した実体は contentless FTS5 に残るので、055 で索引を作り直す。
  * 1 トランザクションで行い、途中で失敗したら ROLLBACK して throw する（次回起動で再試行される）。
  */
 export function applyDestructiveReviewFromJudgmentLog(conn: CaravanDbConnection): void {
   conn.execMany('BEGIN');
   try {
     conn.execMany(`
-      DROP TABLE IF EXISTS temp.mig053_entities;
-      CREATE TEMP TABLE mig053_entities (id TEXT PRIMARY KEY);
-      INSERT INTO mig053_entities
+      DROP TABLE IF EXISTS temp.mig054_entities;
+      CREATE TEMP TABLE mig054_entities (id TEXT PRIMARY KEY);
+      INSERT INTO mig054_entities
         SELECT id FROM caravan_entities WHERE type IN ('Review', 'ReviewFinding')
         UNION SELECT review_entity_id FROM caravan_reviews
         UNION SELECT finding_entity_id FROM caravan_review_findings;
       DELETE FROM caravan_edges
        WHERE source_type = 'review'
-          OR subject_entity_id IN (SELECT id FROM temp.mig053_entities)
-          OR object_entity_id IN (SELECT id FROM temp.mig053_entities);
+          OR subject_entity_id IN (SELECT id FROM temp.mig054_entities)
+          OR object_entity_id IN (SELECT id FROM temp.mig054_entities);
       DROP TABLE caravan_review_findings;
       DROP TABLE caravan_reviews;
-      DELETE FROM caravan_entity_layout WHERE entity_id IN (SELECT id FROM temp.mig053_entities);
-      CREATE INDEX mig053_superseded_by ON caravan_entities(superseded_by);
+      DELETE FROM caravan_entity_layout WHERE entity_id IN (SELECT id FROM temp.mig054_entities);
+      CREATE INDEX mig054_superseded_by ON caravan_entities(superseded_by);
       UPDATE caravan_entities SET superseded_by = NULL
-       WHERE superseded_by IN (SELECT id FROM temp.mig053_entities);
-      DELETE FROM caravan_entities WHERE id IN (SELECT id FROM temp.mig053_entities);
-      DROP INDEX mig053_superseded_by;
-      DROP TABLE temp.mig053_entities;
+       WHERE superseded_by IN (SELECT id FROM temp.mig054_entities);
+      DELETE FROM caravan_entities WHERE id IN (SELECT id FROM temp.mig054_entities);
+      DROP INDEX mig054_superseded_by;
+      DROP TABLE temp.mig054_entities;
       ${CREATE_REVIEWS}
       ${CREATE_FINDINGS}
       ${REBUILD_ENTRIES}
@@ -131,7 +131,7 @@ CREATE INDEX idx_caravan_review_findings_category_pending
 CREATE INDEX idx_caravan_review_findings_finding_entity ON caravan_review_findings(finding_entity_id);`;
 
 const REBUILD_ENTRIES = `
-CREATE TABLE mig053_entries (
+CREATE TABLE mig054_entries (
   id            INTEGER PRIMARY KEY,
   task_id       TEXT NOT NULL CHECK (task_id GLOB 'TASK-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-?*'),
   session_id    TEXT NOT NULL CHECK (length(session_id) > 0),
@@ -148,10 +148,10 @@ CREATE TABLE mig053_entries (
   created_at    TEXT NOT NULL CHECK ${isUtc('created_at')},
   UNIQUE (source_path, line_no)
 ) STRICT;
-INSERT INTO mig053_entries
+INSERT INTO mig054_entries
   (id, task_id, session_id, entry_at, label, body, children_json, source_path, line_no, created_at)
   SELECT id, task_id, session_id, entry_at, label, body, children_json, source_path, line_no, created_at
     FROM caravan_judgment_log_entries;
 DROP TABLE caravan_judgment_log_entries;
-ALTER TABLE mig053_entries RENAME TO caravan_judgment_log_entries;
+ALTER TABLE mig054_entries RENAME TO caravan_judgment_log_entries;
 CREATE INDEX idx_caravan_judgment_log_entries_task_id ON caravan_judgment_log_entries(task_id, entry_at);`;

@@ -1,6 +1,6 @@
 import { rebuildContentlessFtsIndexes } from '../../../maintenance/rebuildContentlessFts';
 import { BetterSqlite3CaravanDb } from '../../connection/BetterSqlite3CaravanDb';
-import { applyDestructiveReviewFromJudgmentLog } from '../053_review_from_judgment_log';
+import { applyDestructiveReviewFromJudgmentLog } from '../054_review_from_judgment_log';
 import { runMigrations } from '../runner';
 import { ftsIds, ids } from './specSourcesFixture';
 
@@ -45,12 +45,12 @@ function seed(db: BetterSqlite3CaravanDb): void {
   rebuildContentlessFtsIndexes(db);
 }
 
-describe('migration 053・054: レビュー指摘の取り込み元を log.md だけにする', () => {
+describe('migration 054・055: レビュー指摘の取り込み元を log.md だけにする', () => {
   let db: BetterSqlite3CaravanDb;
   beforeEach(() => {
     db = BetterSqlite3CaravanDb.openInCaravan();
     db.run('PRAGMA foreign_keys = ON');
-    runMigrations(db, (version) => version < 53);
+    runMigrations(db, (version) => version < 54);
     seed(db);
   });
   afterEach(() => db.close());
@@ -98,7 +98,7 @@ describe('migration 053・054: レビュー指摘の取り込み元を log.md �
   });
 
   it('途中で失敗したら、何も消さずに例外を投げる', () => {
-    db.run('CREATE TABLE mig053_entries (x INTEGER)');
+    db.run('CREATE TABLE mig054_entries (x INTEGER)');
     expect(() => applyDestructiveReviewFromJudgmentLog(db)).toThrow();
     expect(ids(db, `SELECT id FROM caravan_review_findings`)).toEqual(['f1']);
     expect(ids(db, `SELECT id FROM caravan_edges ORDER BY id`)).toEqual(['e-addr', 'e-bug', 'e-flagged', 'e-prec']);

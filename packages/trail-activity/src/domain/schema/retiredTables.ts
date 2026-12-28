@@ -24,4 +24,6 @@ export const RETIRED_ACTIVITY_TABLES: readonly string[] = [
   'activity_cross_source_correlations',
   'dora_metrics',
   'cross_source_correlations',
+  // 受入台帳（2026-12-28 廃止）。caravan-book.db へ移す前（2026-08-07 まで）の表。移した先は caravan-book の 053 が消す。
+  'acceptance_records',
 ];

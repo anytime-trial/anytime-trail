@@ -454,6 +454,24 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     expect(createTables).not.toThrow();
   });
 
+  it('廃止した受入台帳の旧表 acceptance_records を、索引ごと初期化時に DROP する（冪等）', async () => {
+    const db = await createTestTrailDatabase();
+    const inner = (db as unknown as { db: Database }).db;
+    const createTables = (): void => (db as unknown as { createTables(): void }).createTables();
+    const existing = (): string[] =>
+      (inner.exec(`SELECT name FROM sqlite_master WHERE name LIKE '%acceptance_records%' ORDER BY name`)[0]?.values ?? [])
+        .map((r: ReadonlyArray<unknown>) => String(r[0]));
+
+    inner.run(`CREATE TABLE acceptance_records (commit_sha TEXT, decided_at TEXT)`);
+    inner.run(`CREATE INDEX idx_acceptance_records_decided_at ON acceptance_records(decided_at)`);
+    inner.run(`INSERT INTO acceptance_records VALUES ('abc', '2026-08-01T00:00:00.000Z')`);
+    expect(existing()).toEqual(['acceptance_records', 'idx_acceptance_records_decided_at']);
+
+    createTables();
+    expect(existing()).toEqual([]);
+    expect(createTables).not.toThrow();
+  });
+
   it('新規 DB の activity_messages に、書き手のいない推奨モデル・費用区分の列を作らない', async () => {
     const db = await createTestTrailDatabase();
     const inner = (db as unknown as { db: Database }).db;

@@ -13,7 +13,7 @@ import { applyJudgmentLogSources } from './045_judgment_log_sources';
 import { applyJudgmentMaterials } from './046_judgment_materials';
 import { applyDestructiveDropUnusedTables } from './048_drop_unused_tables';
 import { applyDestructiveDropCodeAstIngest } from './049_drop_code_ast_ingest';
-import { applyDestructiveReviewFromJudgmentLog } from './053_review_from_judgment_log';
+import { applyDestructiveReviewFromJudgmentLog } from './054_review_from_judgment_log';
 
 interface MigrationDef {
   readonly version: number;
@@ -84,9 +84,10 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 51, file: '051_drop_drift_events_fts.sql', requiresFts5: true },
   // 39・41・49 が触る表を消すので、どれより後に置く
   { version: 52, file: '052_drop_drift_events.sql' },
-  { version: 53, apply: applyDestructiveReviewFromJudgmentLog },
-  // 53 が消したノードを索引から外す。必ず 53 の後に当てる
-  { version: 54, apply: applyRebuildContentlessFts, requiresFts5: true },
+  { version: 53, file: '053_drop_acceptance_records.sql' },
+  { version: 54, apply: applyDestructiveReviewFromJudgmentLog },
+  // 54 が消したノードを索引から外す。必ず 54 の後に当てる
+  { version: 55, apply: applyRebuildContentlessFts, requiresFts5: true },
 ]
 // 未登録の migration（ファイルはあるが、まだ MIGRATIONS に入れない）:
 //   44: 044_purge_legacy_judgment_records.ts の applyDestructivePurgeLegacyJudgmentRecords（MCP が書いた

@@ -3371,7 +3371,7 @@ export class TrailDatabase {
     this.migrateDropDerivedRepoName(db);
   }
 
-  /** Emergency Protocol / Flight Review / User Feedback / 受入 / ドクトリン判断 / 境界ドリフトの作成。 */
+  /** Emergency Protocol / Flight Review / User Feedback / ドクトリン判断 / 境界ドリフトの作成。 */
   private createOperationsTables(db: Database): void {
     // Phase 5 S1 (Emergency Protocol)。新規テーブルのみ。
     db.run(CREATE_SAFE_POINTS);
@@ -3388,9 +3388,8 @@ export class TrailDatabase {
     for (const idx of CREATE_USER_FEEDBACK_INDEXES) {
       db.run(idx);
     }
-    // 受入台帳 (caravan_acceptance_records)・ドクトリン接地判断 (caravan_doctrine_judgments) は
-    // caravan-book.db へ移設した（2026-08-07）。activity.db 側では作成しない。
-    // 残存テーブルは FlightRecordDatabase / mcp-trail の遅延移行が回収する。
+    // ドクトリン接地判断 (caravan_doctrine_judgments) は caravan-book.db へ移設した（2026-08-07）。
+    // activity.db 側では作成しない。残存テーブルは mcp-trail の遅延移行が回収する。
     // Architectural Drift Detection (管制塔 §2.3)。新規テーブルのみ。
     // CREATE TABLE IF NOT EXISTS なので既存 DB も次回オープンで冪等に追加される。
     db.run(CREATE_BOUNDARY_DRIFT_WARNINGS);
@@ -10170,10 +10169,6 @@ export class TrailDatabase {
       repo_id: Number(r[16] ?? 0),
     }));
   }
-
-  // ---------------------------------------------------------------------------
-  //  ※ 受入台帳 (caravan_acceptance_records) は FlightRecordDatabase（caravan-book.db）へ移設（2026-08-07）
-  // ---------------------------------------------------------------------------
 
   // ---------------------------------------------------------------------------
   //  File Analysis (Dead Code Detection)

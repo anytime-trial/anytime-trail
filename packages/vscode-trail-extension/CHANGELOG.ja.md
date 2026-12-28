@@ -30,6 +30,7 @@
 - ドリフト検出を廃止しました。対処済みの古いレビュー指摘を未解決として出し続けていたためです。「フライトレコード」の Drift タブ、Bug Fixed タブの「繰り返しバグ」、MCP ツール `detect_drift` と `explain_drift`、API `/api/caravan/drift/*` と `/api/caravan/bugs/recurring`、解析処理 `DriftCaravanAnalyzer` を削除しました。**検出の記録（`caravan_drift_events`）は、この版で最初にデータベースを開いたときに消えます。元に戻せません。** 以前の版で手で付けた解決のメモも消えます。残したい場合は、更新の前に `caravan-book.db` をコピーしてください。レビュー指摘とバグ修正の記録、パッケージ境界の警告（`list_boundary_drift`）は残ります。
 - `log.md` の `drift 解決` は、判断の記録としてだけ取り込みます。
 - 同梱スキル `anytime-dev-retro`: ドリフトの集計と、それを使った提案の条件を削除しました。
+- 受入台帳と、その API（`/api/trail/acceptance`、`/api/trail/acceptance/miss-rate`）を削除しました。**記録（`caravan-book.db` の `caravan_acceptance_records` と、古い版が `activity.db` に残した `acceptance_records`）は、この版で最初にデータベースを開いたときに消えます。元に戻せません。** 残したい場合は、更新の前に VS Code を終了し、`caravan-book.db` と `activity.db` を複製してください。MCP の `get_acceptance_review` は、この記録を使わないので残ります。
 - GitHub のプルリクエストのレビューの取り込み（`lep.json` の `sources.github`）、解析処理 `ReviewFindingCaravanAnalyzer`、設定 `memory.workspaceScope` を削除しました。`lep.json` に残っていても、警告を出して無視します（`sources.github` が無効なら警告しません）。
 - コマンド `purge-foreign-workspace` を削除しました。
 - これまでに取り込んだレビューと指摘をすべて削除しました。**この版で最初にデータベースを開いたときに消えます。元に戻せません。** `log.md` にある指摘は取り込み直します。それ以外が必要なら、先に `caravan-book.db` を退避してください。

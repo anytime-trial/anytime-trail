@@ -14,8 +14,8 @@ describe('migration 037: review_trust', () => {
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mig037-test-'));
     handle = { db: new BetterSqlite3CaravanDb({ filePath: path.join(tmpDir, 'caravan-book.db') }) };
-    // 053 がレビューの表を作り直す前の形で確かめる
-    runMigrations(handle.db, (version) => version < 53);
+    // 054 がレビューの表を作り直す前の形で確かめる
+    runMigrations(handle.db, (version) => version < 54);
   });
 
   afterEach(() => {
@@ -52,7 +52,7 @@ describe('migration 037: review_trust', () => {
   it('列が既にあっても再適用できる（COMMIT と _migrations 記帳の間で落ちた後の再起動）', () => {
     insertLegacyReview('r-rerun', 'session', 'pr-review-toolkit:code-reviewer');
     expect(() => applyReviewTrust(handle.db)).not.toThrow();
-    // 廃止した取り込みの種別は判別しない。053 が行ごと消す
+    // 廃止した取り込みの種別は判別しない。054 が行ごと消す
     expect(trustOf('r-rerun')).toBe('external');
     expect(backfillReviewTrust(handle.db)).toBe(0);
   });
