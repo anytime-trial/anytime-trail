@@ -1,3 +1,4 @@
+import { encodeGraphPayload } from '@anytime-markdown/trail-activity/graphPayload';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { SessionRow, MessageRow, SessionCommitRow, ReleaseRow } from './TrailDatabase';
 import type { IRemoteTrailStore } from './IRemoteTrailStore';
@@ -522,13 +523,14 @@ export class SupabaseTrailStore implements IRemoteTrailStore {
    * 拡張機能のローカル activity_current_graphs と対応する。
    */
   async upsertCurrentGraph(repoId: number, graphJson: string, commitId: string): Promise<void> {
-    await this.runWithRetry(`upsert current graph (repo ${repoId})`, () =>
+    const payload = await encodeGraphPayload(graphJson);
+    await this.runWithRetry(`upsert current graph (repo ${repoId}, ${payload.length} bytes)`, () =>
       this.ensureClient()
         .from('trail_current_graphs')
         .upsert({
           repo_id: repoId,
           commit_id: commitId,
-          graph_json: graphJson,
+          graph_json: payload,
           updated_at: new Date().toISOString(),
           synced_at: new Date().toISOString(),
         }, { onConflict: 'repo_id' }),
@@ -537,16 +539,16 @@ export class SupabaseTrailStore implements IRemoteTrailStore {
 
   /**
    * リリース別の TrailGraph を trail_release_graphs に保存する。
-   * graph_json は数 MB になるため、ゲートウェイの 5xx (HTML エラーページ) を踏みやすい。
-   * runWithRetry がそれを一過性として再試行する。
+   * 圧縮しても 1 MB を超えうるため、ゲートウェイの 5xx (HTML エラーページ) は runWithRetry が再試行する。
    */
   async upsertReleaseGraph(releaseId: number, graphJson: string, version: string): Promise<void> {
-    await this.runWithRetry(`upsert release graph (release ${releaseId}, ${graphJson.length} bytes)`, () =>
+    const payload = await encodeGraphPayload(graphJson);
+    await this.runWithRetry(`upsert release graph (release ${releaseId}, ${payload.length} bytes)`, () =>
       this.ensureClient()
         .from('trail_release_graphs')
         .upsert({
           release_id: releaseId,
-          graph_json: graphJson,
+          graph_json: payload,
           updated_at: version,
           synced_at: new Date().toISOString(),
         }, { onConflict: 'release_id' }),
