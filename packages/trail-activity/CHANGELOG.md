@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-28
+
 ### Removed
 
 - Removed the DDL of the point-answer table `caravan_doctrine_point_resolutions` (`CREATE_DOCTRINE_POINT_RESOLUTIONS`). Migration 059 of caravan-book drops the table.

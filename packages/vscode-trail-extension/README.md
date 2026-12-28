@@ -113,7 +113,6 @@ Run these from the command palette (`Ctrl+Shift+P`).
 | `Anytime Trail: Open Trail Viewer` | Open Trail Viewer in the browser |
 | `Anytime Trail: Analyze All Data` | Run the AnalyzeAll pipeline (requires `analyzeAll.enabled`) |
 | `Anytime Trail: Restore Knowledge Base Snapshot` | Restore the entire `activity.db` from a snapshot |
-| `Anytime Trail: Rebuild CaravanBook Index` | Rebuild the trail-caravan-book index |
 | `Anytime Trail: Register MCP Server` | Write `mcp-trail` to `.mcp.json` |
 
 

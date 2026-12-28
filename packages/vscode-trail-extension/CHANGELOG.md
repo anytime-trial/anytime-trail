@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-28
+
 ### Changed
 
 - Reviews and review findings are now read only from the task records (`log.md`). A finding is ingested from a `指摘: #N` line, or from a `決定` / `却下` / `残り` line whose material starts with `レビュー指摘`. Findings written only in a conversation, in `review/*.md`, or in a GitHub pull request are no longer ingested.
@@ -13,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- The version of the bundled MCP server (mcp-trail) passed to VS Code was a fixed value, so VS Code could keep showing an old tool list after an update. It now includes the extension version.
 - The data behind the C4 model and DSM of every release was kept forever. Only the 5 most recent releases of each repository are kept now, and older ones are deleted the next time releases are analyzed. The release selector of the C4 model therefore lists only those 5. Release records and statistics are kept. Older data on the sync target (Supabase or PostgreSQL) is removed by the next sync.
 
 ### Removed
@@ -33,17 +36,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - The gate (`evaluate_doctrine_gate`) reads `log.md` directly and is unchanged.
 - The table of files changed between releases (`activity_release_files`), with its ingestion and sync. It is dropped when the database is initialized. No screen or MCP tool read it. To drop the table left in Supabase, run `DROP TABLE IF EXISTS trail_release_files CASCADE;`. Reapplying `001_schema.sql` also drops it, but that recreates every sync table and deletes all synced data.
 - The knowledge graph. This removes the Knowledge Graph tab of Trail Viewer, the MCP tools `search_caravan_book`, `list_caravan_communities`, and `upsert_caravan_community_summaries`, the APIs `/api/caravan/knowledge-graph` and `/api/caravan/knowledge-graph/search`, the command "Rebuild CaravanBook Index", the analyzer `CodeCaravanAnalyzer`, the `memory.fts.rebuildIntervalMinutes` setting in `lep.json`, and the CLI commands `caravan repair-references` and `caravan purge-llm-generated`. Settings left in `lep.json` are ignored with a warning.
-- The knowledge graph data: nodes, edges, layout, community summaries, and the full-text index in `caravan-book.db`, and the rationale comments in `activity.db`. **They are deleted when the database is first opened with this version. This cannot be undone.** Copy `caravan-book.db` before updating if you want to keep them. Reviews, findings, and bug fix records are kept.
+- The knowledge graph data: nodes, edges, layout, community summaries, and the full-text index in `caravan-book.db`, and the rationale comments in `activity.db`. **They are deleted when the database is first opened with this version. This cannot be undone.** To keep them, quit VS Code and copy both `caravan-book.db` and `activity.db` before updating. Bug fix records are kept. Reviews and findings are deleted as described below, and those recorded in `log.md` are ingested again.
 - Fields of the bug and review MCP tools that were read from the knowledge graph: `caused_by` in `get_bug_history`, the precursor review findings and related decisions in `get_bug_causality`, the `caused_by_entity_id` argument of `list_recurring_bugs`, the decisions and constraints in `get_plan_context`, and the `include_precedes_bugs` argument and the following bugs in `get_review_history`.
 - Four indexes in `activity.db` that duplicated other indexes.
 - The `DoraMetricsAggregator` and `CrossSourceCorrelator` analyzers and their tables. Nothing displayed or returned what they wrote. If they remain in `lep.json`, they are ignored with a warning.
-- The `episodes` field in `search_caravan_book` and `root_cause_episode` in `get_bug_causality`. They have been empty since conversation ingestion was removed.
+- The `root_cause_episode` field in `get_bug_causality`. It has been empty since conversation ingestion was removed.
 - The `/api/caravan/edges/invalidations` endpoint.
-- Ingestion of code analysis (AST) results into `caravan-book.db`. Function nodes and the call, inheritance, and import relations between files no longer appear in the knowledge graph or `search_caravan_book`. Relations between packages and files remain. The code graph and C4 views are not affected.
+- Ingestion of code analysis (AST) results into `caravan-book.db`. The code graph and C4 views are not affected.
 - The "code changed in last 7 days", "no review in last 90 days", and "unresolved review finding" candidates in `list_review_target_hints`. It now returns only files touched by regression fixes in the last 30 days.
 - The data left by that ingestion: the `caravan_code_facts` table, function nodes, and relations. **It is deleted when the database is first opened with this version. This cannot be undone.**
 - Tables in `caravan-book.db` that are no longer written: conversation episodes, review runs, edge invalidations, and design documents. **They are deleted, including any rows left in them, when the database is first opened with this version. This cannot be undone.** Back up `caravan-book.db` first if you need the old conversation excerpts.
-- Drift detection, because it kept reporting old review findings as unresolved after they had been fixed. This removes the Drift tab and the recurring bugs list of the Bug Fixed tab in Flight Record, the MCP tools `detect_drift` and `explain_drift`, the `/api/caravan/drift/*` and `/api/caravan/bugs/recurring` endpoints, and the `DriftCaravanAnalyzer` analyzer. **The detection records (`caravan_drift_events`) are deleted when the database is first opened with this version. This cannot be undone.** Notes on resolutions recorded by hand in earlier versions are deleted too. To keep them, copy `caravan-book.db` before updating. Review findings, bug fixes, and package boundary warnings (`list_boundary_drift`) are kept.
+- Drift detection, because it kept reporting old review findings as unresolved after they had been fixed. This removes the Drift tab and the recurring bugs list of the Bug Fixed tab in Flight Record, the MCP tools `detect_drift` and `explain_drift`, the `/api/caravan/drift/*` and `/api/caravan/bugs/recurring` endpoints, and the `DriftCaravanAnalyzer` analyzer. **The detection records (`caravan_drift_events`) are deleted when the database is first opened with this version. This cannot be undone.** Notes on resolutions recorded by hand in earlier versions are deleted too. To keep them, copy `caravan-book.db` before updating. Bug fix records are kept.
 - `drift 解決` entries in `log.md` are now only stored as records of a decision.
 - Bundled skill `anytime-dev-retro`: the drift metrics and the proposal conditions based on them.
 - The acceptance ledger and its endpoints (`/api/trail/acceptance` and `/api/trail/acceptance/miss-rate`). **The records (`caravan_acceptance_records` in `caravan-book.db`, and `acceptance_records` left in `activity.db` by older versions) are deleted when the databases are first opened with this version. This cannot be undone.** To keep them, quit VS Code and copy both `caravan-book.db` and `activity.db` before updating. The MCP tool `get_acceptance_review` does not use these records and is kept.
@@ -59,7 +62,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - The results are no longer synced to Supabase or PostgreSQL. To drop the two tables left in Supabase, run `DROP TABLE IF EXISTS trail_current_file_analysis, trail_current_function_analysis CASCADE;`. Applying `001_schema.sql` again also drops them, but it recreates every sync table, so all synced data is deleted too.
 - The Flight Record tab, with its Instructions, Bug Fixed and Review views. `?tab=9` now opens the Activity tab.
   - The retrospective records (`caravan_flight_reviews` in `caravan-book.db`). **They are deleted with any remaining rows when the database is first opened with this version. This cannot be undone.** `flight_reviews` and `flight_reviews__pre_move_backup`, left in `activity.db` by older versions, are deleted too. To keep them, quit VS Code and copy both `caravan-book.db` and `activity.db` before updating. Automatic recording had already been removed.
-  - Records of instructions, reviews and bugs are kept. Use the MCP tools (`list_open_instructions`, `get_review_history`, `get_bug_history` and others) to read them.
+  - Records of instructions and bugs are kept. For reviews and findings, only those ingested again from `log.md` are available. Use the MCP tools (`list_open_instructions`, `get_review_history`, `get_bug_history` and others) to read them.
   - `振り返り訂正` entries in `log.md` are now only stored as records of a decision.
   - The endpoints `/api/trail/flight-reviews`, `/api/trail/instructions`, `/api/trail/workspaces`, `/api/caravan/bugs/*`, `/api/caravan/reviews/*` and `/api/caravan/rationale` are gone.
   - Instruction records that versions before August 7, 2026 left in `activity.db` are no longer moved to `caravan-book.db`. They are not deleted.
