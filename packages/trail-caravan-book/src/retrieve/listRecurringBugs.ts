@@ -37,12 +37,15 @@ export type RecurringBugsPage = Page<RecurringBugGroup> & {
 /** まとまりの数と、まとまり内の bugs の既定の上限（FR-21） */
 export const DEFAULT_RECURRING_BUGS_LIMIT = 20;
 
+const REVIEW_FIX_SUBJECT =
+  /レビュー[^、。]{0,20}指摘(?:\s*\d+\s*件)?(?:を(?:直|反映|対処|対応|修正)|の?対[処応]|に従|と|[（）]|$)|(?:独立|相互|マージ前)レビュー|SonarCloud|(?:address|appl|fix|resolv)\w* .{0,40}review (?:finding|comment|feedback)/i;
+
 /**
  * レビュー指摘への対処か。マージ前の手直しで、利用者に届いた不具合の再発ではない。
- * 「レビュー」と「指摘」の片方だけでは除かない（指摘を扱う機能そのものの不具合があるため）
+ * 指摘を「直す」と書いた件名などに限る（レビュー指摘を扱う機能そのものの不具合は数えるため）
  */
 export function isReviewFixSubject(subject: string): boolean {
-  return /レビュー[^、。]{0,20}指摘|(?:独立|相互|マージ前)レビュー|SonarCloud|review (?:finding|comment|feedback)/i.test(subject);
+  return REVIEW_FIX_SUBJECT.test(subject);
 }
 
 /** どの修正でも一緒に変わるため、package で引くときに再発の場所とみなさないファイル */

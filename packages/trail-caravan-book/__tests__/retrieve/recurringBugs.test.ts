@@ -119,6 +119,12 @@ describe('isReviewFixSubject', () => {
     '検索バーのレビュー指摘 6 件を直す',
     '解決できない ref を拒否する（K6 独立レビュー）',
     'SonarCloud の信頼性指摘 9 件を直す',
+    'レビュー指摘 4 件とログの残留を直す',
+    '衝突ゲートのレビュー指摘を反映する',
+    'ページング削除のレビュー指摘（二重実行・件数固定）を対処する',
+    'preflight のレビュー指摘対応（silent catch 解消）',
+    'S2 レビュー指摘 5 件の対処（VLM timeout ほか）',
+    '部分書き込み失敗でも marker を記録していた（再レビュー指摘）',
     'address review findings',
   ])('%s はレビュー対処', (subject) => {
     expect(isReviewFixSubject(subject)).toBe(true);
@@ -126,6 +132,9 @@ describe('isReviewFixSubject', () => {
 
   it.each([
     'anytime-cross-review が不成立のレビューを成功扱いする不具合を直す',
+    'レビュー指摘の対象ファイルが落ちる',
+    '現存しないファイルへのレビュー指摘を返さない',
+    'review comments panel does not scroll',
     '行型の指摘の本文に、つなぎの助詞と読点を残さない',
     '章の先頭のカテゴリを、同じ章のほかの指摘へ付けない',
   ])('%s は機能の不具合', (subject) => {
