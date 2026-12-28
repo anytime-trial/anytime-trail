@@ -112,7 +112,6 @@ Marketplace から導入すれば従来通り利用できます。\
 | `Anytime Trail: Trail ビューアを開く` | ブラウザで Trail Viewer を開く |
 | `Anytime Trail: 全データ解析` | AnalyzeAll パイプラインを実行（`analyzeAll.enabled` が必要） |
 | `Anytime Trail: 知識ベーススナップショットを復元` | `activity.db` 全体をスナップショットから復元 |
-| `Anytime Trail: CaravanBook インデックスを再構築` | trail-caravan-book の索引を作り直す |
 | `Anytime Trail: MCP サーバーを登録` | `.mcp.json` に `mcp-trail` を書き出す |
 
 

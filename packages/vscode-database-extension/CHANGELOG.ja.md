@@ -6,9 +6,11 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
 ### 削除
 
-- `activity.db` の、使わなくなったテーブルを削除しました。対象は、DORA 指標の月次集計（`activity_dora_metrics`）、ソース横断の相関（`activity_cross_source_correlations`）、古い受入台帳（`acceptance_records`）、緊急操作の監査ログ（`activity_emergency_log`）、修正指示の記録（`activity_user_feedback_entries`）、ファイル別・関数別の解析結果（`activity_current_file_analysis`、`activity_current_function_analysis`）です。**この版で最初に Supabase へ同期したときに、残っている行ごと消えます。元に戻せません。** Anytime Trail を更新していなくても消えます。残したい場合は、更新の前に VS Code を終了し、`activity.db` を複製してください。
+- `activity.db` の、使わなくなったテーブルを削除しました。対象は、DORA 指標の月次集計（`activity_dora_metrics`）、ソース横断の相関（`activity_cross_source_correlations`）、古い受入台帳（`acceptance_records`）、緊急操作の監査ログ（`activity_emergency_log`）、修正指示の記録（`activity_user_feedback_entries`）、ファイル別・関数別の解析結果（`activity_current_file_analysis`、`activity_current_function_analysis`）、設計と実装のずれの検出（`activity_boundary_drift_runs`、`activity_boundary_drift_warnings`）、コミット時点のコードグラフ（`activity_commit_code_graphs`）、セーフポイント（`activity_safe_points`）、旧版の振り返りの記録（`flight_reviews`、`flight_reviews__pre_move_backup`）、理由コメント（`activity_code_decision_comments`）、リリース間の変更ファイル（`activity_release_files`）、テストカバレッジ（`activity_current_coverage`、`activity_release_coverage`）です。**この版で最初に Supabase へ同期したときに、残っている行ごと消えます。元に戻せません。** Anytime Trail を更新していなくても消えます。残したい場合は、更新の前に VS Code を終了し、`activity.db` を複製してください。
 
 ## [0.4.1] - 2026-12-27
 

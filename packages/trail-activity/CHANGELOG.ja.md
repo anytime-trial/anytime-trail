@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-28
+
 ### 削除
 
 - 論点への回答のテーブル `caravan_doctrine_point_resolutions` の DDL（`CREATE_DOCTRINE_POINT_RESOLUTIONS`）を削除しました。テーブルは caravan-book の移行 059 が消します。

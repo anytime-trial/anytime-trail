@@ -6,9 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
 ### Removed
 
-- Tables in `activity.db` that are no longer used: monthly DORA metrics (`activity_dora_metrics`), cross-source correlations (`activity_cross_source_correlations`), the old acceptance ledger (`acceptance_records`), the emergency audit log (`activity_emergency_log`), the record of corrective prompts (`activity_user_feedback_entries`), and the per-file and per-function analysis results (`activity_current_file_analysis` and `activity_current_function_analysis`). **They are deleted with any remaining rows the first time you sync to Supabase with this version, even if Anytime Trail has not been updated. This cannot be undone.** To keep them, quit VS Code and copy `activity.db` before updating.
+- Tables in `activity.db` that are no longer used: monthly DORA metrics (`activity_dora_metrics`), cross-source correlations (`activity_cross_source_correlations`), the old acceptance ledger (`acceptance_records`), the emergency audit log (`activity_emergency_log`), the record of corrective prompts (`activity_user_feedback_entries`), the per-file and per-function analysis results (`activity_current_file_analysis` and `activity_current_function_analysis`), boundary drift detection (`activity_boundary_drift_runs` and `activity_boundary_drift_warnings`), code graphs of individual commits (`activity_commit_code_graphs`), safe points (`activity_safe_points`), old retrospective records (`flight_reviews` and `flight_reviews__pre_move_backup`), rationale comments (`activity_code_decision_comments`), files changed between releases (`activity_release_files`), and test coverage (`activity_current_coverage` and `activity_release_coverage`). **They are deleted with any remaining rows the first time you sync to Supabase with this version, even if Anytime Trail has not been updated. This cannot be undone.** To keep them, quit VS Code and copy `activity.db` before updating.
 
 ## [0.4.1] - 2026-12-27
 

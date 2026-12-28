@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-28
+
 ### 変更
 
 - レビューと指摘を、タスクの記録（`log.md`）だけから取り込むようにしました。取り込むのは「指摘: #N」の行と、材料が「レビュー指摘」で始まる「決定」「却下」「残り」の行です。会話、`review/*.md`、GitHub のプルリクエストだけに書いた指摘は取り込みません。
@@ -13,6 +15,7 @@
 
 ### 修正
 
+- VS Code に渡す同梱 MCP サーバー（mcp-trail）の版数が固定値だったため、更新後も VS Code に古いツール一覧が残ることがありました。拡張の版を含めて渡すようにしました。
 - リリースごとの C4 モデルと DSM の元データが、全リリース分溜まり続けていました。リポジトリごとに直近 5 リリース分だけを残し、古い分は次のリリース解析のときに消します。C4 モデルのリリース選択に出るのも直近 5 件になります。リリースの記録と統計は消えません。同期先（Supabase・PostgreSQL）の古い分も、次の同期で消えます。
 
 ### 削除
@@ -33,17 +36,17 @@
   - ゲート（`evaluate_doctrine_gate`）は `log.md` を直接読むので、変わりません。
 - リリース間の変更ファイルの表（`activity_release_files`）と、その取り込み・同期を廃止しました。DB の初期化時に表ごと消えます。画面と MCP からは読まれていませんでした。Supabase に残っているテーブルを消すには、`DROP TABLE IF EXISTS trail_release_files CASCADE;` を実行してください。`001_schema.sql` の再適用でも消えますが、同期用の全テーブルを作り直すので、同期済みのデータもすべて消えます。
 - 知識グラフを廃止しました。Trail Viewer の「知識グラフ」タブ、MCP ツール `search_caravan_book`・`list_caravan_communities`・`upsert_caravan_community_summaries`、API `/api/caravan/knowledge-graph` と `/api/caravan/knowledge-graph/search`、コマンド「CaravanBook インデックスを再構築」、解析処理 `CodeCaravanAnalyzer`、`lep.json` の `memory.fts.rebuildIntervalMinutes`、CLI の `caravan repair-references` と `caravan purge-llm-generated` を削除しました。`lep.json` に設定が残っていても、警告を出して無視します。
-- 知識グラフのデータ（`caravan-book.db` のノード・辺・配置・コミュニティの要約・全文索引、`activity.db` の理由コメント）を削除しました。**この版で最初にデータベースを開いたときに消えます。元に戻せません。** 残したい場合は、更新の前に `caravan-book.db` をコピーしてください。レビューと指摘、不具合修正の記録は残ります。
+- 知識グラフのデータ（`caravan-book.db` のノード・辺・配置・コミュニティの要約・全文索引、`activity.db` の理由コメント）を削除しました。**この版で最初にデータベースを開いたときに消えます。元に戻せません。** 残したい場合は、更新の前に VS Code を終了し、`caravan-book.db` と `activity.db` の両方をコピーしてください。不具合修正の記録は残ります。レビューと指摘は、下の項目のとおり削除し、`log.md` にある分を取り込み直します。
 - 不具合とレビューの MCP ツールから、知識グラフを読んでいた項目を削除しました。`get_bug_history` の `caused_by`、`get_bug_causality` の「先行したレビュー指摘」と「関連する決定」、`list_recurring_bugs` の引数 `caused_by_entity_id`、`get_plan_context` の決定と制約、`get_review_history` の引数 `include_precedes_bugs` と後続の不具合です。
 - `activity.db` の、ほかのインデックスと重複する 4 つのインデックスを削除しました。
 - 解析処理 `DoraMetricsAggregator` と `CrossSourceCorrelator` を、書き込み先のテーブルごと削除しました。結果を表示する画面も返す API もありませんでした。`lep.json` に設定が残っていても、警告を出して無視します。
-- `search_caravan_book` の `episodes` と、`get_bug_causality` の `root_cause_episode` を削除しました。会話の取り込みを廃止してから、常に空でした。
+- `get_bug_causality` の `root_cause_episode` を削除しました。会話の取り込みを廃止してから、常に空でした。
 - API `/api/caravan/edges/invalidations` を削除しました。
-- コード解析（AST）から `caravan-book.db` への取り込みを削除しました。知識グラフと `search_caravan_book` から、関数のノードと、ファイル間の呼び出し・継承・import の関係がなくなります。パッケージとファイルの関係は残ります。コードグラフと C4 の画面には影響しません。
+- コード解析（AST）から `caravan-book.db` への取り込みを削除しました。コードグラフと C4 の画面には影響しません。
 - `list_review_target_hints` の候補から「直近 7 日に変更」「90 日レビューなし」「未解決のレビュー指摘」を削除しました。直近 30 日の回帰修正が触ったファイルだけを返します。
 - 上の取り込みが残したデータ（`caravan_code_facts` テーブル、関数のノード、関係）を削除しました。**この版で最初にデータベースを開いたときに消えます。元に戻せません。**
 - `caravan-book.db` の、書き込まれなくなったテーブル（会話エピソード、レビューの実行、辺の無効化、設計書）を削除しました。**この版で最初にデータベースを開いたときに、残っている行ごと消えます。元に戻せません。** 過去の会話の抜粋が必要なら、先に `caravan-book.db` を退避してください。
-- ドリフト検出を廃止しました。対処済みの古いレビュー指摘を未解決として出し続けていたためです。「フライトレコード」の Drift タブ、Bug Fixed タブの「繰り返しバグ」、MCP ツール `detect_drift` と `explain_drift`、API `/api/caravan/drift/*` と `/api/caravan/bugs/recurring`、解析処理 `DriftCaravanAnalyzer` を削除しました。**検出の記録（`caravan_drift_events`）は、この版で最初にデータベースを開いたときに消えます。元に戻せません。** 以前の版で手で付けた解決のメモも消えます。残したい場合は、更新の前に `caravan-book.db` をコピーしてください。レビュー指摘とバグ修正の記録、パッケージ境界の警告（`list_boundary_drift`）は残ります。
+- ドリフト検出を廃止しました。対処済みの古いレビュー指摘を未解決として出し続けていたためです。「フライトレコード」の Drift タブ、Bug Fixed タブの「繰り返しバグ」、MCP ツール `detect_drift` と `explain_drift`、API `/api/caravan/drift/*` と `/api/caravan/bugs/recurring`、解析処理 `DriftCaravanAnalyzer` を削除しました。**検出の記録（`caravan_drift_events`）は、この版で最初にデータベースを開いたときに消えます。元に戻せません。** 以前の版で手で付けた解決のメモも消えます。残したい場合は、更新の前に `caravan-book.db` をコピーしてください。バグ修正の記録は残ります。
 - `log.md` の `drift 解決` は、判断の記録としてだけ取り込みます。
 - 同梱スキル `anytime-dev-retro`: ドリフトの集計と、それを使った提案の条件を削除しました。
 - 受入台帳と、その API（`/api/trail/acceptance`、`/api/trail/acceptance/miss-rate`）を削除しました。**記録（`caravan-book.db` の `caravan_acceptance_records` と、古い版が `activity.db` に残した `acceptance_records`）は、この版で最初にデータベースを開いたときに消えます。元に戻せません。** 残したい場合は、更新の前に VS Code を終了し、`caravan-book.db` と `activity.db` を複製してください。MCP の `get_acceptance_review` は、この記録を使わないので残ります。
@@ -59,7 +62,7 @@
   - Supabase と PostgreSQL への同期の対象から外れます。Supabase に残っている 2 つのテーブルを消すには、`DROP TABLE IF EXISTS trail_current_file_analysis, trail_current_function_analysis CASCADE;` を実行してください。`001_schema.sql` の再適用でも消えますが、同期用の全テーブルを作り直すので、同期済みのデータもすべて消えます。
 - 「フライトレコード」タブを、指示一覧・Bug Fixed・Review の画面ごと削除しました。`?tab=9` はアクティビティを開きます。
   - 振り返りの記録（`caravan-book.db` の `caravan_flight_reviews`）を削除しました。**この版で最初にデータベースを開いたときに、残っている行ごと消えます。元に戻せません。** 旧版が `activity.db` に残した `flight_reviews` と `flight_reviews__pre_move_backup` も消えます。残したい場合は、更新の前に VS Code を終了し、`caravan-book.db` と `activity.db` の両方を複製してください。自動の記録は、すでに廃止していました。
-  - 指示・レビュー・バグの記録は消えません。MCP ツール（`list_open_instructions`・`get_review_history`・`get_bug_history` など）で引けます。
+  - 指示とバグの記録は消えません。レビューと指摘は、`log.md` から取り込み直した分だけを引けます。MCP ツール（`list_open_instructions`・`get_review_history`・`get_bug_history` など）で引けます。
   - `log.md` の `振り返り訂正` は、判断の記録としてだけ取り込みます。
   - API `/api/trail/flight-reviews`、`/api/trail/instructions`、`/api/trail/workspaces`、`/api/caravan/bugs/*`、`/api/caravan/reviews/*`、`/api/caravan/rationale` がなくなります。
   - 2026 年 8 月 7 日より前の版が `activity.db` に残した指示の記録は、`caravan-book.db` へ移さなくなります。データは消しません。
