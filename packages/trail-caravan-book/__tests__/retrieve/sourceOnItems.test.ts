@@ -96,13 +96,18 @@ describe('R2 の各項目に出典がある（AC-09）', () => {
 
   it('list_review_target_hints: 同じファイルが別の理由でも挙がったら、先に挙がった理由の出典だけを残す', () => {
     handle.db.run(
-      `INSERT INTO caravan_code_facts (id, repo_name, file_path, fact_type, fact_value, commit_sha, recorded_at)
-       VALUES ('cf-auth', 'test-repo', ?, 'exports', 'x', 'sha-code', ?)`,
-      [FILE, NOW],
+      `INSERT INTO caravan_entities (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
+       VALUES ('ent-drift-auth', 'File', 'drift-auth', 'drift-auth', ?, ?, ?)`,
+      [NOW, NOW, NOW],
+    );
+    handle.db.run(
+      `INSERT INTO caravan_drift_events (id, subject_entity_id, predicate, drift_type, severity, detected_at, detail_json)
+       VALUES ('drift-auth', 'ent-drift-auth', 'review_finding', 'review_unfixed', 'warn', ?, ?)`,
+      [NOW, JSON.stringify({ target_file_path: FILE })],
     );
     const hint = listReviewTargetHints({ db: handle.db, logger }).find((h) => h.target_ref === FILE);
-    expect(hint?.reason).toBe('regression fix in last 30 days');
-    expect(hint?.sources).not.toContain('commit:sha-code');
+    expect(hint?.reason).toBe('unresolved review finding drift');
+    expect(hint?.sources).toEqual(['drift:drift-auth']);
   });
 
   it('get_bug_causality: カードは修正コミット', () => {

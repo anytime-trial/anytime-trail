@@ -10,7 +10,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Logs from earlier daemon sessions were never deleted. The retention periods (3 days for debug, 30 days for info, 90 days for warnings and errors) now apply to them as well.
 - Pipeline run history was kept forever. Successful runs are now deleted after 30 days, and failed, partial, and skipped runs after 90 days. Runs that still have logs are kept.
-- Code facts of past commits accumulated in `caravan-book.db` each time code was analyzed. The next time a repository's code is analyzed, its older commits are removed, except for facts that relations still cite as their source.
 - The data behind the C4 model and DSM of every release was kept forever. Only the 5 most recent releases of each repository are kept now, and older ones are deleted the next time releases are analyzed. The release selector of the C4 model therefore lists only those 5. Release records and statistics are kept. Older data on the sync target (Supabase or PostgreSQL) is removed by the next sync.
 
 ### Removed
@@ -19,6 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The `DoraMetricsAggregator` and `CrossSourceCorrelator` analyzers and their tables. Nothing displayed or returned what they wrote. If they remain in `lep.json`, they are ignored with a warning.
 - The `episodes` field in `search_caravan_book` and `root_cause_episode` in `get_bug_causality`. They have been empty since conversation ingestion was removed.
 - The `/api/caravan/edges/invalidations` endpoint.
+- Ingestion of code analysis (AST) results into `caravan-book.db`. Function nodes and the call, inheritance, and import relations between files no longer appear in the knowledge graph or `search_caravan_book`. Relations between packages and files remain. The code graph and C4 views are not affected.
+- The "code changed in last 7 days" and "no review in last 90 days" candidates in `list_review_target_hints`. It now returns only unresolved review findings and regression fixes from the last 30 days. The code evidence in `explain_drift` is now only the value stored in the event.
+- The data left by that ingestion: the `caravan_code_facts` table, function nodes, and relations. **It is deleted when the database is first opened with this version. This cannot be undone.**
 - Tables in `caravan-book.db` that are no longer written: conversation episodes, review runs, edge invalidations, and design documents. **They are deleted, including any rows left in them, when the database is first opened with this version. This cannot be undone.** Back up `caravan-book.db` first if you need the old conversation excerpts. To also remove the entities extracted from conversations, run `purge-llm-generated --apply` before updating; afterwards their origin can no longer be determined.
 
 ## [2.4.2] - 2026-12-27

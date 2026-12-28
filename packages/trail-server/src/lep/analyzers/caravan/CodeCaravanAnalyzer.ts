@@ -2,16 +2,10 @@ import type { CaravanDbSession, ScopeResult } from '@anytime-markdown/trail-cara
 
 import { CaravanAnalyzerBase } from './CaravanAnalyzerBase';
 
-/**
- * コードエンティティ抽出 (code incremental) + reconciliation。
- *
- * ts.Program 静的解析のみで動く。
- * incremental が返す `current_entity_ids` を reconciliation に in-memory 受け渡しするため
- * 1 analyzer に統合 (分離すると全エンティティ誤 soft-delete)。
- */
+/** コードグラフ・判断コメント・コミットの理由の取り込み (code incremental)。 */
 export class CodeCaravanAnalyzer extends CaravanAnalyzerBase {
   readonly id = 'CodeCaravanAnalyzer';
-  readonly scopes = ['code_incremental', 'code_reconciliation'] as const;
+  readonly scopes = ['code_incremental'] as const;
 
   protected runScope(session: CaravanDbSession): Promise<ScopeResult> {
     return session.runCode();

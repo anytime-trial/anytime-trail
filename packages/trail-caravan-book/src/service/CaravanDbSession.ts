@@ -7,7 +7,6 @@ import {
   type WorkspaceScopeMode,
 } from '../ingest/workspaceScope';
 import { runCodeIncremental } from '../pipeline/runCodeIncremental';
-import { runCodeReconciliation } from '../pipeline/runCodeReconciliation';
 import { runBugHistoryIncremental } from '../pipeline/runBugHistoryIncremental';
 import { runReviewIncremental } from '../pipeline/runReviewIncremental';
 import { runReviewBackfill } from '../pipeline/runReviewBackfill';
@@ -33,7 +32,7 @@ export interface ScopeResult {
 /**
  * trail-caravan-book の 5 pipeline scope を 4 ドメインメソッドにグルーピングした実行 API。
  *
- * - `runCode`:         code incremental + reconciliation (current_entity_ids を内部受け渡し)
+ * - `runCode`:         code incremental
  * - `runBugHistory`:   bug history incremental
  * - `runReview`:       review incremental
  * - `runDrift`:        多源 drift detection
@@ -156,57 +155,25 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
     this.deps.memDb.close();
   }
 
-  // ── code (incremental + reconciliation, in-memory entity_ids 受け渡し) ───────
+  // ── code ────────────────────────────────────────────────────────────────────
   async runCode(): Promise<ScopeResult> {
     const { memDb } = this.deps;
-    const logger = this.logger;
-    const gitRoot = this.deps.gitRoot;
-    const tsconfigPath = process.env['MEMORY_CORE_TSCONFIG'] ?? path.join(gitRoot, 'tsconfig.json');
-    const repoName = this.repoName;
-
     this.status?.start('code_incremental');
-    let codeEntityIds: Set<string>;
-    let codeWasSkipped = false;
-    let processed = 0;
     try {
-      const codeResult = await runCodeIncremental({ db: memDb.db, repoName, tsconfigPath, gitRoot, logger });
-      codeEntityIds = codeResult.current_entity_ids;
-      codeWasSkipped = codeResult.status === 'skipped';
-      processed = codeResult.items_processed;
-      this.status?.finish('code_incremental', codeResult.status === 'skipped' ? 'skipped' : codeResult.status, codeResult.items_processed, 0);
+      const codeResult = await runCodeIncremental({ db: memDb.db, repoName: this.repoName, logger: this.logger });
+      this.status?.finish('code_incremental', codeResult.status, codeResult.items_processed, 0);
+      this.save();
+      return {
+        scope: 'code_incremental',
+        status: codeResult.status === 'skipped' ? 'skipped' : 'ok',
+        itemsProcessed: codeResult.items_processed,
+        itemsFailed: 0,
+      };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.status?.finish('code_incremental', 'error', 0, 0, msg);
       return { scope: 'code_incremental', status: 'error', itemsProcessed: 0, itemsFailed: 0, error: msg };
     }
-    this.save();
-
-    // reconciliation: entity_ids が空なら全 entity 誤 soft-delete になるため skip する
-    // (ハード制約)。status==='skipped' だけを見ていると、ingestAstFacts が実行できず
-    // entity_ids が空のまま status が success / partial になる経路（TrailGraph 欠落）を
-    // 素通りさせるため、集合そのものを条件にする。
-    const reconciliationUnsafe = codeWasSkipped || codeEntityIds.size === 0;
-    this.status?.start('code_reconciliation');
-    try {
-      if (reconciliationUnsafe) {
-        this.status?.finish('code_reconciliation', 'skipped', 0, 0);
-      } else {
-        const reconResult = runCodeReconciliation({
-          db: memDb.db,
-          repoName,
-          currentEntityIds: codeEntityIds,
-          recordedAt: new Date().toISOString(),
-          logger,
-        });
-        this.status?.finish('code_reconciliation', reconResult.status, reconResult.soft_deleted, 0);
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.status?.finish('code_reconciliation', 'error', 0, 0, msg);
-      return { scope: 'code_reconciliation', status: 'error', itemsProcessed: processed, itemsFailed: 0, error: msg };
-    }
-    this.save();
-    return { scope: 'code_incremental', status: codeWasSkipped ? 'skipped' : 'ok', itemsProcessed: processed, itemsFailed: 0 };
   }
 
   // ── bug history ─────────────────────────────────────────────────────────────

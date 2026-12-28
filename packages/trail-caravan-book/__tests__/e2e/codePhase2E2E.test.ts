@@ -4,27 +4,18 @@
  * These tests spin up:
  *   - An in-memory sql.js "trail DB" with synthetic activity_current_code_graphs + activity_session_commits
  *   - An in-memory sql.js trail-caravan-book DB (Phase 1 + Phase 2 migrations applied)
- *   - The full runCodeIncremental pipeline (real ts.createProgram, no mocks)
+ *   - The full runCodeIncremental pipeline (no mocks)
  *
- * A temp directory /tmp/memory-test-<pid>/ is used only for the tsconfig fixture.
  * No filesystem writes are performed for DBs (all live in WASM memory).
  *
- * Timing requirement: full pipeline < 5000 ms (synthetic TS project).
+ * Timing requirement: full pipeline < 5000 ms.
  */
 
-import * as fs from 'fs';
 import { BetterSqlite3CaravanDb } from '../../src/db/connection/BetterSqlite3CaravanDb';
-import * as os from 'os';
-import * as path from 'path';
-// sql.js removed
 import { attachTrailDbFromHandle } from '../../src/db/attach';
 import { runCodeIncremental } from '../../src/pipeline/runCodeIncremental';
 import { noopLogger } from '../../src/logger';
 import type { CaravanBookDb } from '../../src/db/connection';
-// runCodeIncremental は typescript 依存を撤去し activity_current_graphs（生 TrailGraph）から読むため、
-// E2E では analyze-child の役割を実 analyzeWithProgram で再現して activity_current_graphs をシードする。
-import { analyzeWithProgram } from '@anytime-markdown/trail-activity/analyze';
-
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const TS_GLOB_MS    = '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9].[0-9][0-9][0-9]Z';
@@ -89,17 +80,6 @@ function makeTrailDb(repoName: string): BetterSqlite3CaravanDb {
     repo_id INTEGER PRIMARY KEY REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
     graph_json TEXT NOT NULL CHECK (json_valid(graph_json)),
     generated_at TEXT,
-    updated_at TEXT
-  ) STRICT`);
-
-  // activity_current_graphs（生 TrailGraph。ingestAstFacts が読む）
-  db.run(`CREATE TABLE activity_current_graphs (
-    repo_id INTEGER PRIMARY KEY REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-    commit_id TEXT NOT NULL DEFAULT '',
-    graph_json TEXT NOT NULL CHECK (json_valid(graph_json)),
-    tsconfig_path TEXT NOT NULL DEFAULT '',
-    project_root TEXT NOT NULL DEFAULT '',
-    analyzed_at TEXT NOT NULL,
     updated_at TEXT
   ) STRICT`);
 
@@ -226,21 +206,6 @@ function insertCodeGraph(trailDb: BetterSqlite3CaravanDb, repoName: string): voi
   );
 }
 
-/**
- * analyze-child の役割（生 TrailGraph を activity_current_graphs に保存）を実 analyzeWithProgram で再現する。
- * runCodeIncremental は activity_current_graphs から graph を読んで ingestAstFacts に渡す。
- */
-function seedCurrentGraph(trailDb: BetterSqlite3CaravanDb, repoName: string, tsconfigPath: string): void {
-  const { graph } = analyzeWithProgram({ tsconfigPath });
-  const repoId = trailRepoId(trailDb, repoName);
-  const analyzedAt = '2026-01-15T12:00:00.000Z';
-  trailDb.run(
-    `INSERT INTO activity_current_graphs (repo_id, commit_id, graph_json, tsconfig_path, project_root, analyzed_at, updated_at)
-     VALUES (?, '', ?, ?, '', ?, ?)`,
-    [repoId, JSON.stringify(graph), tsconfigPath, analyzedAt, analyzedAt]
-  );
-}
-
 /** repo_name から repo_id を取得する (未登録なら登録・冪等)。trail-db の repoIdForName 相当。 */
 function trailRepoId(trailDb: BetterSqlite3CaravanDb, repoName: string): number {
   trailDb.run(
@@ -275,127 +240,29 @@ async function makeCaravanDb(): Promise<CaravanBookDb> {
   };
 }
 
-/** Creates a minimal TypeScript project fixture in a temp directory. */
-function createTsFixture(tmpDir: string): string {
-  const srcADir = path.join(tmpDir, 'src', 'a');
-  const srcBDir = path.join(tmpDir, 'src', 'b');
-  fs.mkdirSync(srcADir, { recursive: true });
-  fs.mkdirSync(srcBDir, { recursive: true });
-
-  // src/a/types.ts — type export
-  fs.writeFileSync(
-    path.join(srcADir, 'types.ts'),
-    `export type Greeting = { message: string };
-`
-  );
-
-  // src/a/utils.ts — simple utility function
-  fs.writeFileSync(
-    path.join(srcADir, 'utils.ts'),
-    `export function format(name: string): string {
-  return \`Hello \${name}\`;
-}
-`
-  );
-
-  // src/a/index.ts — imports from ./utils and ./types
-  // WHY: centralize app entry to ease testing
-  fs.writeFileSync(
-    path.join(srcADir, 'index.ts'),
-    `import { format } from './utils';
-import type { Greeting } from './types';
-
-// WHY: centralize app entry to ease testing
-export function greet(name: string): Greeting {
-  return { message: format(name) };
-}
-`
-  );
-
-  // src/b/helper.ts — simple function
-  fs.writeFileSync(
-    path.join(srcBDir, 'helper.ts'),
-    `export function trim(s: string): string {
-  return s.trim();
-}
-`
-  );
-
-  // src/b/service.ts — imports from ../a/utils
-  fs.writeFileSync(
-    path.join(srcBDir, 'service.ts'),
-    `import { format } from '../a/utils';
-
-export function serve(name: string): string {
-  return format(name);
-}
-`
-  );
-
-  // tsconfig.json — strict, includes src/**
-  // typeRoots points to the workspace root node_modules/@types so @types/node
-  // is resolvable.
-  const workspaceTypes = path.resolve(__dirname, '../../../../node_modules/@types');
-  const tsconfig = {
-    compilerOptions: {
-      target: 'ES2020',
-      module: 'commonjs',
-      strict: false,
-      noEmit: true,
-      rootDir: '.',
-      baseUrl: '.',
-      typeRoots: [workspaceTypes],
-    },
-    include: ['src/**/*.ts'],
-  };
-  const tsconfigPath = path.join(tmpDir, 'tsconfig.json');
-  fs.writeFileSync(tsconfigPath, JSON.stringify(tsconfig, null, 2));
-
-  return tsconfigPath;
-}
-
 // ── Test Suite ────────────────────────────────────────────────────────────────
 
 describe('E2E Phase 2: runCodeIncremental', () => {
-  let tmpDir: string;
-
-  beforeAll(() => {
-    // Create a temp directory for TS fixture files
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `memory-test-${process.pid}-`));
-  });
-
-  afterAll(() => {
-    try {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
-    } catch (_) {
-      // best effort cleanup
-    }
-  });
-
   // ── CP1: full pipeline run → status='success', entities/edges populated ───
   /**
-   * Scenario CP1 – Full pipeline run with synthetic activity.db + real ts.Program.
+   * Scenario CP1 – Full pipeline run with synthetic activity.db.
    *
    * Verifies:
    *   - status='success'
    *   - caravan_entities has Package + File entries (from fromTrailGraph)
-   *   - caravan_code_facts has imports and calls entries (from ingestAstFacts)
-   *   - caravan_edges has source_type='code' depends_on + relates_to edges
+   *   - caravan_edges has source_type='code' relates_to edges
    *   - caravan_entities has at least 1 Decision (from extractCommitRationale)
    *   - duration_ms < 5000
    *   - Second run returns status='skipped'
    */
   test(
-    'CP1: full pipeline produces entities/edges/facts, second run is skipped',
+    'CP1: full pipeline produces entities/edges, second run is skipped',
     async () => {
       const repoName = 'e2e-test-repo';
-      const tsconfigPath = createTsFixture(tmpDir);
-      const gitRoot = tmpDir; // no real git, commitSha will be null
 
       const memDb = await makeCaravanDb();
       const trailDb = makeTrailDb(repoName);
       insertCodeGraph(trailDb, repoName);
-      seedCurrentGraph(trailDb, repoName, tsconfigPath);
 
       attachTrailDbFromHandle(memDb.db, trailDb);
 
@@ -403,8 +270,6 @@ describe('E2E Phase 2: runCodeIncremental', () => {
       const result1 = await runCodeIncremental({
         db: memDb.db,
         repoName,
-        tsconfigPath,
-        gitRoot,
         logger: noopLogger,
       });
 
@@ -424,29 +289,13 @@ describe('E2E Phase 2: runCodeIncremental', () => {
       );
       expect(fileRows[0]?.values?.length).toBeGreaterThanOrEqual(5);
 
-      // caravan_code_facts has imports (foo.ts imports bar.ts)
-      const importFacts = memDb.db.exec(
-        `SELECT COUNT(*) FROM caravan_code_facts WHERE fact_type = 'imports'`
-      );
-      expect(importFacts[0]?.values[0][0] as number).toBeGreaterThanOrEqual(1);
-
-      // caravan_code_facts has calls (foo.ts calls greet)
-      const callFacts = memDb.db.exec(
-        `SELECT COUNT(*) FROM caravan_code_facts WHERE fact_type = 'calls'`
-      );
-      expect(callFacts[0]?.values[0][0] as number).toBeGreaterThanOrEqual(1);
-
       // caravan_edges has source_type='code' edges
       const codeEdges = memDb.db.exec(
         `SELECT COUNT(*) FROM caravan_edges WHERE source_type = 'code'`
       );
       expect(codeEdges[0]?.values[0][0] as number).toBeGreaterThanOrEqual(1);
 
-      // relates_to edge exists:
-      //   - fromTrailGraph: Package → relates_to → File
-      //   - ingestAstFacts: File(foo) → relates_to → File(bar) for internal import
-      // Note: depends_on edges (for truly external modules) are NOT produced by
-      // analyzeWithProgram because applyFilter removes edges to non-project files.
+      // fromTrailGraph: Package → relates_to → File
       const relatesToEdges = memDb.db.exec(
         `SELECT COUNT(*) FROM caravan_edges WHERE predicate = 'relates_to' AND source_type = 'code'`
       );
@@ -483,8 +332,6 @@ describe('E2E Phase 2: runCodeIncremental', () => {
       const result2 = await runCodeIncremental({
         db: memDb.db,
         repoName,
-        tsconfigPath,
-        gitRoot,
         logger: noopLogger,
       });
 
@@ -525,27 +372,22 @@ describe('E2E Phase 2: runCodeIncremental', () => {
     'CP2: acceptance — File entity for utils.ts + code edge targeting it exist after pipeline',
     async () => {
       const repoName = 'e2e-accept-repo';
-      const tsconfigPath = createTsFixture(tmpDir);
-      const gitRoot = tmpDir;
 
       const memDb = await makeCaravanDb();
       const trailDb = makeTrailDb(repoName);
       insertCodeGraph(trailDb, repoName);
-      seedCurrentGraph(trailDb, repoName, tsconfigPath);
       attachTrailDbFromHandle(memDb.db, trailDb);
 
       const result = await runCodeIncremental({
         db: memDb.db,
         repoName,
-        tsconfigPath,
-        gitRoot,
         logger: noopLogger,
       });
 
       expect(result.status).toBe('success');
       expect(result.duration_ms).toBeLessThan(5000);
 
-      // File entity for utils.ts exists (src/a/utils.ts is imported by both index.ts and service.ts)
+      // File entity for utils.ts exists (from the code graph)
       const utilsFileRows = memDb.db.exec(
         `SELECT id, canonical_name FROM caravan_entities
          WHERE type = 'File' AND canonical_name LIKE '%utils%'`
@@ -580,8 +422,6 @@ describe('E2E Phase 2: runCodeIncremental', () => {
     'CP3: missing code graph → status=skipped',
     async () => {
       const repoName = 'nonexistent-repo';
-      const tsconfigPath = createTsFixture(tmpDir);
-      const gitRoot = tmpDir;
 
       const memDb = await makeCaravanDb();
       // Trail DB without any activity_current_code_graphs rows
@@ -592,8 +432,6 @@ describe('E2E Phase 2: runCodeIncremental', () => {
       const result = await runCodeIncremental({
         db: memDb.db,
         repoName,
-        tsconfigPath,
-        gitRoot,
         logger: noopLogger,
       });
 

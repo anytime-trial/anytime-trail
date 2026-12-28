@@ -20,10 +20,8 @@ export const DEFAULT_SEVERITY: Record<DriftType, Severity> = {
  *
  * drift は「同じ (subject, predicate) を spec / review / code が違う値で主張している」ことを
  * 見る仕組みだが、これらはファイル対の構造事実であって主張の食い違いを持たない。
- * migration 029 で call / inheritance が `relates_to` から `calls` / `extends` へ分かれた際、
- * 除外リストが `relates_to` 決め打ちのままだと、意図せず網から外れる。
  */
-export const CODE_STRUCTURAL_PREDICATES = ['relates_to', 'calls', 'extends', 'defines'] as const;
+export const CODE_STRUCTURAL_PREDICATES = ['relates_to'] as const;
 
 export const THRESHOLDS = {
   minConfidence: 0.6,

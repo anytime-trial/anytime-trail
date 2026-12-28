@@ -20,41 +20,6 @@ export type ExplainDriftResult = {
   incomplete?: IncompleteReason[];
 };
 
-function gatherCodeSource(
-  db: CaravanDbConnection,
-  subjectEntityId: string,
-  codeValue: string | null,
-): DriftSourceEvidence | null {
-  const codeRows = db.exec(
-    // caravan_code_facts は entity_id を持たない。File エンティティの canonical_name が
-    // ファイルパスなので、それを結合キーにする（列名も実スキーマの fact_type / recorded_at）。
-    //
-    // canonical_name は canonicalize()（NFKC → trim → 小文字化 → 空白畳み込み）を通した値で、
-    // file_path は原文のまま格納される。素の等値結合では大文字を含むパスが落ちる
-    // （実測: 2,376 パス中 558 件しか一致しない）。パスに空白・全角は現れないため
-    // 小文字化のみで canonicalize() と一致する。
-    // LOWER() は file_path のインデックスを使えないが、対象は 25 万行程度で
-    // explain_drift は対話的・低頻度のため許容する。
-    `SELECT cf.file_path, cf.fact_type, cf.fact_value, cf.recorded_at
-     FROM caravan_code_facts cf
-     JOIN caravan_entities e ON e.canonical_name = LOWER(cf.file_path) AND e.type = 'File'
-     WHERE e.id = ?
-     ORDER BY cf.recorded_at DESC LIMIT 3`,
-    [subjectEntityId],
-  );
-  const items = (codeRows[0]?.values ?? []).map((r) => ({
-    file_path: r[0] as string,
-    fact_type: r[1] as string,
-    fact_value: r[2] as string,
-    recorded_at: r[3] as string,
-    value: codeValue ?? undefined,
-  }));
-  if (items.length > 0 || codeValue) {
-    return { source: 'code', items: codeValue && items.length === 0 ? [{ value: codeValue }] : items };
-  }
-  return null;
-}
-
 function gatherBugHistorySource(
   db: CaravanDbConnection,
   subjectEntityId: string,
@@ -99,9 +64,8 @@ function gatherReviewSource(
 }
 
 /**
- * 3 ソース（code / bug history / review）の根拠行を集め、
- * DB 行が無くても値が入っているソースは値だけの項目で補う。conversation と spec は
- * 取り込みを削除したため根拠行を持たず、過去のイベントが持つ値を値だけの項目で返す。
+ * 2 ソース（bug history / review）の根拠行を集める。conversation・spec・code は
+ * 根拠行を持たないので、イベントが持つ値を値だけの項目で返す。
  *
  * 取得元ごとの失敗はその取得元だけを欠かし、section_failed で申告する（FR-23）。
  * 黙って落とすと「この取得元に根拠なし」と読まれる。イベント本体の失敗は呼び出し側で投げる。
@@ -114,7 +78,6 @@ function collectDriftSources(args: {
 }): { sources: DriftSourceEvidence[]; failed: { source: DriftSource; error: string }[] } {
   const { db, subjectEntityId, values, logger } = args;
   const gatherers: readonly [DriftSource, () => DriftSourceEvidence | null][] = [
-    ['code', () => gatherCodeSource(db, subjectEntityId, values.code)],
     ['bug_history', () => gatherBugHistorySource(db, subjectEntityId)],
     ['review', () => gatherReviewSource(db, subjectEntityId)],
   ];
@@ -130,15 +93,13 @@ function collectDriftSources(args: {
     }
   }
 
-  // Always include non-empty values even if no DB rows
-  const presentSources = new Set(sources.map((s) => s.source));
   if (values.conv) {
     sources.push({ source: 'conversation', items: [{ value: values.conv }] });
   }
   if (values.spec) {
     sources.push({ source: 'spec', items: [{ value: values.spec }] });
   }
-  if (!presentSources.has('code') && values.code) {
+  if (values.code) {
     sources.push({ source: 'code', items: [{ value: values.code }] });
   }
 

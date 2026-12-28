@@ -126,6 +126,7 @@ export function ingestDecisionComments(input: IngestDecisionCommentsInput): Extr
       continue;
     }
 
+    // 接頭辞は廃止した code_facts の名残。既存の辺と揃えるため変えない（migration 049 もこの接頭辞で残す辺を見分ける）
     const sourceRef = `code_fact:comment:${relFilePath}#${line}`;
     const edgeId = entityId('edge', `rationale_for:${decisionId}:${targetId}:comment:${line}`);
     try {

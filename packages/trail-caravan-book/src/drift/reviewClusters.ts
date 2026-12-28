@@ -81,7 +81,6 @@ export function detectReviewVsCode(input: {
   const { db, existingSpecVsCodeKeys = new Set(), logger } = input;
 
   // 除外述語は CODE_STRUCTURAL_PREDICATES（コンパイル時のリテラル配列）から組み立てる。
-  // ここを 'relates_to' 決め打ちにすると、述語が分かれるたびに 3 箇所の一つだけが取り残される。
   const excludedPredicates = CODE_STRUCTURAL_PREDICATES.map((p) => `'${p}'`).join(', ');
 
   let rows: ReturnType<CaravanDbConnection['exec']>;
