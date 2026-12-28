@@ -439,6 +439,52 @@ describe('E2E Phase 2.5: runBugHistoryIncremental', () => {
     15000
   );
 
+  // ── BP2c: same timestamp, partially ingested ───────────────────────────────
+  /**
+   * Scenario BP2c – 同じ日時の fix コミットの途中で止まっても、残りを取りこぼさない。
+   * 再開位置の日時を含めて読み、取り込み済みのコミットは SHA で除く。
+   */
+  test(
+    'BP2c: a fix commit sharing the newest ingested timestamp is still ingested',
+    async () => {
+      const repoName = 'e2e-bug-same-ts';
+      const at = '2026-04-01T10:00:00.000Z';
+      const twins: typeof COMMITS = [
+        { commitHash: 'twin001aaaaaaaaaaa', commitMessage: 'fix(web-app/logic): first twin', committedAt: at, sessionId: 's', filePaths: ['a.ts'] },
+        { commitHash: 'twin002aaaaaaaaaaa', commitMessage: 'fix(web-app/logic): second twin', committedAt: at, sessionId: 's', filePaths: ['b.ts'] },
+      ];
+      const memDb = await makeCaravanDb();
+      const run = async (repo: string, commits: typeof COMMITS, file: string) => {
+        const trailDb = makeTrailDb(repo, commits);
+        const trailDbPath = exportToTempFile(trailDb, tmpDir, file);
+        trailDb.close();
+        await attachTrailDbReadOnly(memDb.db, trailDbPath);
+        try {
+          return await runBugHistoryIncremental({ db: memDb.db, repoName: repo, repoRoot: tmpDir, logger: { info: () => {}, error: () => {} } });
+        } finally {
+          memDb.db.run('DETACH DATABASE trail');
+        }
+      };
+      try {
+        expect((await run(repoName, [twins[0]], 'bug-e2e-bp2c-1.db')).bugs_inserted).toBe(1);
+        // 2 件目は 1 件目と同じ日時。日時の比較だけで読むと、ここで落ちる
+        expect((await run(repoName, twins, 'bug-e2e-bp2c-2.db')).bugs_inserted).toBe(1);
+        expect((await run(repoName, twins, 'bug-e2e-bp2c-3.db')).items_processed).toBe(0);
+        const shas = memDb.db.exec('SELECT commit_sha FROM caravan_bug_fixes ORDER BY commit_sha');
+        expect(shas[0]?.values).toEqual([['twin001aaaaaaaaaaa'], ['twin002aaaaaaaaaaa']]);
+
+        // 同じコミットを持つ別のリポジトリ（フォークなど）を交互に取り込んでも、読み直しを繰り返さない
+        expect((await run('e2e-bug-same-ts-fork', twins, 'bug-e2e-bp2c-4.db')).items_processed).toBe(0);
+        expect((await run(repoName, twins, 'bug-e2e-bp2c-5.db')).items_processed).toBe(0);
+        const owners = memDb.db.exec('SELECT DISTINCT workspace FROM caravan_bug_fixes');
+        expect(owners[0]?.values).toEqual([[repoName]]);
+      } finally {
+        memDb.close();
+      }
+    },
+    20000
+  );
+
   // ── BP3: acceptance — regression bugs and shared file ─────────────────────
   /**
    * Scenario BP3 – §acceptance: web-app regression bug fixes exist.

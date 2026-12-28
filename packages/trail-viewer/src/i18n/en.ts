@@ -224,7 +224,7 @@ export const en: TrailI18n = {
   'c4.elementPanel.tabCommunity': 'Community',
   'c4.elementPanel.communityUnavailable': 'Code graph required',
   'c4.popup.metrics': 'Metrics',
-  'c4.popup.quality': 'Coverage',
+  'c4.popup.quality': 'Risk',
   'c4.popup.structure': 'Complexity',
   'c4.popup.layer': 'Layer',
   'c4.popup.metric.complexity': 'Complexity',

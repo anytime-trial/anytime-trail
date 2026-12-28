@@ -46,7 +46,6 @@ export type {
 export type { Logger, LogLevel } from './runtime/Logger';
 export { ConsoleLogger, FileLogger } from './runtime/Logger';
 
-export { combineLoggers } from './runtime/combineLoggers';
 
 export {
   DEFAULT_LEP_CONFIG,

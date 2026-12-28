@@ -3,7 +3,7 @@ import { Command } from 'commander';
 import { join, basename } from 'node:path';
 import { existsSync, statSync } from 'node:fs';
 import { removeServerEndpoint, writeServerEndpoint } from '@anytime-markdown/trail-activity/serverEndpoint';
-import { TrailDatabase } from '@anytime-markdown/trail-db';
+import { resolveBundledNativeBinding, TrailDatabase } from '@anytime-markdown/trail-db';
 import { CaravanBookService } from '@anytime-markdown/trail-caravan-book/pipeline';
 import {
   type CaravanBookLogSink,
@@ -100,23 +100,11 @@ program
     const url = `http://${opts.host}:${actualPort}`;
     logger.info('daemon listening', { url });
 
+    await ensureCaravanBookDb(join(dbStorageDir, 'caravan-book.db'), logger);
+
     // CaravanBookService — daemon は trail-caravan-book ingest pipeline をホストする。
     // pause/resume 状態は `${TRAIL_HOME}/trail-caravan-book-runner.json` に永続化され、
     // VS Code 拡張 reload 後・daemon 再起動後も保持される。
-    // caravan-book.db を作り、移行を当てる。mcp-trail は読み取り専用で開くので、取り込みが一度も
-    // 走っていなくても表が揃っている必要がある。
-    // nativeBinding: webpack-bundled 実行時は bindings package の getFileName が call stack を辿って
-    // .node のパスを推測できず crash する。__dirname (= dist/) から絶対パスを組み立てて回避する。
-    const cliNativeBinding = join(__dirname, 'node_modules', 'better-sqlite3', 'build', 'Release', 'better_sqlite3.node');
-    try {
-      const opened = await openCaravanBookDb(join(dbStorageDir, 'caravan-book.db'), {
-        ...(existsSync(cliNativeBinding) ? { nativeBinding: cliNativeBinding } : {}),
-      });
-      opened.close();
-    } catch (err) {
-      logger.error('failed to prepare caravan-book.db', err);
-    }
-
     const caravanBookPrimaryGitRoot = effectiveGitRoots[0];
     const caravanBookService = createCaravanBookService({
       gitRoot: caravanBookPrimaryGitRoot,
@@ -467,6 +455,21 @@ function startAnalyzeAllScheduler(
 }
 
 /** daemon 停止時に破棄するリソース群。 */
+/**
+ * caravan-book.db を作り、移行を当てる。mcp-trail は読み取り専用で開くので、取り込みが一度も
+ * 走っていなくても表が揃っている必要がある。失敗しても daemon は止めない。
+ * バンドル実行時は bindings が .node のパスを推測できないので、dist（__dirname）から解決する。
+ */
+async function ensureCaravanBookDb(caravanDbPath: string, logger: Logger): Promise<void> {
+  const nativeBinding = resolveBundledNativeBinding(__dirname) ?? undefined;
+  try {
+    const opened = await openCaravanBookDb(caravanDbPath, { nativeBinding });
+    opened.close();
+  } catch (err) {
+    logger.error('failed to prepare caravan-book.db', err);
+  }
+}
+
 interface DaemonShutdownDeps {
   readonly logger: Logger;
   readonly lc: DaemonLifecycle;

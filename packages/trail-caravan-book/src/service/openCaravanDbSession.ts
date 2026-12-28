@@ -2,7 +2,7 @@
  * ファイルベースの trail-caravan-book DB セッションを 1 回だけ open する。
  *
  * `runCaravanBookPipeline` の冒頭セットアップ (世代バックアップ・openCaravanBookDb・
- * activity.db ATTACH・watchdog・PipelineStatusWriter 初期化) を
+ * activity.db ATTACH・PipelineStatusWriter 初期化) を
  * 切り出し、{@link CaravanDbSession} を返す。sql.js / better-sqlite3 などの
  * 重い依存をロードするため、index からは遅延 require される。
  */

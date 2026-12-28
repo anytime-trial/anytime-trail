@@ -7,9 +7,6 @@ jest.mock('@anytime-markdown/trail-activity/c4', () => {
   return { ...actual, fetchC4Model: jest.fn() };
 });
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
 import { makeMockLogger } from '../../__test-helpers__/mockLogger';
 import { TrailDataServer } from '../TrailDataServer';
 import { createTestTrailDatabase } from '../../__tests__/support/createTestDb';

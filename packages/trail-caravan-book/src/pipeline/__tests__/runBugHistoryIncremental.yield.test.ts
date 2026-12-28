@@ -39,7 +39,7 @@ function makeDb(rowCount: number): CaravanDbConnection {
   }));
   return {
     prepare: (sql: string) => {
-      if (sql.includes('FROM caravan_bug_fixes')) {
+      if (sql.includes('MAX(committed_at)')) {
         return {
           get: () => ({ last: null }),
           free: () => undefined,

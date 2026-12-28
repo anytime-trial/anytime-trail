@@ -224,7 +224,7 @@ export const ja: TrailI18n = {
   'c4.elementPanel.tabCommunity': 'コミュニティ',
   'c4.elementPanel.communityUnavailable': 'コードグラフが必要です',
   'c4.popup.metrics': '指標',
-  'c4.popup.quality': 'Coverage',
+  'c4.popup.quality': 'リスク',
   'c4.popup.structure': '構造',
   'c4.popup.layer': '層',
   'c4.popup.metric.complexity': '複雑度',

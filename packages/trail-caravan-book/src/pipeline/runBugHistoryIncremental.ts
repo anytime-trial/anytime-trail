@@ -31,7 +31,7 @@ export interface BugHistoryIncrementalResult {
  * 専用の進捗の表は持たず、取り込んだ結果そのものから求める。位置はリポジトリごとに決まるので、
  * 後から足したリポジトリの古いコミットも、ほかのリポジトリの進み具合に関係なく取り込まれる。
  * `workspace` が空の行（列を足す前の行のうち、所属を埋められなかったもの）は数えない。
- * その行のコミットは読み直されるが、取り込みは上書きなので重複しない。
+ * 位置が古くなっても、取り込み済みのコミットは readFixCommits が SHA で除くので読み直さない。
  */
 function readResumePosition(db: CaravanDbConnection, repoName: string): string {
   const stmt = db.prepare(`SELECT MAX(committed_at) AS last FROM caravan_bug_fixes WHERE workspace = ?`);
@@ -82,7 +82,12 @@ export function backfillBugFixWorkspace(db: CaravanDbConnection, repoName: strin
 }
 
 /**
- * 再開位置より新しい fix コミットを読む。
+ * 再開位置以降の、まだ取り込んでいない fix コミットを読む。
+ *
+ * 再開位置の日時は含めて読み、取り込み済みのコミットは SHA で除く。日時の比較だけで読むと、同じ日時の
+ * コミットの途中で止まったときに残りを取りこぼす。SHA は workspace を問わずに照合する
+ * （caravan_bug_fixes は commit_sha が一意で、同じコミットを持つ別のリポジトリが取り込み済みなら読み直さない。
+ * 読み直すと、所属の上書きと再取り込みを交互に繰り返す）。
  *
  * Phase H-4: trail.activity_session_commits から repo_name 列を撤去した。attach 済 trail スキーマの repos を
  * JOIN して repo_name → repo_id を解決し、repo フィルタ・射影とも repos.repo_name で行う (クロス DB JOIN)。
@@ -97,7 +102,8 @@ function readFixCommits(
     `SELECT sc.commit_hash, sc.commit_message, sc.committed_at, r.repo_name, sc.session_id
      FROM trail.activity_session_commits sc
      JOIN trail.activity_repos r ON r.repo_id = sc.repo_id
-     WHERE r.repo_name = ? AND sc.committed_at > ? AND sc.commit_message LIKE 'fix%'
+     WHERE r.repo_name = ? AND sc.committed_at >= ? AND sc.commit_message LIKE 'fix%'
+       AND NOT EXISTS (SELECT 1 FROM caravan_bug_fixes bf WHERE bf.commit_sha = sc.commit_hash)
      ORDER BY sc.committed_at`
   );
   for (const r of stmt.iterate(repoName, resumeFrom)) {

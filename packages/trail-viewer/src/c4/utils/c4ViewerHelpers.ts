@@ -32,10 +32,6 @@ export function matchesDocScope(docScope: readonly string[], elementId: string):
   return docScope.some(scope => scope === elementId || scope.startsWith(`${elementId}/`));
 }
 
-export function formatPct(value: number): string {
-  return `${Math.round(value)}%`;
-}
-
 /** Bounding box of a set of graph nodes */
 export function computeBounds(nodes: readonly GraphNode[]) {
   if (nodes.length === 0) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };

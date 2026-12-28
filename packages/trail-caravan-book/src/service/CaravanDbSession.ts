@@ -60,7 +60,7 @@ export interface CaravanDbSessionDeps {
  * 内部で例外を捕捉し `ScopeResult.status==='error'` を返す (throw しない)。
  * 呼び出し側 (analyzer / runCaravanBookPipeline) が error を見て throw する。
  *
- * 注意: ファイルベースの open / attach / watchdog / backup は {@link openCaravanDbSession}
+ * 注意: ファイルベースの open / attach / backup は {@link openCaravanDbSession}
  * が担う。本クラスは open 済みハンドルを受け取るだけなので、テストは in-memory DB を
  * 直接渡せる。
  */

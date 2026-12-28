@@ -16,7 +16,6 @@ import { getBugHistory } from '../../src/retrieve/getBugHistory';
 import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
 import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
 import { getPlanContext } from '../../src/retrieve/getPlanContext';
-import { runMigrations } from '../../src/db/migrations/runner';
 import { truncateDetail, INCOMPLETE_DETAIL_MAX_CHARS } from '../../src/retrieve/incomplete';
 
 const TS = '2026-01-01T00:00:00.000Z';
