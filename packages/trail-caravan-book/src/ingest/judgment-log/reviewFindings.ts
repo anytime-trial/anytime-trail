@@ -28,6 +28,8 @@ const PATH_WITH_LINE = /^(.+?)(?::(\d+)(?:-(\d+))?(?:\s*[,、].*)?)?$/;
 const BARE_PATH = /[^\s、（）`]+\.[A-Za-z]+(?::\d+(?:-\d+)?)?/;
 /** 直していないことを述べる決定。SHA が無いときだけ却下とみなす */
 const DECLINED = /見送|残した|対応しない|直さない/;
+/** 括弧と本文をつなぐ助詞と読点。残すと指摘の本文が「、」や「を受け」で始まる */
+const LEADING_JOINT = /^(?:に対し(?:て)?|を受け(?:て)?|[のをは])?[、。\s]*/;
 /** 番号の範囲の上限。書き間違い（#1〜#9999）で大量の参照を作らない */
 const MAX_RANGE = 200;
 
@@ -89,7 +91,7 @@ function readInline(inner: string, after: string, body: string): NoteReviewRefer
   if (!severity) return null;
   const target = readTarget(inner.slice(severity[0].length));
   if (target === null) return null;
-  const text = after.replace(/^(?:に対し(?:て)?、?|[のを、は]) ?/, '').trim();
+  const text = after.replace(LEADING_JOINT, '').trim();
   return { severity: severity[1] as FindingSeverity, target, text: text === '' ? body : text };
 }
 

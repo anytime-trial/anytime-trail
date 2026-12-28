@@ -70,6 +70,15 @@ describe('行型', () => {
     expect(findings[0].text).toBe('null 参照を直した（abc1234）。理由: 落ちるため');
   });
 
+  it('括弧と本文をつなぐ助詞と読点を、本文に残さない', () => {
+    const { findings } = derive(
+      ['の、漏れを直した', '、漏れを直した', 'を受け、漏れを直した', 'に対し、漏れを直した', ' 漏れを直した'].map(
+        (after) => `- 決定: レビュー指摘（warn、\`src/a.ts:1\`）${after}`,
+      ),
+    );
+    expect(findings.map((f) => f.text)).toEqual(Array(5).fill('漏れを直した'));
+  });
+
   it('番号つきで、番号の指摘が前に無ければ新しい指摘にし、後から番号で参照できる', () => {
     const { findings } = derive(
       ['- 残り: レビュー指摘 #1（error、`src/a.ts:1`）の検査'],
