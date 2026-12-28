@@ -432,25 +432,4 @@ export const en: TrailI18n = {
   'c4.trend.seriesRead': 'Read',
   'c4.trend.seriesWrite': 'Write',
   'c4.trend.seriesDefect': 'Defects',
-
-  // knowledgeGraph (trail-caravan-book knowledge graph as a cooccurrence network)
-  'viewer.tab.knowledgeGraph': 'Knowledge Graph',
-  'knowledgeGraph.loading': 'Loading…',
-  'knowledgeGraph.loadFailed': 'Failed to load the knowledge graph (the Trail server may be stopped)',
-  'knowledgeGraph.empty': 'No knowledge graph data',
-  'knowledgeGraph.reload': 'Reload',
-  'knowledgeGraph.typeFilter': 'Type',
-  'knowledgeGraph.typeAll': 'All types',
-  'knowledgeGraph.nodeLimit': 'Node limit',
-  // Cards stacked vertically per lane in the card skin; the rest wrap to the right within the column
-  'knowledgeGraph.cardRows': 'Cards per column',
-  'knowledgeGraph.nodeLimitSlowSuffix': ' (slow)',
-  'knowledgeGraph.shownCount': 'Showing {{shown}} of {{total}}',
-  'knowledgeGraph.searchPlaceholder': 'Search (file, concept, bug…)',
-  'knowledgeGraph.searchRun': 'Search',
-  'knowledgeGraph.searchNoMatch': 'No match',
-  'knowledgeGraph.searchFailed': 'Search failed (Trail server may be down)',
-  'knowledgeGraph.egoShownCount': '{{shown}} around {{label}}',
-  'knowledgeGraph.egoClear': 'Back to full graph',
-  'knowledgeGraph.entityNotFound': 'Cited entity not found',
 };

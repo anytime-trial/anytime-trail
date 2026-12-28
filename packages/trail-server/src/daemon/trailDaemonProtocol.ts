@@ -111,7 +111,7 @@ export interface SerializableHttpServerOptions {
    * basename からの導出をやめ主 repo 名を明示注入する。未指定時は `basename(gitRoot)` へフォールバック。
    */
   readonly defaultRepoName?: string;
-  /** memory (better-sqlite3) DB ファイルの絶対パス。省略時は CaravanApiHandler が無効化される。 */
+  /** memory (better-sqlite3) DB ファイルの絶対パス。省略時は LogService を構築できない。 */
   readonly caravanDbPath?: string;
   /**
    * lep.json `workspace.configPaths` から extension が解決した絶対ファイルパス群。
@@ -144,17 +144,6 @@ export interface SerializableHttpServerOptions {
    * 非シリアライズ要素 (db handle) は daemon 側で wire する。
    */
   readonly logService?: SerializableLogServiceConfig;
-  /**
-   * RebuildScheduler 構築設定。指定時に daemon 内で RebuildScheduler を構築し
-   * start() を呼び出して定期実行を開始する。
-   * 非シリアライズ要素 (logger instance) は daemon 側で生成する。
-   */
-  readonly rebuildScheduler?: SerializableRebuildSchedulerConfig;
-  /**
-   * 知識グラフのレイアウト事前計算の構築設定。指定時に daemon 内で DaemonScheduler へ job を
-   * 登録し定期実行を開始する。非シリアライズ要素 (logger instance) は daemon 側で生成する。
-   */
-  readonly knowledgeGraphLayout?: SerializableKnowledgeGraphLayoutConfig;
   /** ドキュメントパスの初期設定。startHttpServer 完了後に setDocsPath を呼ぶ。 */
   readonly docsPath?: string;
 }
@@ -166,28 +155,6 @@ export interface SerializableHttpServerOptions {
 export interface SerializableLogServiceConfig {
   /** better-sqlite3 native binding への絶対パス。省略時は distPath から導出する。 */
   readonly nativeBinding?: string;
-}
-
-/**
- * daemon が RebuildScheduler を構築するのに必要なシリアライズ可能な設定。
- * logger は daemon 内で生成する (非シリアライズ)。
- */
-export interface SerializableRebuildSchedulerConfig {
-  readonly caravanDbPath: string;
-  readonly caravanNativeBinding?: string;
-  /** FTS 再構築の実行間隔 (ミリ秒)。省略時は 60 分。 */
-  readonly intervalMs?: number;
-}
-
-/**
- * daemon が知識グラフのレイアウト事前計算 job を構築するのに必要なシリアライズ可能な設定。
- * logger は daemon 内で生成する (非シリアライズ)。
- */
-export interface SerializableKnowledgeGraphLayoutConfig {
-  readonly caravanDbPath: string;
-  readonly caravanNativeBinding?: string;
-  /** レイアウト再計算の実行間隔 (ミリ秒)。省略時は 60 分。0 を渡すと job を起動しない。 */
-  readonly intervalMs?: number;
 }
 
 /**

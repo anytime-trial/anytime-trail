@@ -438,25 +438,5 @@ export interface TrailI18n {
   'metrics.empty': string;
   // c4 call hierarchy
   // logs (extension/daemon log streaming)
-  'viewer.tab.knowledgeGraph': string;
-  'knowledgeGraph.loading': string;
-  'knowledgeGraph.loadFailed': string;
-  'knowledgeGraph.empty': string;
-  'knowledgeGraph.reload': string;
-  'knowledgeGraph.typeFilter': string;
-  'knowledgeGraph.typeAll': string;
-  'knowledgeGraph.nodeLimit': string;
-  'knowledgeGraph.cardRows': string;
-  /** 初回描画に数秒かかる件数の注記。選択肢ラベルへ後置する。 */
-  'knowledgeGraph.nodeLimitSlowSuffix': string;
-  'knowledgeGraph.shownCount': string;
-  'knowledgeGraph.searchPlaceholder': string;
-  'knowledgeGraph.searchRun': string;
-  'knowledgeGraph.searchNoMatch': string;
-  'knowledgeGraph.searchFailed': string;
-  /** ego 表示中の件数表示。{{label}} = 中心実体・{{shown}} = ノード数。 */
-  'knowledgeGraph.egoShownCount': string;
-  'knowledgeGraph.egoClear': string;
-  'knowledgeGraph.entityNotFound': string;
   /** サブタブ上のワークスペース選択（3 タブ共通の絞り込み）。 */
 }

@@ -18,9 +18,6 @@ import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddresse
 import { getPlanContext } from '../../src/retrieve/getPlanContext';
 import { runMigrations } from '../../src/db/migrations/runner';
 import { readIngestErrors, readPipelineState, INCOMPLETE_DETAIL_MAX_CHARS } from '../../src/retrieve/incomplete';
-import { shapeSearchResponse } from '../../src/retrieve/shapeSearchResponse';
-import { hybridSearchCaravanBook } from '../../src/rag/hybridSearchCaravanBook';
-import { upsertEntityFts } from '../../src/rag/ftsSync';
 
 const TS = '2026-01-01T00:00:00.000Z';
 const silentLogger = { info: jest.fn(), error: jest.fn(), warn: jest.fn() };
@@ -68,66 +65,12 @@ describe('縮退は incomplete で申告する', () => {
     const opened = await openCaravanBookDb(path.join(dir, 'caravan-book.db'));
     db = opened.db;
     close = opened.close;
-    db.run(
-      `INSERT INTO caravan_entities
-         (id, type, canonical_name, display_name, summary, aliases_json,
-          first_seen_at, last_updated_at, recorded_at)
-       VALUES ('e1', 'Function', 'knowledge_graph_panel', 'knowledgeGraphPanel.ts', 'ビューアのパネル', '[]', ?, ?, ?)`,
-      [TS, TS, TS],
-    );
-    upsertEntityFts(db, 'e1');
   });
 
   afterEach(() => close());
 
   afterAll(() => {
     for (const dir of tmpFiles) fs.rmSync(dir, { recursive: true, force: true });
-  });
-
-  test('取込が止まっていなければ incomplete を付けない', async () => {
-    const result = hybridSearchCaravanBook({
-      db,
-      input: { query: 'knowledgeGraphPanel', final_limit: 5, hops: 0 },
-    });
-    expect(result.incomplete).toBeUndefined();
-  });
-
-  test('取込パイプラインが error / quarantine なら ingest_error を載せる', async () => {
-    db.run(
-      `INSERT INTO caravan_pipeline_state (scope, status, last_processed_at, error_detail)
-       VALUES ('bug_history_incremental', 'error', ?, 'parse failed')
-       ON CONFLICT(scope) DO UPDATE SET status = excluded.status, last_processed_at = excluded.last_processed_at,
-         error_detail = excluded.error_detail`,
-      [TS],
-    );
-    const result = hybridSearchCaravanBook({
-      db,
-      input: { query: 'knowledgeGraphPanel', final_limit: 5, hops: 0 },
-    });
-    expect(result.incomplete).toEqual([
-      {
-        kind: 'ingest_error',
-        scope: 'bug_history_incremental',
-        status: 'error',
-        last_processed_at: TS,
-        detail: 'parse failed',
-      },
-    ]);
-  });
-
-  test('shapeSearchResponse は incomplete をそのまま渡す', () => {
-    db.run(
-      `INSERT INTO caravan_pipeline_state (scope, status, last_processed_at, error_detail)
-       VALUES ('bug_history_incremental', 'error', ?, 'x')`,
-      [TS],
-    );
-    const result = hybridSearchCaravanBook({
-      db,
-      input: { query: 'knowledgeGraphPanel', final_limit: 5, hops: 0 },
-    });
-    for (const detail of ['compact', 'normal', 'full'] as const) {
-      expect(shapeSearchResponse(result, detail).incomplete?.map((r) => r.kind)).toEqual(['ingest_error']);
-    }
   });
 
   test('getPlanContext は activity.db 未接続なら trail_db_unavailable を載せる', () => {
@@ -156,9 +99,9 @@ describe('縮退は incomplete で申告する', () => {
   test('getPlanContext は activity.db 接続済みで共変更の SQL が失敗したら section_failed を載せ、他セクションは返す', () => {
     db.run(
       `INSERT INTO caravan_bug_fixes
-         (id, commit_sha, bug_entity_id, package, category, subject_summary,
+         (id, commit_sha, package, category, subject_summary,
           affected_file_paths_json, committed_at, recorded_at, workspace)
-       VALUES ('bf1', 'sha1', 'e1', 'web-app', 'logic', 'crash', '["src/a.ts"]', ?, ?, 'test-repo')`,
+       VALUES ('bf1', 'sha1', 'web-app', 'logic', 'crash', '["src/a.ts"]', ?, ?, 'test-repo')`,
       [TS, TS],
     );
     const trailHandle = BetterSqlite3CaravanDb.openInCaravan();
@@ -239,10 +182,12 @@ describe('readIngestErrors', () => {
       )`);
       const long = 'e'.repeat(INCOMPLETE_DETAIL_MAX_CHARS + 50);
       for (const [scope, status, detail] of [
-        ['rag_fts_rebuild', 'idle', ''],
-        ['judgment_log_incremental', 'running', ''],
+        ['idle_scope', 'idle', ''],
+        ['running_scope', 'running', ''],
         ['bug_history_incremental', 'quarantine', 'q'],
-        ['code_incremental', 'error', long],
+        ['judgment_log_incremental', 'error', long],
+        // 廃止した scope は停止状態でも載せない
+        ['code_incremental', 'error', 'retired'],
       ]) {
         db.run(
           `INSERT INTO caravan_pipeline_state (scope, status, last_processed_at, error_detail) VALUES (?, ?, ?, ?)`,
@@ -252,7 +197,7 @@ describe('readIngestErrors', () => {
       const reasons = readIngestErrors(db);
       expect(reasons.map((r) => (r.kind === 'ingest_error' ? [r.scope, r.status] : null))).toEqual([
         ['bug_history_incremental', 'quarantine'],
-        ['code_incremental', 'error'],
+        ['judgment_log_incremental', 'error'],
       ]);
       const first = reasons[1];
       expect(first.kind === 'ingest_error' && first.detail.length).toBe(INCOMPLETE_DETAIL_MAX_CHARS + 1);

@@ -15,6 +15,7 @@ import { applyDestructiveDropUnusedTables } from './048_drop_unused_tables';
 import { applyDestructiveDropCodeAstIngest } from './049_drop_code_ast_ingest';
 import { applyDestructiveReviewFromJudgmentLog } from './054_review_from_judgment_log';
 import { applyDestructiveDropLegacyInstructionTables } from './056_drop_legacy_instruction_tables';
+import { applyDestructiveDropKnowledgeGraph } from './058_drop_knowledge_graph';
 
 interface MigrationDef {
   readonly version: number;
@@ -91,6 +92,8 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 55, apply: applyRebuildContentlessFts, requiresFts5: true },
   { version: 56, apply: applyDestructiveDropLegacyInstructionTables },
   { version: 57, file: '057_drop_flight_reviews.sql' },
+  // 23〜55 が触るノード・辺・全文索引を消すので、どれより後に置く
+  { version: 58, apply: applyDestructiveDropKnowledgeGraph },
 ]
 // 未登録の migration（ファイルはあるが、まだ MIGRATIONS に入れない）:
 //   44: 044_purge_legacy_judgment_records.ts の applyDestructivePurgeLegacyJudgmentRecords（MCP が書いた
@@ -108,6 +111,13 @@ export const EXPECTED_MIGRATION_COUNTS: readonly [number, number] = [
   MIGRATIONS.filter((migration) => !migration.requiresFts5).length,
   MIGRATIONS.length,
 ];
+
+/**
+ * 全文索引を最後まで消した版（058）。これが当たった DB には全文索引の対象の表が無いので、
+ * FTS5 の無い環境で後回しになっていた移行は、当てずに適用済みとして記帳する
+ * （当てると、消えた caravan_entities を読んで失敗する）。
+ */
+const FTS_RETIRED_AT_VERSION = 58;
 
 let cachedFts5: WeakMap<CaravanDbConnection, boolean> | null = null;
 
@@ -148,6 +158,10 @@ export function runMigrations(
 
   for (const migration of MIGRATIONS) {
     if (applied.has(migration.version) || !include(migration.version)) continue;
+    if (migration.requiresFts5 && applied.has(FTS_RETIRED_AT_VERSION)) {
+      recordApplied(conn, applied, migration.version);
+      continue;
+    }
     if (migration.requiresFts5 && !hasFts5(conn)) {
       const ts = new Date().toISOString();
       const migrationLabel = migration.file ?? `v${migration.version}`;
@@ -168,9 +182,11 @@ export function runMigrations(
         `trail-caravan-book: migration v${migration.version} has neither file nor apply`,
       );
     }
-    conn.run(
-      `INSERT INTO _migrations (version, applied_at) VALUES (?, ?)`,
-      [migration.version, new Date().toISOString()],
-    );
+    recordApplied(conn, applied, migration.version);
   }
+}
+
+function recordApplied(conn: CaravanDbConnection, applied: Set<number>, version: number): void {
+  conn.run(`INSERT INTO _migrations (version, applied_at) VALUES (?, ?)`, [version, new Date().toISOString()]);
+  applied.add(version);
 }

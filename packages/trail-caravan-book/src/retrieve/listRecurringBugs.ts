@@ -1,8 +1,7 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
 import { capSources, sourceRef, type CappedSources, type SourceRef } from './sourceRef';
-import { isTrustExcluded, weakestTrust, type Trust } from './trust';
-import { edgeTrustSql, toTrust, trustExclusionSql } from './trustSql';
+import { isTrustExcluded, type Trust } from './trust';
 
 export type BugFixSummary = {
   bug_fix_id: string;
@@ -16,14 +15,11 @@ export type BugFixSummary = {
 };
 
 export type RecurringBugGroup = {
-  grouping: 'file_path' | 'package' | 'caused_by';
+  grouping: 'file_path' | 'package';
   grouping_value: string;
   bug_count: number;
   bugs: BugFixSummary[];
-  /**
-   * 信頼区分（FR-22）。package / file_path のまとまりは修正コミットだけで決まるので primary。
-   * caused_by のまとまりは「同じ原因」という結び付けの主張に依るので、使った caused_by の edge のうち最も弱い区分
-   */
+  /** 信頼区分（FR-22）。まとまりは修正コミットだけで決まるので primary */
   trust: Trust;
 } & CappedSources;
 
@@ -49,14 +45,14 @@ function toGroup(
   grouping: RecurringBugGroup['grouping'],
   value: string,
   bugs: BugFixSummary[],
-  opts: { limit: number; trust?: Trust },
+  limit: number,
 ): RecurringBugGroup {
   return {
     grouping,
     grouping_value: value,
     bug_count: bugs.length,
-    bugs: bugs.slice(0, opts.limit),
-    trust: opts.trust ?? 'primary',
+    bugs: bugs.slice(0, limit),
+    trust: 'primary',
     ...capSources(bugs.map((b) => b.source)),
   };
 }
@@ -80,7 +76,7 @@ function queryPackageBugs(q: GroupQuery, pkg: string): RecurringBugGroup | null 
     [pkg, q.windowDays],
   );
   const bugs = (rows[0]?.values ?? []).map(toBugFixSummary);
-  return bugs.length >= q.minCount ? toGroup('package', pkg, bugs, { limit: q.limit }) : null;
+  return bugs.length >= q.minCount ? toGroup('package', pkg, bugs, q.limit) : null;
 }
 
 function queryFilePathBugs(q: GroupQuery, filePath: string): RecurringBugGroup | null {
@@ -93,61 +89,18 @@ function queryFilePathBugs(q: GroupQuery, filePath: string): RecurringBugGroup |
     [filePath, q.windowDays],
   );
   const bugs = (rows[0]?.values ?? []).map(toBugFixSummary);
-  return bugs.length >= q.minCount ? toGroup('file_path', filePath, bugs, { limit: q.limit }) : null;
-}
-
-function queryCausedByBugs(
-  q: GroupQuery,
-  causedByEntityId: string,
-  excludeTrust: readonly Trust[] | undefined,
-): RecurringBugGroup | null {
-  const trustExpr = edgeTrustSql('e');
-  const exclusion = trustExclusionSql(trustExpr, excludeTrust);
-  const bugEntityRows = q.db.exec(
-    `SELECT DISTINCT e.subject_entity_id, ${trustExpr}
-     FROM caravan_edges e
-     WHERE e.predicate = 'caused_by'
-       AND e.object_entity_id = ?
-       AND e.valid_to IS NULL
-       AND e.confidence_label != 'AMBIGUOUS'${exclusion.sql}`,
-    [causedByEntityId, ...exclusion.params],
-  );
-
-  const edgeRows = bugEntityRows[0]?.values ?? [];
-  const bugEntityIds = [...new Set(edgeRows.map((r) => r[0] as string))];
-  if (bugEntityIds.length < q.minCount) return null;
-  const groupTrust = weakestTrust(...edgeRows.map((r) => toTrust(r[1])));
-
-  const bugs: BugFixSummary[] = [];
-  for (const bugEntityId of bugEntityIds) {
-    const fixRows = q.db.exec(
-      `SELECT id, commit_sha, subject_summary, committed_at
-       FROM caravan_bug_fixes
-       WHERE bug_entity_id = ?
-         AND committed_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-' || ? || ' days')
-       ORDER BY committed_at DESC LIMIT 1`,
-      [bugEntityId, q.windowDays],
-    );
-    const row = fixRows[0]?.values?.[0];
-    if (row !== undefined) bugs.push(toBugFixSummary(row));
-  }
-  // バグ実体ごとに引いた順は新しい順ではないので、切る前に並べ直す
-  bugs.sort((a, b) => b.committed_at.localeCompare(a.committed_at));
-  return bugs.length >= q.minCount
-    ? toGroup('caused_by', causedByEntityId, bugs, { limit: q.limit, trust: groupTrust })
-    : null;
+  return bugs.length >= q.minCount ? toGroup('file_path', filePath, bugs, q.limit) : null;
 }
 
 /**
- * 再発しているバグのまとまりを返す。package / file_path / caused_by_entity_id のどれか 1 つが要る
- * （複数あれば先の順で 1 つだけ使う）。条件なしは例外にする — 以前は黙って空を返し、
+ * 再発しているバグのまとまりを返す。package か file_path のどちらかが要る
+ * （両方あれば package を使う）。条件なしは例外にする — 以前は黙って空を返し、
  * 「再発なし」と区別できなかった（FR-23）。
  */
 export function listRecurringBugs(input: {
   db: CaravanDbConnection;
   package?: string;
   file_path?: string;
-  caused_by_entity_id?: string;
   windowDays?: number;
   minCount?: number;
   /** グループ内の bugs の上限（既定 20）。bug_count は切る前の件数 */
@@ -157,9 +110,9 @@ export function listRecurringBugs(input: {
   /** 現在は使わない（失敗は投げる）。既存の呼び出し側との互換のため受け取る */
   logger?: CaravanLogger;
 }): RecurringBugGroup[] {
-  const { package: pkg, file_path: filePath, caused_by_entity_id: causedBy } = input;
-  if (pkg == null && filePath == null && causedBy == null) {
-    throw new Error('listRecurringBugs requires one of package, file_path or caused_by_entity_id');
+  const { package: pkg, file_path: filePath } = input;
+  if (pkg == null && filePath == null) {
+    throw new Error('listRecurringBugs requires package or file_path');
   }
   // まとまりを構成する修正コミットはすべて primary。primary を除外したら返す項目は無い
   if (isTrustExcluded('primary', input.exclude_trust)) return [];
@@ -173,6 +126,5 @@ export function listRecurringBugs(input: {
   let group: RecurringBugGroup | null = null;
   if (pkg != null) group = queryPackageBugs(q, pkg);
   else if (filePath != null) group = queryFilePathBugs(q, filePath);
-  else if (causedBy != null) group = queryCausedByBugs(q, causedBy, input.exclude_trust);
   return group ? [group] : [];
 }

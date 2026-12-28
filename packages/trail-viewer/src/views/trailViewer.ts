@@ -25,7 +25,6 @@ import { mountAnalyticsPanel } from './analytics/analyticsPanel';
 import type { AnalyticsPanelViewProps } from './analytics/analyticsPanel';
 import { mountC4Viewer } from './c4/c4Viewer';
 import type { C4ViewerViewProps } from './c4/c4Viewer';
-import { mountKnowledgeGraphPanel, type KnowledgeGraphPanelProps } from './knowledgeGraphPanel';
 import { mountFilterBar } from './filterBar';
 import type { FilterBarProps } from './filterBar';
 import { mountSessionList } from './sessionList';
@@ -192,7 +191,6 @@ export function mountTrailViewer(
   // ── Sub-mount handles (keyed by tab number) ──
   let analyticsHandle: ReturnType<typeof mountAnalyticsPanel> | null = null;
   let c4Handle: ReturnType<typeof mountC4Viewer> | null = null;
-  let knowledgeGraphHandle: ReturnType<typeof mountKnowledgeGraphPanel> | null = null;
 
   // ── React island handles ──
   let promptsIsland: ReturnType<typeof mountReactIsland<PromptManagerIslandProps>> | null = null;
@@ -334,16 +332,6 @@ export function mountTrailViewer(
       containerHeight: '100%',
       t: props.t,
       locale: props.locale,
-    };
-  }
-
-  // ── Derive KnowledgeGraphPanel props ──
-  function buildKnowledgeGraphProps(): KnowledgeGraphPanelProps {
-    return {
-      serverUrl: props.serverUrl ?? '',
-      isDark: props.isDark ?? true,
-      tokens: props.tokens,
-      t: props.t,
     };
   }
 
@@ -674,12 +662,6 @@ export function mountTrailViewer(
         }
         break;
       }
-      case 11: {
-        if (!knowledgeGraphHandle && props.serverUrl) {
-          knowledgeGraphHandle = mountKnowledgeGraphPanel(panelEl, buildKnowledgeGraphProps());
-        }
-        break;
-      }
     }
   }
 
@@ -730,9 +712,6 @@ export function mountTrailViewer(
       const c4Props = buildC4Props();
       if (c4Props) c4Handle.update(c4Props);
     }
-    if (knowledgeGraphHandle) {
-      knowledgeGraphHandle.update(buildKnowledgeGraphProps());
-    }
     if (promptsIsland) {
       const pmProps: PromptManagerIslandProps = {
         prompts: props.prompts ?? [],
@@ -757,8 +736,6 @@ export function mountTrailViewer(
 
     analyticsHandle?.destroy();
     c4Handle?.destroy();
-    knowledgeGraphHandle?.destroy();
-    knowledgeGraphHandle = null;
     promptsIsland?.destroy();
     promptsIsland = null;
 

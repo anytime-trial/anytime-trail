@@ -11,11 +11,7 @@ export type SourceKind =
   /** caravan_reviews の 1 件 */
   | 'review'
   /** caravan_review_findings の 1 件 */
-  | 'finding'
-  /** caravan_entities の 1 件 */
-  | 'entity'
-  /** caravan_edges の 1 件 */
-  | 'edge';
+  | 'finding';
 
 export type SourceRef = `${SourceKind}:${string}`;
 

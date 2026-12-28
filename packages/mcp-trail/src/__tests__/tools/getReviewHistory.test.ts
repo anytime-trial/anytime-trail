@@ -62,16 +62,6 @@ describe('handleGetReviewHistory', () => {
     expect(result[0].findings).toHaveLength(1);
   });
 
-  test('passes include_precedes_bugs flag', async () => {
-    const { getReviewHistoryPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
-
-    await handleGetReviewHistory({ include_precedes_bugs: true });
-
-    expect(mockFn).toHaveBeenCalledWith(expect.objectContaining({
-      include_precedes_bugs: true,
-    }));
-  });
-
   test('closes db handle after call', async () => {
     const { openCaravanBookDb } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 

@@ -128,8 +128,8 @@ VS Code 拡張のコマンド（`Anytime Trail: コード解析` 等）と同じ
 
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |
-| `get_bug_history` | `package?` / `file_path?` / `category?` / `limit?` | バグ修正履歴（影響ファイルパス・根本原因エンティティ参照付き）を取得する |
-| `list_recurring_bugs` | `package` / `file_path` / `caused_by_entity_id` のどれか 1 つ（必須）/ `windowDays?` / `minCount?` / `limit?`（既定 20） | 一定期間内に繰り返し発生しているバググループを一覧する。`bugs` は `limit` 件で切り、`bug_count` は切る前の件数。切ったら `meta.incomplete` で申告する |
+| `get_bug_history` | `package?` / `file_path?` / `category?` / `limit?` | バグ修正履歴（影響ファイルパス・導入コミット付き）を取得する |
+| `list_recurring_bugs` | `package` か `file_path` のどちらか（必須）/ `windowDays?` / `minCount?` / `limit?`（既定 20） | 一定期間内に繰り返し発生しているバググループを一覧する。`bugs` は `limit` 件で切り、`bug_count` は切る前の件数。切ったら `meta.incomplete` で申告する |
 
 
 ### 4.6 レビュー所見（trail-caravan-book）
@@ -139,20 +139,10 @@ VS Code 拡張のコマンド（`Anytime Trail: コード解析` 等）と同じ
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |
 | `list_unaddressed_review_findings` | `severity?` / `daysSinceMin?` / `target_file_path?` / `category?` / `limit?` | 未対応のレビュー所見を severity・経過日数・カテゴリでフィルタして一覧する |
-| `get_review_history` | `target_file_path?` / `package?` / `category?` / `include_precedes_bugs?` / `limit?` | レビュー履歴（所見付き）を取得する。`package` はパッケージのディレクトリ名で、`target_file_path` が `packages/<package>/` で始まる所見に絞る。`include_precedes_bugs` を有効にすると `precedes` エッジ経由のバグエンティティ ID も含む |
+| `get_review_history` | `target_file_path?` / `package?` / `category?` / `limit?` | レビュー履歴（所見付き）を取得する。`package` はパッケージのディレクトリ名で、`target_file_path` が `packages/<package>/` で始まる所見に絞る |
 
 
-### 4.7 メモリグラフ検索（trail-caravan-book）
-
-trail-caravan-book に蓄積されたエンティティと関係をキーワード（BM25）で検索する。\
-言い換えには一致しないため、本文に出てくる語や識別子で照会する。
-
-| ツール | 主要パラメータ | 用途 |
-| --- | --- | --- |
-| `search_caravan_book` | `query` / `entity_types?` / `since?` / `limit?` / `hops?` / `detail?` / `exclude_trust?` | メモリグラフでクエリに関連するエンティティと関係を検索する。`hops=1` でグラフ隣接ノードまで展開 |
-
-
-### 4.8 コード構造 discovery（読み取り）
+### 4.7 コード構造 discovery（読み取り）
 
 コードグラフの事前計算結果を低トークンで返し、`Read` / `Grep` での構造把握を畳む。`TrailDataServer` 起動が前提（未起動時はエラー）。グラフ未解析時は先に `analyze_current_code` を実行する。
 

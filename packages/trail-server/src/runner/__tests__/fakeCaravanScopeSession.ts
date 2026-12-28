@@ -50,7 +50,6 @@ export function makeFakeScopeSession(opts: FakeScopeSessionOptions = {}): FakeSc
     };
   };
   state.session = {
-    runCode: run('runCode', 'code_incremental'),
     runBugHistory: run('runBugHistory', 'bug_history_incremental'),
     runJudgmentLog: run('runJudgmentLog', 'judgment_log_incremental'),
     close: () => {

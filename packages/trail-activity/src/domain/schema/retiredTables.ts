@@ -50,4 +50,7 @@ export const RETIRED_ACTIVITY_TABLES: readonly string[] = [
   // 振り返り（2026-12-28 廃止）。caravan-book.db へ移す前（2026-08-07 まで）の表と、移すときの退避。移した先は caravan-book の 057 が消す。
   'flight_reviews',
   'flight_reviews__pre_move_backup',
+  // ソースの理由コメント（2026-12-28 廃止）。知識グラフの Decision ノードの元だった。知識グラフは caravan-book の 058 が消す。
+  'activity_code_decision_comments',
+  'code_decision_comments',
 ];

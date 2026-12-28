@@ -346,7 +346,6 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	// CaravanBook output channel + native binding paths are needed by:
 	//   - CaravanBookService (ingest pipeline ホスト)
-	//   - 全文索引の再構築 (RebuildScheduler)
 	// なので拡張側の責務として早期に解決しておく。
 	const caravanBookOutputChannel = vscode.window.createOutputChannel('CaravanBook');
 	// パス構成の正本は trail-db の resolveBundledNativeBinding。実在しなければ undefined を配り、
@@ -383,7 +382,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	// service を起動する (TrailPanel が local server URL を使うのと同じ paradigm)。
 	const hostCaravanBookLocally = !(useExternalDaemon && externalDaemonInfo);
 	if (hostCaravanBookLocally && dbStorageDir && wsRootForDb) {
-		// CaravanBookService / RebuildScheduler は trail-daemon child process が
+		// CaravanBookService は trail-daemon child process が
 		// AnalyzeAllRunner と一体構築する (startHttpServer opts で設定を渡す)。
 		// extension 側ではここで instance を作らない (typescript を引かないため)。
 		TrailLogger.info('[CaravanBook] will be hosted by trail-daemon child process (orchestrated by AnalyzeAllRunner)');
@@ -515,8 +514,8 @@ export async function activate(context: vscode.ExtensionContext) {
 		}
 
 		// trail-daemon child process を spawn する。
-		// AnalyzeAllRunner + TrailDataServer + CodeGraphService + LogService +
-		// RebuildScheduler はすべて daemon 内で構築する。extension 側は IPC client のみを使う。
+		// AnalyzeAllRunner + TrailDataServer + CodeGraphService + LogService は
+		// すべて daemon 内で構築する。extension 側は IPC client のみを使う。
 		if (!externalDaemonInfo && trailDb && hostCaravanBookLocally && dbStorageDir && wsRootForDb) {
 			const daemonPath = path.join(extensionDistPath, 'trail-daemon.js');
 			trailDaemonHost = new TrailDaemonHost(daemonPath);
@@ -640,9 +639,8 @@ export async function activate(context: vscode.ExtensionContext) {
 			httpClient.onKbShrink(notifyKbShrink);
 			httpClient.onIntegrityAlert(({ alerts }) => logIntegrityAlerts(alerts));
 
-			// daemon 内で TrailDataServer + CodeGraphService + LogService +
-			// RebuildScheduler を起動する。httpReady イベントで URL を受け取る。
-			const rebuildIntervalMin = lepConfig.memory.fts.rebuildIntervalMinutes;
+			// daemon 内で TrailDataServer + CodeGraphService + LogService を起動する。
+			// httpReady イベントで URL を受け取る。
 			try {
 				await httpClient.start({
 					distPath: extensionDistPath,
@@ -656,20 +654,6 @@ export async function activate(context: vscode.ExtensionContext) {
 					logService: caravanDbPathForServer
 						? {
 								nativeBinding: caravanBookNativeBinding,
-							}
-						: undefined,
-					rebuildScheduler: caravanDbPathForServer
-						? {
-								caravanDbPath: caravanDbPathForServer,
-								caravanNativeBinding: caravanBookNativeBinding,
-								intervalMs: rebuildIntervalMin * 60 * 1000,
-							}
-						: undefined,
-					// 知識グラフの座標事前計算。実行間隔は daemon 側の既定 (60 分) に任せる。
-					knowledgeGraphLayout: caravanDbPathForServer
-						? {
-								caravanDbPath: caravanDbPathForServer,
-								caravanNativeBinding: caravanBookNativeBinding,
 							}
 						: undefined,
 					docsPath: lepWorkspaceDocsPath || undefined,
@@ -696,13 +680,6 @@ export async function activate(context: vscode.ExtensionContext) {
 				void vscode.window.showErrorMessage(userMsg);
 			}
 
-			// rebuildIndex コマンドを登録 (daemon IPC 経由で rebuildScheduler.runManual に相当する
-			// 機能は Phase 3-4 以降で追加予定。現時点は UI のみ登録し機能は no-op)。
-			context.subscriptions.push(
-				vscode.commands.registerCommand('anytime-trail.caravanBook.rebuildIndex', () => {
-					void vscode.window.showInformationMessage('CaravanBook index rebuild is managed by the trail-daemon process.');
-				}),
-			);
 		} else if (externalDaemonInfo) {
 			TrailLogger.info('[DaemonClient] Skipping daemon spawn — using external daemon');
 		}

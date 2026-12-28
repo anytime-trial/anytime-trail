@@ -12,7 +12,7 @@ describe('migration 038: caravan_community_summaries.generated_by', () => {
   it('列を足して記帳する', () => {
     const conn = BetterSqlite3CaravanDb.openInCaravan();
     try {
-      runMigrations(conn);
+      runMigrations(conn, (version) => version < 58);
       expect(columnNames(conn)).toContain('generated_by');
       expect(conn.exec(`SELECT 1 FROM _migrations WHERE version = 38`)[0]?.values ?? []).toHaveLength(1);
     } finally {
@@ -23,7 +23,7 @@ describe('migration 038: caravan_community_summaries.generated_by', () => {
   it('既存の要約行は NULL のまま残す', () => {
     const conn = BetterSqlite3CaravanDb.openInCaravan();
     try {
-      runMigrations(conn);
+      runMigrations(conn, (version) => version < 58);
       conn.run(`ALTER TABLE caravan_community_summaries DROP COLUMN generated_by`);
       conn.run(
         `INSERT INTO caravan_community_summaries
@@ -40,7 +40,7 @@ describe('migration 038: caravan_community_summaries.generated_by', () => {
   it('列が既にあっても失敗しない（列追加の後、記帳の前に落ちた DB を再開できる）', () => {
     const conn = BetterSqlite3CaravanDb.openInCaravan();
     try {
-      runMigrations(conn);
+      runMigrations(conn, (version) => version < 58);
       expect(() => applyCommunitySummaryGeneratedBy(conn)).not.toThrow();
     } finally {
       conn.close();

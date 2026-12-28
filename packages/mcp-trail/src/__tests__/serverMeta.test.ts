@@ -9,7 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { openBetterSqlite3 } from '../internal/loadBetterSqlite3';
 import * as router from '../router';
-import * as searchTool from '../tools/searchCaravanBook';
+import * as planContextTool from '../tools/getPlanContext';
 import * as bugHistoryTool from '../tools/getBugHistory';
 import { createMcpServer } from '../server';
 
@@ -113,16 +113,16 @@ describe('R2: 取込の時点を meta に載せ、incomplete を meta へ寄せ�
     });
   });
 
-  it('search_caravan_book の incomplete はトップレベルから meta.incomplete へ移る', async () => {
+  it('get_plan_context の incomplete はトップレベルから meta.incomplete へ移る', async () => {
     const other = { kind: 'section_failed', sections: ['cochange'], detail: 'boom' };
-    jest.spyOn(searchTool, 'handleSearchCaravanBook').mockResolvedValue({
-      matched: false,
-      detail: 'compact',
-      entities: [],
-      edges: [],
+    jest.spyOn(planContextTool, 'handleGetPlanContext').mockResolvedValue({
+      unaddressed_findings: [],
+      recurring_bugs: [],
+      cochange_partners: [],
+      truncated: {},
       incomplete: [other],
-    } as unknown as Awaited<ReturnType<typeof searchTool.handleSearchCaravanBook>>);
-    const body = await call('search_caravan_book', { query: 'x', workspacePath: ws });
+    } as unknown as Awaited<ReturnType<typeof planContextTool.handleGetPlanContext>>);
+    const body = await call('get_plan_context', { target_paths: ['x'], workspacePath: ws });
     expect(body).not.toHaveProperty('incomplete');
     expect(body['meta']).toEqual(expect.objectContaining({ asOf: BUG_AT, incomplete: [other] }));
   });

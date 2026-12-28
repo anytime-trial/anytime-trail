@@ -59,11 +59,6 @@
     ],
     "commands": [
       {
-        "command": "anytime-trail.caravanBook.rebuildIndex",
-        "title": "%command.caravanBook.rebuildIndex%",
-        "category": "Anytime Trail"
-      },
-      {
         "command": "anytime-trail.analyzeAll.status",
         "title": "%command.analyzeAll.status%",
         "category": "Anytime Trail"

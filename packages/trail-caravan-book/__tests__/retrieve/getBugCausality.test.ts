@@ -14,52 +14,26 @@ async function openSeededDb() {
   const tmpPath = makeTmpPath();
   const { db, close } = await openCaravanBookDb(tmpPath);
 
-  const insertEntity = (id: string, type: string, name: string) => {
-    db.run(
-      `INSERT INTO caravan_entities
-         (id, type, canonical_name, display_name, aliases_json, tags_json, attributes_json,
-          first_seen_at, last_updated_at, recorded_at)
-       VALUES (?, ?, ?, ?, '[]', '[]', '{}', ?, ?, ?)`,
-      [id, type, name, name, NOW, NOW, NOW],
-    );
-  };
-  const insertEdge = (id: string, subj: string, pred: string, obj: string) => {
-    db.run(
-      `INSERT INTO caravan_edges
-         (id, subject_entity_id, predicate, object_entity_id, valid_from, valid_to, recorded_at,
-          source_type, source_ref, confidence, confidence_label, modality)
-       VALUES (?, ?, ?, ?, ?, NULL, ?, 'review', 'test', 0.7, 'INFERRED', 'asserted')`,
-      [id, subj, pred, obj, NOW, NOW],
-    );
-  };
-
-  insertEntity('bug1', 'Bug', 'ログインが 500 で落ちる');
-  insertEntity('bug2', 'Bug', '別件のバグ');
-  insertEntity('finding1', 'ReviewFinding', 'auth.ts の null チェック漏れを指摘');
-  insertEntity('dec1', 'Decision', 'セッション管理は cookie 方式を採用');
-  insertEdge('e1', 'finding1', 'precedes', 'bug1');
-  insertEdge('e2', 'bug1', 'relates_to', 'dec1');
-
   const insertBugFix = (
-    id: string, sha: string, bugId: string, pkg: string, cat: string, subject: string,
+    id: string, sha: string, pkg: string, cat: string, subject: string,
     body: string, introduced: string | null, files: string, at: string,
   ) => {
     db.run(
       `INSERT INTO caravan_bug_fixes
-         (id, commit_sha, bug_entity_id, package, category, subject_summary,
+         (id, commit_sha, package, category, subject_summary,
           body_excerpt, affected_file_paths_json, introduced_commit_sha,
           committed_at, recorded_at, workspace)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'test-repo')`,
-      [id, sha, bugId, pkg, cat, subject, body, files, introduced, at, NOW],
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'test-repo')`,
+      [id, sha, pkg, cat, subject, body, files, introduced, at, NOW],
     );
   };
   insertBugFix(
-    'bf1', 'abc1234def', 'bug1', 'web-app', 'logic', 'login crashes with 500',
+    'bf1', 'abc1234def', 'web-app', 'logic', 'login crashes with 500',
     '原因: auth.ts が null セッションを参照。採った方針: 早期リターン追加。',
     'intro789abc', '["packages/web-app/src/auth.ts"]', '2026-05-30T00:00:00.000Z',
   );
   insertBugFix(
-    'bf2', 'ddd5678eee', 'bug2', 'web-app', 'logic', 'another bug in auth flow',
+    'bf2', 'ddd5678eee', 'web-app', 'logic', 'another bug in auth flow',
     '', null, '["packages/web-app/src/auth.ts"]', '2026-05-20T00:00:00.000Z',
   );
 
@@ -81,12 +55,10 @@ describe('getBugCausality', () => {
     expect(result.matched).toBe(true);
     expect(result.cards).toHaveLength(1);
     const card = result.cards[0];
-    expect(card.bug.display_name).toBe('ログインが 500 で落ちる');
+    expect(card.bug.id).toBe('bf1');
+    expect(card.bug.display_name).toBe('login crashes with 500');
     expect(card.fix_commit.why).toContain('早期リターン追加');
     expect(card.introduced_commit).toEqual({ sha: 'intro789abc', inferred: true });
-    expect(card.precursor_findings).toHaveLength(1);
-    expect(card.precursor_findings[0].excerpt).toContain('null チェック漏れ');
-    expect(card.related_decisions).toHaveLength(1);
     expect(card.recurrence.same_category_count).toBe(1); // bf2 が同 package/category
     expect(card.recurrence.same_file_bug_count).toBe(1); // bf2 が同一ファイル
 
@@ -114,17 +86,10 @@ describe('getBugCausality', () => {
 
     // auth.tsx だけを触った別のバグ修正を足す
     db.run(
-      `INSERT INTO caravan_entities
-         (id, type, canonical_name, display_name, aliases_json, tags_json, attributes_json,
-          first_seen_at, last_updated_at, recorded_at)
-       VALUES ('bug3', 'Bug', 'bug3', 'tsx 側のバグ', '[]', '[]', '{}', ?, ?, ?)`,
-      [NOW, NOW, NOW],
-    );
-    db.run(
       `INSERT INTO caravan_bug_fixes
-         (id, commit_sha, bug_entity_id, package, category, subject_summary,
+         (id, commit_sha, package, category, subject_summary,
           body_excerpt, affected_file_paths_json, committed_at, recorded_at, workspace)
-       VALUES ('bf3', 'fff9999aaa', 'bug3', 'web-app', 'logic', 'tsx bug', '',
+       VALUES ('bf3', 'fff9999aaa', 'web-app', 'logic', 'tsx bug', '',
                '["packages/web-app/src/auth.tsx"]', ?, ?, 'test-repo')`,
       [NOW, NOW],
     );

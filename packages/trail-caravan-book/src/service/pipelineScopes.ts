@@ -1,12 +1,11 @@
 /**
- * `pipeline-status.json` に記録する 3 scope。
+ * `pipeline-status.json` に記録する 2 scope。
  *
  * 重い依存 (sql.js / better-sqlite3) を一切持たない軽量モジュール。
  * index から static import してよい (openCaravanDbSession 経由だと遅延 require 対象の
  * 重いモジュールを eager load してしまうため、scope 定義のみここに分離する)。
  */
 export const PIPELINE_SCOPES = [
-  'code_incremental',
   'bug_history_incremental',
   'judgment_log_incremental',
 ] as const;
@@ -30,4 +29,6 @@ export const RETIRED_PIPELINE_SCOPES: readonly string[] = [
   'review_session_incremental',
   'spec_incremental',
   'drift_detection',
+  'code_incremental',
+  'rag_fts_rebuild',
 ];

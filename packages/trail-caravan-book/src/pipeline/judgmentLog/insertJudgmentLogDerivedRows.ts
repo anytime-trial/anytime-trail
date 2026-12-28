@@ -9,7 +9,7 @@ import type {
 } from '../../ingest/judgment-log/deriveJudgmentLog';
 import { resolveJudgmentLogCitations } from '../../ingest/judgment-log/resolveJudgmentLogCitations';
 import type { CaravanLogger } from '../../logger';
-import { insertAddressesEdge, upsertReviews } from './upsertReviews';
+import { upsertReviews } from './upsertReviews';
 
 /** 導出の途中で見つかった、取り込めなかった参照（caravan_failed_items へ積む）。 */
 export interface DerivationIssue {
@@ -39,8 +39,6 @@ export interface InsertResult {
   readonly issues: readonly DerivationIssue[];
   /** 書き込み先のテーブルがまだ無いため入れられなかった導出の数 */
   readonly missingTargets: number;
-  /** 消した指摘・レビューの実体の数 */
-  readonly entitiesRemoved: number;
 }
 
 /** 消した後の空の状態へ、ファイル全体から導出した行を入れる（FR-JL-2 の後半）。 */
@@ -70,9 +68,9 @@ export function insertJudgmentLogDerivedRows(ctx: InsertContext, d: JudgmentLogD
     const withPoints = ctx.tables.has('caravan_doctrine_point_resolutions');
     for (const j of d.judgments) insertJudgment(ctx, d.taskId, j, withPoints, issues);
   }
-  const entitiesRemoved = upsertReviews(ctx, d.taskId, d.reviews);
+  upsertReviews(ctx, d.taskId, d.reviews);
   for (const r of d.reviewAddresses) applyReviewAddress(ctx, r, issues);
-  return { entriesInserted: d.entries.length, issues, missingTargets, entitiesRemoved };
+  return { entriesInserted: d.entries.length, issues, missingTargets };
 }
 
 function changes(db: CaravanDbConnection): number {
@@ -233,16 +231,16 @@ function materialsJson(j: DerivedJudgment): string | null {
 }
 
 /**
- * 同じ log.md の番号で指せなかったレビュー対処（別の log.md の指摘を ID で指す）。指摘の addressed_* と Commit → addresses →
- * ReviewFinding の辺（1.0 / EXTRACTED）を入れる。根拠は `judgment_log`。
+ * 同じ log.md の番号で指せなかったレビュー対処（別の log.md の指摘を ID で指す）。指摘の addressed_* を入れる。
+ * 根拠は `judgment_log`。
  *
- * 別のコミットへ対処済み（自動リンク・MCP）の指摘は付け替えない。付け替えると前の辺を閉じる必要があり、
- * log.md から消えたときに閉じた辺を開き直す手段が無い。食い違いは警告にして人に見せる。
+ * 別のコミットへ対処済み（自動リンク・MCP）の指摘は付け替えない。付け替えると、log.md から消えたときに
+ * 前のコミットへ戻す手段が無い。食い違いは警告にして人に見せる。
  * 同じコミットへ対処済みなら引き取る（消すと未対処へ戻り、自動リンクが照合し直す）。
  */
 function applyReviewAddress(ctx: InsertContext, r: DerivedReviewAddress, issues: DerivationIssue[]): void {
   const row = ctx.db.exec(
-    `SELECT addressed_commit_sha, finding_entity_id, addressed_signals_json FROM caravan_review_findings WHERE id = ?`,
+    `SELECT addressed_commit_sha, addressed_signals_json FROM caravan_review_findings WHERE id = ?`,
     [r.findingId],
   )[0]?.values?.[0];
   if (row === undefined) {
@@ -250,7 +248,6 @@ function applyReviewAddress(ctx: InsertContext, r: DerivedReviewAddress, issues:
     return;
   }
   const existingSha = typeof row[0] === 'string' ? row[0].toLowerCase() : null;
-  const findingEntityId = String(row[1]);
   if (existingSha !== null && !existingSha.startsWith(r.commitSha) && !r.commitSha.startsWith(existingSha)) {
     issues.push({
       lineNo: r.lineNo,
@@ -261,7 +258,7 @@ function applyReviewAddress(ctx: InsertContext, r: DerivedReviewAddress, issues:
     return;
   }
   const sha = existingSha ?? r.commitSha;
-  const signals = existingSha === null ? [] : readSignals(ctx, r.findingId, row[2]);
+  const signals = existingSha === null ? [] : readSignals(ctx, r.findingId, row[1]);
   ctx.db.run(
     `UPDATE caravan_review_findings
         SET addressed_commit_sha = ?, addressed_at = ?, addressed_signals_json = ?, addressed_source_path = ?,
@@ -269,7 +266,6 @@ function applyReviewAddress(ctx: InsertContext, r: DerivedReviewAddress, issues:
       WHERE id = ?`,
     [sha, r.addressedAt, JSON.stringify([...new Set([...signals, 'judgment_log'])]), ctx.sourcePath, r.findingId],
   );
-  insertAddressesEdge(ctx, sha, r.findingId, findingEntityId, r.addressedAt);
 }
 
 function readSignals(ctx: InsertContext, findingId: string, value: unknown): string[] {

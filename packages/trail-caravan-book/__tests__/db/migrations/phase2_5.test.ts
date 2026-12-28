@@ -2,7 +2,16 @@ import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 import { openCaravanBookDb } from '../../../src/db/connection';
-import { EXPECTED_MIGRATION_COUNTS } from '../../../src/db/migrations/runner';
+import { BetterSqlite3CaravanDb } from '../../../src/db/connection/BetterSqlite3CaravanDb';
+import { EXPECTED_MIGRATION_COUNTS, runMigrations } from '../../../src/db/migrations/runner';
+
+/** 058（知識グラフの廃止）より前の DB。旧い表を使う過去の移行の検証に使う。 */
+function openPre058(): { db: BetterSqlite3CaravanDb; close: () => void } {
+  const db = BetterSqlite3CaravanDb.openInCaravan();
+  db.run('PRAGMA foreign_keys = ON');
+  runMigrations(db, (version) => version < 58);
+  return { db, close: () => db.close() };
+}
 
 function makeTmpDb(): string {
   return path.join(os.tmpdir(), `memory-phase2_5-${process.pid}-${Date.now()}.db`);
@@ -39,7 +48,7 @@ describe('Phase 2.5 migration', () => {
   }, 30000);
 
   test('seed: fixes relation type exists', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     const result = db.exec(
       "SELECT predicate FROM caravan_relation_types WHERE predicate = 'fixes'"
@@ -50,7 +59,7 @@ describe('Phase 2.5 migration', () => {
   }, 30000);
 
   test('seed: affects relation type exists', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     const result = db.exec(
       "SELECT predicate FROM caravan_relation_types WHERE predicate = 'affects'"
@@ -61,7 +70,7 @@ describe('Phase 2.5 migration', () => {
   }, 30000);
 
   test('seed: caused_by relation type exists', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     const result = db.exec(
       "SELECT predicate FROM caravan_relation_types WHERE predicate = 'caused_by'"
@@ -72,7 +81,7 @@ describe('Phase 2.5 migration', () => {
   }, 30000);
 
   test('seed: introduced_by relation type exists', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     const result = db.exec(
       "SELECT predicate FROM caravan_relation_types WHERE predicate = 'introduced_by'"
@@ -112,7 +121,7 @@ describe('Phase 2.5 migration', () => {
   }, 30000);
 
   test('bug_entity_id FK violation throws', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
 
     expect(() => {
       db.run(

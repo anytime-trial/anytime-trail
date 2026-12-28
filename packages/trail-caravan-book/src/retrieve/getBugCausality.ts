@@ -2,13 +2,12 @@ import type { CaravanDbConnection } from '../db/connection/types';
 import { sourceRef, type SourceRef } from './sourceRef';
 import { totalOf } from './page';
 import { isTrustExcluded, type Trust } from './trust';
-import { edgeTrustSql, findingTrustSql, toTrust, trustExclusionSql } from './trustSql';
 
 /**
  * 因果カード取得（spec memory-core §7.6・proposal 20260809 U1b）。
  *
  * ふりかえり時に「不具合がどういう原因で発生したか」を、汎用検索の点結果では
- * なく `caravan_bug_fixes` + 型付きエッジの連鎖として 1 カードで返す。
+ * なく `caravan_bug_fixes` の 1 行を 1 カードで返す。
  * カード 1 件は 500 トークン以下を目標に、自由文フィールドを切り詰める。
  */
 
@@ -22,22 +21,13 @@ export interface GetBugCausalityInput {
 }
 
 export interface BugCausalityCard {
+  /** id は caravan_bug_fixes の ID、display_name は修正コミットの件名 */
   bug: { id: string; display_name: string; package: string; category: string; committed_at: string };
   /** 修正が触ったファイル（先頭 3 件。file_path 起点の照合と再発調査の足がかり） */
   affected_files: string[];
   fix_commit: { sha: string; subject: string; why: string | null };
   introduced_commit: { sha: string; inferred: true } | null;
-  /**
-   * id は caravan_entities の ReviewFinding（caravan_review_findings の id ではない）ため、出典の種別は entity。
-   * 区分は指摘そのもの（親レビューと抽出経路）で決める
-   */
-  precursor_findings: Array<{ id: string; excerpt: string; source: SourceRef; trust: Trust }>;
   recurrence: { same_file_bug_count: number; same_category_count: number };
-  /**
-   * 区分は Bug と結び付けた edge の区分（「関連する」という主張の出自）。entity 全体の区分ではないので、
-   * 同じ Decision でも search（繋がる全 edge の最強）や get_plan_context と値が違い得る
-   */
-  related_decisions: Array<{ id: string; display_name: string; source: SourceRef; trust: Trust }>;
   /** 出典（FR-20）: 修正コミット */
   source: SourceRef;
   /** 信頼区分（FR-22）: 修正コミットは一次記録 */
@@ -50,7 +40,6 @@ export interface GetBugCausalityResult {
 }
 
 const WHY_MAX_CHARS = 500;
-const EXCERPT_MAX_CHARS = 200;
 const DEFAULT_LIMIT = 3;
 
 function truncate(text: string, max: number): string {
@@ -81,10 +70,10 @@ function buildSearchConditions(input: GetBugCausalityInput): { conditions: strin
     params.push(input.file_path, `${escapeLike(input.file_path)}/%`);
   }
   if (input.query) {
-    // 空白区切りトークンの AND（subject_summary か Bug 表示名のどちらかに現れること）
+    // 空白区切りトークンの AND（どれも subject_summary に現れること）
     for (const token of input.query.split(/\s+/).filter((t) => t.length > 0)) {
-      conditions.push(String.raw`(bf.subject_summary LIKE ? ESCAPE '\' OR bug.display_name LIKE ? ESCAPE '\')`);
-      params.push(`%${escapeLike(token)}%`, `%${escapeLike(token)}%`);
+      conditions.push(String.raw`bf.subject_summary LIKE ? ESCAPE '\'`);
+      params.push(`%${escapeLike(token)}%`);
     }
   }
   return { conditions, params };
@@ -125,77 +114,17 @@ function countSameFileBugs(
   return { sameFileBugCount, affectedFiles };
 }
 
-function loadPrecursorFindings(
-  db: CaravanDbConnection,
-  bugEntityId: string,
-  excludeTrust: readonly Trust[] | undefined,
-): BugCausalityCard['precursor_findings'] {
-  // 予兆: ReviewFinding --precedes--> Bug。指摘の行が引けない entity は findingTrustSql が external に倒す
-  const trustExpr = findingTrustSql('r', 'rf');
-  const exclusion = trustExclusionSql(trustExpr, excludeTrust);
-  const findingRows = db.exec(
-    `SELECT f.id, f.display_name, ${trustExpr}
-       FROM caravan_edges e
-       JOIN caravan_entities f ON f.id = e.subject_entity_id
-       LEFT JOIN caravan_review_findings rf ON rf.finding_entity_id = f.id
-       LEFT JOIN caravan_reviews r ON r.id = rf.review_id
-      WHERE e.predicate = 'precedes' AND e.object_entity_id = ? AND e.valid_to IS NULL${exclusion.sql}
-      ORDER BY e.valid_from DESC LIMIT 3`,
-    [bugEntityId, ...exclusion.params],
-  );
-  return (findingRows[0]?.values ?? []).map((f) => ({
-    id: f[0] as string,
-    excerpt: truncate((f[1] as string) ?? '', EXCERPT_MAX_CHARS),
-    source: sourceRef('entity', f[0] as string),
-    trust: toTrust(f[2]),
-  }));
-}
-
-function loadRelatedDecisions(
-  db: CaravanDbConnection,
-  bugEntityId: string,
-  excludeTrust: readonly Trust[] | undefined,
-): BugCausalityCard['related_decisions'] {
-  // 関連する決定: Bug と任意の述語で結ばれた Decision（向き不問）
-  const trustExpr = edgeTrustSql('e');
-  const exclusion = trustExclusionSql(trustExpr, excludeTrust);
-  const decisionRows = db.exec(
-    `SELECT d.id, d.display_name, ${trustExpr}
-       FROM caravan_edges e
-       JOIN caravan_entities d
-         ON d.id = CASE WHEN e.subject_entity_id = ? THEN e.object_entity_id ELSE e.subject_entity_id END
-      WHERE (e.subject_entity_id = ? OR e.object_entity_id = ?)
-        AND e.valid_to IS NULL AND d.type = 'Decision'${exclusion.sql}
-      ORDER BY e.valid_from DESC LIMIT 3`,
-    [bugEntityId, bugEntityId, bugEntityId, ...exclusion.params],
-  );
-  return (decisionRows[0]?.values ?? []).map((d) => ({
-    id: d[0] as string,
-    display_name: truncate((d[1] as string) ?? '', EXCERPT_MAX_CHARS),
-    source: sourceRef('entity', d[0] as string),
-    trust: toTrust(d[2]),
-  }));
-}
-
-/** 検索結果 1 行（bug_fixes JOIN entities）から因果カード 1 件を組み立てる。 */
-function buildCard(
-  db: CaravanDbConnection,
-  row: readonly unknown[],
-  excludeTrust: readonly Trust[] | undefined,
-): BugCausalityCard {
+/** 検索結果 1 行から因果カード 1 件を組み立てる。 */
+function buildCard(db: CaravanDbConnection, row: readonly unknown[]): BugCausalityCard {
   const bugFixId = row[0] as string;
   const commitSha = row[1] as string;
-  const bugEntityId = row[2] as string;
-  const bugDisplayName = row[3] as string;
-  const pkg = row[4] as string;
-  const category = row[5] as string;
-  const subject = row[6] as string;
-  const bodyExcerpt = (row[7] as string | null) ?? '';
-  const introducedSha = row[8] as string | null;
-  const committedAt = row[9] as string;
-  const affectedJson = (row[10] as string | null) ?? '[]';
-
-  const precursorFindings = loadPrecursorFindings(db, bugEntityId, excludeTrust);
+  const pkg = row[2] as string;
+  const category = row[3] as string;
+  const subject = row[4] as string;
+  const bodyExcerpt = (row[5] as string | null) ?? '';
+  const introducedSha = row[6] as string | null;
+  const committedAt = row[7] as string;
+  const affectedJson = (row[8] as string | null) ?? '[]';
 
   // 再発性: 同カテゴリ（package × category）と同一ファイルを触った他のバグ修正
   const catRows = db.exec(
@@ -206,7 +135,7 @@ function buildCard(
   const { sameFileBugCount, affectedFiles } = countSameFileBugs(db, bugFixId, affectedJson);
 
   return {
-    bug: { id: bugEntityId, display_name: bugDisplayName, package: pkg, category, committed_at: committedAt },
+    bug: { id: bugFixId, display_name: subject, package: pkg, category, committed_at: committedAt },
     affected_files: affectedFiles,
     fix_commit: {
       sha: commitSha,
@@ -214,9 +143,7 @@ function buildCard(
       why: bodyExcerpt === '' ? null : truncate(bodyExcerpt, WHY_MAX_CHARS),
     },
     introduced_commit: introducedSha === null || introducedSha === '' ? null : { sha: introducedSha, inferred: true },
-    precursor_findings: precursorFindings,
     recurrence: { same_file_bug_count: sameFileBugCount, same_category_count: sameCategoryCount },
-    related_decisions: loadRelatedDecisions(db, bugEntityId, excludeTrust),
     source: sourceRef('commit', commitSha),
     trust: 'primary',
   };
@@ -240,13 +167,12 @@ export function getBugCausalityPage(
 
   const limit = input.limit ?? DEFAULT_LIMIT;
   const rows = db.exec(
-    `SELECT bf.id, bf.commit_sha, bf.bug_entity_id, bug.display_name, bf.package, bf.category,
+    `SELECT bf.id, bf.commit_sha, bf.package, bf.category,
             bf.subject_summary, bf.body_excerpt, bf.introduced_commit_sha,
             bf.committed_at,
             bf.affected_file_paths_json,
             COUNT(*) OVER () AS total
        FROM caravan_bug_fixes bf
-       JOIN caravan_entities bug ON bug.id = bf.bug_entity_id
       WHERE ${conditions.join(' AND ')}
       ORDER BY bf.committed_at DESC
       LIMIT ${Number(limit)}`,
@@ -255,7 +181,7 @@ export function getBugCausalityPage(
 
   const cards: BugCausalityCard[] = [];
   for (const row of rows[0]?.values ?? []) {
-    cards.push(buildCard(db, row, input.exclude_trust));
+    cards.push(buildCard(db, row));
   }
 
   return { cards, matched: cards.length > 0, total: totalOf(rows) };

@@ -26,36 +26,25 @@ beforeAll(async () => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'caravan-limit-'));
   handle = await openCaravanBookDb(path.join(tmpDir, 'caravan-book.db'));
   const db = handle.db;
-  const insertEntity = (id: string, type: string) =>
-    db.run(
-      `INSERT INTO caravan_entities
-         (id, type, canonical_name, display_name, aliases_json, tags_json, attributes_json,
-          summary, first_seen_at, last_updated_at, recorded_at)
-       VALUES (?, ?, ?, ?, '[]', '[]', '{}', '', ?, ?, ?)`,
-      [id, type, id, id, NOW, NOW, NOW],
-    );
-  insertEntity('rev1', 'Review');
   db.run(
     `INSERT INTO caravan_reviews
-       (source_path, id, source_kind, source_ref, review_entity_id, target_kind, title, reviewed_at, recorded_at)
-     VALUES ('log.md', 'r1', 'judgment_log', 'test.md', 'rev1', 'code', 'test review', ?, ?)`,
+       (source_path, id, source_kind, source_ref, target_kind, title, reviewed_at, recorded_at)
+     VALUES ('log.md', 'r1', 'judgment_log', 'test.md', 'code', 'test review', ?, ?)`,
     [NOW, NOW],
   );
   for (let i = 0; i < 3; i++) {
-    insertEntity(`fnd${i}`, 'ReviewFinding');
     db.run(
       `INSERT INTO caravan_review_findings
-         (id, review_id, finding_entity_id, finding_index, target_file_path, category, severity, finding_text, recorded_at)
-       VALUES (?, 'r1', ?, ?, ?, 'security', 'error', 'x', ?)`,
-      [`rf${i}`, `fnd${i}`, i, `packages/x/f${i}.ts`, NOW],
+         (id, review_id, finding_index, target_file_path, category, severity, finding_text, recorded_at)
+       VALUES (?, 'r1', ?, ?, 'security', 'error', 'x', ?)`,
+      [`rf${i}`, i, `packages/x/f${i}.ts`, NOW],
     );
-    insertEntity(`bug${i}`, 'Bug');
     db.run(
       `INSERT INTO caravan_bug_fixes
-         (id, commit_sha, bug_entity_id, package, category, subject_summary,
+         (id, commit_sha, package, category, subject_summary,
           affected_file_paths_json, committed_at, recorded_at, workspace)
-       VALUES (?, ?, ?, 'web-app', 'regression', 'auth crash', ?, ?, ?, 'test-repo')`,
-      [`bf${i}`, `sha${i}`, `bug${i}`, JSON.stringify([FILE, `packages/web-app/src/other${i}.ts`]), NOW, NOW],
+       VALUES (?, ?, 'web-app', 'regression', 'auth crash', ?, ?, ?, 'test-repo')`,
+      [`bf${i}`, `sha${i}`, JSON.stringify([FILE, `packages/web-app/src/other${i}.ts`]), NOW, NOW],
     );
   }
 });

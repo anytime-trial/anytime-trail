@@ -24,13 +24,6 @@ describe('listReviewTargetHints', () => {
       warn: () => {},
       error: (msg: string) => { errors.push(msg); },
     } as unknown as CaravanLogger;
-
-    handle.db.run(
-      `INSERT INTO caravan_entities
-         (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
-       VALUES ('ent-bug', 'File', 'bug/anchor.ts', 'anchor.ts', ?, ?, ?)`,
-      [iso(0), iso(0), iso(0)],
-    );
   });
 
   afterEach(() => {
@@ -42,9 +35,9 @@ describe('listReviewTargetHints', () => {
     for (let i = 0; i < count; i++) {
       handle.db.run(
         `INSERT INTO caravan_bug_fixes
-           (id, commit_sha, bug_entity_id, package, category, subject_summary,
+           (id, commit_sha, package, category, subject_summary,
             affected_file_paths_json, committed_at, recorded_at)
-         VALUES (?, ?, 'ent-bug', 'pkg', ?, 'fix', ?, ?, ?)`,
+         VALUES (?, ?, 'pkg', ?, 'fix', ?, ?, ?)`,
         [`bf-${i}`, `sha-${i}`, category, JSON.stringify([`src/hot${i}.ts`]), iso(1), iso(1)],
       );
     }

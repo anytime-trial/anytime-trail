@@ -2,7 +2,6 @@ import * as childProcess from 'child_process';
 import { BetterSqlite3CaravanDb } from '../../../src/db/connection/BetterSqlite3CaravanDb';
 import { inferIntroducedBy } from '../../../src/ingest/bug-history/inferIntroducedBy';
 import { attachTrailDbFromHandle } from '../../../src/db/attach';
-import { entityId } from '../../../src/canonical/entityId';
 import { noopLogger } from '../../../src/logger';
 import { openCaravanBookDb } from '../../../src/db/connection';
 import * as os from 'os';
@@ -62,21 +61,9 @@ async function openTestDb(trailHandle?: BetterSqlite3CaravanDb) {
 
   attachTrailDbFromHandle(db, handle);
 
-  // Insert a Bug entity
-  const bugId = entityId('Bug', FIX_SHA);
-  db.run(
-    `INSERT INTO caravan_entities
-       (id, type, canonical_name, display_name, aliases_json, tags_json, attributes_json,
-        first_seen_at, last_updated_at, recorded_at)
-     VALUES (?, 'Bug', ?, 'test bug', '[]', '[]', '{}',
-             '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
-    [bugId, FIX_SHA]
-  );
-
   return {
     db,
     trailHandle: handle,
-    bugId,
     close: () => {
       handle.close();
       closeMain();
@@ -91,7 +78,7 @@ describe('inferIntroducedBy', () => {
   });
 
   test('single file → most frequent SHA = introduced_commit_sha', async () => {
-    const { db, bugId, close } = await openTestDb();
+    const { db, close } = await openTestDb();
 
     // diff returns 1 line range (@@ -5,1 ...) → 1 blame call
     const SINGLE_LINE_DIFF = `diff --git a/foo.ts b/foo.ts\n@@ -5,1 +5,1 @@\n-old\n+new`;
@@ -101,23 +88,19 @@ describe('inferIntroducedBy', () => {
 
     const result = inferIntroducedBy({
       db,
-      bugEntityId: bugId,
       fixCommitSha: FIX_SHA,
       affectedFilePaths: ['src/foo.ts'],
       repoRoot: '/tmp',
-      recordedAt: '2026-01-01T00:00:00.000Z',
-      valid_from: '2026-01-01T00:00:00.000Z',
       logger: noopLogger,
     });
 
     expect(result.introduced_commit_sha).toBe(INTRO_SHA);
-    expect(result.edges_inserted).toBe(1);
 
     close();
   }, 30000);
 
   test('blame returns fixCommitSha → excluded → null', async () => {
-    const { db, bugId, close } = await openTestDb();
+    const { db, close } = await openTestDb();
 
     // The blame output returns the fix SHA itself
     const BLAME_SAME_AS_FIX = `${FIX_SHA}\nauthor Test\nauthor-time 1000000\nfilename foo.ts\n\told line`;
@@ -128,18 +111,14 @@ describe('inferIntroducedBy', () => {
 
     const result = inferIntroducedBy({
       db,
-      bugEntityId: bugId,
       fixCommitSha: FIX_SHA,
       affectedFilePaths: ['src/foo.ts'],
       repoRoot: '/tmp',
-      recordedAt: '2026-01-01T00:00:00.000Z',
-      valid_from: '2026-01-01T00:00:00.000Z',
       logger: noopLogger,
     });
 
     // fix commit sha is excluded from shaCount - shaCount ends up empty → null
     expect(result.introduced_commit_sha).toBeNull();
-    expect(result.edges_inserted).toBe(0);
 
     close();
   }, 30000);
@@ -150,7 +129,7 @@ describe('inferIntroducedBy', () => {
     const prePopulatedTrail = makeTrailHandle([
       { commit_hash: INTRO_SHA, commit_message: 'fix(web-app): something broken', repo_name: 'repo' },
     ]);
-    const { db, bugId, close } = await openTestDb(prePopulatedTrail);
+    const { db, close } = await openTestDb(prePopulatedTrail);
 
     mockedExecFileSync
       .mockReturnValueOnce(DIFF_OUTPUT as any)
@@ -158,23 +137,19 @@ describe('inferIntroducedBy', () => {
 
     const result = inferIntroducedBy({
       db,
-      bugEntityId: bugId,
       fixCommitSha: FIX_SHA,
       affectedFilePaths: ['src/foo.ts'],
       repoRoot: '/tmp',
-      recordedAt: '2026-01-01T00:00:00.000Z',
-      valid_from: '2026-01-01T00:00:00.000Z',
       logger: noopLogger,
     });
 
     expect(result.introduced_commit_sha).toBeNull();
-    expect(result.edges_inserted).toBe(0);
 
     close();
   }, 30000);
 
-  test('all file blame failures → null + edges_inserted=0', async () => {
-    const { db, bugId, close } = await openTestDb();
+  test('all file blame failures → null', async () => {
+    const { db, close } = await openTestDb();
 
     mockedExecFileSync.mockImplementation(() => {
       throw new Error('git command failed');
@@ -182,32 +157,27 @@ describe('inferIntroducedBy', () => {
 
     const result = inferIntroducedBy({
       db,
-      bugEntityId: bugId,
       fixCommitSha: FIX_SHA,
       affectedFilePaths: ['src/foo.ts', 'src/bar.ts'],
       repoRoot: '/tmp',
-      recordedAt: '2026-01-01T00:00:00.000Z',
-      valid_from: '2026-01-01T00:00:00.000Z',
       logger: noopLogger,
     });
 
     expect(result.introduced_commit_sha).toBeNull();
-    expect(result.edges_inserted).toBe(0);
 
     close();
   }, 30000);
 
   test('git 引数はオプションを -- の前に置く（後ろに置くと pathspec 扱いで blame が usage エラー）', async () => {
-    const { db, bugId, close } = await openTestDb();
+    const { db, close } = await openTestDb();
     const SINGLE_LINE_DIFF = `diff --git a/foo.ts b/foo.ts\n@@ -5,1 +5,1 @@\n-old\n+new`;
     mockedExecFileSync
       .mockReturnValueOnce(SINGLE_LINE_DIFF as any)
       .mockReturnValueOnce(BLAME_INTRO as any);
 
     inferIntroducedBy({
-      db, bugEntityId: bugId, fixCommitSha: FIX_SHA,
+      db, fixCommitSha: FIX_SHA,
       affectedFilePaths: ['src/foo.ts'], repoRoot: '/tmp',
-      recordedAt: '2026-01-01T00:00:00.000Z', valid_from: '2026-01-01T00:00:00.000Z',
       logger: noopLogger,
     });
 

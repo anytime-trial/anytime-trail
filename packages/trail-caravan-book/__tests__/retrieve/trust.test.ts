@@ -3,25 +3,21 @@
  * 写像表は plan/20261130-mcp-trail-k3-trust.ja.md（2026-11-30 人の判断、doctrine judgment 134）。
  */
 import {
-  edgeTrust,
   extractedByTrust,
   filterByTrust,
   findingTrust,
   reviewTrust,
-  strongestTrust,
   weakestTrust,
 } from '../../src/retrieve/trust';
 
-describe('weakestTrust / strongestTrust', () => {
+describe('weakestTrust', () => {
   it('弱い順は external < agent < primary', () => {
     expect(weakestTrust('primary', 'agent')).toBe('agent');
     expect(weakestTrust('agent', 'external', 'primary')).toBe('external');
-    expect(strongestTrust(['agent', 'primary', 'external'])).toBe('primary');
   });
 
   it('材料が無ければ external に倒す（fail-closed）', () => {
     expect(weakestTrust()).toBe('external');
-    expect(strongestTrust([])).toBe('external');
   });
 });
 
@@ -49,21 +45,6 @@ describe('extractedByTrust / findingTrust', () => {
     expect(findingTrust('external', 'parser:review_doc')).toBe('external');
     expect(findingTrust('agent', 'llm:x')).toBe('agent');
     expect(findingTrust(null, '')).toBe('external');
-  });
-});
-
-describe('edgeTrust', () => {
-  it.each([
-    ['code', null, 'primary'],
-    ['bug_history', null, 'primary'],
-    ['conversation', null, 'agent'],
-    ['spec', null, 'agent'],
-    ['review', 'agent', 'agent'],
-    ['review', 'external', 'external'],
-    ['review', null, 'external'],
-    ['unknown', null, 'external'],
-  ] as const)('%s（親レビュー %s）→ %s', (sourceType, parent, expected) => {
-    expect(edgeTrust(sourceType, parent)).toBe(expected);
   });
 });
 

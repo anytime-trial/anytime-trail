@@ -69,10 +69,10 @@ describe('validateLepConfigInput', () => {
 
   it('extracts known analyzer toggles', () => {
     const { value } = validateLepConfigInput(
-      { analyzers: { CodeCaravanAnalyzer: { enabled: false } } },
+      { analyzers: { BugHistoryCaravanAnalyzer: { enabled: false } } },
       'test',
     );
-    expect(value.analyzers).toEqual({ CodeCaravanAnalyzer: { enabled: false } });
+    expect(value.analyzers).toEqual({ BugHistoryCaravanAnalyzer: { enabled: false } });
   });
 
   it('ignores $schema without warning', () => {
@@ -155,19 +155,20 @@ describe('validateLepConfigInput', () => {
     expect(warnings.some((w) => w.includes('workspace'))).toBe(true);
   });
 
-  it('parses memory.fts', () => {
+  it('廃止した memory.fts は値を採らず、消してよいと警告する', () => {
     const { value, warnings } = validateLepConfigInput({ memory: { fts: { rebuildIntervalMinutes: 120 } } }, 'test');
-    expect(warnings).toEqual([]);
-    expect(value.memory).toEqual({ fts: { rebuildIntervalMinutes: 120 } });
+    expect(warnings).toEqual([expect.stringContaining('memory.fts')]);
+    expect(warnings[0]).toContain('廃止された設定');
+    expect(value).toEqual({});
   });
 
-  it('廃止した機能（ローカル LLM・設計書の取り込み・横断集計）の設定は、起動を止めず「未知」と区別して警告し、値を無視する', () => {
+  it('廃止した機能（ローカル LLM・設計書の取り込み・横断集計・知識グラフ）の設定は、起動を止めず「未知」と区別して警告し、値を無視する', () => {
     const { value, warnings } = validateLepConfigInput(
       {
         version: 1,
         llm: { providers: { ollama: { baseUrl: 'http://x:1' } } },
         throttle: { enabled: true },
-        memory: { workspaceScope: 'all', rag: { bm25Limit: 1 }, conversation: { backfillDays: 14 } },
+        memory: { workspaceScope: 'all', rag: { bm25Limit: 1 }, conversation: { backfillDays: 14 }, fts: { rebuildIntervalMinutes: 60 } },
         analyzers: {
           ConversationCaravanAnalyzer: { enabled: false },
           EmbeddingBackfillAnalyzer: { enabled: true },
@@ -176,13 +177,14 @@ describe('validateLepConfigInput', () => {
           CrossSourceCorrelator: { enabled: false },
           ReviewFindingCaravanAnalyzer: { enabled: true },
           DriftCaravanAnalyzer: { enabled: true },
+          CodeCaravanAnalyzer: { enabled: false },
         },
         sources: { github: { enabled: true, tokenEnv: 'GH_PAT' } },
       },
       'test',
     );
-    expect(value).toEqual({ version: 1, memory: {}, analyzers: {} });
-    expect(warnings).toHaveLength(13);
+    expect(value).toEqual({ version: 1, analyzers: {} });
+    expect(warnings).toHaveLength(15);
     expect(warnings.every((w) => w.includes('廃止された設定'))).toBe(true);
     expect(mergeLepConfig(DEFAULT_LEP_CONFIG, value)).toEqual(DEFAULT_LEP_CONFIG);
   });
@@ -201,12 +203,12 @@ describe('disabledCaravanAnalyzerIds', () => {
   it('returns ids with enabled:false', () => {
     const cfg = mergeLepConfig(DEFAULT_LEP_CONFIG, {
       analyzers: {
-        CodeCaravanAnalyzer: { enabled: false },
+        BugHistoryCaravanAnalyzer: { enabled: false },
         ReviewFindingCaravanAnalyzer: { enabled: false },
       },
     });
     expect(disabledCaravanAnalyzerIds(cfg).sort()).toEqual([
-      'CodeCaravanAnalyzer',
+      'BugHistoryCaravanAnalyzer',
       'ReviewFindingCaravanAnalyzer',
     ]);
   });
@@ -263,16 +265,15 @@ describe('mergeLepConfig', () => {
       analyzers: { ReviewFindingCaravanAnalyzer: { enabled: false } },
     });
     expect(merged.analyzers['ReviewFindingCaravanAnalyzer']).toEqual({ enabled: false });
-    expect(merged.analyzers['CodeCaravanAnalyzer']).toEqual({ enabled: true });
+    expect(merged.analyzers['BugHistoryCaravanAnalyzer']).toEqual({ enabled: true });
   });
 
-  it('overrides sources.gitRoots and memory leaves, preserving the rest', () => {
+  it('overrides sources.gitRoots, preserving the rest', () => {
     const merged = mergeLepConfig(DEFAULT_LEP_CONFIG, {
       sources: { gitRoots: ['/repo'] },
-      memory: { fts: { rebuildIntervalMinutes: 21 } },
     });
     expect(merged.sources.gitRoots).toEqual(['/repo']);
-    expect(merged.memory.fts.rebuildIntervalMinutes).toBe(21);
+    expect(merged.schedule).toEqual(DEFAULT_LEP_CONFIG.schedule);
   });
 });
 
@@ -296,19 +297,17 @@ describe('migrateLegacyToLepConfig', () => {
     expect(out.schedule).toEqual({ intervalSec: 600, runOnStart: true, startupDelaySec: 5 });
   });
 
-  it('maps gitRoots / fts', () => {
+  it('maps gitRoots', () => {
     const out = migrateLegacyToLepConfig({
       gitRoots: ['/x'],
-      fts: { rebuildIntervalMinutes: 90 },
     });
     expect(out.sources?.gitRoots).toEqual(['/x']);
-    expect(out.memory?.fts).toEqual({ rebuildIntervalMinutes: 90 });
   });
 
-  it('omits gitRoots / memory when not provided', () => {
+  it('omits gitRoots when not provided', () => {
     const out = migrateLegacyToLepConfig({ analyzeAllEnabled: true });
     expect(out.sources?.gitRoots).toBeUndefined();
-    expect(out.memory).toBeUndefined();
+    expect(out).not.toHaveProperty('memory');
   });
 
   it('preserves behaviour: enabled=true legacy user migrates to primary+memory schedule', () => {
@@ -370,12 +369,12 @@ describe('loadLepConfig', () => {
     });
     writeJson(join(ws, '.anytime', 'trail'), 'lep.json', {
       stage: 'primary+memory',
-      memory: { fts: { rebuildIntervalMinutes: 15 } },
+      schedule: { startupDelaySec: 7 },
     });
     const { config } = loadLepConfig({ workspaceRoot: ws, homeDir: home });
     expect(config.stage).toBe('primary+memory');
     expect(config.schedule.intervalSec).toBe(900); // from home
-    expect(config.memory.fts.rebuildIntervalMinutes).toBe(15); // from ws
+    expect(config.schedule.startupDelaySec).toBe(7); // from ws
     expect(config.schedule.runOnStart).toBe(false); // default
   });
 
@@ -446,9 +445,9 @@ describe('serializeLepConfigWithComments', () => {
     // top-level + nested annotations are present
     expect(parsed._comment).toBeDefined();
     expect((parsed.schedule as Record<string, unknown>)._comment).toContain('intervalSec');
-    expect((parsed.memory as Record<string, unknown>)._comment).toContain('全文索引再構築間隔');
+    expect(parsed).not.toHaveProperty('memory');
     expect(
-      ((parsed.analyzers as Record<string, Record<string, unknown>>).CodeCaravanAnalyzer)._comment,
+      ((parsed.analyzers as Record<string, Record<string, unknown>>).BugHistoryCaravanAnalyzer)._comment,
     ).toContain('Layer3');
     expect((parsed.workspace as Record<string, unknown>)._comment).toContain('configPaths');
   });
@@ -486,7 +485,7 @@ describe('serializeLepConfigWithComments', () => {
       writeFileSync(join(dir, 'lep.json'), serializeLepConfigWithComments(DEFAULT_LEP_CONFIG), 'utf-8');
       const { config } = loadLepConfig({ workspaceRoot: ws, homeDir: join(ws, 'nohome') });
       expect(config.stage).toBe(DEFAULT_LEP_CONFIG.stage);
-      expect(config.memory).toEqual(DEFAULT_LEP_CONFIG.memory);
+      expect(config.schedule).toEqual(DEFAULT_LEP_CONFIG.schedule);
       expect(config.workspace.configPaths).toEqual(DEFAULT_LEP_CONFIG.workspace.configPaths);
     } finally {
       rmSync(ws, { recursive: true, force: true });
@@ -524,7 +523,8 @@ describe('legacyFromConfigJson', () => {
     });
     expect(out.analyzeAll).toEqual({ intervalSec: 1800, runOnStart: true, startupDelaySec: 30 });
     expect(out.gitRoots).toEqual(['/repo']);
-    expect(out.fts).toEqual({ rebuildIntervalMinutes: 60 });
+    // 廃止した memory 節（fts を含む）は移さない
+    expect(Object.keys(out).sort()).toEqual(['analyzeAll', 'gitRoots']);
   });
 
   it('returns empty object for non-object input', () => {
@@ -572,11 +572,11 @@ describe('migrateConfigJsonIntoLepJson', () => {
     expect(config.stage).toBe('primary+memory');
     expect(config.sources.gitRoots).toEqual(['/repo']);
     expect(config.schedule).toEqual({ intervalSec: 600, runOnStart: true, startupDelaySec: 5 });
-    expect(config.memory.fts.rebuildIntervalMinutes).toBe(120);
+    expect(readFileSync(workspaceLepConfigPath(ws), 'utf-8')).not.toContain('rebuildIntervalMinutes');
   });
 
   it('gap-fills only missing sections of an existing lep.json (existing values win)', () => {
-    // lep.json already has schedule + stage; lacks memory + gitRoots.
+    // lep.json already has schedule + stage; lacks gitRoots.
     writeJson(join(ws, '.anytime', 'trail'), 'lep.json', {
       version: 1,
       stage: 'primary+memory',
@@ -599,7 +599,7 @@ describe('migrateConfigJsonIntoLepJson', () => {
     expect(config.schedule).toEqual({ intervalSec: 1800, runOnStart: true, startupDelaySec: 30 });
     // missing sections gap-filled from config.json
     expect(config.sources.gitRoots).toEqual(['/repo']);
-    expect(config.memory.fts.rebuildIntervalMinutes).toBe(120);
+    expect(readFileSync(workspaceLepConfigPath(ws), 'utf-8')).not.toContain('rebuildIntervalMinutes');
   });
 
   it('is idempotent: second call is a no-op (config.json already renamed)', () => {

@@ -59,7 +59,7 @@ describe('handleListRecurringBugs', () => {
   test('絞り込み条件なしは空を返さず例外にする（K9・FR-23）', async () => {
     const { listRecurringBugs: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
-    await expect(handleListRecurringBugs({})).rejects.toThrow(/requires one of package, file_path or caused_by_entity_id/);
+    await expect(handleListRecurringBugs({})).rejects.toThrow(/requires package or file_path/);
     expect(mockFn).not.toHaveBeenCalled();
   });
 

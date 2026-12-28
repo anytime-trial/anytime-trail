@@ -35,16 +35,6 @@ jest.mock('../reactIsland', () => ({
 
 // Also mock PromptManagerIsland so tsx imports don't blow up in ts-jest.
 jest.mock('../PromptManagerIsland', () => ({ PromptManagerIsland: 'PromptManagerIsland' }));
-// 知識グラフタブの描画（canvas 前提）は jsdom で動かないためモックする
-jest.mock('@anytime-trial/cooccurrence-viewer', () => ({
-  mountCooccurrenceViewer: jest.fn(() => ({
-    update: jest.fn(),
-    destroy: jest.fn(),
-    selectNode: jest.fn(),
-    getSelectedNodeIndex: jest.fn(() => null),
-  })),
-  createInlineLayoutWorker: () => null,
-}));
 
 // Mock analyticsPanel so we can capture onOpenPromptsPopup callback for popup tests.
 let capturedOnOpenPromptsPopup: (() => void) | undefined;
@@ -209,7 +199,7 @@ describe('mountTrailViewer', () => {
     expect(container.children.length).toBe(0);
   });
 
-  it('タブは アクティビティ / 知識グラフ の順に並ぶ', () => {
+  it('C4 のデータが無ければ、タブは アクティビティ だけになる', () => {
     const container = document.createElement('div');
     // C4 のデータが無い props なので、C4 依存タブ（4）は出ない。
     const h = mountTrailViewer(container, makeBaseProps({ initialTab: 0 }));
@@ -218,7 +208,7 @@ describe('mountTrailViewer', () => {
     const tabValues = [...container.querySelectorAll('[role="tab"]')].map((el) =>
       el.getAttribute('data-value'),
     );
-    expect(tabValues).toEqual(['0', '11']);
+    expect(tabValues).toEqual(['0']);
 
     h.destroy();
   });

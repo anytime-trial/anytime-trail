@@ -45,15 +45,8 @@ import {
 import { handleGetDoctrineAgreement, GetDoctrineAgreementInputSchema } from './tools/getDoctrineAgreement.js';
 import { handleGetThreatFramework, GetThreatFrameworkInputSchema } from './tools/getThreatFramework.js';
 import { handleGetAcceptanceReview, GetAcceptanceReviewInputSchema } from './tools/getAcceptanceReview.js';
-import { handleSearchCaravanBook,SearchCaravanBookInputSchema } from './tools/searchCaravanBook.js';
 import { handleGetBugCausality, GetBugCausalityInputSchema } from './tools/getBugCausality.js';
 import { handleGetPlanContext, GetPlanContextInputSchema } from './tools/getPlanContext.js';
-import {
-  handleListCaravanCommunities,
-  ListCaravanCommunitiesInputSchema,
-  handleUpsertCaravanCommunitySummaries,
-  UpsertCaravanCommunitySummariesInputSchema,
-} from './tools/caravanCommunities.js';
 import { attachMeta, type ResponseMeta } from './meta/responseMeta.js';
 import { readResponseMeta } from './meta/readResponseMeta.js';
 
@@ -457,10 +450,9 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_recurring_bugs',
-    { description: 'List recurring bug groups for one of package, file path, or root-cause entity (one is required) within a time window. bugs is capped by limit (default 20) and bug_count keeps the full count; a cap is reported in meta.incomplete. A database failure is an error, never an empty list' + META_NOTE, inputSchema: {
+    { description: 'List recurring bug groups for a package or a file path (one is required) within a time window. bugs is capped by limit (default 20) and bug_count keeps the full count; a cap is reported in meta.incomplete. A database failure is an error, never an empty list' + META_NOTE, inputSchema: {
       package: ListRecurringBugsInputSchema.shape.package,
       file_path: ListRecurringBugsInputSchema.shape.file_path,
-      caused_by_entity_id: ListRecurringBugsInputSchema.shape.caused_by_entity_id,
       windowDays: ListRecurringBugsInputSchema.shape.windowDays,
       minCount: ListRecurringBugsInputSchema.shape.minCount,
       limit: ListRecurringBugsInputSchema.shape.limit,
@@ -516,11 +508,10 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'get_review_history',
-    { description: 'Retrieve review history with findings, optionally including linked bug entities via precedes edges' + META_NOTE, inputSchema: {
+    { description: 'Retrieve review history with findings' + META_NOTE, inputSchema: {
       target_file_path: GetReviewHistoryInputSchema.shape.target_file_path,
       package: GetReviewHistoryInputSchema.shape.package,
       category: GetReviewHistoryInputSchema.shape.category,
-      include_precedes_bugs: GetReviewHistoryInputSchema.shape.include_precedes_bugs,
       limit: GetReviewHistoryInputSchema.shape.limit,
       exclude_trust: GetReviewHistoryInputSchema.shape.exclude_trust,
       workspacePath: GetReviewHistoryInputSchema.shape.workspacePath,
@@ -551,32 +542,9 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     },
   );
 
-  // -------------------------------------------------------------------------
-  //  CaravanBook graph search (trail-caravan-book)
-  // -------------------------------------------------------------------------
-
-  server.registerTool(
-    'search_caravan_book',
-    { description: 'Keyword (BM25) search over the memory graph: entities whose text matches the query, and the relationships around them. Include the identifiers or terms you expect to appear; paraphrases do not match. When `meta.incomplete` is present the result is degraded (e.g. an ingest pipeline in error), so an empty or sparse result does not mean "nothing recorded"' + META_NOTE, inputSchema: {
-      query: SearchCaravanBookInputSchema.shape.query,
-      entity_types: SearchCaravanBookInputSchema.shape.entity_types,
-      since: SearchCaravanBookInputSchema.shape.since,
-      limit: SearchCaravanBookInputSchema.shape.limit,
-      hops: SearchCaravanBookInputSchema.shape.hops,
-      detail: SearchCaravanBookInputSchema.shape.detail,
-      exclude_trust: SearchCaravanBookInputSchema.shape.exclude_trust,
-      workspacePath: SearchCaravanBookInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const meta = await readResponseMeta('search_caravan_book', { workspacePath: args.workspacePath });
-      const result = await handleSearchCaravanBook(args);
-      return metaContent(result, meta);
-    },
-  );
-
   server.registerTool(
     'get_bug_causality',
-    { description: 'Return causality cards for bug fixes (symptom → root cause from commit body → introduced commit (inferred) → precursor review findings → recurrence → related decisions). Retro-analysis entry point; resolve by commit_sha, file_path or symptom keywords (spec memory-core §7.6)' + META_NOTE, inputSchema: {
+    { description: 'Return causality cards for bug fixes (symptom → root cause from commit body → introduced commit (inferred) → recurrence). Retro-analysis entry point; resolve by commit_sha, file_path or symptom keywords (spec memory-core §7.6)' + META_NOTE, inputSchema: {
       query: GetBugCausalityInputSchema.shape.query,
       commit_sha: GetBugCausalityInputSchema.shape.commit_sha,
       file_path: GetBugCausalityInputSchema.shape.file_path,
@@ -593,7 +561,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'get_plan_context',
-    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs, decisions, must-constraints and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; sections that could not be read (activity.db not attached, ingest pipeline in error) are listed in `meta.incomplete` — an empty section is only "none" when `meta.incomplete` is absent (spec memory-core §7.7)' + META_NOTE, inputSchema: {
+    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; sections that could not be read (activity.db not attached, ingest pipeline in error) are listed in `meta.incomplete` — an empty section is only "none" when `meta.incomplete` is absent (spec memory-core §7.7)' + META_NOTE, inputSchema: {
       target_paths: GetPlanContextInputSchema.shape.target_paths,
       token_budget: GetPlanContextInputSchema.shape.token_budget,
       exclude_trust: GetPlanContextInputSchema.shape.exclude_trust,
@@ -603,34 +571,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       const meta = await readResponseMeta('get_plan_context', { workspacePath: args.workspacePath });
       const result = await handleGetPlanContext(args);
       return metaContent(result, meta);
-    },
-  );
-
-  server.registerTool(
-    'list_caravan_communities',
-    { description: 'List knowledge-graph (caravan-book) Louvain communities of the current layout with stable_key, member count and representative members. Use before assigning names/summaries (T-22 staged assignment; default min_size 10)' + META_NOTE, inputSchema: {
-      min_size: ListCaravanCommunitiesInputSchema.shape.min_size,
-      unsummarized_only: ListCaravanCommunitiesInputSchema.shape.unsummarized_only,
-      sample_size: ListCaravanCommunitiesInputSchema.shape.sample_size,
-      limit: ListCaravanCommunitiesInputSchema.shape.limit,
-      workspacePath: ListCaravanCommunitiesInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const meta = await readResponseMeta('list_caravan_communities', { workspacePath: args.workspacePath });
-      const result = await handleListCaravanCommunities(args);
-      return metaContent(result, meta);
-    },
-  );
-
-  server.registerTool(
-    'upsert_caravan_community_summaries',
-    { description: 'Assign names/summaries to caravan-book knowledge-graph communities (idempotent upsert keyed by stable_key from list_caravan_communities). Keys not present in the current layout are skipped and reported', inputSchema: {
-      summaries: UpsertCaravanCommunitySummariesInputSchema.shape.summaries,
-      workspacePath: UpsertCaravanCommunitySummariesInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleUpsertCaravanCommunitySummaries(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     },
   );
 

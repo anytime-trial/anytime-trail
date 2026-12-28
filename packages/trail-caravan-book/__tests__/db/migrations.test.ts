@@ -2,7 +2,8 @@ import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 import { openCaravanBookDb } from '../../src/db/connection';
-import { EXPECTED_MIGRATION_COUNTS } from '../../src/db/migrations/runner';
+import { BetterSqlite3CaravanDb } from '../../src/db/connection/BetterSqlite3CaravanDb';
+import { EXPECTED_MIGRATION_COUNTS, runMigrations } from '../../src/db/migrations/runner';
 
 const tmpDb = path.join(os.tmpdir(), `memory-test-${process.pid}-${Date.now()}.db`);
 
@@ -21,19 +22,38 @@ describe('migrations', () => {
     const tables = db.exec("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name");
     const names = (tables[0]?.values ?? []).map((r) => r[0] as string);
 
-    expect(names).toContain('caravan_entities');
-    expect(names).toContain('caravan_edges');
     expect(names).toContain('caravan_pipeline_state');
     expect(names).toContain('caravan_pipeline_runs');
     expect(names).toContain('caravan_failed_items');
-    expect(names).toContain('caravan_relation_types');
     expect(names).toContain('_migrations');
+
+    // 058 が知識グラフの 6 表と、ノードを指す 3 列を消す
+    for (const table of [
+      'caravan_entities',
+      'caravan_edges',
+      'caravan_entity_layout',
+      'caravan_relation_types',
+      'caravan_community_summaries',
+      'caravan_entities_fts',
+    ]) {
+      expect(names).not.toContain(table);
+    }
+    for (const [table, column] of [
+      ['caravan_bug_fixes', 'bug_entity_id'],
+      ['caravan_reviews', 'review_entity_id'],
+      ['caravan_review_findings', 'finding_entity_id'],
+    ]) {
+      const columns = (db.exec(`SELECT name FROM pragma_table_info('${table}')`)[0]?.values ?? []).map((r) => r[0]);
+      expect(columns).toContain('id');
+      expect(columns).not.toContain(column);
+    }
 
     close();
   }, 30000);
 
-  test('seed data: 21 relation types inserted', async () => {
-    const { db, close } = await openCaravanBookDb(tmpDb);
+  test('seed data: 21 relation types inserted (before 058 drops the table)', () => {
+    const db = BetterSqlite3CaravanDb.openInCaravan();
+    runMigrations(db, (version) => version < 58);
 
     const result = db.exec('SELECT COUNT(*) FROM caravan_relation_types');
     const count = result[0]?.values[0][0] as number;
@@ -42,7 +62,7 @@ describe('migrations', () => {
     // migration 049 removes those 3 = 21 total
     expect(count).toBe(21);
 
-    close();
+    db.close();
   }, 30000);
 
   test('migrations are idempotent (run twice)', async () => {

@@ -1,11 +1,10 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import { PipelineRunLedger } from './PipelineRunLedger';
 import { parseFixCommit } from '../ingest/bug-history/parseFixCommit';
-import { buildBugEntity } from '../ingest/bug-history/buildBugEntity';
-import { linkAffectedFiles } from '../ingest/bug-history/linkAffectedFiles';
+import { readAffectedFilePaths } from '../ingest/bug-history/readAffectedFilePaths';
 import { inferIntroducedBy } from '../ingest/bug-history/inferIntroducedBy';
 import { extractCommitBody } from '../ingest/bug-history/extractCommitBody';
-import { upsertBugEntity, upsertCommitEntity, upsertBugFix, insertFixesEdge } from '../ingest/bug-history/persist';
+import { upsertBugFix } from '../ingest/bug-history/persist';
 import { entityId } from '../canonical/entityId';
 import { noopLogger, type CaravanLogger } from '../logger';
 
@@ -25,7 +24,6 @@ export interface BugHistoryIncrementalResult {
   status: 'success' | 'partial' | 'error';
   items_processed: number;
   bugs_inserted: number;
-  edges_inserted: number;
   duration_ms: number;
 }
 
@@ -142,7 +140,7 @@ function readFixCommits(
 
 /** 取込の進行状態。ループ制御（quarantine 判定・カーソル前進）と集計を 1 つに束ねる。 */
 type BugHistoryState = {
-  totals: { items_processed: number; entities_inserted: number; edges_inserted: number };
+  totals: { items_processed: number; entities_inserted: number };
   bugsInserted: number;
   consecutiveFailures: number;
   maxCommittedAt: string;
@@ -176,67 +174,25 @@ function ingestFixCommit(args: {
   const commitSha = row.commit_hash;
   const committedAt = row.committed_at;
   const sessionId = row.session_id;
-  const bugEntityId = entityId('Bug', commitSha);
   const bugFixId = entityId('BugFix', commitSha);
 
   try {
-    // a. Pre-insert Bug entity with preliminary data so FK constraints pass for affects edges
-    const prelimBugEntity = buildBugEntity({
-      commitSha, parsed, committedAt,
-      affectedFilePaths: [],
-      introducedCommitSha: null,
-      recordedAt,
-    });
-    upsertBugEntity(db, prelimBugEntity);
-
-    // b. Upsert Commit entity (needed before fixes edge)
-    const commitId = upsertCommitEntity(db, { commitSha, recordedAt });
-
-    // c. Insert fixes edge: Commit → Bug
-    const fixesInserted = insertFixesEdge(db, {
-      commitId, bugEntityId, commitSha, validFrom: committedAt, recordedAt,
-    });
-
-    // d. Link affected files (Bug entity now exists for FK)
-    const affectedResult = linkAffectedFiles({
-      db, bugEntityId, commitSha, repoName: repo.name, recordedAt, valid_from: committedAt, logger,
-    });
-    totals.edges_inserted += affectedResult.edges_inserted;
-
-    // e. Infer introduced_by
+    const affectedFilePaths = readAffectedFilePaths({ db, commitSha, repoName: repo.name, logger });
     const introResult = inferIntroducedBy({
       db,
-      bugEntityId,
       fixCommitSha: commitSha,
-      affectedFilePaths: affectedResult.file_paths,
+      affectedFilePaths,
       repoRoot: repo.root,
-      recordedAt,
-      valid_from: committedAt,
       logger,
     });
-    totals.edges_inserted += introResult.edges_inserted;
 
-    // f. Replace Bug entity with final data (file paths + introduced commit now known)
-    const finalBugEntity = buildBugEntity({
-      commitSha, parsed, committedAt,
-      affectedFilePaths: affectedResult.file_paths,
-      introducedCommitSha: introResult.introduced_commit_sha,
-      recordedAt,
-    });
-    upsertBugEntity(db, finalBugEntity);
-    totals.entities_inserted += 2; // Bug + Commit
-    state.bugsInserted += 1;
-    if (fixesInserted) totals.edges_inserted += 1;
-
-    // g. Upsert caravan_bug_fixes
     upsertBugFix(db, {
       id: bugFixId,
       commitSha,
-      bugEntityId,
       pkg: parsed.package,
       category: parsed.category,
       subjectSummary: parsed.subject_summary,
-      affectedFilePaths: affectedResult.file_paths,
+      affectedFilePaths,
       committedAt,
       recordedAt,
       sessionId,
@@ -246,6 +202,8 @@ function ingestFixCommit(args: {
     });
 
     totals.items_processed += 1;
+    totals.entities_inserted += 1;
+    state.bugsInserted += 1;
     if (committedAt > state.maxCommittedAt) state.maxCommittedAt = committedAt;
     state.consecutiveFailures = 0;
   } catch (err) {
@@ -285,7 +243,7 @@ export async function runBugHistoryIncremental(opts: {
   const rows = readFixCommits(db, repoName, lastProcessedAt);
 
   if (rows.length === 0) {
-    return { status: 'success', items_processed: 0, bugs_inserted: 0, edges_inserted: 0, duration_ms: 0 };
+    return { status: 'success', items_processed: 0, bugs_inserted: 0, duration_ms: 0 };
   }
 
   // ── 3. Insert pipeline_run (running) ─────────────────────────────────────
@@ -294,7 +252,7 @@ export async function runBugHistoryIncremental(opts: {
   upsertPipelineState(db, { status: 'running' });
 
   const state: BugHistoryState = {
-    totals: { items_processed: 0, entities_inserted: 0, edges_inserted: 0 },
+    totals: { items_processed: 0, entities_inserted: 0 },
     bugsInserted: 0,
     consecutiveFailures: 0,
     maxCommittedAt: lastProcessedAt,
@@ -341,7 +299,6 @@ export async function runBugHistoryIncremental(opts: {
     status: finalStatus,
     items_processed: state.totals.items_processed,
     bugs_inserted: state.bugsInserted,
-    edges_inserted: state.totals.edges_inserted,
     duration_ms: Date.now() - startMs,
   };
 }

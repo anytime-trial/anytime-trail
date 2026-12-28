@@ -3,7 +3,6 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { openCaravanBookDb, type CaravanBookDb } from '../../src/db/connection';
-import { rebuildContentlessFtsIndexes } from '../../src/maintenance/rebuildContentlessFts';
 import { runJudgmentLogIncremental } from '../../src/pipeline/runJudgmentLogIncremental';
 import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
 
@@ -49,7 +48,7 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-it('ブロックをレビュー 1 件、項目を指摘 1 件にし、対象・信頼区分・実体・辺を入れる', async () => {
+it('ブロックをレビュー 1 件、項目を指摘 1 件にし、対象・信頼区分を入れる', async () => {
   await ingest(BASE);
   expect(query(`SELECT source_kind, source_ref, source_path, reviewer, trust, severity_overall, reviewed_at FROM caravan_reviews`)).toEqual([
     ['judgment_log', `${S}#TASK-20261228-x:L1`, file, 'claude+codex', 'external', 'warn', '2026-12-28T01:00:00.000Z'],
@@ -59,7 +58,7 @@ it('ブロックをレビュー 1 件、項目を指摘 1 件にし、対象・�
     ['warn', 'design', 'packages/a/src/bar.ts', 4, 'parser:judgment_log'],
     ['info', 'naming', 'packages/a/src/baz.ts', null, 'parser:judgment_log'],
   ]);
-  expect(query(`SELECT COUNT(*) FROM caravan_edges WHERE predicate = 'flagged'`)).toEqual([[3]]);
+  expect(query(`SELECT COUNT(*) FROM caravan_review_findings f JOIN caravan_reviews r ON r.id = f.review_id`)).toEqual([[3]]);
 });
 
 it('指摘の無いブロックからはレビューを作らない', async () => {
@@ -80,10 +79,12 @@ it('追記して読み直しても ID が変わらず、自動照合のリンク
   ]);
 });
 
-it('レビュー対処の番号が、同じ log.md の指摘を対処済みにし、コミットへの辺を張る', async () => {
+it('レビュー対処の番号が、同じ log.md の指摘を対処済みにし、根拠と出所を残す', async () => {
   await ingest(BASE + block(`- レビュー対処: #1 → ${SHA}`));
   expect(findings()[0]).toEqual(['null 参照\n\n落ちる', 'fixed', SHA, 1]);
-  expect(query(`SELECT confidence_label FROM caravan_edges WHERE predicate = 'addresses'`)).toEqual([['EXTRACTED']]);
+  expect(query(`SELECT addressed_signals_json, addressed_source_path FROM caravan_review_findings WHERE finding_index = 5`)).toEqual([
+    ['["judgment_log"]', file],
+  ]);
   expect(query(`SELECT COUNT(*) FROM caravan_failed_items`)).toEqual([[0]]);
 });
 
@@ -92,17 +93,15 @@ it('直した・却下した指摘は未対処の一覧に出ず、残りは出�
   expect(listUnaddressedReviewFindings({ db: book.db }).map((f) => f.target_file_path)).toEqual(['packages/a/src/baz.ts']);
 });
 
-it('対処の行が消えたら未対処へ戻し、指摘の行が消えたら実体と辺ごと消す', async () => {
+it('対処の行が消えたら未対処へ戻し、指摘の行が消えたらレビューごと消す', async () => {
   await ingest(BASE + block(`- レビュー対処: #1 → ${SHA}`));
   await ingest(BASE);
   expect(findings()[0]).toEqual(['null 参照\n\n落ちる', null, null, 0]);
-  expect(query(`SELECT COUNT(*) FROM caravan_edges WHERE predicate = 'addresses'`)).toEqual([[0]]);
+  expect(query(`SELECT addressed_signals_json, addressed_source_path FROM caravan_review_findings WHERE finding_index = 5`)).toEqual([[null, null]]);
   await ingest(block('- 決定: 何か'));
   for (const sql of [
     `SELECT COUNT(*) FROM caravan_reviews`,
     `SELECT COUNT(*) FROM caravan_review_findings`,
-    `SELECT COUNT(*) FROM caravan_edges WHERE source_type = 'review'`,
-    `SELECT COUNT(*) FROM caravan_entities WHERE type IN ('Review', 'ReviewFinding')`,
   ]) expect(query(sql)).toEqual([[0]]);
 });
 
@@ -116,9 +115,9 @@ it('log.md が消えたら、そこから作ったレビューも消す', async 
   expect(query(`SELECT COUNT(*) FROM caravan_reviews`)).toEqual([[0]]);
 });
 
-it('同じ行に別の指摘が来たら、前の指摘の対処と辺を引き継がない', async () => {
+it('同じ行に別の指摘が来たら、前の指摘の対処を引き継がない', async () => {
   await ingest(BASE + block(`- レビュー対処: #1 → ${SHA}`));
-  const [[first]] = query(`SELECT finding_entity_id FROM caravan_review_findings WHERE finding_index = 5`);
+  const [[first]] = query(`SELECT id FROM caravan_review_findings WHERE finding_index = 5`);
   book.db.run(`UPDATE caravan_review_findings SET addressed_commit_sha = 'auto', addressed_at = '2026-12-28T03:00:00.000Z' WHERE finding_index = 7`);
   // 先頭の指摘（2 行）を消すと、#2 が #1 の行へ、#3 が次の行へずれる
   await ingest(BASE.replace(/- 指摘: #1.*\n.*\n/, ''));
@@ -126,8 +125,8 @@ it('同じ行に別の指摘が来たら、前の指摘の対処と辺を引き�
     ['関数分割', null, null, 0],
     ['命名', null, null, 0],
   ]);
-  expect(query(`SELECT finding_index FROM caravan_review_findings WHERE finding_entity_id = '${String(first)}'`)).toEqual([[5]]);
-  expect(query(`SELECT COUNT(*) FROM caravan_edges WHERE predicate = 'addresses'`)).toEqual([[0]]);
+  expect(query(`SELECT finding_index FROM caravan_review_findings WHERE id = '${String(first)}'`)).toEqual([[5]]);
+  expect(query(`SELECT COUNT(*) FROM caravan_review_findings WHERE addressed_signals_json IS NOT NULL OR addressed_source_path IS NOT NULL`)).toEqual([[0]]);
 });
 
 it('別の log.md が付けた対処は、元の log.md を読み直しても残る', async () => {
@@ -140,22 +139,6 @@ it('別の log.md が付けた対処は、元の log.md を読み直しても残
   expect(findings()[0]).toEqual(['null 参照\n\n落ちる', 'fixed', SHA, 1]);
   await ingest(BASE + block('- 残り: 指摘 #1 の実機での確認'));
   expect(findings()[0]).toEqual(['null 参照\n\n落ちる', 'fixed', SHA, 1]);
-});
-
-it('指摘を消した回に、全文索引からも除く', async () => {
-  const hits = (): unknown => query(`SELECT COUNT(*) FROM caravan_entities_fts`)[0][0];
-  await ingest(BASE);
-  rebuildContentlessFtsIndexes(book.db);
-  const before = Number(hits());
-  await ingest(BASE.replace(/- 指摘: #3.*\n/, ''));
-  expect(hits()).toBe(before - 1);
-});
-
-it('対処したコミットの実体が既にあれば、表示名を変えない', async () => {
-  await ingest(BASE + block(`- レビュー対処: #1 → ${SHA}`));
-  book.db.run(`UPDATE caravan_entities SET display_name = 'abcdef123456' WHERE type = 'Commit'`);
-  await ingest(BASE + block(`- レビュー対処: #1 → ${SHA}`, '- 決定: 何か'));
-  expect(query(`SELECT display_name FROM caravan_entities WHERE type = 'Commit'`)).toEqual([['abcdef123456']]);
 });
 
 it('コミット・バグとの結び付けに失敗したら、取り込みと実行台帳を partial にする', async () => {

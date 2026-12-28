@@ -80,8 +80,6 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "GET", kind: "exact", path: "/api/activity-heatmap" },
   { method: "GET", kind: "exact", path: "/api/activity-trend" },
   { method: "GET", kind: "exact", path: "/api/author-heatmap" },
-  { method: "GET", kind: "exact", path: "/api/caravan/knowledge-graph" },
-  { method: "GET", kind: "exact", path: "/api/caravan/knowledge-graph/search" },
 ];
 
 describe('TrailDataServer route table', () => {

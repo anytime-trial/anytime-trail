@@ -56,7 +56,7 @@ describe('migration 054・055: レビュー指摘の取り込み元を log.md �
   afterEach(() => db.close());
 
   it('レビューと指摘を実体・辺・配置・索引ごと消し、ほかの取り込みの実体と辺は残す', () => {
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
     expect(ids(db, `SELECT id FROM caravan_reviews`)).toEqual([]);
     expect(ids(db, `SELECT id FROM caravan_review_findings`)).toEqual([]);
     expect(ids(db, `SELECT id FROM caravan_entities ORDER BY id`)).toEqual(['bug', 'commit', 'file', 'pkg']);
@@ -70,7 +70,7 @@ describe('migration 054・055: レビュー指摘の取り込み元を log.md �
   });
 
   it('判断ログの項目を ID ごと残し、指摘のラベルと、対処の状態の列を受け付ける', () => {
-    runMigrations(db);
+    runMigrations(db, (version) => version < 58);
     expect(ids(db, `SELECT id FROM caravan_judgment_log_entries`)).toEqual(['7']);
     db.run(`UPDATE caravan_judgment_log_entries SET label = '指摘'`);
     const review = (kind: string): void =>

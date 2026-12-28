@@ -3,7 +3,16 @@ import type { CaravanDbConnection } from '../../../src/db/connection/types';
 import * as path from 'path';
 import * as fs from 'fs';
 import { openCaravanBookDb } from '../../../src/db/connection';
-import { EXPECTED_MIGRATION_COUNTS } from '../../../src/db/migrations/runner';
+import { BetterSqlite3CaravanDb } from '../../../src/db/connection/BetterSqlite3CaravanDb';
+import { EXPECTED_MIGRATION_COUNTS, runMigrations } from '../../../src/db/migrations/runner';
+
+/** 058（知識グラフの廃止）より前の DB。旧い表を使う過去の移行の検証に使う。 */
+function openPre058(): { db: BetterSqlite3CaravanDb; close: () => void } {
+  const db = BetterSqlite3CaravanDb.openInCaravan();
+  db.run('PRAGMA foreign_keys = ON');
+  runMigrations(db, (version) => version < 58);
+  return { db, close: () => db.close() };
+}
 
 function makeTmpDb(): string {
   return path.join(os.tmpdir(), `memory-phase2_7_agent-${process.pid}-${Date.now()}.db`);
@@ -40,7 +49,7 @@ describe('Phase 2.7 migration (007_phase2_7_agent)', () => {
   // ── source_kind ─────────────────────────────────────────────────────────────
 
   test('caravan_reviews.source_kind rejects invalid value after migration', async () => {
-    const { db, close } = await openFresh();
+    const { db, close } = openPre058();
     insertEntity(db, 'ent-inv-1', 'inv-concept-1');
     expect(() => {
       db.run(

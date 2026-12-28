@@ -10,7 +10,6 @@ import { deriveJudgmentLog, parseTaskIndex } from '../ingest/judgment-log/derive
 import { parseJudgmentLog } from '../ingest/judgment-log/parseJudgmentLog';
 import { isRecordableJudgmentLogWarning, type JudgmentLogWarning } from '../ingest/judgment-log/types';
 import { type CaravanLogger,noopLogger } from '../logger';
-import { rebuildContentlessFtsIndexes } from '../maintenance/rebuildContentlessFts';
 import {
   clearJudgmentLogDerivedRows,
   existingTables,
@@ -84,8 +83,6 @@ interface Totals {
   failed: number;
   entries: number;
   warnings: number;
-  /** 消した指摘・レビューの実体の数。1 以上なら全文索引を作り直す */
-  entitiesRemoved: number;
 }
 
 export function runJudgmentLogIncremental(input: RunJudgmentLogIncrementalInput): JudgmentLogIncrementalResult {
@@ -96,7 +93,7 @@ export function runJudgmentLogIncremental(input: RunJudgmentLogIncrementalInput)
   const startMs = Date.now();
   const ledger = new PipelineRunLedger({ db, scope: JUDGMENT_LOG_SCOPE, wave: 'memory', tier: 3, logger });
   ledger.start(now());
-  const totals: Totals = { processed: 0, skipped: 0, removed: 0, failed: 0, entries: 0, warnings: 0, entitiesRemoved: 0 };
+  const totals: Totals = { processed: 0, skipped: 0, removed: 0, failed: 0, entries: 0, warnings: 0 };
 
   let dirMissing = false;
   try {
@@ -121,10 +118,9 @@ export function runJudgmentLogIncremental(input: RunJudgmentLogIncrementalInput)
     totals.failed += 1;
   }
 
-  const ftsFailed = totals.entitiesRemoved > 0 && !rebuildFts(db, logger);
   const linkFailures = runReviewLinks({ db, logger }).failures;
 
-  const degraded = totals.failed > 0 || dirMissing || ftsFailed || linkFailures > 0;
+  const degraded = totals.failed > 0 || dirMissing || linkFailures > 0;
   let status: PipelineStatus;
   if (totals.failed > 0 && totals.processed === 0) {
     status = 'error';
@@ -136,7 +132,6 @@ export function runJudgmentLogIncremental(input: RunJudgmentLogIncrementalInput)
   const detail = [
     dirMissing ? `tasks_dir_missing: ${tasksDir}` : '',
     totals.failed > 0 ? `${totals.failed} file(s) failed to ingest` : '',
-    ftsFailed ? 'full-text index rebuild failed' : '',
     linkFailures > 0 ? `${linkFailures} review link step(s) failed` : '',
   ].filter((s) => s !== '');
   ledger.finish(
@@ -156,17 +151,6 @@ export function runJudgmentLogIncremental(input: RunJudgmentLogIncrementalInput)
   };
   logger.info(`[judgment-log] runJudgmentLogIncremental: done ${JSON.stringify(result)}`);
   return result;
-}
-
-/** 通常の索引の更新は、消えた実体の行を除かない。残すと、消した指摘の語で別の実体が検索に当たる。 */
-function rebuildFts(db: CaravanDbConnection, logger: CaravanLogger): boolean {
-  try {
-    rebuildContentlessFtsIndexes(db, logger);
-    return true;
-  } catch (err) {
-    logger.error('[judgment-log] failed to rebuild the full-text index after removing findings', err);
-    return false;
-  }
 }
 
 function readDocFromFs(logger: CaravanLogger): (docPath: string) => string | null {
@@ -268,7 +252,7 @@ function processFile(args: ProcessFileArgs): void {
     const derivation = deriveJudgmentLog(parsed, { indexSummary });
     const inserted =
       derivation === null
-        ? { entriesInserted: 0, issues: [], missingTargets: 0, entitiesRemoved: 0 }
+        ? { entriesInserted: 0, issues: [], missingTargets: 0 }
         : insertJudgmentLogDerivedRows(
             { db, sourcePath: file, tables, now, workspacePath: args.input.workspacePath, readDoc: args.readDoc, logger },
             derivation,
@@ -286,7 +270,6 @@ function processFile(args: ProcessFileArgs): void {
     totals.processed += 1;
     totals.entries += inserted.entriesInserted;
     totals.warnings += warnings;
-    totals.entitiesRemoved += inserted.entitiesRemoved;
     if (inserted.missingTargets > 0) {
       logger.info(`[judgment-log] ${file}: ${inserted.missingTargets} derivation(s) waiting for target tables`);
     }
@@ -377,11 +360,10 @@ function removeVanishedSources(
       db.run('BEGIN IMMEDIATE');
       begun = true;
       clearJudgmentLogDerivedRows(db, sourcePath, existingTables(db));
-      const entitiesRemoved = deleteReviewsOfSource(db, sourcePath);
+      deleteReviewsOfSource(db, sourcePath);
       db.run(`DELETE FROM caravan_judgment_log_sources WHERE source_path = ?`, [sourcePath]);
       db.run('COMMIT');
       totals.removed += 1;
-      totals.entitiesRemoved += entitiesRemoved;
       logger.info(`[judgment-log] removed derived rows of vanished ${sourcePath}`);
     } catch (err) {
       if (begun) rollback(db, sourcePath, logger);

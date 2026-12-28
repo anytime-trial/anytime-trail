@@ -26,7 +26,6 @@ function withPrefix(prefix: string, names: readonly string[]): readonly TableRen
 /** activity.db（TrailDatabase 所有）の全テーブル。VIEW（skill_models_resolved）は
  *  ALTER RENAME 不可のため対象外 — 旧 VIEW を DROP し DDL が新名で再作成する。 */
 export const ACTIVITY_TABLE_RENAMES: readonly TableRename[] = withPrefix('activity_', [
-  'code_decision_comments',
   'commit_files',
   'current_code_graph_communities',
   'current_code_graphs',

@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
 import { resolveGitExecutable } from '@anytime-trial/process-core';
-import { createHash } from 'node:crypto';
 
 import { openBetterSqlite3 } from './internal/loadBetterSqlite3';
 import { SqlJsCompatDatabase } from './internal/SqlJsCompatDatabase';
@@ -23,7 +22,6 @@ import {
   computeSubagentTypeConfidenceCoupling,
   computeSubagentTypeCoupling,
   computeTemporalCoupling,
-  CREATE_CODE_DECISION_COMMENTS,
   CREATE_COMMIT_FILES,
   CREATE_CURRENT_CODE_GRAPH_COMMUNITIES,
   CREATE_CURRENT_CODE_GRAPHS,
@@ -104,23 +102,6 @@ export type AnalyzeFunction = (options: AnalyzeOptions) => TrailGraph | Promise<
 
 /** activity_release_graphs に残すグラフの、リポジトリごとの件数。 */
 const RELEASE_GRAPH_KEEP_COUNT = 5;
-
-/** saveDecisionComments の入力（analyze-child の DecisionComment と構造一致）。 */
-export interface DecisionCommentInput {
-  readonly filePath: string;
-  readonly line: number;
-  readonly text: string;
-  readonly symbolName: string | null;
-}
-
-/** getDecisionComments の行（trail-caravan-book の ingestDecisionComments が消費）。 */
-export interface DecisionCommentRow {
-  readonly file_path: string;
-  readonly line: number;
-  readonly comment_text: string;
-  readonly symbol_name: string | null;
-  readonly commit_sha: string | null;
-}
 
 type DbScalar = string | number | null;
 
@@ -3132,7 +3113,6 @@ export class TrailDatabase {
     this.migrateTrailGraphsTable(db);
     db.run(CREATE_CURRENT_CODE_GRAPHS);
     db.run(CREATE_RELEASE_CODE_GRAPHS);
-    db.run(CREATE_CODE_DECISION_COMMENTS);
     db.run(CREATE_CURRENT_CODE_GRAPH_COMMUNITIES);
     db.run(CREATE_RELEASE_CODE_GRAPH_COMMUNITIES);
     // Legacy DBs lack stable_key on *_code_graph_communities; without this
@@ -5976,56 +5956,6 @@ export class TrailDatabase {
     const json = result[0]?.values?.[0]?.[0];
     if (typeof json !== 'string') return null;
     return JSON.parse(json) as TrailGraph;
-  }
-
-  // ---------------------------------------------------------------------------
-  //  Decision comments (activity_code_decision_comments) — analyze-child が抽出し
-  //  trail-caravan-book が読む中継テーブル。repo 単位 wash-away。
-  // ---------------------------------------------------------------------------
-
-  /**
-   * repo の decision comment を洗い替え保存する（既存を全削除 → 全行 INSERT）。
-   * comment_hash は trail-caravan-book の Decision canonName と同式 sha1(repo:file:line:text)[0:16]。
-   */
-  saveDecisionComments(
-    repoName: string,
-    comments: ReadonlyArray<DecisionCommentInput>,
-    opts: { commitSha?: string | null; recordedAt: string },
-  ): void {
-    const db = this.ensureDb();
-    const repoId = this.repoIdForName(repoName);
-    db.run('DELETE FROM activity_code_decision_comments WHERE repo_id = ?', [repoId]);
-    const commitSha = opts.commitSha ?? null;
-    for (const c of comments) {
-      const commentHash = createHash('sha1')
-        .update(`${repoName}:${c.filePath}:${c.line}:${c.text}`)
-        .digest('hex')
-        .slice(0, 16);
-      db.run(
-        `INSERT OR IGNORE INTO activity_code_decision_comments
-           (repo_id, comment_hash, file_path, line, comment_text, symbol_name, commit_sha, recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [repoId, commentHash, c.filePath, c.line, c.text, c.symbolName ?? null, commitSha, opts.recordedAt],
-      );
-    }
-  }
-
-  /** repo の decision comment を読み出す（trail-caravan-book の ingestDecisionComments 用）。 */
-  getDecisionComments(repoName: string): DecisionCommentRow[] {
-    const db = this.ensureDb();
-    const repoId = this.repoIdForNameReadonly(repoName);
-    const result = db.exec(
-      `SELECT file_path, line, comment_text, symbol_name, commit_sha
-         FROM activity_code_decision_comments WHERE repo_id = ?`,
-      [repoId],
-    );
-    return (result[0]?.values ?? []).map((row) => ({
-      file_path: row[0] as string,
-      line: row[1] as number,
-      comment_text: row[2] as string,
-      symbol_name: (row[3] as string | null) ?? null,
-      commit_sha: (row[4] as string | null) ?? null,
-    }));
   }
 
   // ---------------------------------------------------------------------------

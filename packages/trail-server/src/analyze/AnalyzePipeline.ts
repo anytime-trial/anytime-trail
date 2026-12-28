@@ -137,9 +137,6 @@ async function analyzeTypeScriptBranch(
     excludeRoot: opts.excludeRoot,
     tsconfigPath,
     pythonWasmPath: codeGraphService.getPythonWasmPath(),
-    // current 解析では decision comment を抽出して trail-db に永続化する
-    // （trail-caravan-book が typescript を持たず trail-db 経由で読むため）。
-    includeDecisionComments: true,
     collectTestGraph: true,
   };
 
@@ -170,20 +167,6 @@ async function analyzeTypeScriptBranch(
     `C4 analysis [${repoName}]: TrailGraph saved to activity_current_graphs (repo=${repoName}, commit=${commitId || 'unknown'})`,
   );
 
-  // decision comment を trail-db へ洗い替え永続化（trail-caravan-book が読む中継）。
-  try {
-    trailDb.saveDecisionComments(repoName, computed.decisionComments ?? [], {
-      commitSha: commitId || null,
-      recordedAt: new Date().toISOString(),
-    });
-    logger.info(
-      `C4 analysis [${repoName}]: saved ${computed.decisionComments?.length ?? 0} decision comments`,
-    );
-  } catch (err) {
-    const msg = `saveDecisionComments failed: ${err instanceof Error ? err.message : String(err)}`;
-    logger.warn(`C4 analysis [${repoName}]: ${msg}`);
-    warnings.push(msg);
-  }
   return {
     graph: computed.graph,
     testGraph: computed.testGraph,
@@ -464,9 +447,6 @@ async function analyzeReleaseWorktree(args: {
     excludeRoot: args.worktreeRoot,
     tsconfigPath,
     pythonWasmPath: args.pythonWasmPath,
-    // decision comment の永続化は current 解析だけの責務（trail-caravan-book への中継）。
-    // 過去タグの抽出結果で現在のテーブルを上書きしない。
-    includeDecisionComments: false,
   };
 
   if (args.compute.kind === 'child') {

@@ -1,12 +1,10 @@
-// DB 読み取り / 取得専用の公開面 (typescript 非汚染)。
+// DB 読み取り / 取得専用の公開面。
 //
 // なぜ別 barrel か:
-// root の `index.ts` は ingest/pipeline (runCodeIncremental / extractDecisionComments) を
-// re-export しており、`sideEffects` 設定によらず webpack がこれらを tree-shake できず
-// `typescript` (9MB) を巻き込む。mcp-trail のような thin client はここ (`/query`) から
-// import することで ts 非依存の `retrieve/` `db/` `logger` だけを取り込む。
+// root の `index.ts` は ingest/pipeline を re-export しており、webpack がこれらを tree-shake できない。
+// mcp-trail のような thin client はここ (`/query`) から import することで `retrieve/` `db/` `logger` だけを取り込む。
 //
-// 含めてよいのは ts を transitively 引かないモジュール (`retrieve/*` `db/*` `logger`) のみ。
+// 含めてよいのは取り込みを引かないモジュール (`retrieve/*` `db/*` `logger`) のみ。
 // pipeline / ingest 由来のシンボルは絶対に re-export しないこと。
 
 // DB / logger
@@ -15,30 +13,6 @@ export { attachTrailDbReadOnly } from '../db/attach';
 export type { CaravanBookDb, OpenCaravanBookDbOptions } from '../db/connection';
 export { noopLogger } from '../logger';
 export type { CaravanLogger } from '../logger';
-
-// 検索
-export { fetchGraphContext } from '../retrieve/searchCaravanBook';
-export type { SearchInput, SearchResult, SearchEntity, SearchEdge } from '../retrieve/searchCaravanBook';
-export { hybridSearchCaravanBook } from '../rag/hybridSearchCaravanBook';
-export type { HybridSearchInput, HybridSearchResult } from '../rag/hybridSearchCaravanBook';
-export { isLowInformationEntity } from '../canonical/entityQuality';
-export { shapeSearchResponse, aggregateEdges, fetchEntityAliases } from '../retrieve/shapeSearchResponse';
-export type { SearchDetail, ShapedSearchResult, ShapedEntity, AggregatedEdge } from '../retrieve/shapeSearchResponse';
-
-// コミュニティ要約（T-22）
-export {
-  listCaravanCommunities,
-  reassociateCaravanCommunitySummaries,
-  upsertCaravanCommunitySummaries,
-  fetchCommunityNames,
-} from '../retrieve/communitySummaries';
-export type {
-  CaravanCommunity,
-  CommunitySampleMember,
-  CommunitySummaryUpsert,
-  UpsertCommunitySummariesResult,
-  ListCommunitiesOptions,
-} from '../retrieve/communitySummaries';
 
 // 計画コンテキスト（U2b）
 export { getPlanContext, packPlanContext, collectPlanContext, estimateTokens } from '../retrieve/getPlanContext';
@@ -55,7 +29,7 @@ export type { GetBugCausalityInput, GetBugCausalityResult, BugCausalityCard } fr
 export { listRecurringBugs, DEFAULT_RECURRING_BUGS_LIMIT } from '../retrieve/listRecurringBugs';
 export type { RecurringBugGroup, BugFixSummary } from '../retrieve/listRecurringBugs';
 export { getBugHistory, getBugHistoryPage } from '../retrieve/getBugHistory';
-export type { BugHistoryEntry, CausedByRef } from '../retrieve/getBugHistory';
+export type { BugHistoryEntry } from '../retrieve/getBugHistory';
 
 // レビュー
 export { listUnaddressedReviewFindings, listUnaddressedReviewFindingsPage } from '../retrieve/listUnaddressedReviewFindings';

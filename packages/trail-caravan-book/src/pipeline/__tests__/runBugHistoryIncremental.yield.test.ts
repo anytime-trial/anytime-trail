@@ -6,20 +6,14 @@ import type { CaravanDbConnection } from '../../db/connection/types';
 jest.mock('../../ingest/bug-history/parseFixCommit', () => ({
   parseFixCommit: jest.fn(() => ({ package: 'pkg', category: 'logic', subject_summary: 's' })),
 }));
-jest.mock('../../ingest/bug-history/buildBugEntity', () => ({
-  buildBugEntity: jest.fn(() => ({})),
-}));
-jest.mock('../../ingest/bug-history/linkAffectedFiles', () => ({
-  linkAffectedFiles: jest.fn(() => ({ edges_inserted: 0, file_paths: [] })),
+jest.mock('../../ingest/bug-history/readAffectedFilePaths', () => ({
+  readAffectedFilePaths: jest.fn(() => []),
 }));
 jest.mock('../../ingest/bug-history/inferIntroducedBy', () => ({
-  inferIntroducedBy: jest.fn(() => ({ edges_inserted: 0, introduced_commit_sha: null })),
+  inferIntroducedBy: jest.fn(() => ({ introduced_commit_sha: null })),
 }));
 jest.mock('../../ingest/bug-history/persist', () => ({
-  upsertBugEntity: jest.fn(),
-  upsertCommitEntity: jest.fn(() => 'commitId'),
   upsertBugFix: jest.fn(),
-  insertFixesEdge: jest.fn(() => true),
 }));
 jest.mock('../../canonical/entityId', () => ({
   entityId: jest.fn((kind: string, sha: string) => `${kind}:${sha}`),

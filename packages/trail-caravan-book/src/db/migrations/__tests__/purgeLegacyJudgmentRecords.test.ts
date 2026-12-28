@@ -256,7 +256,7 @@ describe('applyDestructivePurgeLegacyJudgmentRecords: テーブル・列の欠�
   it('他所が作るテーブルが無くても失敗しない', () => {
     const db = BetterSqlite3CaravanDb.openInCaravan();
     try {
-      runMigrations(db);
+      runMigrations(db, (version) => version < 58);
       expect(() => applyDestructivePurgeLegacyJudgmentRecords(db)).not.toThrow();
     } finally {
       db.close();
@@ -266,11 +266,40 @@ describe('applyDestructivePurgeLegacyJudgmentRecords: テーブル・列の欠�
   it('出所の列が無いテーブル（旧 DDL）は列を足し、すべての行を消す', () => {
     const db = BetterSqlite3CaravanDb.openInCaravan();
     try {
-      runMigrations(db);
+      runMigrations(db, (version) => version < 58);
       db.run(`CREATE TABLE caravan_instructions (id TEXT PRIMARY KEY) STRICT`);
       db.run(`INSERT INTO caravan_instructions (id) VALUES ('old')`);
       applyDestructivePurgeLegacyJudgmentRecords(db);
       expect(count(db, 'SELECT COUNT(*) FROM caravan_instructions')).toBe(0);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe('applyDestructivePurgeLegacyJudgmentRecords: 058 適用後の DB', () => {
+  it('辺の表が無くても失敗せず、指摘の addressed_* は残る', () => {
+    const db = BetterSqlite3CaravanDb.openInCaravan();
+    try {
+      db.run('PRAGMA foreign_keys = ON');
+      runMigrations(db);
+      db.run(
+        `INSERT INTO caravan_reviews (id, source_kind, source_ref, source_path, target_kind, title, reviewed_at, recorded_at)
+         VALUES ('r1', 'judgment_log', 'log#1', ?, 'code', 't', ?, ?)`,
+        [LOG, TS, TS],
+      );
+      db.run(
+        `INSERT INTO caravan_review_findings
+           (id, review_id, finding_index, finding_text, addressed_commit_sha, addressed_at, addressed_signals_json, recorded_at)
+         VALUES ('rf', 'r1', 0, 'x', 'aaaaaaa', ?, '["text"]', ?)`,
+        [TS, TS],
+      );
+
+      expect(() => applyDestructivePurgeLegacyJudgmentRecords(db)).not.toThrow();
+
+      expect(
+        db.exec('SELECT addressed_commit_sha, addressed_at, addressed_signals_json FROM caravan_review_findings')[0]?.values,
+      ).toEqual([['aaaaaaa', TS, '["text"]']]);
     } finally {
       db.close();
     }
