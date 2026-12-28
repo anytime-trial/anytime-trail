@@ -1,6 +1,6 @@
 /**
  * Metric / quality visualization colors — mode-independent.
- * Used by CoverageCanvas, MatrixPanel, OverlayLegend, DeadCodeDetailSection,
+ * Used by CoverageCanvas, MatrixPanel, OverlayLegend,
  * ActivityTrendChart, and related components.
  */
 
@@ -35,17 +35,6 @@ export function getCoverageTextColor(pct: number): string {
 
 export const DELTA_POSITIVE = '#4caf50';
 export const DELTA_NEGATIVE = '#ef5350';
-
-// ---------------------------------------------------------------------------
-// Dead code severity colors
-// ---------------------------------------------------------------------------
-
-export const DEAD_CODE_COLORS: Readonly<Record<'strong' | 'review' | 'healthy' | 'ignored', string>> = {
-  strong:  '#f44336',
-  review:  '#ffc107',
-  healthy: '#4caf50',
-  ignored: '#9e9e9e',
-};
 
 // ---------------------------------------------------------------------------
 // Activity trend chart series colors

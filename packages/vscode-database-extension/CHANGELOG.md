@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Removed
 
-- Tables in `activity.db` that are no longer used: monthly DORA metrics (`activity_dora_metrics`), cross-source correlations (`activity_cross_source_correlations`), the old acceptance ledger (`acceptance_records`), the emergency audit log (`activity_emergency_log`), and the record of corrective prompts (`activity_user_feedback_entries`). **They are deleted with any remaining rows the first time you sync to Supabase with this version, even if Anytime Trail has not been updated. This cannot be undone.** To keep them, quit VS Code and copy `activity.db` before updating.
+- Tables in `activity.db` that are no longer used: monthly DORA metrics (`activity_dora_metrics`), cross-source correlations (`activity_cross_source_correlations`), the old acceptance ledger (`acceptance_records`), the emergency audit log (`activity_emergency_log`), the record of corrective prompts (`activity_user_feedback_entries`), and the per-file and per-function analysis results (`activity_current_file_analysis` and `activity_current_function_analysis`). **They are deleted with any remaining rows the first time you sync to Supabase with this version, even if Anytime Trail has not been updated. This cannot be undone.** To keep them, quit VS Code and copy `activity.db` before updating.
 
 ## [0.4.1] - 2026-12-27
 

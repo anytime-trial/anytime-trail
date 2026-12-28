@@ -86,7 +86,7 @@ const WINDOW_DAYS = 30;
 
 const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors: [] };
 
-// ── activity.db: コスト・活動・hotspot ────────────────────────────────────────────
+// ── activity.db: コスト・活動 ────────────────────────────────────────────
 {
   const { db, error } = open('activity.db');
   if (error) snapshot.errors.push(error);
@@ -197,16 +197,6 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
       'c',
     ),
   };
-
-  // hotspot(認知的複雑度 top・規約 cc<=15)
-  snapshot.hotspots = rows(
-    q(db, `SELECT file_path, function_name, cognitive_complexity cc
-           FROM activity_current_function_analysis ORDER BY cognitive_complexity DESC LIMIT 10`),
-  ).map((r) => ({ file: r.file_path, fn: r.function_name, cc: r.cc }));
-  snapshot.hotspotOver15 = num(
-    q(db, 'SELECT COUNT(*) c FROM activity_current_function_analysis WHERE cognitive_complexity > 15'),
-    'c',
-  );
 
   if (db) db.close();
 }

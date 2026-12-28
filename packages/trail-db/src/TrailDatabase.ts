@@ -36,12 +36,9 @@ import {
   CREATE_CURRENT_CODE_GRAPHS,
   CREATE_CURRENT_COVERAGE,
   CREATE_CURRENT_COVERAGE_INDEXES,
-  CREATE_CURRENT_FILE_ANALYSIS,
-  CREATE_CURRENT_FUNCTION_ANALYSIS,
   CREATE_CURRENT_GRAPHS,
   CREATE_DAILY_COUNTS,
   CREATE_SAFE_POINT_INDEXES,
-  CREATE_FILE_ANALYSIS_INDEXES,
   CREATE_INDEXES,
   CREATE_MESSAGE_COMMITS,
   CREATE_MESSAGE_TOOL_CALLS,
@@ -224,7 +221,6 @@ import type { FileSessionCommitRow } from '@anytime-markdown/trail-activity/auth
 import type { FeatureMatrix } from '@anytime-markdown/trail-activity/c4';
 import { buildFeatureMatrixFromCommunities } from '@anytime-markdown/trail-activity/c4';
 import { type CodeGraph, composeCodeGraph, splitCodeGraph, type StoredCommunity } from '@anytime-markdown/trail-activity/codeGraph';
-import type { FileAnalysisRow, FunctionAnalysisRow } from '@anytime-markdown/trail-activity/deadCode';
 
 import { ClaudeCodeBehaviorAnalyzer } from './ClaudeCodeBehaviorAnalyzer';
 import { normalizeCodexRecords } from './codexNormalize';
@@ -392,8 +388,6 @@ const CURRENT_REPO_ID_DDL: Readonly<Record<string, string>> = {
   activity_current_code_graphs: CREATE_CURRENT_CODE_GRAPHS,
   activity_current_code_graph_communities: CREATE_CURRENT_CODE_GRAPH_COMMUNITIES,
   activity_current_coverage: CREATE_CURRENT_COVERAGE,
-  activity_current_file_analysis: CREATE_CURRENT_FILE_ANALYSIS,
-  activity_current_function_analysis: CREATE_CURRENT_FUNCTION_ANALYSIS,
 };
 
 // Phase D flip: session/commit 系テーブル名 → 新スキーマ (repo_id 化) DDL の対応表。
@@ -424,8 +418,6 @@ const CURRENT_DROP_REPO_NAME_DDL: Readonly<Record<string, string>> = {
   activity_current_code_graphs: CREATE_CURRENT_CODE_GRAPHS,
   activity_current_code_graph_communities: CREATE_CURRENT_CODE_GRAPH_COMMUNITIES,
   activity_current_coverage: CREATE_CURRENT_COVERAGE,
-  activity_current_file_analysis: CREATE_CURRENT_FILE_ANALYSIS,
-  activity_current_function_analysis: CREATE_CURRENT_FUNCTION_ANALYSIS,
 };
 
 // Phase H-4: session/commit 系テーブル名 → 新スキーマ (repo_name 列を撤去した) DDL の対応表。
@@ -525,16 +517,6 @@ export function defaultTemporalCouplingPathFilter(filePath: string): boolean {
  */
 export function stripWorktreePrefix(relPath: string): string {
   return relPath.replace(/^\.claude\/worktrees\/[^/]+\//, '');
-}
-
-/**
- * SQL から読み出した category 値を FileAnalysisRow.category 型へ正規化する。
- * 想定外の値は 'logic' にフォールバックする。
- */
-function parseCategory(v: unknown): 'ui' | 'logic' | 'excluded' {
-  const s = asText(v ?? 'logic');
-  if (s === 'ui' || s === 'logic' || s === 'excluded') return s;
-  return 'logic';
 }
 
 export type TemporalCouplingGranularity = 'commit' | 'session' | 'subagentType';
@@ -2092,18 +2074,16 @@ export class TrailDatabase {
     db.run(`ALTER TABLE "${table}__new" RENAME TO "${table}"`);
   }
 
-  // Phase C-2 flip 対象の current_* テーブル。repo_name を PK に含む 6 つ。
+  // Phase C-2 flip 対象の current_* テーブル。repo_name を PK に含む 4 つ。
   private static readonly CURRENT_REPO_ID_TABLES: readonly string[] = [
     'activity_current_graphs',
     'activity_current_code_graphs',
     'activity_current_code_graph_communities',
     'activity_current_coverage',
-    'activity_current_file_analysis',
-    'activity_current_function_analysis',
   ];
 
   /**
-   * Phase C-2 flip: 既存 DB の current_* 6 テーブルを repo_id 代理キー PK へ再構築する破壊的
+   * Phase C-2 flip: 既存 DB の current_* 4 テーブルを repo_id 代理キー PK へ再構築する破壊的
    * マイグレーション。各テーブルに `repo_id INTEGER NOT NULL` を追加し、PK の repo_name を
    * repo_id へ置換する。repo_name 列は移行互換のため残す (撤去は将来 Phase H)。
    *
@@ -2127,8 +2107,8 @@ export class TrailDatabase {
           ?.length;
       if (!exists) return false; // 新規 DB → CREATE_* が新スキーマを作る
       if (columnExists(db, table, 'repo_id')) return false; // 既に flip 済 (冪等)
-      // 旧スキーマでも repo_name 列が無い退化 DB (file_analysis 系) は別マイグレーション
-      // (migrateFileAnalysisSchema / migrateCurrentGraphsSchema) が DROP して再作成するため対象外。
+      // 旧スキーマでも repo_name 列が無い退化 DB は別マイグレーション
+      // (migrateCurrentGraphsSchema) が DROP して再作成するため対象外。
       return columnExists(db, table, 'repo_name');
     });
     if (tablesToFlip.length === 0) return;
@@ -2382,9 +2362,8 @@ export class TrailDatabase {
   }
 
   /**
-   * Phase H-3: current 系 6 テーブル (activity_current_graphs / activity_current_code_graphs /
-   * activity_current_code_graph_communities / activity_current_coverage / activity_current_file_analysis /
-   * activity_current_function_analysis) から非正規化キャッシュの repo_name 列を物理撤去する (冪等)。
+   * Phase H-3: current 系 4 テーブル (activity_current_graphs / activity_current_code_graphs /
+   * activity_current_code_graph_communities / activity_current_coverage) から非正規化キャッシュの repo_name 列を物理撤去する (冪等)。
    * `~/.claude/rules/sqlite-table-definition.md` の 12-step テーブル再作成パターンに従う。
    *
    * - 各テーブルに repo_name 列が在る時のみ実行する (`columnExists` ガードで冪等)。
@@ -3155,7 +3134,7 @@ export class TrailDatabase {
     }
   }
 
-  /** repos / current_* / sessions / commits / releases / file analysis の作成とインデックス。
+  /** repos / current_* / sessions / commits / releases の作成とインデックス。
    * Phase A〜H の flip マイグレーションを CREATE TABLE より先に走らせる順序に依存する。 */
   private createRepoSessionAndAnalysisTables(db: Database): void {
     // FK 強制は init() で OFF にしている。sql.js 時代の `db.run('PRAGMA
@@ -3165,12 +3144,12 @@ export class TrailDatabase {
     // repo 正規化の基盤テーブル (Phase A)。後続 Phase で各テーブルが repo_id を
     // FK 参照するため最初に作成する。Phase A 時点では参照する子はまだ無い (非破壊・追加のみ)。
     db.run(CREATE_REPOS);
-    // Phase C-2 flip: 既存 DB の current_* 6 テーブルを repo_id PK スキーマへ再構築する。
+    // Phase C-2 flip: 既存 DB の current_* 4 テーブルを repo_id PK スキーマへ再構築する。
     // CREATE TABLE IF NOT EXISTS は既存テーブルに無効なため、CREATE_CURRENT_* 実行前に呼ぶ。
     // 新規 DB / flip 済 DB では no-op。repos を self-seed してから backfill するため、
     // init() の seedReposFromLegacyRepoNames より前に走っても repo_id を解決できる。
     this.migrateCurrentTablesRepoId(db);
-    // Phase H-3: current 系 6 テーブルから repo_name 列 (非正規化キャッシュ) を物理撤去する。
+    // Phase H-3: current 系 4 テーブルから repo_name 列 (非正規化キャッシュ) を物理撤去する。
     // migrateCurrentTablesRepoId が先に repo_id PK を入れた後に呼ぶ。CREATE TABLE IF NOT EXISTS は
     // 既存テーブルに無効なため CREATE_CURRENT_* の前に呼ぶ。新規 DB / 撤去済 DB では no-op。
     // ALTER 由来の mappings_json 等は再構築時に保全する (rebuildCurrentTableDroppingRepoName 参照)。
@@ -3233,31 +3212,6 @@ export class TrailDatabase {
     // fail with "no such column: stable_key" during init.
     ensureCommunityStableKeyColumn(db, 'activity_current_code_graph_communities');
     ensureCommunityStableKeyColumn(db, 'activity_release_code_graph_communities');
-    this.migrateFileAnalysisSchema(db);
-    db.run(CREATE_CURRENT_FILE_ANALYSIS);
-    db.run(CREATE_CURRENT_FUNCTION_ANALYSIS);
-    // architectural centrality 関連カラムの追加。既存 DB に対して
-    // CREATE TABLE IF NOT EXISTS は no-op になるため ALTER TABLE で補う。
-    // CHECK 制約は ALTER ADD COLUMN では付かないが、insert 経路は trail-activity の型で守る。
-    this.runAlterStatements(db, [
-      'ALTER TABLE activity_current_file_analysis ADD COLUMN cross_pkg_in_count INTEGER NOT NULL DEFAULT 0',
-      'ALTER TABLE activity_current_file_analysis ADD COLUMN external_consumer_pkgs INTEGER NOT NULL DEFAULT 0',
-      'ALTER TABLE activity_current_file_analysis ADD COLUMN total_in_count INTEGER NOT NULL DEFAULT 0',
-      'ALTER TABLE activity_current_file_analysis ADD COLUMN is_barrel INTEGER NOT NULL DEFAULT 0',
-      'ALTER TABLE activity_current_file_analysis ADD COLUMN centrality_score REAL NOT NULL DEFAULT 0',
-      'ALTER TABLE activity_current_function_analysis ADD COLUMN fan_out INTEGER NOT NULL DEFAULT 0',
-      'ALTER TABLE activity_current_function_analysis ADD COLUMN distinct_callees INTEGER NOT NULL DEFAULT 0',
-      "ALTER TABLE activity_current_function_analysis ADD COLUMN function_role TEXT NOT NULL DEFAULT 'peripheral'",
-      // C4 architecture overlay (UI / Logic 分類) の category 列。
-      // CHECK 制約は新規 DB の CREATE TABLE で付与し、既存 DB への ALTER では
-      // 型安全を trail-activity の TS 型で担保する (centrality 列と同方針)。
-      "ALTER TABLE activity_current_file_analysis ADD COLUMN category TEXT NOT NULL DEFAULT 'logic'",
-      // Phase 6 S5-D: Newly Active Code Detection のシグナル列（列ごとに独立した ALTER）
-      'ALTER TABLE activity_current_file_analysis ADD COLUMN newly_active INTEGER NOT NULL DEFAULT 0',
-    ]);
-    for (const idx of CREATE_FILE_ANALYSIS_INDEXES) {
-      db.run(idx);
-    }
     db.run(CREATE_SKILL_MODELS_TABLE);
     db.run(CREATE_SKILL_MODELS_RESOLVED_VIEW);
     db.run(CREATE_MESSAGE_COMMITS);
@@ -3417,13 +3371,6 @@ export class TrailDatabase {
       'ALTER TABLE activity_messages ADD COLUMN system_command TEXT',
       'ALTER TABLE activity_messages ADD COLUMN subagent_type TEXT',
       'ALTER TABLE activity_messages ADD COLUMN usage_duplicate INTEGER NOT NULL DEFAULT 0 CHECK (usage_duplicate IN (0, 1))',
-    ]);
-
-    // AST メトリクス列追加（既存 DB 向け）
-    this.runAlterStatements(db, [
-      'ALTER TABLE activity_current_file_analysis ADD COLUMN line_count INTEGER NOT NULL DEFAULT 0',
-      'ALTER TABLE activity_current_file_analysis ADD COLUMN cyclomatic_complexity_max INTEGER NOT NULL DEFAULT 0',
-      'ALTER TABLE activity_current_function_analysis ADD COLUMN cyclomatic_complexity INTEGER NOT NULL DEFAULT 0',
     ]);
 
     // Seed activity_skill_models with defaults if empty
@@ -4372,47 +4319,6 @@ export class TrailDatabase {
    * activity_current_graphs のスキーマが旧版（id 列 PK）だった場合、テーブルを破棄して新版で作り直す。
    * データは空のため内容移行は行わない（ユーザー指示で事前クリア済み）。
    */
-  /**
-   * file_analysis テーブルが旧スキーマ（repo を一意に識別できない退化状態）で存在する場合に DROP して
-   * 再作成を促す。
-   *
-   * 当初は「repo_name 列が無い = 退化」と判定していたが、Phase H-3 で current_* の repo_name 列を
-   * 物理撤去したため、その判定では撤去済の正しい新スキーマ (repo_id PK) まで誤って DROP してしまう。
-   * 退化判定は repo を一意に復元できる手掛かりが何も無い場合に限定する。
-   * - current_*_analysis: repo_id で repo を識別する (Phase H-3 で repo_name 撤去)。
-   * - release_*_analysis: Phase H-5 で repo_name を撤去したため repo_id も repo_name も持たない。代わりに
-   *   release_id FK が (repo, tag) を一意に決める。release_id を持てば正しい新スキーマなので DROP しない
-   *   (release_id を判定条件に含めないと、撤去済の正しい release_*_analysis を誤って DROP してしまう)。
-   */
-  private migrateFileAnalysisSchema(db: Database): void {
-    const tables = [
-      'activity_current_file_analysis',
-      'activity_current_function_analysis',
-    ];
-    for (const table of tables) {
-      const exists = db.exec(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='${table}'`);
-      if (!exists[0]?.values?.length) continue;
-      const info = db.exec(`PRAGMA table_info(${table})`);
-      const columns = info[0]?.values?.map((r) => String(r[1])) ?? [];
-      // repo_name / repo_id / release_id のいずれかで repo 帰属を識別できれば正しいスキーマ。
-      // - current_* は repo_id (Phase H-3 撤去後)。- release_* は release_id (Phase H-5 撤去後・repo_id 無し)。
-      // どの手掛かりも無いものだけが退化スキーマとして DROP 対象。
-      if (
-        columns.includes('repo_name') ||
-        columns.includes('repo_id') ||
-        columns.includes('release_id')
-      ) {
-        continue;
-      }
-      try {
-        db.run(`DROP TABLE ${table}`);
-        this.logger.info(`migrateFileAnalysisSchema: dropped legacy ${table} (no repo_name / repo_id / release_id) for recreation`);
-        this.save();
-      } catch (e) {
-        this.logger.error(`migrateFileAnalysisSchema: failed to drop ${table}`, e);
-      }
-    }
-  }
 
   /**
    * activity_current_graphs のスキーマが旧版（id 列 PK で repo を識別できない退化状態）だった場合、テーブルを
@@ -9990,193 +9896,6 @@ export class TrailDatabase {
     }));
   }
 
-  // ---------------------------------------------------------------------------
-  //  File Analysis (Dead Code Detection)
-  // ---------------------------------------------------------------------------
-
-  /** Convert FileAnalysisRow signals/booleans to the shared SQL parameter array (without leading tag). */
-  private fileAnalysisRowParams(r: FileAnalysisRow): unknown[] {
-    return [
-      r.repoName, r.filePath,
-      r.importanceScore, r.fanInTotal, r.cognitiveComplexityMax, r.lineCount, r.cyclomaticComplexityMax, r.functionCount,
-      r.deadCodeScore,
-      r.signals.orphan ? 1 : 0,
-      r.signals.fanInZero ? 1 : 0,
-      r.signals.noRecentChurn ? 1 : 0,
-      r.signals.zeroCoverage ? 1 : 0,
-      r.signals.isolatedCommunity ? 1 : 0,
-      r.isIgnored ? 1 : 0, r.ignoreReason,
-      r.crossPkgInCount, r.externalConsumerPkgs, r.totalInCount, r.isBarrel ? 1 : 0, r.centralityScore,
-      r.category, r.newlyActive ? 1 : 0, r.analyzedAt,
-    ];
-  }
-
-  upsertCurrentFileAnalysis(rows: readonly FileAnalysisRow[]): void {
-    if (rows.length === 0) return;
-    const db = this.ensureDb();
-    // Phase C-2 flip: activity_current_file_analysis は (repo_id, file_path) PK。
-    // Phase H-3: repo_name 列は撤去済。fileAnalysisRowParams は先頭に repo_name を含む (release 系で使用)
-    // ため、current は repo_id を先頭に置き repo_name を slice(1) で除いて続ける。
-    for (const r of rows) {
-      const repoId = this.repoIdForName(r.repoName);
-      db.run(
-        `INSERT OR REPLACE INTO activity_current_file_analysis (
-          repo_id, file_path,
-          importance_score, fan_in_total, cognitive_complexity_max, line_count, cyclomatic_complexity_max, function_count,
-          dead_code_score,
-          signal_orphan, signal_fan_in_zero, signal_no_recent_churn,
-          signal_zero_coverage, signal_isolated_community,
-          is_ignored, ignore_reason,
-          cross_pkg_in_count, external_consumer_pkgs, total_in_count, is_barrel, centrality_score,
-          category, newly_active,
-          analyzed_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [repoId, ...this.fileAnalysisRowParams(r).slice(1)],
-      );
-    }
-    this.save();
-  }
-
-  getCurrentFileAnalysis(repoName: string): FileAnalysisRow[] {
-    const db = this.ensureDb();
-    // Phase H-3: repo_name 列は撤去済。repos を LEFT JOIN して射影し、repo フィルタは repo_id = ? で行う。
-    // 純粋 read のため repoIdForNameReadonly で解決 (未登録は -1 → 空結果)。未解決 repo_id 行も
-    // 黙って落とさないため LEFT JOIN + COALESCE(rp.repo_name, '')。
-    const repoId = this.repoIdForNameReadonly(repoName);
-    const result = db.exec(
-      `SELECT COALESCE(rp.repo_name, '') AS repo_name, fa.file_path,
-              fa.importance_score, fa.fan_in_total, fa.cognitive_complexity_max, fa.line_count, fa.cyclomatic_complexity_max, fa.function_count,
-              fa.dead_code_score,
-              fa.signal_orphan, fa.signal_fan_in_zero, fa.signal_no_recent_churn,
-              fa.signal_zero_coverage, fa.signal_isolated_community,
-              fa.is_ignored, fa.ignore_reason,
-              fa.cross_pkg_in_count, fa.external_consumer_pkgs, fa.total_in_count, fa.is_barrel, fa.centrality_score,
-              fa.category, fa.newly_active,
-              fa.analyzed_at
-       FROM activity_current_file_analysis fa LEFT JOIN activity_repos rp ON rp.repo_id = fa.repo_id WHERE fa.repo_id = ?`,
-      [repoId],
-    );
-    const values = result[0]?.values ?? [];
-    return values.map((r) => ({
-      repoName: asText(r[0] ?? ''),
-      filePath: asText(r[1] ?? ''),
-      importanceScore: Number(r[2] ?? 0),
-      fanInTotal: Number(r[3] ?? 0),
-      cognitiveComplexityMax: Number(r[4] ?? 0),
-      lineCount: Number(r[5] ?? 0),
-      cyclomaticComplexityMax: Number(r[6] ?? 0),
-      functionCount: Number(r[7] ?? 0),
-      deadCodeScore: Number(r[8] ?? 0),
-      signals: {
-        orphan: Number(r[9] ?? 0) === 1,
-        fanInZero: Number(r[10] ?? 0) === 1,
-        noRecentChurn: Number(r[11] ?? 0) === 1,
-        zeroCoverage: Number(r[12] ?? 0) === 1,
-        isolatedCommunity: Number(r[13] ?? 0) === 1,
-      },
-      isIgnored: Number(r[14] ?? 0) === 1,
-      ignoreReason: asText(r[15] ?? ''),
-      crossPkgInCount: Number(r[16] ?? 0),
-      externalConsumerPkgs: Number(r[17] ?? 0),
-      totalInCount: Number(r[18] ?? 0),
-      isBarrel: Number(r[19] ?? 0) === 1,
-      centralityScore: Number(r[20] ?? 0),
-      category: parseCategory(r[21]),
-      newlyActive: Number(r[22] ?? 0) === 1,
-      analyzedAt: asText(r[23] ?? ''),
-    }));
-  }
-
-  clearCurrentFileAnalysis(repoName: string): void {
-    const db = this.ensureDb();
-    // Phase H-3: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-    // 「指定 repo の行を削除」のため未登録 repo を upsert する必要はない。repoIdForNameReadonly で
-    // 解決 (未登録は -1 → 何も削除しない)。ghost repo 行を作らない。
-    db.run('DELETE FROM activity_current_file_analysis WHERE repo_id = ?', [this.repoIdForNameReadonly(repoName)]);
-    this.save();
-  }
-
-  // ---------------------------------------------------------------------------
-  //  Function Analysis (Dead Code Detection)
-  // ---------------------------------------------------------------------------
-
-  upsertCurrentFunctionAnalysis(rows: readonly FunctionAnalysisRow[]): void {
-    if (rows.length === 0) return;
-    const db = this.ensureDb();
-    // Phase C-2 flip: activity_current_function_analysis は (repo_id, file_path, function_name, start_line) PK。
-    // Phase H-3: repo_name 列は撤去済 (repo フィルタは repo_id = ? で行う)。
-    for (const r of rows) {
-      const repoId = this.repoIdForName(r.repoName);
-      db.run(
-        `INSERT OR REPLACE INTO activity_current_function_analysis (
-          repo_id, file_path, function_name, start_line,
-          end_line, language, fan_in, cognitive_complexity, cyclomatic_complexity,
-          data_mutation_score, side_effect_score, line_count,
-          importance_score, signal_fan_in_zero,
-          fan_out, distinct_callees, function_role,
-          analyzed_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          repoId, r.filePath, r.functionName, r.startLine,
-          r.endLine, r.language, r.fanIn, r.cognitiveComplexity, r.cyclomaticComplexity,
-          r.dataMutationScore, r.sideEffectScore, r.lineCount,
-          r.importanceScore, r.signalFanInZero ? 1 : 0,
-          r.fanOut, r.distinctCallees, r.functionRole,
-          r.analyzedAt,
-        ],
-      );
-    }
-    this.save();
-  }
-
-  getCurrentFunctionAnalysis(repoName: string): FunctionAnalysisRow[] {
-    const db = this.ensureDb();
-    // Phase H-3: repo_name 列は撤去済。repos を LEFT JOIN して射影し、repo フィルタは repo_id = ? で行う。
-    // 純粋 read のため repoIdForNameReadonly で解決 (未登録は -1 → 空結果)。未解決 repo_id 行も
-    // 黙って落とさないため LEFT JOIN + COALESCE(rp.repo_name, '')。
-    const repoId = this.repoIdForNameReadonly(repoName);
-    const result = db.exec(
-      `SELECT COALESCE(rp.repo_name, '') AS repo_name, fn.file_path, fn.function_name, fn.start_line,
-              fn.end_line, fn.language, fn.fan_in, fn.cognitive_complexity, fn.cyclomatic_complexity,
-              fn.data_mutation_score, fn.side_effect_score, fn.line_count,
-              fn.importance_score, fn.signal_fan_in_zero,
-              fn.fan_out, fn.distinct_callees, fn.function_role,
-              fn.analyzed_at
-       FROM activity_current_function_analysis fn LEFT JOIN activity_repos rp ON rp.repo_id = fn.repo_id WHERE fn.repo_id = ?`,
-      [repoId],
-    );
-    const values = result[0]?.values ?? [];
-    return values.map((r) => ({
-      repoName: asText(r[0] ?? ''),
-      filePath: asText(r[1] ?? ''),
-      functionName: asText(r[2] ?? ''),
-      startLine: Number(r[3] ?? 0),
-      endLine: Number(r[4] ?? 0),
-      language: asText(r[5] ?? ''),
-      fanIn: Number(r[6] ?? 0),
-      cognitiveComplexity: Number(r[7] ?? 0),
-      cyclomaticComplexity: Number(r[8] ?? 0),
-      dataMutationScore: Number(r[9] ?? 0),
-      sideEffectScore: Number(r[10] ?? 0),
-      lineCount: Number(r[11] ?? 0),
-      importanceScore: Number(r[12] ?? 0),
-      signalFanInZero: Number(r[13] ?? 0) === 1,
-      fanOut: Number(r[14] ?? 0),
-      distinctCallees: Number(r[15] ?? 0),
-      functionRole: (['hub', 'leaf', 'orchestrator', 'peripheral'].includes(asText(r[16] ?? '')) ? asText(r[16]) : 'peripheral') as 'hub' | 'leaf' | 'orchestrator' | 'peripheral',
-      analyzedAt: asText(r[17] ?? ''),
-    }));
-  }
-
-  clearCurrentFunctionAnalysis(repoName: string): void {
-    const db = this.ensureDb();
-    // Phase H-3: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-    // 「指定 repo の行を削除」のため未登録 repo を upsert する必要はない。repoIdForNameReadonly で
-    // 解決 (未登録は -1 → 何も削除しない)。ghost repo 行を作らない。
-    db.run('DELETE FROM activity_current_function_analysis WHERE repo_id = ?', [this.repoIdForNameReadonly(repoName)]);
-    this.save();
-  }
-
   // -------------------------------------------------------------------------
   //  Releases
   // -------------------------------------------------------------------------
@@ -10567,98 +10286,6 @@ export class TrailDatabase {
     });
   }
 
-  /**
-   * 指定リポジトリで指定日時以降にコミットされたファイル別の出現回数（churn）を返す。
-   * 1 コミットで同ファイルが複数回現れることはないので、出現回数 = コミット数。
-   *
-   * @param repoName セッションの repo_name 一致条件（activity_sessions.repo_name）
-   * @param sinceIso UTC ISO 8601 文字列（この日時以降のコミットを対象とする）
-   * @returns file_path → コミット出現回数のマップ。file_path は git 相対パス
-   */
-  getCommitFilesChurnSince(repoName: string, sinceIso: string): Map<string, number> {
-    const db = this.ensureDb();
-    // Phase H-4: activity_sessions.repo_name 列は撤去済。repo フィルタは s.repo_id = ? で行う。
-    // 純粋 read のため repoIdForNameReadonly で解決 (未登録は -1 → 空結果)。
-    const result = db.exec(
-      `SELECT cf.file_path, COUNT(DISTINCT cf.commit_hash) AS cnt
-       FROM activity_commit_files cf
-       JOIN activity_session_commits sc ON sc.commit_hash = cf.commit_hash
-       JOIN activity_sessions s ON s.id = sc.session_id
-       WHERE sc.committed_at >= ? AND s.repo_id = ?
-       GROUP BY cf.file_path`,
-      [sinceIso, this.repoIdForNameReadonly(repoName)],
-    );
-    const out = new Map<string, number>();
-    const values = result[0]?.values ?? [];
-    for (const r of values) {
-      out.set(asText(r[0] ?? ''), Number(r[1] ?? 0));
-    }
-    return out;
-  }
-
-  /**
-   * Phase 6 S5-D: 指定時刻より前の churn（コミット数）を file_path 単位で返す。
-   * getCommitFilesChurnSince の対で、「以前は動いていなかった」の判定に使う。
-   */
-  getCommitFilesChurnBefore(repoName: string, beforeIso: string): Map<string, number> {
-    const db = this.ensureDb();
-    const result = db.exec(
-      `SELECT cf.file_path, COUNT(DISTINCT cf.commit_hash) AS cnt
-       FROM activity_commit_files cf
-       JOIN activity_session_commits sc ON sc.commit_hash = cf.commit_hash
-       JOIN activity_sessions s ON s.id = sc.session_id
-       WHERE sc.committed_at < ? AND s.repo_id = ?
-       GROUP BY cf.file_path`,
-      [beforeIso, this.repoIdForNameReadonly(repoName)],
-    );
-    const out = new Map<string, number>();
-    for (const r of result[0]?.values ?? []) {
-      out.set(asText(r[0] ?? ''), Number(r[1] ?? 0));
-    }
-    return out;
-  }
-
-  /**
-   * Phase 6 S5-D: 取込済みコミット履歴の最古 committed_at（UTC ISO）。
-   * 履歴が浅いリポジトリで Newly Active を誤検知させないためのガードに使う。
-   */
-  getEarliestCommitAt(repoName: string): string | null {
-    const db = this.ensureDb();
-    const result = db.exec(
-      `SELECT MIN(sc.committed_at)
-       FROM activity_session_commits sc
-       JOIN activity_sessions s ON s.id = sc.session_id
-       WHERE s.repo_id = ? AND sc.committed_at <> ''`,
-      [this.repoIdForNameReadonly(repoName)],
-    );
-    const value = result[0]?.values?.[0]?.[0];
-    const iso = value == null ? '' : asText(value);
-    return iso || null;
-  }
-
-  /**
-   * 指定リポジトリで過去に 1 回でも commit に登場した file_path 集合を返す。
-   * 期間制約なし。dead code 解析の `hasHistory` 判定で使う
-   * (`getCommitFilesChurnSince` は recent 窓のみ返すため `hasHistory && churn===0` が常に false になる問題への対応)。
-   */
-  getCommitFilesEverChurned(repoName: string): Set<string> {
-    const db = this.ensureDb();
-    // Phase H-4: activity_sessions.repo_name 列は撤去済。repo フィルタは s.repo_id = ? で行う。
-    // 純粋 read のため repoIdForNameReadonly で解決 (未登録は -1 → 空結果)。
-    const result = db.exec(
-      `SELECT DISTINCT cf.file_path
-       FROM activity_commit_files cf
-       JOIN activity_session_commits sc ON sc.commit_hash = cf.commit_hash
-       JOIN activity_sessions s ON s.id = sc.session_id
-       WHERE s.repo_id = ?`,
-      [this.repoIdForNameReadonly(repoName)],
-    );
-    const out = new Set<string>();
-    const values = result[0]?.values ?? [];
-    for (const r of values) out.add(asText(r[0] ?? ''));
-    return out;
-  }
-
   getCommitFiles(commitHashes: string[]): Array<{ repo_id: number; repo_name: string; commit_hash: string; file_path: string }> {
     if (commitHashes.length === 0) return [];
     const db = this.ensureDb();
@@ -10835,109 +10462,6 @@ export class TrailDatabase {
       branches_covered: toNum(r[13]),
       branches_pct: toNum(r[14]),
       release_id: Number(r[15] ?? 0),
-    }));
-  }
-
-  // ---------------------------------------------------------------------------
-  //  getAll* raw methods for Supabase sync (snake_case keys matching SQL columns)
-  // ---------------------------------------------------------------------------
-
-  getAllCurrentFileAnalysis(): Array<{
-    repo_id: number; repo_name: string; file_path: string;
-    importance_score: number; fan_in_total: number; cognitive_complexity_max: number; function_count: number;
-    dead_code_score: number;
-    signal_orphan: number; signal_fan_in_zero: number; signal_no_recent_churn: number;
-    signal_zero_coverage: number; signal_isolated_community: number;
-    is_ignored: number; ignore_reason: string;
-    cross_pkg_in_count: number; external_consumer_pkgs: number; total_in_count: number; is_barrel: number; centrality_score: number;
-    analyzed_at: string;
-    line_count: number; cyclomatic_complexity_max: number;
-    category: string;
-  }> {
-    const db = this.ensureDb();
-    // Phase H-3: repo_name は activity_current_file_analysis に無い。repos を LEFT JOIN して射影する (結果キーは不変)。
-    // 未解決 repo_id (0/NULL) 行も同期から落とさないため LEFT JOIN + COALESCE(rp.repo_name, '')。
-    const result = db.exec(
-      `SELECT COALESCE(rp.repo_name, '') AS repo_name, fa.file_path, fa.importance_score, fa.fan_in_total, fa.cognitive_complexity_max, fa.function_count,
-              fa.dead_code_score, fa.signal_orphan, fa.signal_fan_in_zero, fa.signal_no_recent_churn,
-              fa.signal_zero_coverage, fa.signal_isolated_community, fa.is_ignored, fa.ignore_reason,
-              fa.cross_pkg_in_count, fa.external_consumer_pkgs, fa.total_in_count, fa.is_barrel, fa.centrality_score,
-              fa.analyzed_at, fa.line_count, fa.cyclomatic_complexity_max, fa.category, fa.repo_id
-       FROM activity_current_file_analysis fa LEFT JOIN activity_repos rp ON rp.repo_id = fa.repo_id`,
-    );
-    const values = result[0]?.values ?? [];
-    return values.map((r) => ({
-      repo_name: asText(r[0] ?? ''),
-      file_path: asText(r[1] ?? ''),
-      importance_score: Number(r[2] ?? 0),
-      fan_in_total: Number(r[3] ?? 0),
-      cognitive_complexity_max: Number(r[4] ?? 0),
-      function_count: Number(r[5] ?? 0),
-      dead_code_score: Number(r[6] ?? 0),
-      signal_orphan: Number(r[7] ?? 0),
-      signal_fan_in_zero: Number(r[8] ?? 0),
-      signal_no_recent_churn: Number(r[9] ?? 0),
-      signal_zero_coverage: Number(r[10] ?? 0),
-      signal_isolated_community: Number(r[11] ?? 0),
-      is_ignored: Number(r[12] ?? 0),
-      ignore_reason: asText(r[13] ?? ''),
-      cross_pkg_in_count: Number(r[14] ?? 0),
-      external_consumer_pkgs: Number(r[15] ?? 0),
-      total_in_count: Number(r[16] ?? 0),
-      is_barrel: Number(r[17] ?? 0),
-      centrality_score: Number(r[18] ?? 0),
-      analyzed_at: asText(r[19] ?? ''),
-      line_count: Number(r[20] ?? 0),
-      cyclomatic_complexity_max: Number(r[21] ?? 0),
-      category: parseCategory(r[22]),
-      repo_id: Number(r[23] ?? 0),
-    }));
-  }
-
-  getAllCurrentFunctionAnalysis(): Array<{
-    repo_id: number; repo_name: string; file_path: string; function_name: string; start_line: number;
-    end_line: number; language: string;
-    fan_in: number; cognitive_complexity: number; data_mutation_score: number;
-    side_effect_score: number; line_count: number; importance_score: number;
-    signal_fan_in_zero: number;
-    fan_out: number; distinct_callees: number; function_role: string;
-    analyzed_at: string;
-    cyclomatic_complexity: number;
-  }> {
-    const db = this.ensureDb();
-    // Phase H-3: repo_name は activity_current_function_analysis に無い。repos を LEFT JOIN して射影する (結果キーは不変)。
-    // 未解決 repo_id (0/NULL) 行も同期から落とさないため LEFT JOIN + COALESCE(rp.repo_name, '')。
-    const result = db.exec(
-      `SELECT COALESCE(rp.repo_name, '') AS repo_name, fn.file_path, fn.function_name, fn.start_line,
-              fn.end_line, fn.language, fn.fan_in, fn.cognitive_complexity,
-              fn.data_mutation_score, fn.side_effect_score, fn.line_count,
-              fn.importance_score, fn.signal_fan_in_zero,
-              fn.fan_out, fn.distinct_callees, fn.function_role,
-              fn.analyzed_at,
-              fn.cyclomatic_complexity, fn.repo_id
-       FROM activity_current_function_analysis fn LEFT JOIN activity_repos rp ON rp.repo_id = fn.repo_id`,
-    );
-    const values = result[0]?.values ?? [];
-    return values.map((r) => ({
-      repo_name: asText(r[0] ?? ''),
-      file_path: asText(r[1] ?? ''),
-      function_name: asText(r[2] ?? ''),
-      start_line: Number(r[3] ?? 0),
-      end_line: Number(r[4] ?? 0),
-      language: asText(r[5] ?? ''),
-      fan_in: Number(r[6] ?? 0),
-      cognitive_complexity: Number(r[7] ?? 0),
-      data_mutation_score: Number(r[8] ?? 0),
-      side_effect_score: Number(r[9] ?? 0),
-      line_count: Number(r[10] ?? 0),
-      importance_score: Number(r[11] ?? 0),
-      signal_fan_in_zero: Number(r[12] ?? 0),
-      fan_out: Number(r[13] ?? 0),
-      distinct_callees: Number(r[14] ?? 0),
-      function_role: asText(r[15] ?? 'peripheral'),
-      analyzed_at: asText(r[16] ?? ''),
-      cyclomatic_complexity: Number(r[17] ?? 0),
-      repo_id: Number(r[18] ?? 0),
     }));
   }
 

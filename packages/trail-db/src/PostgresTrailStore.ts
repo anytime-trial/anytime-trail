@@ -462,10 +462,6 @@ export class PostgresTrailStore implements IRemoteTrailStore {
   async upsertCurrentCoverage(): Promise<never> { throw new Error('PostgresTrailStore.upsertCurrentCoverage not implemented'); }
   async unsafeClearReleaseCoverage(): Promise<never> { throw new Error('PostgresTrailStore.unsafeClearReleaseCoverage not implemented'); }
   async upsertReleaseCoverage(): Promise<never> { throw new Error('PostgresTrailStore.upsertReleaseCoverage not implemented'); }
-  async unsafeClearCurrentFileAnalysis(): Promise<never> { throw new Error('PostgresTrailStore.unsafeClearCurrentFileAnalysis not implemented'); }
-  async upsertCurrentFileAnalysis(): Promise<never> { throw new Error('PostgresTrailStore.upsertCurrentFileAnalysis not implemented'); }
-  async unsafeClearCurrentFunctionAnalysis(): Promise<never> { throw new Error('PostgresTrailStore.unsafeClearCurrentFunctionAnalysis not implemented'); }
-  async upsertCurrentFunctionAnalysis(): Promise<never> { throw new Error('PostgresTrailStore.upsertCurrentFunctionAnalysis not implemented'); }
   async unsafeClearCurrentCodeGraphs(): Promise<never> { throw new Error('PostgresTrailStore.unsafeClearCurrentCodeGraphs not implemented'); }
   async upsertCurrentCodeGraphs(): Promise<never> { throw new Error('PostgresTrailStore.upsertCurrentCodeGraphs not implemented'); }
   async upsertCurrentCodeGraphCommunities(): Promise<never> { throw new Error('PostgresTrailStore.upsertCurrentCodeGraphCommunities not implemented'); }

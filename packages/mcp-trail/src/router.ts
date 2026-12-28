@@ -33,7 +33,6 @@ const ANALYZE_TOOLS = new Set([
 
 const DISCOVERY_TOOLS = new Set([
   'get_code_dependencies',
-  'get_important_files',
   'query_code_graph',
   'find_code_path',
   'get_cochange_partners',
@@ -216,8 +215,6 @@ async function invokeHttp(
         (args as { nodeId: string }).nodeId,
         repoName,
       );
-    case 'get_important_files':
-      return httpClient.getFileAnalysis(serverUrl, repoName);
     case 'query_code_graph':
       return httpClient.getCodeGraphQuery(
         serverUrl,

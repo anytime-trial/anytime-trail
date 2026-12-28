@@ -21,16 +21,13 @@ import {
   mapFileToC4Elements,
 } from '@anytime-markdown/trail-activity/c4';
 import { computeAuthorHeatmap, selectTopSessions } from '@anytime-markdown/trail-activity/authorHeatmap';
-import type { ClassifiedFunction } from '@anytime-markdown/trail-activity/centrality';
 import { toCodeGraphNodeId } from '@anytime-markdown/trail-activity/codeGraphNodeId';
-import { aggregateCentralityToC4, aggregateRolesToC4 } from '@anytime-markdown/trail-activity/centrality';
 import {
   loadCommitCategories,
   loadCommitCategoriesFromFile,
   loadCommitCategoryLabels,
   loadCommitCategoryLabelsFromFile,
 } from '@anytime-markdown/trail-activity/commitCategories';
-import { aggregateScoresToC4 } from '@anytime-markdown/trail-activity/deadCode';
 import { computeDeploymentFrequency, computeQualityMetrics, computeReleaseQualityTimeSeries } from '@anytime-markdown/trail-activity/domain/metrics';
 import {
   loadSkillCategories,
@@ -887,12 +884,8 @@ export class TrailDataServer {
       this.handleC4CoverageEndpoint(ctx.res, ctx.query('release', 'current'), ctx.queryOpt('repo')));
   }
 
-  /** C4 解析系（ファイル・関数・複雑度・呼び出し関係）。 */
+  /** C4 解析系（複雑度・関数一覧・呼び出し関係）。 */
   private registerC4AnalysisRoutes(t: RouteTable): void {
-    t.exact('GET', '/api/c4/file-analysis', (ctx) =>
-      this.handleC4FileAnalysisEndpoint(ctx.res, ctx.query('tag', 'current'), ctx.queryOpt('repo')));
-    t.exact('GET', '/api/c4/function-analysis', (ctx) =>
-      this.handleC4FunctionAnalysisEndpoint(ctx.res, ctx.query('tag', 'current'), ctx.queryOpt('repo')));
     // Complexity は累積指標のため release パラメータは受け取らない
     // (古いクライアントが付与しても無視する)
     t.exact('GET', '/api/c4/complexity', (ctx) => this.handleC4ComplexityEndpoint(ctx.res, ctx.queryOpt('repo')));
@@ -1948,123 +1941,6 @@ export class TrailDataServer {
       this.logger.error('[/api/c4/coverage] failed', e);
       res.writeHead(200, JSON_HEADERS);
       res.end(JSON.stringify({ coverageMatrix: null, coverageDiff: null }));
-    }
-  }
-
-  // -------------------------------------------------------------------------
-  //  API: GET /api/c4/file-analysis?repo=<name>&tag=<current|release>
-  // -------------------------------------------------------------------------
-
-  private async handleC4FileAnalysisEndpoint(
-    res: http.ServerResponse,
-    tag: string,
-    repoName: string | undefined,
-  ): Promise<void> {
-    if (!repoName) {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'repo query parameter is required' }));
-      return;
-    }
-    try {
-      // release 分析 (release_file_analysis) は 2026-08-08 に廃止。current 以外のタグは空で返す。
-      const rows = tag === 'current' ? this.trailDb.getCurrentFileAnalysis(repoName) : [];
-
-      // C4 model 取得
-      const store = this.trailDb.asC4ModelStore();
-      const payload = await fetchC4Model(store, tag, repoName);
-      const elements = payload?.model?.elements ?? [];
-
-      // file → element 集約 (importance / deadCodeScore / centrality)
-      const importanceFileScores: Record<string, number> = {};
-      const deadCodeFileScores: Record<string, number> = {};
-      const centralityFileScores: Record<string, number> = {};
-      for (const r of rows) {
-        importanceFileScores[r.filePath] = r.importanceScore;
-        deadCodeFileScores[r.filePath] = r.deadCodeScore;
-        centralityFileScores[r.filePath] = r.crossPkgInCount;
-      }
-      const importance = aggregateScoresToC4(importanceFileScores, elements);
-      // dead-code-score は importance と同じく親要素にも伝播させ、
-      // viewer 側で levelTargetType に応じてフィルタする（フレーム着色防止のため）
-      const deadCode = aggregateScoresToC4(deadCodeFileScores, elements);
-      const centrality = aggregateCentralityToC4(centralityFileScores, elements);
-
-      // functionRoles 集計
-      const fnRows = tag === 'current' ? this.trailDb.getCurrentFunctionAnalysis(repoName) : [];
-      const classified: ClassifiedFunction[] = fnRows.map((r) => ({
-        filePath: r.filePath,
-        functionName: r.functionName,
-        role: r.functionRole,
-      }));
-      const functionRoles = aggregateRolesToC4(classified, elements);
-
-      const entries = rows.map((r) => ({
-        filePath: r.filePath,
-        importanceScore: r.importanceScore,
-        fanInTotal: r.fanInTotal,
-        cognitiveComplexityMax: r.cognitiveComplexityMax,
-        lineCount: r.lineCount,
-        functionCount: r.functionCount,
-        deadCodeScore: r.deadCodeScore,
-        signals: r.signals,
-        isIgnored: r.isIgnored,
-        ignoreReason: r.ignoreReason,
-        centralityScore: r.centralityScore,
-        crossPkgInCount: r.crossPkgInCount,
-        externalConsumerPkgs: r.externalConsumerPkgs,
-        isBarrel: r.isBarrel,
-        category: r.category,
-        newlyActive: r.newlyActive,
-      }));
-
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify({
-        entries,
-        elementMatrix: { importance, deadCodeScore: deadCode, centrality, functionRoles },
-      }));
-    } catch (err) {
-      this.logger.error('[/api/c4/file-analysis] failed', err);
-      sendServerError(res, 'file-analysis failed');
-    }
-  }
-
-  private async handleC4FunctionAnalysisEndpoint(
-    res: http.ServerResponse,
-    tag: string,
-    repoName: string | undefined,
-  ): Promise<void> {
-    if (!repoName) {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'repo query parameter is required' }));
-      return;
-    }
-    try {
-      // release 分析 (release_function_analysis) は 2026-08-08 に廃止。current 以外のタグは空で返す。
-      const rows = tag === 'current' ? this.trailDb.getCurrentFunctionAnalysis(repoName) : [];
-
-      const entries = rows.map((r) => ({
-        filePath: r.filePath,
-        functionName: r.functionName,
-        startLine: r.startLine,
-        endLine: r.endLine,
-        language: r.language,
-        fanIn: r.fanIn,
-        fanOut: r.fanOut,
-        distinctCallees: r.distinctCallees,
-        cognitiveComplexity: r.cognitiveComplexity,
-        dataMutationScore: r.dataMutationScore,
-        sideEffectScore: r.sideEffectScore,
-        lineCount: r.lineCount,
-        importanceScore: r.importanceScore,
-        functionRole: r.functionRole,
-        signals: { fanInZero: r.signalFanInZero },
-      }));
-
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify({ entries }));
-    } catch (err) {
-      this.logger.error('[/api/c4/function-analysis] failed', err);
-      sendServerError(res, 'function-analysis failed');
     }
   }
 

@@ -32,13 +32,11 @@ import {
   aggregateDsmToC4SystemLevel,
   aggregateGhostEdgesToC4,
   aggregateHotspotToC4,
-  buildArchitectureMatrix,
   buildLayerMatrix,
   buildC4ElementById,
   buildCommunityTree,
   buildElementTree,
   buildLevelView,
-  buildSizeMatrix,
   c4ToGraphDocument,
   collectDescendantIds,
   computeColorMap,
@@ -49,11 +47,7 @@ import {
   filterTreeByLevel,
   mapFileToC4Elements,
   sortDsmMatrixByName,
-  type ArchitectureFileEntry,
-  type ArchitectureMatrix,
   type LayerMatrix,
-  type RoleMatrix,
-  type SizeMatrix,
 } from '@anytime-markdown/trail-activity/c4';
 import type { BusFactorEntry, ConfidenceCouplingEdge, DefectRiskEntry, TemporalCouplingEdge } from '@anytime-markdown/trail-activity';
 import type { ArchitectureLayer, CodeGraph } from '@anytime-markdown/trail-activity/codeGraph';
@@ -69,7 +63,6 @@ import { buildFunctionGraphDocument } from '../../c4/components/buildFunctionGra
 import { computeContextMenuCapabilities } from '../../c4/utils/contextMenuCapabilities';
 import { computeBounds, fitToContent, matchesDocScope } from '../../c4/utils/c4ViewerHelpers';
 import { kindBadge } from '../../c4/components/kindBadge';
-import { functionAnalysisEntriesForElement } from '../../c4/components/functionAnalysisEntriesForElement';
 import {
   CURRENT_RELEASE_TAG,
   DEFAULT_TC_VALUE,
@@ -103,16 +96,12 @@ import { mountOverlayLegend } from './overlays/overlayLegend';
 import type { OverlayLegendVanillaProps } from './overlays/overlayLegend';
 import { mountMatrixPanel } from './panels/matrixPanel';
 import type { MatrixPanelVanillaProps } from './panels/matrixPanel';
-import { mountScatterPanel } from './panels/scatterPanel';
-import type { ScatterPanelProps } from './panels/scatterPanel';
 import { mountReactIsland } from '../reactIsland';
 import { CodeGraphPanelIsland } from '../CodeGraphPanelIsland';
 import type { CodeGraphPanelIslandProps } from '../CodeGraphPanelIsland';
 import type { TrailLocale } from '../../i18n';
 import { mountActivityTrendPanel } from './panels/activityTrendPanel';
 import type { ActivityTrendPanelProps } from './panels/activityTrendPanel';
-import { mountDeadCodeDetailPanel } from './panels/deadCodeDetailPanel';
-import type { DeadCodeDetailPanelProps } from './panels/deadCodeDetailPanel';
 import { buildDsmDegreeMap, buildSelectedElementInfo } from './panels/selectedElementInfo';
 import type { SelectedElementInfo } from './panels/selectedElementInfo';
 import { appendSelectedElementDetailSections } from './panels/selectedElementDetailsPanel';
@@ -211,7 +200,6 @@ const ICONS = {
   layers: 'M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z',
   deleteSweep: 'M15 16h4v2h-4zm0-8h7v2h-7zm0 4h6v2h-6zM3 18c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V8H3v10zM14 5h-3l-1-1H6L5 5H2v2h12z',
   tableChart: 'M20 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h15c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 2v3H5V5h15zm-8 14H5v-9h7v9zm8 0h-6v-9h6v9z',
-  scatterPlot: 'M7 3H5v2H3v2h2v2h2V7h2V5H7V3zm9 8h-2v2h-2v2h2v2h2v-2h2v-2h-2v-2zm-4-2c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm6 10h-2v2h2v-2zm-4 0h-2v2h2v-2zm8-4h-2v2h2v-2zm0 4h-2v2h2v-2z',
   filterAltOff: 'M19.79 5.61C20.3 4.95 19.83 4 19 4H6.83l7.97 7.97 4.99-6.36zM2.81 2.81L1.39 4.22 10 13v6c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-2.17l5.78 5.78 1.41-1.41L2.81 2.81z',
   link: 'M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z',
   delete: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
@@ -525,7 +513,6 @@ export function mountC4Viewer(
   let showCoverage = false;
   let showAncestorEdges = false;
   let matrixPopup: { initialLevel: MatrixLevel; filterElementId: string | null } | null = null;
-  let scatterPopup: { filterElementId: string | null } | null = null;
   let showGraphPopup = false;
   let metricOverlay: MetricOverlay = 'none';
   let overlayCategory: OverlayCategory = 'none';
@@ -560,10 +547,6 @@ export function mountC4Viewer(
 
   // ── Defect risk UI state ──
   let defectRiskValue: DefectRiskControlsValue = { enabled: false, windowDays: 90, halfLifeDays: 90 };
-
-  // ── Scatter / tour state ──
-  let scatterViewMode: 'scatter' | 'galaxy' | 'city' = 'scatter';
-  let tourActive = false;
 
   // ── Activity trend state ──
   let trendPeriod = '30d';
@@ -705,7 +688,6 @@ export function mountC4Viewer(
     showGraphPopup = !showGraphPopup;
     if (showGraphPopup) {
       matrixPopup = null;
-      scatterPopup = null;
       // The popup renders the code graph; ensure it is fetched/enabled.
       codeGraphEnabled = true;
       fetchCodeGraph();
@@ -715,7 +697,6 @@ export function mountC4Viewer(
   // 選択要素の type に応じて Matrix ポップアップを開く（React openMatrixForElement の移植）。
   function openMatrixForElement(element: C4Element): void {
     showGraphPopup = false;
-    scatterPopup = null;
     if (element.type === 'container' || element.type === 'containerDb') {
       matrixPopup = { initialLevel: 'component', filterElementId: element.id };
     } else if (element.type === 'component') {
@@ -729,14 +710,10 @@ export function mountC4Viewer(
   }
   const graphPopupBtn = iconBtn('Code Graph', ICONS.accountTree, props.t('c4.graph.title'), toggleGraphPopup);
   const matrixPopupBtn = iconBtn('Matrix', ICONS.tableChart, props.t('c4.matrix.title'), () => {
-    if (matrixPopup) { matrixPopup = null; } else { showGraphPopup = false; scatterPopup = null; matrixPopup = { initialLevel: 'component', filterElementId: null }; }
+    if (matrixPopup) { matrixPopup = null; } else { showGraphPopup = false; matrixPopup = { initialLevel: 'component', filterElementId: null }; }
     scheduleRender();
   });
-  const scatterPopupBtn = iconBtn('Scatter', ICONS.scatterPlot, props.t('c4.scatter.title'), () => {
-    if (scatterPopup) { scatterPopup = null; } else { showGraphPopup = false; matrixPopup = null; scatterPopup = { filterElementId: null }; }
-    scheduleRender();
-  });
-  popupBtnRow.append(graphPopupBtn, matrixPopupBtn, scatterPopupBtn);
+  popupBtnRow.append(graphPopupBtn, matrixPopupBtn);
   overlayHeader.append(overlayLabel, popupBtnRow);
 
   const overlaySelect = el('select', 'font-size:0.75rem;height:28px;width:100%;');
@@ -797,7 +774,7 @@ export function mountC4Viewer(
   const communityInfoPanel = el('div', `display:none;position:absolute;top:8px;right:8px;width:${SELECTED_ELEMENT_DETAILS_WIDTH}px;max-height:calc(100% - 20px);overflow:auto;z-index:10;border-radius:8px;backdrop-filter:blur(10px);box-shadow:${POPUP_SHADOW};padding:10px 12px;`, { role: 'region', 'aria-label': 'Selected community details' });
   graphCanvasArea.appendChild(communityInfoPanel);
 
-  // Resizable popup host (matrix/scatter/graph - simplified to fixed position)
+  // Resizable popup host (matrix/graph - simplified to fixed position)
   const popupHost = el('div', 'position:absolute;inset:0;pointer-events:none;z-index:20;');
   graphCanvasArea.appendChild(popupHost);
 
@@ -825,12 +802,9 @@ export function mountC4Viewer(
       return v;
     };
   })();
-  let scatterPopupHandle: ReturnType<typeof mountResizablePopup> | null = null;
-  let scatterInnerHandle: ReturnType<typeof mountScatterPanel> | null = null;
   let graphPopupHandle: ReturnType<typeof mountResizablePopup> | null = null;
   let graphInnerHandle: { update(props: CodeGraphPanelIslandProps): void; destroy(): void } | null = null;
   let trendPanelHandle: ReturnType<typeof mountActivityTrendPanel> | null = null;
-  let deadCodeHandle: ReturnType<typeof mountDeadCodeDetailPanel> | null = null;
 
   // Minimap host
   const minimapHost = el('div', 'width:220px;');
@@ -1327,6 +1301,8 @@ export function mountC4Viewer(
   function handleOverlayCategoryChange(cat: OverlayCategory): void {
     overlayCategory = cat;
     metricOverlay = cat === 'none' ? 'none' : OVERLAY_CATEGORY_DEFAULTS[cat];
+    // architecture の既定は層。code graph のノード layer を集約するため、未取得なら取得を起動する。
+    if (metricOverlay === 'architecture-layer') fetchCodeGraph();
     scheduleRender();
   }
 
@@ -1422,7 +1398,6 @@ export function mountC4Viewer(
   // 参照等価メモ化: overlay 着色と詳細パネルが同一レンダーで二重に呼んでも 1 回で済み、
   // 入力（props 行列・state データ）が不変な viewport 変更（pan/zoom）では再計算しない。
   const hotspotMapMemo = createRefMemo<HotspotMap | null>();
-  const sizeMatrixMemo = createRefMemo<SizeMatrix | null>();
   const busFactorMapMemo = createRefMemo<ReadonlyMap<string, BusFactorEntry> | null>();
   function computeBusFactorMapData(): ReadonlyMap<string, BusFactorEntry> | null {
     const { c4Model } = props;
@@ -1441,18 +1416,6 @@ export function mountC4Viewer(
       if (!hotspotState.data || !c4Model) return null;
       const fileHotspots = computeFileHotspot(hotspotState.data.files);
       return aggregateHotspotToC4(fileHotspots, c4Model, complexityMatrix ?? null);
-    });
-  }
-
-  function computeSizeMatrixData(): SizeMatrix | null {
-    const { c4Model, fileAnalysisEntries } = props;
-    return sizeMatrixMemo([c4Model, fileAnalysisEntries], () => {
-      if (!fileAnalysisEntries?.length || !c4Model) return null;
-      const sizeEntries = fileAnalysisEntries.filter(r => r.lineCount > 0).map(r => ({
-        elementId: `file::${r.filePath}`, lineCount: r.lineCount, functionCount: r.functionCount,
-      }));
-      if (!sizeEntries.length) return null;
-      return buildSizeMatrix(sizeEntries, c4Model.elements);
     });
   }
 
@@ -1487,7 +1450,7 @@ export function mountC4Viewer(
 
   // ── Computed overlay maps ──
   function computeEffectiveOverlayMap(): ReadonlyMap<string, string> | null {
-    const { c4Model, coverageMatrix, complexityMatrix, importanceMatrix, deadCodeMatrix, centralityMatrix, roleMatrix, dsmMatrix } = props;
+    const { c4Model, coverageMatrix, complexityMatrix, dsmMatrix } = props;
     if (!c4Model) return null;
     const levelTargetType = getLevelTargetType();
     const elementTypeById = getElementTypeById();
@@ -1511,10 +1474,6 @@ export function mountC4Viewer(
       return out;
     };
 
-    const filteredImportance = filterByLevel(importanceMatrix);
-    const filteredCentrality = filterByLevel(centralityMatrix);
-    const filteredDeadCode = filterByLevel(deadCodeMatrix);
-
     const filteredCoverage = (() => {
       if (!coverageMatrix) return null;
       let targetType: 'container' | 'component' | 'code';
@@ -1532,15 +1491,6 @@ export function mountC4Viewer(
     const filteredComplexity = (() => {
       if (!complexityMatrix) return null;
       return { ...complexityMatrix, entries: complexityMatrix.entries.filter(e => elementTypeById.get(e.elementId) === levelTargetType) };
-    })();
-
-    const filteredRole = (() => {
-      if (!roleMatrix) return null;
-      const out: RoleMatrix = {};
-      for (const [id, entry] of Object.entries(roleMatrix)) {
-        if (elementTypeById.get(id) === levelTargetType) out[id] = entry;
-      }
-      return out;
     })();
 
     // defect risk map
@@ -1580,37 +1530,6 @@ export function mountC4Viewer(
       return filtered;
     })();
 
-    // size matrix
-    const sizeMatrix_ = computeSizeMatrixData();
-
-    const filteredSize = (() => {
-      if (!sizeMatrix_) return null;
-      const out: SizeMatrix = {};
-      for (const [id, entry] of Object.entries(sizeMatrix_)) {
-        if (elementTypeById.get(id) === levelTargetType) out[id] = entry;
-      }
-      return out;
-    })();
-
-    // architecture matrix
-    const archMatrix = (() => {
-      const { fileAnalysisEntries } = props;
-      if (!fileAnalysisEntries?.length || !c4Model) return null;
-      const archEntries: ArchitectureFileEntry[] = fileAnalysisEntries.map(r => ({
-        elementId: `file::${r.filePath}`, category: r.category ?? 'logic',
-      }));
-      return buildArchitectureMatrix(archEntries, c4Model.elements);
-    })();
-
-    const filteredArch = (() => {
-      if (!archMatrix) return null;
-      const out: ArchitectureMatrix = {};
-      for (const [id, entry] of Object.entries(archMatrix)) {
-        if (elementTypeById.get(id) === levelTargetType) out[id] = entry;
-      }
-      return out;
-    })();
-
     // layer matrix（code graph ノードの package/layer を C4 要素へ集約）
     const layerMatrix_ = computeLayerMatrixData();
 
@@ -1628,14 +1547,8 @@ export function mountC4Viewer(
       filteredCoverage,
       filteredDsm,
       filteredComplexity,
-      filteredImportance,
       filteredDefectRisk,
       filteredHotspot,
-      filteredDeadCode,
-      filteredSize,
-      filteredCentrality,
-      filteredArch,
-      filteredRole,
       filteredLayer,
       getC4Colors(props.isDark ?? false).layerColors,
       filteredBusFactor,
@@ -1788,10 +1701,6 @@ export function mountC4Viewer(
     matrixPopupBtn.style.cssText = btnStyle(!!matrixPopup);
     matrixPopupBtn.setAttribute('aria-pressed', String(!!matrixPopup));
     matrixPopupBtn.setAttribute('aria-label', t('c4.matrix.title'));
-    scatterPopupBtn.style.cssText = btnStyle(!!scatterPopup);
-    scatterPopupBtn.setAttribute('aria-pressed', String(!!scatterPopup));
-    scatterPopupBtn.setAttribute('aria-label', t('c4.scatter.title'));
-
     // Frame filter button
     if (soloFrameId !== null) {
       frameFilterBtn.style.display = 'block';
@@ -1884,13 +1793,11 @@ export function mountC4Viewer(
         dsmDegreeMap: dsmDegreeMemo([props.dsmMatrix, c4Model.elements], () => buildDsmDegreeMap(props.dsmMatrix ?? null, c4Model.elements)),
         coverageMatrix: props.coverageMatrix ?? null,
         complexityMatrix: props.complexityMatrix ?? null,
-        importanceMatrix: props.importanceMatrix ?? null,
         defectRiskMap: computeDefectRiskMapData(),
         busFactorMap: computeBusFactorMapData(),
         // 未確認（null）では注記を出さない。「集約できなかった」と確定した時だけ示す
         busFactorUnavailable: busFactorState.c4ModelAvailable === false,
         hotspotMap: computeHotspotMapData(),
-        sizeMatrix: computeSizeMatrixData(),
         layerMatrix: computeLayerMatrixData(),
         communityOverlayL3: overlayForInfo(3, communityOverlayL3Memo),
         communityOverlayL4: overlayForInfo(4, communityOverlayL4Memo),
@@ -2104,7 +2011,7 @@ export function mountC4Viewer(
 
     // ── Overlay controls (conditionally mounted in graphCanvasArea) ──
     const showHotspot = overlayCategory === 'hotspot';
-    const showDefectRisk = overlayCategory === 'importance' && (metricOverlay === 'defect-risk' || metricOverlay === 'importance');
+    const showDefectRisk = metricOverlay === 'defect-risk';
     const showTC = tcValue.enabled && (currentLevel === 3 || currentLevel === 4);
 
     if (showHotspot) {
@@ -2280,35 +2187,6 @@ export function mountC4Viewer(
       trendPanelHandle = null;
     }
 
-    // ── Dead Code Detail (appended into elemInfoPanel for code elements) ──
-    if (selectedElementId && props.c4Model) {
-      const elem = props.c4Model.elements.find(e => e.id === selectedElementId);
-      if (elem?.type === 'code' && props.fileAnalysisEntries && props.fileAnalysisEntries.length > 0) {
-        const deadCodeProps: DeadCodeDetailPanelProps = {
-          entries: props.fileAnalysisEntries,
-          t: props.t,
-          colors: {
-            border: colors.border,
-            text: colors.text,
-            textSecondary: colors.textSecondary,
-            textMuted: colors.textMuted,
-          },
-          onFileOpen: props.onOpenFile,
-        };
-        if (!deadCodeHandle) {
-          deadCodeHandle = mountDeadCodeDetailPanel(elemInfoPanel, deadCodeProps);
-        } else {
-          deadCodeHandle.update(deadCodeProps);
-        }
-      } else if (deadCodeHandle) {
-        deadCodeHandle.destroy();
-        deadCodeHandle = null;
-      }
-    } else if (deadCodeHandle) {
-      deadCodeHandle.destroy();
-      deadCodeHandle = null;
-    }
-
     // ── Matrix popup ──
     const matrixGridOptions = computeMatrixGridOptions(
       dsmLevel,
@@ -2421,63 +2299,6 @@ export function mountC4Viewer(
       if (matrixInnerHandle) { matrixInnerHandle = null; /* destroyed via matrixPopupHandle.destroy() */ }
     }
 
-    // ── Scatter popup ──
-    if (scatterPopup) {
-      const fnAnalysisEntries = props.functionAnalysisEntries && scatterPopup.filterElementId
-        ? functionAnalysisEntriesForElement(props.functionAnalysisEntries, scatterPopup.filterElementId, props.c4Model?.elements ?? [])
-        : (props.functionAnalysisEntries ?? []);
-      const buildScatterProps = (): ScatterPanelProps => ({
-        entries: fnAnalysisEntries,
-        view: scatterViewMode,
-        tourActive,
-        isDark,
-        onViewChange: (m) => { scatterViewMode = m; scheduleRender(); },
-        onTourToggle: () => {
-          tourActive = !tourActive;
-          // Starting the tour forces the scatter view (tour overlays the bubble plot).
-          if (tourActive) scatterViewMode = 'scatter';
-          scheduleRender();
-        },
-        onFunctionOpen: (filePath) => props.onOpenFile?.(filePath),
-        colors: {
-          border: colors.border,
-          text: colors.text,
-          textSecondary: colors.textSecondary,
-          textMuted: colors.textMuted,
-        },
-        t: props.t,
-      });
-      const scatterShell = {
-        title: props.t('c4.scatter.title'),
-        ariaLabel: 'Scatter plot panel',
-        onClose: () => { scatterPopup = null; scheduleRender(); },
-        isDark,
-        colors,
-        size: null,
-        onSizeChange: () => {},
-        maximized: false,
-        onMaximizedChange: () => {},
-        i18nMaximize: props.t('c4.popup.maximize'),
-        i18nRestore: props.t('c4.popup.restore'),
-        i18nClose: props.t('c4.popup.close'),
-        i18nResize: props.t('c4.popup.resize'),
-        mountContent: (c: HTMLElement) => {
-          const handle = mountScatterPanel(c, buildScatterProps());
-          scatterInnerHandle = handle;
-          return handle;
-        },
-      };
-      if (!scatterPopupHandle) {
-        scatterPopupHandle = mountResizablePopup(popupHost, scatterShell);
-      } else {
-        scatterPopupHandle.update(scatterShell);
-        scatterInnerHandle?.update(buildScatterProps());
-      }
-    } else {
-      if (scatterPopupHandle) { scatterPopupHandle.destroy(); scatterPopupHandle = null; }
-      if (scatterInnerHandle) { scatterInnerHandle = null; /* destroyed via scatterPopupHandle.destroy() */ }
-    }
-
     // ── Graph popup (code graph) ──
     if (showGraphPopup) {
       const repo = getSelectedRepo();
@@ -2551,7 +2372,7 @@ export function mountC4Viewer(
   }
 
   function updateOverlaySelects(colors: C4ThemeColors): void {
-    const { coverageMatrix, complexityMatrix, importanceMatrix, deadCodeMatrix, centralityMatrix, roleMatrix, dsmMatrix, fileAnalysisEntries } = props;
+    const { coverageMatrix, complexityMatrix, dsmMatrix } = props;
     const t = props.t;
 
     // Rebuild overlay category options
@@ -2559,14 +2380,11 @@ export function mountC4Viewer(
     const opts: Array<{ value: string; label: string; disabled?: boolean }> = [
       { value: 'none', label: t('c4.overlay.none') },
       { value: 'dsm', label: t('c4.overlay.groupDsm'), disabled: !dsmMatrix || dsmMatrix.nodes.length === 0 },
-      { value: 'size', label: t('c4.overlay.groupSize'), disabled: !fileAnalysisEntries?.length },
       { value: 'coverage', label: t('c4.overlay.groupCoverage'), disabled: !coverageMatrix || coverageMatrix.entries.length === 0 },
-      { value: 'importance', label: t('c4.overlay.groupImportance'), disabled: !importanceMatrix },
-      { value: 'structure', label: t('c4.overlay.groupStructure'), disabled: !centralityMatrix && !roleMatrix },
+      { value: 'risk', label: t('c4.overlay.groupRisk') },
       { value: 'edit-complexity', label: t('c4.overlay.groupEditComplexity'), disabled: !complexityMatrix || complexityMatrix.entries.length === 0 },
-      { value: 'dead-code', label: t('c4.overlay.groupDeadCode'), disabled: !deadCodeMatrix },
       { value: 'hotspot', label: t('c4.overlay.groupHotspot') },
-      { value: 'architecture', label: t('c4.overlay.groupArchitecture'), disabled: !fileAnalysisEntries?.length },
+      { value: 'architecture', label: t('c4.overlay.groupArchitecture') },
     ];
     for (const o of opts) {
       const opt = document.createElement('option');
@@ -2582,12 +2400,9 @@ export function mountC4Viewer(
     if (overlayCategory === 'coverage') subOpts.push({ value: 'coverage-lines', label: t('c4.overlay.coverageLines') }, { value: 'coverage-branches', label: t('c4.overlay.coverageBranches') }, { value: 'coverage-functions', label: t('c4.overlay.coverageFunctions') });
     else if (overlayCategory === 'dsm') subOpts.push({ value: 'dsm-cyclic', label: t('c4.overlay.dsmCyclic') }, { value: 'dsm-out', label: t('c4.overlay.dsmOut') }, { value: 'dsm-in', label: t('c4.overlay.dsmIn') });
     else if (overlayCategory === 'edit-complexity') subOpts.push({ value: 'edit-complexity-most', label: t('c4.overlay.editComplexityMost') }, { value: 'edit-complexity-highest', label: t('c4.overlay.editComplexityHighest') });
-    else if (overlayCategory === 'importance') subOpts.push({ value: 'importance', label: t('c4.overlay.importance') }, { value: 'defect-risk', label: t('c4.overlay.defectRisk') }, { value: 'bus-factor', label: t('c4.overlay.busFactor') });
-    else if (overlayCategory === 'structure') subOpts.push({ value: 'centrality', label: t('c4.overlay.centrality') }, { value: 'function-roles', label: t('c4.overlay.functionRoles') });
+    else if (overlayCategory === 'risk') subOpts.push({ value: 'defect-risk', label: t('c4.overlay.defectRisk') }, { value: 'bus-factor', label: t('c4.overlay.busFactor') });
     else if (overlayCategory === 'hotspot') subOpts.push({ value: 'hotspot-frequency', label: t('c4.overlay.hotspotFrequency') }, { value: 'hotspot-risk', label: t('c4.overlay.hotspotRisk') });
-    else if (overlayCategory === 'dead-code') subOpts.push({ value: 'dead-code-score', label: t('c4.overlay.deadCodeScore') });
-    else if (overlayCategory === 'size') subOpts.push({ value: 'size-loc', label: t('c4.overlay.sizeLoc') }, { value: 'size-files', label: t('c4.overlay.sizeFiles') }, { value: 'size-functions', label: t('c4.overlay.sizeFunctions') });
-    else if (overlayCategory === 'architecture') subOpts.push({ value: 'architecture-ui', label: t('c4.overlay.architectureUi') }, { value: 'architecture-layer', label: t('c4.overlay.architectureLayer') });
+    else if (overlayCategory === 'architecture') subOpts.push({ value: 'architecture-layer', label: t('c4.overlay.architectureLayer') });
 
     if (subOpts.length > 0) {
       overlaySubSelect.style.display = '';
@@ -2657,7 +2472,6 @@ export function mountC4Viewer(
       navigator.clipboard.writeText(path).catch(() => {});
       contextMenu = null; scheduleRender();
     });
-    addBtn(t('c4.contextMenu.openScatter'), () => { scatterPopup = { filterElementId: c4Id }; showGraphPopup = false; matrixPopup = null; contextMenu = null; scheduleRender(); });
   }
 
   function updateElementInfoPanels(colors: C4ThemeColors, t: (k: string) => string, detail: SelectedElementInfo | null): void {
@@ -2952,10 +2766,8 @@ export function mountC4Viewer(
     tcControlsHandle?.destroy();
     overlayLegendHandle?.destroy();
     matrixPopupHandle?.destroy();
-    scatterPopupHandle?.destroy();
     graphPopupHandle?.destroy();
     trendPanelHandle?.destroy();
-    deadCodeHandle?.destroy();
 
     // Abort trend fetches
     for (const c of trendDataState.controllers) c.abort();

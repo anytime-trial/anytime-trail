@@ -34,8 +34,6 @@ export const ACTIVITY_TABLE_RENAMES: readonly TableRename[] = withPrefix('activi
   'current_code_graph_communities',
   'current_code_graphs',
   'current_coverage',
-  'current_file_analysis',
-  'current_function_analysis',
   'current_graphs',
   'daily_counts',
   'message_commits',

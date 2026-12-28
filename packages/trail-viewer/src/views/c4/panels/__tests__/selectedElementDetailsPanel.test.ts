@@ -31,7 +31,6 @@ function makeInfo(overrides: Partial<SelectedElementInfo> = {}): SelectedElement
       functions: { covered: 2, total: 4, pct: 50 },
     },
     complexity: { elementId: 'pkg_foo/comp', mostFrequent: 'high-complexity', highest: 'high-complexity', totalCount: 3 },
-    importance: 88,
     defectRisk: 55,
     busFactor: null,
     busFactorUnavailable: false,
@@ -49,7 +48,6 @@ function makeInfo(overrides: Partial<SelectedElementInfo> = {}): SelectedElement
       ],
       isGodNode: true,
     },
-    sizeMetrics: { loc: 120, locMax: 90, fileCount: 2, functionCount: 4 },
     layer: 'service-domain',
     ...overrides,
   };
@@ -82,10 +80,11 @@ describe('appendSelectedElementDetailSections', () => {
     expect(text).toContain('Out');
     // Metrics（i18n キーは恒等関数で素通し）
     expect(text).toContain('c4.popup.metrics');
-    expect(text).toContain('c4.popup.size');
     expect(text).toContain('c4.popup.quality');
     expect(text).toContain('c4.popup.structure');
-    expect(text).toContain('120(90)'); // LOC(MAX)
+    // 廃止した規模・重要度の欄は出さない
+    expect(text).not.toContain('c4.popup.size');
+    expect(text).not.toContain('c4.popup.metric.importance');
     expect(text).toContain('80%'); // coverage lines pct
     // Architecture layer（i18n キーは恒等関数で素通し: LAYER_LABEL_KEYS['service-domain']）
     expect(text).toContain('c4.popup.layer');
@@ -141,11 +140,9 @@ describe('appendSelectedElementDetailSections', () => {
         outgoing: null,
         coverage: null,
         complexity: null,
-        importance: null,
         defectRisk: null,
         hotspot: null,
         community: null,
-        sizeMetrics: { loc: null, locMax: null, fileCount: null, functionCount: null },
         layer: null,
       }),
       makeOpts(),

@@ -31,4 +31,9 @@ export const RETIRED_ACTIVITY_TABLES: readonly string[] = [
   'activity_user_feedback_entries',
   'emergency_log',
   'user_feedback_entries',
+  // ファイル別・関数別の解析値（2026-12-28 廃止）。C4 の色分け・関数の散布図・get_important_files を機能ごと廃止した。
+  'activity_current_file_analysis',
+  'activity_current_function_analysis',
+  'current_file_analysis',
+  'current_function_analysis',
 ];

@@ -174,19 +174,11 @@ export type MetricOverlay =
   | 'dsm-cyclic'
   | 'edit-complexity-most'
   | 'edit-complexity-highest'
-  | 'importance'
-  | 'centrality'
-  | 'function-roles'
   | 'defect-risk'
   | 'bus-factor'
   | 'hotspot-frequency'
   | 'hotspot-risk'
   | 'fcmap'
-  | 'dead-code-score'
-  | 'size-loc'
-  | 'size-files'
-  | 'size-functions'
-  | 'architecture-ui'
   | 'architecture-layer';
 
 /** 複雑度分類（classifyByFeatures の label に対応） */

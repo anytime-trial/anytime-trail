@@ -201,6 +201,28 @@ describe('mountC4Viewer', () => {
     handle.destroy();
   });
 
+  // 色分けの分類: 廃止した分類を出さず、変更リスクは欠陥リスク、アーキテクチャは層から始まる
+  it('色分けの分類と、分類ごとの既定の副項目', () => {
+    const handle = mountC4Viewer(container, makeProps());
+    const selects = (): HTMLSelectElement[] => Array.from(container.querySelectorAll('select'));
+    const category = selects().find((s) => Array.from(s.options).some((o) => o.value === 'risk'))!;
+    expect(category).toBeDefined();
+    expect(Array.from(category.options).map((o) => o.value)).toEqual(
+      ['none', 'dsm', 'coverage', 'risk', 'edit-complexity', 'hotspot', 'architecture'],
+    );
+
+    const subOf = (value: string): { values: string[]; selected: string } => {
+      category.value = value;
+      category.dispatchEvent(new Event('change'));
+      handle.update(makeProps());
+      const sub = category.nextElementSibling as HTMLSelectElement;
+      return { values: Array.from(sub.options).map((o) => o.value), selected: sub.value };
+    };
+    expect(subOf('risk')).toEqual({ values: ['defect-risk', 'bus-factor'], selected: 'defect-risk' });
+    expect(subOf('architecture')).toEqual({ values: ['architecture-layer'], selected: 'architecture-layer' });
+    handle.destroy();
+  });
+
   it('analysisProgress shows loading overlay', () => {
     const handle = mountC4Viewer(container, makeProps({
       analysisProgress: { phase: 'Indexing...', percent: 42 },

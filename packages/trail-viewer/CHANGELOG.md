@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Removed the "User feedback" section from Flight Record retrospectives, along with `feedback` of `RetrospectiveViewProps` and the `UserFeedbackDto` type.
 - Removed `listInvalidations` of `CaravanReader` and the `CaravanInvalidationRow` type.
 - Removed the Function Tree tab and the "Show function tree" button in the C4 model's function list, along with `onOpenFunctionTree`. `?tab=7` now opens the Activity tab.
+- Removed the C4 color overlays for importance, structure, dead code, size and the UI-to-logic ratio, the function scatter plot, the dead code details, and the size and importance fields of the selected element, along with the `importanceMatrix`, `deadCodeMatrix`, `centralityMatrix`, `roleMatrix`, `fileAnalysisEntries` and `functionAnalysisEntries` props. The category of defect risk and bus factor is now "Change risk".
 - Removed the Pipeline tab, along with `probe`, `listPipeline*`, and `listFailedItems` of `CaravanReader`. `?tab=6` now opens the Activity tab.
 - Removed the Task Completion Rate (TCR) card. It was calculated from tickets under `.tickets/`, which are no longer used.
 - Removed the Chat tab.

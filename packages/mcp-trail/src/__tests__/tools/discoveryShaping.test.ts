@@ -6,7 +6,6 @@ import {
   filterCochangePartners,
   filterCommunityNodes,
   projectCommunities,
-  toSummaryRows,
 } from '../../tools/discoveryShaping';
 
 describe('capDependencies', () => {
@@ -155,15 +154,6 @@ describe('filterCochangePartners', () => {
   });
   test('該当なしは空配列', () => {
     expect(filterCochangePartners(raw, 'zzz.ts', 5)).toEqual([]);
-  });
-});
-
-describe('toSummaryRows', () => {
-  test('rank/filePath/importanceScore のみへ射影', () => {
-    const rows = [
-      { rank: 1, filePath: 'a.ts', importanceScore: 9, centralityScore: 3, signals: {}, reason: 'x' },
-    ];
-    expect(toSummaryRows(rows as never)).toEqual([{ rank: 1, filePath: 'a.ts', importanceScore: 9 }]);
   });
 });
 

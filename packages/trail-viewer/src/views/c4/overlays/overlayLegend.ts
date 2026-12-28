@@ -27,7 +27,6 @@ export interface OverlayLegendVanillaProps {
   readonly overlay: MetricOverlay;
   readonly isDark: boolean;
   readonly dsmMax?: number;
-  readonly sizeMax?: number;
   readonly communityLegend?: readonly CommunityLegendItem[];
   readonly communityTitle?: string;
   readonly inline?: boolean;
@@ -44,7 +43,6 @@ const HOTSPOT_RISK_RGB = '232, 80, 28';
 const HOTSPOT_FREQ_GRADIENT = `linear-gradient(to right, rgba(${HOTSPOT_FREQ_RGB}, 0.10), rgba(${HOTSPOT_FREQ_RGB}, 1.0))`;
 const HOTSPOT_RISK_GRADIENT = `linear-gradient(to right, rgba(${HOTSPOT_RISK_RGB}, 0.10), rgba(${HOTSPOT_RISK_RGB}, 1.0))`;
 const DSM_NEIGHBORS_GRADIENT = `linear-gradient(to right, ${METRIC_LEGEND_BLUE}, ${COVERAGE_LOW})`;
-const ARCHITECTURE_UI_GRADIENT = 'linear-gradient(to right, #757575, #1976d2)';
 
 interface SegmentBarItem {
   readonly color: string;
@@ -177,7 +175,6 @@ const DSM_CYCLIC_SEGMENTS: readonly SegmentBarItem[] = [
 function buildMetricItems(
   overlay: MetricOverlay,
   dsmMax: number | undefined,
-  sizeMax: number | undefined,
   textColor: string,
   t: (key: string) => string,
   isDark: boolean,
@@ -207,9 +204,6 @@ function buildMetricItems(
       wrap.appendChild(makeSwatch(COVERAGE_HIGH, 'low'));
       return wrap;
     }
-    case 'importance':
-    case 'centrality':
-      return makeSegmentBar(ASCENDING_BAD, textColor, ['40', '70'], '0', '100');
     case 'defect-risk':
       return makeSegmentBar(ASCENDING_BAD, textColor, ['0.35', '0.7'], '0', '1');
     // 属人度は 0.8（主著者が 8 割）以上を危険域とする。閾値は computeColorMap と対
@@ -219,49 +213,12 @@ function buildMetricItems(
       return makeGradientBar(HOTSPOT_FREQ_GRADIENT, 'low', 'high', textColor);
     case 'hotspot-risk':
       return makeGradientBar(HOTSPOT_RISK_GRADIENT, 'low', 'high', textColor);
-    case 'dead-code-score':
-      return makeSegmentBar(ASCENDING_BAD, textColor, ['40', '70'], '0', '100');
-    case 'size-loc':
-      return makeSegmentBar(
-        ASCENDING_BAD,
-        textColor,
-        ['500', '1000'],
-        '0',
-        sizeMax !== undefined ? String(sizeMax) : undefined,
-      );
-    case 'size-files':
-      return makeSegmentBar(
-        ASCENDING_BAD,
-        textColor,
-        ['20', '50'],
-        '0',
-        sizeMax !== undefined ? String(sizeMax) : undefined,
-      );
-    case 'size-functions':
-      return makeSegmentBar(
-        ASCENDING_BAD,
-        textColor,
-        ['10', '50'],
-        '0',
-        sizeMax !== undefined ? String(sizeMax) : undefined,
-      );
-    case 'architecture-ui':
-      return makeGradientBar(ARCHITECTURE_UI_GRADIENT, 'Logic', 'UI', textColor);
     case 'architecture-layer': {
       const wrap = document.createElement('div');
       wrap.style.cssText = 'display:flex;flex-direction:row;flex-wrap:wrap;gap:8px;';
       for (const layer of ARCHITECTURE_LAYER_ORDER) {
         wrap.appendChild(makeSwatch(layerColor(layer, isDark), t(LAYER_LABEL_KEYS[layer])));
       }
-      return wrap;
-    }
-    case 'function-roles': {
-      const wrap = document.createElement('div');
-      wrap.style.cssText = 'display:flex;flex-direction:row;flex-wrap:wrap;gap:8px;';
-      wrap.appendChild(makeSwatch('#c62828', t('c4.functionRole.hub')));
-      wrap.appendChild(makeSwatch('#f9a825', t('c4.functionRole.orchestrator')));
-      wrap.appendChild(makeSwatch('#2e7d32', t('c4.functionRole.leaf')));
-      wrap.appendChild(makeSwatch('#9e9e9e', t('c4.functionRole.peripheral')));
       return wrap;
     }
     case 'none':
@@ -290,19 +247,11 @@ function buildHelpHeader(
     'dsm-cyclic': { titleKey: 'c4.overlayHelp.dsmCyclic', descKey: 'c4.overlayHelp.dsmCyclic.description' },
     'edit-complexity-most': { titleKey: 'c4.overlayHelp.editComplexity', descKey: 'c4.overlayHelp.editComplexity.description' },
     'edit-complexity-highest': { titleKey: 'c4.overlayHelp.editComplexity', descKey: 'c4.overlayHelp.editComplexity.description' },
-    'importance': { titleKey: 'c4.overlayHelp.importance', descKey: 'c4.overlayHelp.importance.description' },
-    'centrality': { titleKey: 'c4.overlayHelp.centrality', descKey: 'c4.overlayHelp.centrality.description' },
     'defect-risk': { titleKey: 'c4.overlayHelp.defectRisk', descKey: 'c4.overlayHelp.defectRisk.description' },
     'bus-factor': { titleKey: 'c4.overlayHelp.busFactor', descKey: 'c4.overlayHelp.busFactor.description' },
     'hotspot-frequency': { titleKey: 'c4.overlayHelp.hotspot', descKey: 'c4.overlayHelp.hotspot.description' },
     'hotspot-risk': { titleKey: 'c4.overlayHelp.hotspot', descKey: 'c4.overlayHelp.hotspot.description' },
-    'dead-code-score': { titleKey: 'c4.overlayHelp.deadCode', descKey: 'c4.overlayHelp.deadCode.description' },
-    'size-loc': { titleKey: 'c4.overlayHelp.size', descKey: 'c4.overlayHelp.size.description' },
-    'size-files': { titleKey: 'c4.overlayHelp.size', descKey: 'c4.overlayHelp.size.description' },
-    'size-functions': { titleKey: 'c4.overlayHelp.size', descKey: 'c4.overlayHelp.size.description' },
-    'architecture-ui': { titleKey: 'c4.overlayHelp.architectureUi', descKey: 'c4.overlayHelp.architectureUi.description' },
     'architecture-layer': { titleKey: 'c4.overlayHelp.architectureLayer', descKey: 'c4.overlayHelp.architectureLayer.description' },
-    'function-roles': { titleKey: 'c4.overlayHelp.functionRoles', descKey: 'c4.overlayHelp.functionRoles.description' },
   };
   const help = helpMap[overlay];
   if (!help) return null;
@@ -393,7 +342,7 @@ export function mountOverlayLegend(
     if (hasMetric) {
       const header = buildHelpHeader(props.overlay, props.textColor, props.t);
       if (header) root.appendChild(header);
-      const metricItems = buildMetricItems(props.overlay, props.dsmMax, props.sizeMax, props.textColor, props.t, props.isDark);
+      const metricItems = buildMetricItems(props.overlay, props.dsmMax, props.textColor, props.t, props.isDark);
       if (metricItems) root.appendChild(metricItems);
     }
   }

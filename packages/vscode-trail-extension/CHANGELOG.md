@@ -36,6 +36,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - The "User feedback" section no longer appears in Flight Record retrospectives, including those of past sessions.
   - Rollbacks to a safe point, knowledge base restores, and sharp drops in graph size are now written to the log as warnings. The notification about a sharp drop is unchanged.
   - `緊急操作` entries in `log.md` are now only stored as records of a decision.
+- The per-file and per-function analysis results in `activity.db` (`activity_current_file_analysis` and `activity_current_function_analysis`), with every feature that used them. **They are deleted with any remaining rows when the database is first opened with this version. This cannot be undone.** To keep them, quit VS Code and copy `activity.db` before updating.
+  - The C4 diagram no longer has color overlays for importance, structure (centrality and function roles), dead code, size, and the UI-to-logic ratio. Defect risk and bus factor are now under the "Change risk" category. The "Architecture" category only colors layers.
+  - The C4 diagram no longer has the function scatter plot (including Galaxy, City and the tour), the dead code details, or the size and importance fields of the selected element.
+  - The MCP tool `get_important_files` and the endpoints `/api/c4/file-analysis` and `/api/c4/function-analysis` are gone.
+  - `.anytime/dead-code-ignore` is no longer created. Existing files are kept, but nothing reads them, so you can delete them.
+  - The results are no longer synced to Supabase or PostgreSQL. To drop the two tables left in Supabase, run `DROP TABLE IF EXISTS trail_current_file_analysis, trail_current_function_analysis CASCADE;`. Applying `001_schema.sql` again also drops them, but it recreates every sync table, so all synced data is deleted too.
+- Bundled skill `anytime-dev-retro`: the cognitive complexity metrics (`hotspots` and `hotspotOver15`) and the proposal condition based on them.
 - Ingestion of GitHub pull request reviews (`sources.github` in `lep.json`), the `ReviewFindingCaravanAnalyzer` analyzer, and `memory.workspaceScope`. If they remain in `lep.json`, they are ignored with a warning (no warning if `sources.github` is disabled).
 - The `purge-foreign-workspace` command.
 - All reviews and findings ingested so far. **They are deleted when the database is first opened with this version. This cannot be undone.** Findings recorded in `log.md` are ingested again. Back up `caravan-book.db` first if you need the rest.

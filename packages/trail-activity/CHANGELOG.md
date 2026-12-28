@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - The acceptance ledger types (`AcceptanceRecord` and others), `IAcceptanceRepository`, and the `caravan_acceptance_records` DDL. If the old `acceptance_records` table is still in `activity.db`, it is dropped when the database is initialized.
 - The emergency event types (`EmergencyEvent` and others), `recordEmergencyEvent` and `listEmergencyEvents` of `IEmergencyRepository`, the corrective prompt types (`UserFeedbackEntry` and others), `IUserFeedbackRepository`, and the DDL of both tables. `CREATE_EMERGENCY_INDEXES` is renamed to `CREATE_SAFE_POINT_INDEXES`. `activity_emergency_log` and `activity_user_feedback_entries` are dropped when the database is initialized.
+- The types and calculations for per-file and per-function analysis (exports `./importance`, `./centrality`, `./classify` and `./deadCode`, plus `buildSizeMatrix` and `buildArchitectureMatrix`), and the DDL of both tables. `computeColorMap` loses the matching parameters, so the remaining ones change position. `activity_current_file_analysis` and `activity_current_function_analysis` are dropped when the database is initialized.
 
 ## [2.4.2] - 2026-12-27
 

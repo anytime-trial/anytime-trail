@@ -153,47 +153,6 @@ describe('saveCurrentCodeGraph — empty graph (community guards)', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Lines 385-387: parseCategory — covers 'ui', 'logic', 'excluded' valid paths.
-// (Line 388 fallback requires bypassing the CHECK constraint — not testable here)
-// ─────────────────────────────────────────────────────────────────────────────
-
-describe('parseCategory — valid categories stored in DB', () => {
-  let db: TrailDatabase;
-  beforeEach(async () => { db = await createTestTrailDatabase(); });
-  afterEach(() => db.close());
-
-  it('returns "logic" for logic category', () => {
-    const rId = repoId(db, 'repo');
-    inner(db).run(
-      `INSERT OR REPLACE INTO activity_current_file_analysis
-         (repo_id, file_path, category, importance_score, fan_in_total,
-          cross_pkg_in_count, external_consumer_pkgs, total_in_count,
-          is_barrel, centrality_score, analyzed_at)
-       VALUES (?, 'src/foo.ts', 'logic', 5.0, 0, 0, 0, 0, 0, 0.0, '2026-01-01T00:00:00.000Z')`,
-      [rId],
-    );
-    const rows = db.getCurrentFileAnalysis('repo');
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows[0].category).toBe('logic');
-  });
-
-  it('returns "ui" for ui category', () => {
-    const rId = repoId(db, 'repo');
-    inner(db).run(
-      `INSERT OR REPLACE INTO activity_current_file_analysis
-         (repo_id, file_path, category, importance_score, fan_in_total,
-          cross_pkg_in_count, external_consumer_pkgs, total_in_count,
-          is_barrel, centrality_score, analyzed_at)
-       VALUES (?, 'src/ui/Button.tsx', 'ui', 3.0, 0, 0, 0, 0, 0, 0.0, '2026-01-01T00:00:00.000Z')`,
-      [rId],
-    );
-    const rows = db.getCurrentFileAnalysis('repo');
-    const uiRow = rows.find((r) => r.filePath === 'src/ui/Button.tsx');
-    expect(uiRow?.category).toBe('ui');
-  });
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Lines 733-740: extractCodexText — array with non-object / empty text blocks
 // Lines 810-822, 834-841: normalizeCodexEventItem / normalizeCodexResponseItem
 // Lines 860-861: function_call with raw string arguments

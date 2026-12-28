@@ -48,8 +48,6 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { TrailDatabase } from '../TrailDatabase';
 import { createTestTrailDatabase } from './support/createTestDb';
-import type { FileAnalysisRow } from '@anytime-markdown/trail-activity/deadCode';
-import type { FunctionAnalysisRow } from '@anytime-markdown/trail-activity/deadCode';
 
 // ---------------------------------------------------------------------------
 // Internal helpers (cast-based access pattern used throughout existing tests)
@@ -215,60 +213,6 @@ function insertDailyCount(
      VALUES (?, ?, ?, ?, ?, ?)`,
     [date, kind, key, count, estimatedCostUsd, tokens],
   );
-}
-
-function sampleFileAnalysisRow(filePath: string): FileAnalysisRow {
-  return {
-    repoName: 'test-repo',
-    filePath,
-    importanceScore: 50,
-    fanInTotal: 3,
-    cognitiveComplexityMax: 8,
-    cyclomaticComplexityMax: 0,
-    lineCount: 100,
-    functionCount: 2,
-    deadCodeScore: 10,
-    signals: {
-      orphan: false,
-      fanInZero: false,
-      noRecentChurn: false,
-      zeroCoverage: false,
-      isolatedCommunity: false,
-    },
-    isIgnored: false,
-    ignoreReason: '',
-    crossPkgInCount: 0,
-    externalConsumerPkgs: 0,
-    totalInCount: 0,
-    isBarrel: false,
-    centralityScore: 0,
-    category: 'logic',
-    newlyActive: false,
-    analyzedAt: '2026-04-01T00:00:00Z',
-  };
-}
-
-function sampleFunctionAnalysisRow(filePath: string, functionName: string): FunctionAnalysisRow {
-  return {
-    repoName: 'test-repo',
-    filePath,
-    functionName,
-    startLine: 1,
-    endLine: 20,
-    language: 'TypeScript',
-    fanIn: 2,
-    cognitiveComplexity: 5,
-    cyclomaticComplexity: 3,
-    dataMutationScore: 0,
-    sideEffectScore: 0,
-    lineCount: 20,
-    importanceScore: 40,
-    signalFanInZero: false,
-    fanOut: 3,
-    distinctCallees: 2,
-    functionRole: 'leaf',
-    analyzedAt: '2026-04-01T00:00:00Z',
-  };
 }
 
 // ---------------------------------------------------------------------------

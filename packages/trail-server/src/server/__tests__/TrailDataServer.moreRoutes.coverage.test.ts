@@ -410,32 +410,3 @@ describe('GET /api/trail/search — with query', () => {
     expect([200, 500]).toContain(res.status);
   });
 });
-
-// ---------------------------------------------------------------------------
-// GET /api/c4/function-analysis — with repo param
-// ---------------------------------------------------------------------------
-
-describe('GET /api/c4/function-analysis — with repo', () => {
-  let server: TrailDataServer;
-  let db: TrailDatabase;
-  let port: number;
-
-  beforeEach(async () => { ({ server, db, port } = await makeServer()); });
-  afterEach(async () => { await server.stop(); db.close(); });
-
-  it('returns 200 when repo provided', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/c4/function-analysis?repo=my-repo&tag=current`);
-    expect([200, 500]).toContain(res.status);
-  });
-
-  it('returns 200 for release tag', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/c4/function-analysis?repo=my-repo&tag=v1.0.0`);
-    expect([200, 500]).toContain(res.status);
-  });
-
-  it('returns 500 when DB throws', async () => {
-    jest.spyOn(db, 'getCurrentFunctionAnalysis').mockImplementation(() => { throw new Error('fn analysis DB error'); });
-    const res = await fetch(`http://127.0.0.1:${port}/api/c4/function-analysis?repo=my-repo&tag=current`);
-    expect(res.status).toBe(500);
-  });
-});
