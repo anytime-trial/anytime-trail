@@ -274,7 +274,7 @@ export async function runBugHistoryIncremental(opts: {
   // ── 0. workspace 列の backfill ───────────────────────────────────────────
   // 020_workspace_scope.sql で足した列を既存行へ埋める。増分取込は last_processed_at より
   // 新しいコミットしか見ないため、ここで埋めないと過去分（実測 1,361 件）は永久に未解決の
-  // ままになり、Flight Record でどのワークスペースを選んでも Bug Fixed が 0 件になる。
+  // ままになり、ワークスペースを指定した検索から漏れ続ける。
   // 埋めるのはこの repo のコミットに紐づく行だけ（他リポジトリの行には触らない）。
   backfillBugFixWorkspace(db, repoName, logger);
 

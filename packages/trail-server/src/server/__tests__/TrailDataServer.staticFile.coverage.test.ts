@@ -13,7 +13,7 @@ import { createTestTrailDatabase } from '../../__tests__/support/createTestDb';
 import type { TrailDatabase } from '@anytime-markdown/trail-db';
 
 // ---------------------------------------------------------------------------
-// serveStaticFile — when file exists (distPath = /tmp, file created there)
+// serveStaticFile — when file exists (distPath = 一時フォルダ)
 // ---------------------------------------------------------------------------
 
 describe('GET /trailstandalone.js — file exists', () => {
@@ -44,6 +44,7 @@ describe('GET /trailstandalone.js — file exists', () => {
 
   it('returns 200 when static file exists in distPath', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/trailstandalone.js`);
-    expect([200, 404]).toContain(res.status);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('console.log("test")');
   });
 });

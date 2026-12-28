@@ -42,7 +42,7 @@
   - `.anytime/dead-code-ignore` を自動で作らなくなります。すでにあるファイルは消しません。どこからも読まれないので、消してもかまいません。
   - Supabase と PostgreSQL への同期の対象から外れます。Supabase に残っている 2 つのテーブルを消すには、`DROP TABLE IF EXISTS trail_current_file_analysis, trail_current_function_analysis CASCADE;` を実行してください。`001_schema.sql` の再適用でも消えますが、同期用の全テーブルを作り直すので、同期済みのデータもすべて消えます。
 - 「フライトレコード」タブを、指示一覧・Bug Fixed・Review の画面ごと削除しました。`?tab=9` はアクティビティを開きます。
-  - 振り返りの記録（`caravan-book.db` の `caravan_flight_reviews`）を削除しました。**この版で最初にデータベースを開いたときに、残っている行ごと消えます。元に戻せません。** 残したい場合は、更新の前に VS Code を終了し、`caravan-book.db` を複製してください。自動の記録は、すでに廃止していました。
+  - 振り返りの記録（`caravan-book.db` の `caravan_flight_reviews`）を削除しました。**この版で最初にデータベースを開いたときに、残っている行ごと消えます。元に戻せません。** 旧版が `activity.db` に残した `flight_reviews` と `flight_reviews__pre_move_backup` も消えます。残したい場合は、更新の前に VS Code を終了し、`caravan-book.db` と `activity.db` の両方を複製してください。自動の記録は、すでに廃止していました。
   - 指示・レビュー・バグの記録は消えません。MCP ツール（`list_open_instructions`・`get_review_history`・`get_bug_history` など）で引けます。
   - `log.md` の `振り返り訂正` は、判断の記録としてだけ取り込みます。
   - API `/api/trail/flight-reviews`、`/api/trail/instructions`、`/api/trail/workspaces`、`/api/caravan/bugs/*`、`/api/caravan/reviews/*`、`/api/caravan/rationale` がなくなります。

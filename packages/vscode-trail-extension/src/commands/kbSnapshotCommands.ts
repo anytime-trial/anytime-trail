@@ -13,7 +13,7 @@
 // 復元後に書込を重ね得る（DB は壊れない）. ceiling: 管理下 daemon は停止済みのため残る競合は外部 daemon のみ.
 // upgrade: 外部 daemon 運用で復元を使う要望が出たら daemon 側に HTTP shutdown ルートを追加する.
 // 注: vscode.l10n.t は l10n バンドル未配線（package.json に "l10n" フィールドなし）のため
-// runtime メッセージは英語固定（既存 emergencyCommands.ts と同方針）。command title のみ nls で ja/en 対応。
+// runtime メッセージは英語固定。command title のみ nls で ja/en 対応。
 import type { IntegrityAlert, TrailDatabase } from '@anytime-markdown/trail-db';
 import type { KbShrinkAlert } from '@anytime-markdown/trail-activity';
 import * as vscode from 'vscode';

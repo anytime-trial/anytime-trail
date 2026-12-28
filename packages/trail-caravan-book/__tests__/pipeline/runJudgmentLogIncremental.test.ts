@@ -95,14 +95,6 @@ function insertFinding(id: string, addressedSha: string | null = null): string {
   return fe;
 }
 
-function insertFlightReview(session: string): void {
-  db.run(
-    `INSERT INTO caravan_flight_reviews (session_id, ended_at, outcome, outcome_source, created_at, updated_at)
-     VALUES (?, ?, 'achieved', 'self', ?, ?)`,
-    [session, T0, T0, T0],
-  );
-}
-
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'judgment-log-ingest-'));
   tasksDir = path.join(tmp, 'docs', 'records', 'tasks');

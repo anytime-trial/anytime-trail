@@ -14,7 +14,7 @@ export type LinkAddressesInput = {
 /**
  * 自動リンクの母集合から外れた指摘の件数（理由別・排他）。
  *
- * この内訳を返すのは、対象外の指摘が Flight Record 上で「未対処」と読まれるため。
+ * この内訳を返すのは、対象外の指摘も未対処の一覧に並ぶため。
  * 実測（2026-08-06）では session 経路 947 件のうち 889 件が母集合外で、その大半が
  * 対象パス欠落だった。件数を出さないと「レビュー指摘がほとんど放置されている」に
  * 見えるが、実際に追跡できていないのは記録の側。
@@ -534,7 +534,7 @@ export function linkAddresses(input: LinkAddressesInput): LinkAddressesResult {
       ? 'unavailable'
       : `info=${skipped.severity_info} noPath=${skipped.no_target_path} noRepo=${skipped.unresolved_repo}`;
   // レビュー指摘が「追跡できていない」量を毎回ログへ残す。件数を出さないと、
-  // Flight Record 上の「未対処」が対処漏れなのか記録漏れなのか区別できない。
+  // 「未対処」が対処漏れなのか記録漏れなのか区別できない。
   logger.warn(
     `[anytime-memory] linkAddresses: candidates=${findings.length} linked=${findingsLinked} ` +
       `noMatch=${findings.length - findingsLinked} skipped(${skipText}) ` +

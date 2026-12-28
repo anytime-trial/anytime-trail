@@ -37,8 +37,8 @@ export const ACTIVITY_TABLE_RENAMES: readonly TableRename[] = withPrefix('activi
   'message_tool_calls',
   'messages',
   // pr_reviews / pr_review_comments / pr_review_findings は対象外: caravan_reviews へ
-  // 意味統合済み（2026-08-07）のレガシー名で、残っているのは移設・回収コードだけ。
-  // 改名するとレガシー DB の回収（trail.pr_reviews の 0 行 DROP）が空振りする。
+  // 意味統合済み（2026-08-07）のレガシー名。残っている表は TrailDatabase の
+  // migrateLegacyDerivedTables が旧名のまま扱い、消さずに残す。
   'release_code_graph_communities',
   'release_code_graphs',
   'release_coverage',

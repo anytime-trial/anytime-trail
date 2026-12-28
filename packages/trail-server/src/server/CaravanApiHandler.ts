@@ -209,10 +209,6 @@ function toStr(v: unknown): string {
   return String((v ?? '') as string | number);
 }
 
-function toNullStr(v: unknown): string | null {
-  return v == null ? null : String(v as string | number);
-}
-
 function toKnowledgeGraphNodeRow(row: ReadonlyArray<unknown>): {
   id: string; label: string; type: string; frequency: number; x?: number; y?: number;
 } {

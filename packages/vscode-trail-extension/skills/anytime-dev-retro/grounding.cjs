@@ -277,8 +277,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
 
 // ── caravan-book.db / activity.db(未移行): 指示の台帳 ────────
 // instructions / instruction_sessions は 2026-08-07 に activity.db から
-// caravan-book.db へ移設した。移行前の DB(旧拡張・バックフィル未実行)では activity.db 側に
-// 残るため、テーブル実在で読み先を選ぶ。どちらにも無ければ null(測定不能。0 と区別する)。
+// caravan-book.db へ移した。旧版の記録は activity.db に旧名のまま残り得る(もう移さない)。どちらにも無ければ null(測定不能。0 と区別する)。
 {
   const hasTable = (db, name) =>
     db != null && rows(q(db, `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, [name])).length > 0;
@@ -293,8 +292,8 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
     return trailOpened.db;
   };
   // 読み先は「テーブル実在」でなく**行数**で選ぶ。判断ログの取り込みは
-  // 空テーブルを常に作るため、実在判定だと移行未完了（行は trail 側に残存）の DB で
-  // 空の trail-caravan-book 側を読み、0 件を測定不能でなく実測 0 として出してしまう。
+  // 空テーブルを常に作るため、実在判定だと旧版の記録しか無い DB で
+  // 空の trail-caravan-book 側を読み、実測 0 として出してしまう。
   const countRows = (db, table) =>
     hasTable(db, table) ? Number(one(q(db, `SELECT COUNT(*) c FROM ${table}`))?.c ?? 0) : 0;
   const memoIns = countRows(memo.db, 'caravan_instructions');
@@ -302,18 +301,18 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
   let frDb = null;
   let frSource = null;
   let residualTrail = null;
+  let insTable = 'caravan_instructions';
+  let sessTable = 'caravan_instruction_sessions';
   if (memoIns > 0) {
     frDb = memo.db;
-    if (trailIns > 0) {
-      // 両在は移行未完了の異常。合算はしない（AVG 系の二重計上を避け、異常として見せる）
-      frSource = 'both(migration incomplete)';
-      residualTrail = { instructions: trailIns };
-    } else {
-      frSource = 'trail-caravan-book';
-    }
+    frSource = 'trail-caravan-book';
+    // 旧版の記録は合算しない（同じ指示の二重計上を避ける）
+    if (trailIns > 0) residualTrail = { instructions: trailIns };
   } else if (trailIns > 0) {
     frDb = trailOpened.db;
-    frSource = 'trail(pre-migration)';
+    frSource = 'trail(legacy)';
+    insTable = 'instructions';
+    sessTable = 'instruction_sessions';
   } else if (hasTable(memo.db, 'caravan_instructions')) {
     frDb = memo.db;
     frSource = 'trail-caravan-book(empty)';
@@ -328,20 +327,20 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
                  SUM(CASE WHEN closed_at IS NULL THEN 1 ELSE 0 END) openTotal,
                  SUM(CASE WHEN closed_at IS NULL AND started_at < datetime('now','-7 days') THEN 1 ELSE 0 END) openOver7d,
                  COUNT(*) declaredTotal
-               FROM caravan_instructions`),
+               FROM ${insTable}`),
     ) ?? {};
     const sessionsPer = one(
       q(frDb, `SELECT ROUND(AVG(cnt), 1) avgSessions,
                  SUM(CASE WHEN cnt > 1 THEN 1 ELSE 0 END) multiSession
-               FROM (SELECT COUNT(*) cnt FROM caravan_instruction_sessions GROUP BY instruction_id)`),
+               FROM (SELECT COUNT(*) cnt FROM ${sessTable} GROUP BY instruction_id)`),
     ) ?? {};
-    // 指示単位コスト: caravan_instruction_sessions(移設先) × trail.activity_session_costs(activity.db 残留)を
+    // 指示単位コスト: 指示とセッションの対応 × trail.activity_session_costs(activity.db 残留)を
     // JS 側で突合する(ATTACH 非依存。読み先が trail 側でも同一コードで動く)。
     // 対象は直近 30 日に開始した指示のみ。
     let topInstructionsByCost = [];
     const links = rows(
       q(frDb, `SELECT s.instruction_id id, s.session_id sid, i.summary summary
-               FROM caravan_instruction_sessions s JOIN caravan_instructions i ON i.id = s.instruction_id
+               FROM ${sessTable} s JOIN ${insTable} i ON i.id = s.instruction_id
                WHERE i.started_at >= datetime('now','-${WINDOW_DAYS} days')`),
     );
     const costDb = openTrail();
@@ -367,7 +366,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
     }
     snapshot.flightRecord = {
       source: frSource,
-      // 移行未完了（both）のとき trail 側に残っている行数。null は残存なし
+      // activity.db に旧版の記録が残っている行数（参考値）。null は残存なし
       residualTrail,
       windowDays: WINDOW_DAYS,
       instructions: {

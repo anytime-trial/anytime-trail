@@ -176,7 +176,7 @@ class JudgmentLogParser {
       return;
     }
     this.current.children.push(child);
-    // 承認・振り返り訂正の子項目は interpretEntry がキーを検査する
+    // 承認の子項目は interpretEntry がキーを検査する
     const allowed = CHILD_KEYS_BY_LABEL[this.current.label];
     if (allowed.length === 0) {
       this.warn(child.lineNo, 'unknown_child_key', `「${this.current.label}」は子項目を取りません`);
