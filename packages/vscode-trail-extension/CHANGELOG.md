@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-28
+
 ### Changed
 
 - Merged the MCP tool `get_bug_causality` into `get_bug_history`, and `list_unaddressed_review_findings` and `get_review_history` into the new `list_review_findings`. The three original tools are removed.

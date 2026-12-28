@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-28
+
 ### Fixed
 
 - Sending graphs used for C4 diagrams and similar views (more than 10 MB each) to Supabase could fail because the connection was cut off midway. They are now compressed before sending. **Compressed graphs can only be displayed by a version of trail-web that supports them. If you host trail-web yourself, update it first.**
