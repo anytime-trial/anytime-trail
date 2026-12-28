@@ -179,6 +179,24 @@ describe('computeColorMap — defect-risk', () => {
   });
 });
 
+describe('computeColorMap — bus-factor', () => {
+  it('0.8 以上は赤、0.6 以上は黄、未満は緑（欠陥リスクの値は使わない）', () => {
+    const defectRiskMap = new Map([['other', 1]]);
+    const busFactorMap = new Map([['a', 0.8], ['b', 0.79], ['c', 0.6], ['d', 0.59]]);
+    const m = computeColorMap('bus-factor', null, null, null, defectRiskMap, null, null, null, busFactorMap);
+    expect(Object.fromEntries(m)).toEqual({ a: '#c62828', b: '#f9a825', c: '#f9a825', d: '#2e7d32' });
+  });
+});
+
+describe('computeColorMap — architecture-layer', () => {
+  it('要素の層に対応する色を返し、層の行列が無ければ空 Map', () => {
+    const colors = { 'service-domain': '#123456' } as never;
+    const m = computeColorMap('architecture-layer', null, null, null, null, null, { a: 'service-domain' }, colors);
+    expect(m.get('a')).toBe('#123456');
+    expect(computeColorMap('architecture-layer', null, null, null, null, null, null, colors).size).toBe(0);
+  });
+});
+
 describe('computeColorMap — unknown overlay fallback', () => {
   it('未知のオーバーレイタイプは空 Map を返す', () => {
     const m = computeColorMap('unknown-overlay' as never, null, null, null);

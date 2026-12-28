@@ -41,7 +41,7 @@
   - C4 図の関数の散布図（Galaxy・City・ツアーを含む）、未使用コードの詳細、選択した要素の「規模」と「重要度」の欄がなくなります。
   - MCP ツール `get_important_files` と、API `/api/c4/file-analysis`、`/api/c4/function-analysis` がなくなります。
   - `.anytime/dead-code-ignore` を自動で作らなくなります。すでにあるファイルは消しません。どこからも読まれないので、消してもかまいません。
-  - Supabase と PostgreSQL への同期の対象から外れます。Supabase に残っている 2 つのテーブルは、`001_schema.sql` を適用し直すと消えます。
+  - Supabase と PostgreSQL への同期の対象から外れます。Supabase に残っている 2 つのテーブルを消すには、`DROP TABLE IF EXISTS trail_current_file_analysis, trail_current_function_analysis CASCADE;` を実行してください。`001_schema.sql` の再適用でも消えますが、同期用の全テーブルを作り直すので、同期済みのデータもすべて消えます。
 - 同梱スキル `anytime-dev-retro`: 認知的複雑度の集計（`hotspots`、`hotspotOver15`）と、それを使った提案の条件を削除しました。
 - GitHub のプルリクエストのレビューの取り込み（`lep.json` の `sources.github`）、解析処理 `ReviewFindingCaravanAnalyzer`、設定 `memory.workspaceScope` を削除しました。`lep.json` に残っていても、警告を出して無視します（`sources.github` が無効なら警告しません）。
 - コマンド `purge-foreign-workspace` を削除しました。

@@ -192,7 +192,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 
 - 件名: `改善提案: <提案テーマ>`
 - 本文: 一文サマリ、提案書の docsRoot からの相対パス（`proposal/<YYYYMMDD>-<topic>.ja.md`）、起点シグナル（メトリクス名・前回比）、消化担当（`user` または `agent`）、優先度。実装前に提案書本体を Read するよう明記する
-- 優先度: 原則 `medium`。効率／品質／要件適合への影響が特に大きいシグナル（cc>200 新規関数・コスト急増）は `high`。本文に書き、`priority:high` のラベルがリポジトリにあれば付ける
+- 優先度: 原則 `medium`。効率／品質／要件適合への影響が特に大きいシグナル（コスト急増など）は `high`。本文に書き、`priority:high` のラベルがリポジトリにあれば付ける
 - **ラベル `agent` は付けない**。`anytime-loop-start` は `agent` の付いた issue だけを自動実行するため、人が採否を判断して `agent` を付けるまで、ループの対象外に保つ
 
 **`visibility` が `PUBLIC` のリポジトリでは、issue は誰でも読める**。本文に書くのは上記の項目だけにし、ローカルの絶対パス・セッションの会話内容・資格情報・コストの内訳は書かない（詳細は提案書に置く）。

@@ -41,7 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - The C4 diagram no longer has the function scatter plot (including Galaxy, City and the tour), the dead code details, or the size and importance fields of the selected element.
   - The MCP tool `get_important_files` and the endpoints `/api/c4/file-analysis` and `/api/c4/function-analysis` are gone.
   - `.anytime/dead-code-ignore` is no longer created. Existing files are kept, but nothing reads them, so you can delete them.
-  - The results are no longer synced to Supabase or PostgreSQL. The two tables left in Supabase are dropped when you apply `001_schema.sql` again.
+  - The results are no longer synced to Supabase or PostgreSQL. To drop the two tables left in Supabase, run `DROP TABLE IF EXISTS trail_current_file_analysis, trail_current_function_analysis CASCADE;`. Applying `001_schema.sql` again also drops them, but it recreates every sync table, so all synced data is deleted too.
 - Bundled skill `anytime-dev-retro`: the cognitive complexity metrics (`hotspots` and `hotspotOver15`) and the proposal condition based on them.
 - Ingestion of GitHub pull request reviews (`sources.github` in `lep.json`), the `ReviewFindingCaravanAnalyzer` analyzer, and `memory.workspaceScope`. If they remain in `lep.json`, they are ignored with a warning (no warning if `sources.github` is disabled).
 - The `purge-foreign-workspace` command.

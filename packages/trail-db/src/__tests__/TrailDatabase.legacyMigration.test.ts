@@ -462,11 +462,16 @@ describe('TrailDatabase: legacy DB migration on init', () => {
       "INSERT INTO activity_current_coverage (repo_id, package, file_path, lines_total, lines_covered, lines_pct) VALUES (?, 'pkg', 'src/a.ts', 10, 8, 80)",
       [repoId],
     );
+    inner.run(
+      `INSERT INTO activity_current_code_graphs (repo_id, graph_json) VALUES (?, '{"generatedAt":"2026-08-01T00:00:00.000Z","repositories":[],"nodes":[],"edges":[],"communities":{},"godNodes":[]}')`,
+      [repoId],
+    );
 
     createTables();
     expect(existing()).toEqual([]);
     expect(createTables).not.toThrow();
     expect(db.getCurrentCoverage('keep')).toHaveLength(1);
+    expect(db.getCurrentCodeGraph('keep')?.generatedAt).toBe('2026-08-01T00:00:00.000Z');
   });
 
   it('新規 DB の activity_messages に、書き手のいない推奨モデル・費用区分の列を作らない', async () => {
