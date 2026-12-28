@@ -14,6 +14,7 @@ import { applyJudgmentMaterials } from './046_judgment_materials';
 import { applyDestructiveDropUnusedTables } from './048_drop_unused_tables';
 import { applyDestructiveDropCodeAstIngest } from './049_drop_code_ast_ingest';
 import { applyDestructiveReviewFromJudgmentLog } from './054_review_from_judgment_log';
+import { applyDestructiveDropLegacyInstructionTables } from './056_drop_legacy_instruction_tables';
 
 interface MigrationDef {
   readonly version: number;
@@ -88,6 +89,7 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 54, apply: applyDestructiveReviewFromJudgmentLog },
   // 54 が消したノードを索引から外す。必ず 54 の後に当てる
   { version: 55, apply: applyRebuildContentlessFts, requiresFts5: true },
+  { version: 56, apply: applyDestructiveDropLegacyInstructionTables },
 ]
 // 未登録の migration（ファイルはあるが、まだ MIGRATIONS に入れない）:
 //   44: 044_purge_legacy_judgment_records.ts の applyDestructivePurgeLegacyJudgmentRecords（MCP が書いた
