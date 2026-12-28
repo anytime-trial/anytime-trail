@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 修正
+
+- 名前が空のリポジトリが `activity.db` にあると、Supabase への同期が `trail_repos_repo_name_key` の一意制約違反で止まる問題を直した。Supabase 側の「リポジトリ不明」の行（`repo_id` が 0）に対応づけて送る。
+
 ## [0.5.0] - 2026-12-28
 
 ### 削除
