@@ -14,7 +14,7 @@ const LEGACY_TABLES = ['instruction_sessions', 'instructions'] as const;
  * 決めたため（spec 31.trail/24 §4.1）。ただし次の DB では何も消さない。
  * - 新名の表がそろっていない: 旧名の表が改名待ちの本物のデータ
  * - どちらかの表で、新名が空なのに旧名に行がある: 新名の空の表が先に作られ、データが旧名側にある
- * - 旧名の instructions を、ほかの表が外部キーで参照している（子の表だけが改名された DB）:
+ * - 旧名の表を、ほかの表が外部キーで参照している（子の表だけが改名された DB など）:
  *   消すと、foreign_keys=ON の接続では子の行が連鎖して消え、以後の追記も失敗する
  *
  * 子から順に、1 トランザクションで消す。索引名は DB 内で一意なので、旧名の表が索引を持っていた DB では
@@ -52,8 +52,8 @@ function dropLegacyTables(conn: CaravanDbConnection): Outcome | null {
     const empty = unmoved.map((name) => `caravan_${name}`).join(', ');
     return { level: 'WARN', message: `kept legacy tables (${summary}): ${empty} is empty` };
   }
-  if (isLegacyInstructionsReferenced(conn)) {
-    return { level: 'WARN', message: `kept legacy tables (${summary}): another table references instructions` };
+  if (isLegacyReferenced(conn)) {
+    return { level: 'WARN', message: `kept legacy tables (${summary}): another table references them` };
   }
 
   for (const name of legacy) conn.execMany(`DROP TABLE ${name}`);
@@ -61,10 +61,10 @@ function dropLegacyTables(conn: CaravanDbConnection): Outcome | null {
   return { level: 'INFO', message: `dropped legacy tables (${summary})` };
 }
 
-/** migration は logger を受け取らない（runner と同じく console へ出す）。 */
+/** migration は logger を受け取らない。MCP サーバーは標準出力を通信に使うので、標準エラーへ出す。 */
 function log(level: Outcome['level'], message: string): void {
   // eslint-disable-next-line no-console
-  console.log(`[${new Date().toISOString()}] [${level}] trail-caravan-book: migration 056 ${message}`);
+  console.error(`[${new Date().toISOString()}] [${level}] trail-caravan-book: migration 056 ${message}`);
 }
 
 function countRows(conn: CaravanDbConnection, table: string): number {
@@ -72,15 +72,15 @@ function countRows(conn: CaravanDbConnection, table: string): number {
 }
 
 /**
- * 一緒に消す instruction_sessions 以外の表が、旧名の instructions を外部キーで参照しているか。
+ * 消す 2 表の外にある表が、そのどちらかを外部キーで参照しているか。
  * SQLite の表名は大文字と小文字を区別しないので、比較も区別しない。
  */
-function isLegacyInstructionsReferenced(conn: CaravanDbConnection): boolean {
+function isLegacyReferenced(conn: CaravanDbConnection): boolean {
   const rows = conn.exec(
     `SELECT 1 FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) f
       WHERE m.type = 'table'
-        AND m.name <> 'instruction_sessions' COLLATE NOCASE
-        AND f."table" = 'instructions' COLLATE NOCASE`,
+        AND m.name COLLATE NOCASE NOT IN ('instruction_sessions', 'instructions')
+        AND f."table" COLLATE NOCASE IN ('instruction_sessions', 'instructions')`,
   );
   return (rows[0]?.values.length ?? 0) > 0;
 }

@@ -43,7 +43,7 @@ describe('migration 056: 旧名の指示の表の削除', () => {
   }
 
   beforeEach(() => {
-    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mig056-test-'));
     db = new BetterSqlite3CaravanDb({ filePath: path.join(tmpDir, 'caravan-book.db') });
     db.run('PRAGMA foreign_keys = ON');
@@ -88,7 +88,7 @@ describe('migration 056: 旧名の指示の表の削除', () => {
     runMigrations(db);
 
     expect(ids(db, 'SELECT id FROM instructions')).toEqual(['old']);
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('[WARN] trail-caravan-book: migration 056 kept'));
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('[WARN] trail-caravan-book: migration 056 kept'));
   });
 
   it('新名のセッションの表だけが空で、旧名側に行がある DB でも、何も消さない', () => {
@@ -130,6 +130,16 @@ describe('migration 056: 旧名の指示の表の削除', () => {
 
     expect(ids(db, 'SELECT id FROM instructions')).toEqual(['old']);
     expect(ids(db, 'SELECT session_id FROM caravan_instruction_sessions')).toEqual(['s-old']);
+  });
+
+  it('ほかの表が旧名の instruction_sessions を参照する DB では、何も消さない', () => {
+    seed('instructions', 'instruction_sessions', 'old');
+    seed('caravan_instructions', 'caravan_instruction_sessions', 'new');
+    db.execMany(`CREATE TABLE other (session_id TEXT REFERENCES instruction_sessions(session_id) ON DELETE CASCADE)`);
+
+    runMigrations(db);
+
+    expect(LEGACY.filter((name) => tableExists(db, name))).toEqual(LEGACY);
   });
 
   it('どちらの表も無い DB でも失敗しない', () => {
