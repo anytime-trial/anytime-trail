@@ -43,4 +43,17 @@ describe('daemonConnection', () => {
     await flushed();
     expect(sentTo('while-down')).toEqual([`${NEW_URL}/api/logs`]);
   });
+
+  it('接続するまで onConnected を呼ばず、その中で書いたログは daemon へ届く', async () => {
+    const onConnected = jest.fn(() => TrailLogger.error('on-connected'));
+    const other = createDaemonConnection({ minLevel: 'info', onConnected });
+    await flushed();
+    expect(onConnected).not.toHaveBeenCalled();
+
+    other.connect(NEW_URL);
+    await flushed();
+    other.dispose();
+    expect(onConnected).toHaveBeenCalledTimes(1);
+    expect(sentTo('on-connected')).toEqual([`${NEW_URL}/api/logs`]);
+  });
 });

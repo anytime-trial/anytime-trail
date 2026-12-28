@@ -36,7 +36,7 @@ import { registerEmergencyCommands } from './commands/emergencyCommands';
 import { registerNoWorkspaceFallback } from './noWorkspaceFallback';
 import { resolveInside, resolveInsideAny } from './utils/pathContainment';
 import { settleWithin } from './utils/settleWithin';
-import { logIntegrityAlerts, notifyKbShrink, registerKbSnapshotCommands } from './commands/kbSnapshotCommands';
+import { flushPendingRestoreLogs, logIntegrityAlerts, notifyKbShrink, registerKbSnapshotCommands } from './commands/kbSnapshotCommands';
 import { removeTrailHooks } from './hooks/removeTrailHooks';
 import { McpTrailServerProvider } from './providers/McpTrailServerProvider';
 import { PipelineProvider } from './providers/PipelineProvider';
@@ -361,6 +361,7 @@ export async function activate(context: vscode.ExtensionContext) {
 		.get<boolean>('useExternalDaemon', false);
 	const daemonConnection = createDaemonConnection({
 		minLevel: lepConfig.logs.minLevel,
+		onConnected: () => flushPendingRestoreLogs(context.workspaceState),
 	});
 	context.subscriptions.push(daemonConnection);
 

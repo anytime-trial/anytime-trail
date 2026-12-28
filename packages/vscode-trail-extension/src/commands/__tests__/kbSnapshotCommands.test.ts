@@ -4,7 +4,7 @@
 import * as vscode from 'vscode';
 
 import { TrailLogger } from '../../utils/TrailLogger';
-import { notifyKbShrink, registerKbSnapshotCommands } from '../kbSnapshotCommands';
+import { flushPendingRestoreLogs, notifyKbShrink, registerKbSnapshotCommands } from '../kbSnapshotCommands';
 
 const mockedWindow = vscode.window as unknown as Record<
   'showWarningMessage' | 'showInformationMessage' | 'showErrorMessage' | 'showQuickPick',
@@ -15,14 +15,14 @@ const mockedCommands = vscode.commands as unknown as { registerCommand: jest.Moc
 function makeState(): vscode.Memento {
   const values = new Map<string, unknown>();
   return {
-    get: (key: string) => values.get(key),
+    get: (key: string, fallback?: unknown) => values.get(key) ?? fallback,
     update: async (key: string, value: unknown) => void (value === undefined ? values.delete(key) : values.set(key, value)),
     keys: () => [...values.keys()],
   } as unknown as vscode.Memento;
 }
 
-/** 拡張の起動に当たる。復元コマンドの本体を返す。 */
-function activate(workspaceState: vscode.Memento, restoreKnowledgeBaseSnapshot: jest.Mock): () => Promise<void> {
+/** 復元コマンドを登録し、その本体を返す。 */
+function registerRestore(workspaceState: vscode.Memento, restoreKnowledgeBaseSnapshot: jest.Mock): () => Promise<void> {
   let handler: (() => Promise<void>) | undefined;
   mockedCommands.registerCommand.mockImplementation((_id: string, h: () => Promise<void>) => {
     handler = h;
@@ -55,31 +55,31 @@ describe('kbSnapshotCommands', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  it('復元の記録を、次の起動で 1 回だけ警告ログへ出す', async () => {
+  it('読み直さずに 2 回復元しても、次の接続で両方の記録を 1 回ずつ警告ログへ出す', async () => {
     const state = makeState();
-    const restore = jest.fn().mockResolvedValue({ restoredFrom: 'activity.db.kb.1.gz', safetyCopy: null });
-    await activate(state, restore)();
-    expect(restore).toHaveBeenCalledWith(1);
+    const restore = jest
+      .fn()
+      .mockResolvedValueOnce({ restoredFrom: 'first.gz', safetyCopy: null })
+      .mockResolvedValueOnce({ restoredFrom: 'second.gz', safetyCopy: null });
+    const command = registerRestore(state, restore);
+    await command();
+    await command();
     expect(warn).not.toHaveBeenCalled();
 
-    activate(state, restore);
-    await Promise.resolve();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/kb-restore.*#1 \(activity\.db\.kb\.1\.gz\).*restored at \d{4}-/));
-
-    activate(state, restore);
-    await Promise.resolve();
-    expect(warn).toHaveBeenCalledTimes(1);
+    flushPendingRestoreLogs(state);
+    flushPendingRestoreLogs(state);
+    expect(warn.mock.calls).toEqual([
+      [expect.stringMatching(/kb-restore.*#1 \(first\.gz\).*restored at \d{4}-/)],
+      [expect.stringMatching(/kb-restore.*#1 \(second\.gz\).*restored at \d{4}-/)],
+    ]);
   });
 
   it('復元に失敗したら、記録を残さない', async () => {
     const state = makeState();
-    const restore = jest.fn().mockRejectedValue(new Error('broken snapshot'));
-    await activate(state, restore)();
+    await registerRestore(state, jest.fn().mockRejectedValue(new Error('broken snapshot')))();
     expect(mockedWindow.showErrorMessage).toHaveBeenCalled();
 
-    activate(state, restore);
-    await Promise.resolve();
+    flushPendingRestoreLogs(state);
     expect(warn).not.toHaveBeenCalled();
   });
 

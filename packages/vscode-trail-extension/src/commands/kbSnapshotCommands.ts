@@ -5,7 +5,7 @@
 // - 復元結果の上書き防止: 復元前に管理下の daemon を停止し（stopDaemon）、
 //   TrailDatabase.restoreKnowledgeBaseSnapshot が close → SQLite 経由の書き戻し → 再 init の
 //   順で行う（拡張側メモリと復元後 DB の整合を保つ）。
-// - 復元の記録は workspaceState に預け、次の起動で警告ログへ出す。復元の間は daemon が止まっていて
+// - 復元の記録は workspaceState に預け、次に daemon へ接続したときに警告ログへ出す。復元の間は daemon が止まっていて
 //   ログを送れず、案内どおりウィンドウを読み直すと、送信待ちのログが消えるためである。
 // - 書き戻しは SQLite のオンラインバックアップ API で、DB を開いたままのプロセスがあっても壊さない
 //   （fs での上書きは他プロセスの旧 -wal を新しい本体へ重ねて壊すため廃止した）。
@@ -22,8 +22,8 @@ import { TrailLogger } from '../utils/TrailLogger';
 
 const RESTORE_LABEL = 'Restore';
 const RELOAD_LABEL = 'Reload Window';
-/** 復元の記録を、次の起動まで預ける workspaceState のキー */
-const PENDING_RESTORE_LOG_KEY = 'anytimeTrail.pendingKbRestoreLog';
+/** 復元の記録を、次の接続まで預ける workspaceState のキー */
+const PENDING_RESTORE_LOGS_KEY = 'anytimeTrail.pendingKbRestoreLogs';
 const RESTORE_ACTION_LABEL = 'Restore Snapshot…';
 
 export interface KbSnapshotCommandDeps {
@@ -32,12 +32,14 @@ export interface KbSnapshotCommandDeps {
 	stopDaemon: () => Promise<void>;
 }
 
-/** 前回の復元の記録が預けてあれば、警告ログへ出して消す。 */
-async function flushPendingRestoreLog(state: vscode.Memento): Promise<void> {
-	const pending = state.get<string>(PENDING_RESTORE_LOG_KEY);
-	if (pending === undefined) return;
-	TrailLogger.warn(pending);
-	await state.update(PENDING_RESTORE_LOG_KEY, undefined);
+/** 預けてある復元の記録を、警告ログへ出して消す。daemon に接続してから呼ぶ（接続前に消すと、届く前に失われ得る）。 */
+export function flushPendingRestoreLogs(state: vscode.Memento): void {
+	const pending = state.get<string[]>(PENDING_RESTORE_LOGS_KEY, []);
+	if (pending.length === 0) return;
+	for (const record of pending) TrailLogger.warn(record);
+	state.update(PENDING_RESTORE_LOGS_KEY, undefined).then(undefined, (err: unknown) =>
+		TrailLogger.error('[kb-restore] could not clear the restore records', err),
+	);
 }
 
 async function restoreKnowledgeBaseSnapshotCommand(deps: KbSnapshotCommandDeps, state: vscode.Memento): Promise<void> {
@@ -79,7 +81,11 @@ async function restoreKnowledgeBaseSnapshotCommand(deps: KbSnapshotCommandDeps, 
 		const record = `[kb-restore] restored activity.db from snapshot #${picked.generation} (${result.restoredFrom}); safety copy: ${result.safetyCopy ?? '(none)'}`;
 		TrailLogger.info(record);
 		try {
-			await state.update(PENDING_RESTORE_LOG_KEY, `${record}; restored at ${new Date().toISOString()}`);
+			// 読み直さずに続けて復元できるため、上書きせずに足す
+			await state.update(PENDING_RESTORE_LOGS_KEY, [
+				...state.get<string[]>(PENDING_RESTORE_LOGS_KEY, []),
+				`${record}; restored at ${new Date().toISOString()}`,
+			]);
 		} catch (err) {
 			// 復元は済んでいる。記録を預けられなくても、復元の失敗として扱わない
 			TrailLogger.error('[kb-restore] could not store the restore record', err);
@@ -106,9 +112,6 @@ export function registerKbSnapshotCommands(
 	context: vscode.ExtensionContext,
 	deps: KbSnapshotCommandDeps,
 ): void {
-	flushPendingRestoreLog(context.workspaceState).catch((err: unknown) =>
-		TrailLogger.error('[kb-restore] could not clear the restore record', err),
-	);
 	context.subscriptions.push(
 		vscode.commands.registerCommand('anytime-trail.restoreKnowledgeBaseSnapshot', () =>
 			restoreKnowledgeBaseSnapshotCommand(deps, context.workspaceState),
