@@ -235,9 +235,8 @@ describe('flightRecordPanel', () => {
       return globalThis.getComputedStyle(el).display;
     };
 
-    // 指示タブ: バグ / Review / Drift の器は描画されない
+    // 指示タブ: バグ / Review の器は描画されない
     expect(displayOf('[data-am-flight-bugfix]')).toBe('none');
-    expect(displayOf('[data-am-flight-drift]')).toBe('none');
 
     container.querySelector<HTMLButtonElement>('[data-am-flight-tab="bugfix"]')?.click();
     await settle();
@@ -667,7 +666,7 @@ describe('flightRecordPanel', () => {
       const handle = await mountWithFindings();
 
       const tabs = container.querySelectorAll('[data-am-flight-tabs] button');
-      expect(tabs).toHaveLength(4); // 指示 / Bug Fixed / Review / Drift
+      expect(tabs).toHaveLength(3); // 指示 / Bug Fixed / Review
       expect(container.querySelector('[data-am-flight-review]')?.hasAttribute('hidden')).toBe(true);
 
       container.querySelector<HTMLButtonElement>('[data-am-flight-tab="review"]')?.click();
@@ -860,7 +859,6 @@ describe('flightRecordPanel', () => {
           if (url.includes('flight-findings')) {
             return jsonResponse(FINDINGS.map((f, i) => ({ ...f, findingEntityId: `finding:${f.id}`, id: f.id ?? `rf-${i}` })));
           }
-          if (url.includes('/api/caravan/bugs/recurring')) return jsonResponse([]);
           if (url.includes('/api/caravan/bugs/causal')) {
             return jsonResponse({
               bugEntityId: 'bug:89754a1',
@@ -979,7 +977,6 @@ describe('flightRecordPanel', () => {
         if (url.includes('/sessions')) return jsonResponse({ sessions: [] });
         if (url.includes('/api/trail/flight-reviews')) return jsonResponse({ flightReviews: [] });
         if (url.includes('/api/caravan/reviews/flight-')) return jsonResponse([]);
-        if (url.includes('/api/caravan/bugs/recurring')) return jsonResponse([]);
         if (url.includes('/api/caravan/bugs/history')) {
           return options.historyFails ? jsonResponse(null, 500) : jsonResponse(bugs);
         }
@@ -1088,94 +1085,6 @@ describe('flightRecordPanel', () => {
       handle.destroy();
     });
   });
-  // -------------------------------------------------------------------------
-  // Drift サブタブ（2026-08-05 に Memory タブから移設）
-  // -------------------------------------------------------------------------
-  describe('Drift サブタブ', () => {
-    const DRIFT_ROW = {
-      id: 'drift:entity/foo:implements:spec_vs_code',
-      subjectEntityId: 'entity/foo',
-      subjectDisplayName: 'Foo',
-      predicate: 'implements',
-      driftType: 'spec_vs_code',
-      severity: 'error',
-      conversationValue: null,
-      specValue: 'a',
-      codeValue: 'b',
-      detectedAt: '2026-08-01T00:00:00.000Z',
-      resolvedAt: null,
-      resolutionNote: '',
-    };
-
-    /** drift 系エンドポイントだけ実データを返す stub。他は空応答。 */
-    function stubWithDrift() {
-      return stubFetch((url) => {
-        if (url.includes('/api/trail/instructions?')) return jsonResponse({ instructions: [record()] });
-        if (url.includes('/sessions')) return jsonResponse({ sessions: [] });
-        if (url.includes('/api/trail/flight-reviews')) return jsonResponse({ flightReviews: [] });
-        if (url.includes('/api/caravan/drift/by-day')) return jsonResponse({ points: [] });
-        if (url.includes('/api/caravan/drift/events')) return jsonResponse([DRIFT_ROW]);
-        return jsonResponse([]);
-      });
-    }
-
-    async function mountForDrift() {
-      stubWithDrift();
-      store = createInstructionStore('http://x');
-      reviewStore = createFlightReviewStore('http://x');
-      const handle = mountWith(store, reviewStore, { serverUrl: 'http://mem' });
-      await settle();
-      return handle;
-    }
-
-    it('Drift タブのボタンがある', async () => {
-      const handle = await mountForDrift();
-      expect(container.querySelector('[data-am-flight-tab="drift"]')).not.toBeNull();
-      handle.destroy();
-    });
-
-    it('開くまで drift をマウントせず trail-caravan-book の drift API も叩かない', async () => {
-      const { calls } = stubWithDrift();
-      store = createInstructionStore('http://x');
-      reviewStore = createFlightReviewStore('http://x');
-      const handle = mountWith(store, reviewStore, { serverUrl: 'http://mem' });
-      await settle();
-
-      expect(container.querySelector('[data-am-flight-drift]')?.hasAttribute('hidden')).toBe(true);
-      expect(calls.some((c) => c.url.includes('/api/caravan/drift/'))).toBe(false);
-      handle.destroy();
-    });
-
-    it('Drift タブを開くと後から届いた行が表示される（空のまま固まらない）', async () => {
-      const handle = await mountForDrift();
-
-      container.querySelector<HTMLButtonElement>('[data-am-flight-tab="drift"]')?.click();
-      await settle();
-
-      const driftRegion = container.querySelector<HTMLElement>('[data-am-flight-drift]');
-      // 属性ではなく描画結果で見る（インライン display は [hidden] の打ち消しに勝つため、
-      // hasAttribute だけでは「隠したはずの器が残る」破れを素通りさせる）。
-      expect(driftRegion === null ? 'none' : globalThis.getComputedStyle(driftRegion).display).not.toBe('none');
-      const bodyEl = container.querySelector<HTMLElement>('[data-am-flight-body]');
-      expect(bodyEl === null ? 'none' : globalThis.getComputedStyle(bodyEl).display).toBe('none');
-      expect(driftRegion?.textContent).toContain('Foo');
-      expect(driftRegion?.textContent).toContain('spec_vs_code');
-      handle.destroy();
-    });
-
-    it('指示タブへ戻しても drift は破棄されない（再取得しない）', async () => {
-      const handle = await mountForDrift();
-      container.querySelector<HTMLButtonElement>('[data-am-flight-tab="drift"]')?.click();
-      await settle();
-      container.querySelector<HTMLButtonElement>('[data-am-flight-tab="instruction"]')?.click();
-      await settle();
-
-      const driftRegion = container.querySelector<HTMLElement>('[data-am-flight-drift]');
-      expect(driftRegion === null ? '' : globalThis.getComputedStyle(driftRegion).display).toBe('none');
-      expect(driftRegion?.textContent).toContain('Foo');
-      handle.destroy();
-    });
-  });
 
   // ── ワークスペース選択（サブタブの上・4 タブ共通の絞り込み） ──
   describe('ワークスペース選択', () => {
@@ -1267,24 +1176,10 @@ describe('flightRecordPanel', () => {
       handle.destroy();
     });
 
-    it('選択は Drift タブの乖離取得へも伝わる', async () => {
-      const { handle, stub } = await mountForWorkspace(['anytime-trade']);
-
-      chooseOption(container.querySelector('[data-am-flight-scope]'), 'anytime-trade');
-      await settle();
-      container.querySelector<HTMLButtonElement>('[data-am-flight-tab="drift"]')?.click();
-      await settle();
-
-      const driftCalls = stub.calls.filter((c) => c.url.includes('/api/caravan/drift/events'));
-      expect(driftCalls.length).toBeGreaterThan(0);
-      expect(driftCalls.at(-1)?.url).toContain('workspace=anytime-trade');
-      handle.destroy();
-    });
-
-    it('タブを切り替えてもドロップダウンは出したままにする（4 タブ共通の絞り込みのため）', async () => {
+    it('タブを切り替えてもドロップダウンは出したままにする（3 タブ共通の絞り込みのため）', async () => {
       const { handle } = await mountForWorkspace(['anytime-markdown']);
 
-      for (const tab of ['bugfix', 'review', 'drift', 'instruction']) {
+      for (const tab of ['bugfix', 'review', 'instruction']) {
         container.querySelector<HTMLButtonElement>(`[data-am-flight-tab="${tab}"]`)?.click();
         await settle();
         const scope = container.querySelector<HTMLElement>('[data-am-flight-scope]');

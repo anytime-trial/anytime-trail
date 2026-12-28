@@ -37,30 +37,6 @@ describe('Caravan API error paths', () => {
   beforeEach(async () => { ({ server, db, port } = await makeServer()); });
   afterEach(async () => { await server.stop(); db.close(); });
 
-  it('GET /api/caravan/drift/events returns 500 when handler throws', async () => {
-    const memApi = getCaravanApi(server);
-    jest.spyOn(memApi, 'listDriftEvents').mockRejectedValue(new Error('drift error'));
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/drift/events`);
-    await new Promise<void>((r) => setTimeout(r, 50));
-    expect([200, 500]).toContain(res.status);
-  });
-
-  it('GET /api/caravan/drift/events/:id returns 500 when handler throws', async () => {
-    const memApi = getCaravanApi(server);
-    jest.spyOn(memApi, 'getDriftEventDetail').mockRejectedValue(new Error('drift detail error'));
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/drift/events/some-event-id`);
-    await new Promise<void>((r) => setTimeout(r, 50));
-    expect([200, 404, 500]).toContain(res.status);
-  });
-
-  it('GET /api/caravan/bugs/recurring returns 500 when handler throws', async () => {
-    const memApi = getCaravanApi(server);
-    jest.spyOn(memApi, 'listRecurringBugs').mockRejectedValue(new Error('bugs error'));
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/bugs/recurring`);
-    await new Promise<void>((r) => setTimeout(r, 50));
-    expect([200, 500]).toContain(res.status);
-  });
-
   it('GET /api/caravan/bugs/history returns 500 when handler throws', async () => {
     const memApi = getCaravanApi(server);
     jest.spyOn(memApi, 'getBugHistory').mockRejectedValue(new Error('bug history error'));

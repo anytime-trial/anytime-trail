@@ -22,7 +22,6 @@ export interface PipelineRunTotals {
   readonly entities_updated?: number;
   readonly edges_inserted?: number;
   readonly edges_invalidated?: number;
-  readonly drifts_detected?: number;
   readonly items_failed?: number;
 }
 
@@ -42,7 +41,6 @@ const TOTAL_COLUMNS = [
   'entities_updated',
   'edges_inserted',
   'edges_invalidated',
-  'drifts_detected',
   'items_failed',
 ] as const;
 
@@ -55,7 +53,6 @@ function emptyTotals(): Record<TotalColumn, number> {
     entities_updated: 0,
     edges_inserted: 0,
     edges_invalidated: 0,
-    drifts_detected: 0,
     items_failed: 0,
   };
 }
@@ -124,9 +121,9 @@ export class PipelineRunLedger {
         `INSERT INTO caravan_pipeline_runs
            (id, scope, wave, tier, started_at, status,
             items_processed, entities_inserted, entities_updated,
-            edges_inserted, edges_invalidated, drifts_detected,
+            edges_inserted, edges_invalidated,
             items_failed, duration_ms, error_detail, last_heartbeat_at)
-         VALUES (?, ?, ?, ?, ?, 'running', 0, 0, 0, 0, 0, 0, 0, 0, '', ?)`,
+         VALUES (?, ?, ?, ?, ?, 'running', 0, 0, 0, 0, 0, 0, 0, '', ?)`,
         [runId, this.scope, this.wave, this.tier, startedAt, startedAt],
       );
     });
@@ -261,9 +258,9 @@ export class PipelineRunLedger {
         `INSERT INTO caravan_pipeline_runs
            (id, scope, wave, tier, started_at, finished_at, status,
             items_processed, entities_inserted, entities_updated,
-            edges_inserted, edges_invalidated, drifts_detected,
+            edges_inserted, edges_invalidated,
             items_failed, duration_ms, error_detail, last_heartbeat_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'skipped', 0, 0, 0, 0, 0, 0, 0, 0, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, 'skipped', 0, 0, 0, 0, 0, 0, 0, ?, ?)`,
         [runId, this.scope, this.wave, this.tier, at, at, errorDetail, at],
       );
     });

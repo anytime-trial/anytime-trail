@@ -11,7 +11,6 @@ import type { CaravanReader } from '../../../data/readers/CaravanReader';
 import type {
   CaravanBugCausalInfo,
   CaravanBugHistoryRow,
-  CaravanRecurringBugRow,
   CaravanReviewHistoryRow,
   CaravanUnaddressedReviewFindingRow,
 } from '../../../data/types';
@@ -43,18 +42,6 @@ function makeBugRow(over: Partial<CaravanBugHistoryRow> = {}): CaravanBugHistory
     committedAt: '2026-01-10T00:00:00.000Z',
     precededByFindingIds: [],
     workspace: '',
-    ...over,
-  };
-}
-
-function makeRecurringRow(over: Partial<CaravanRecurringBugRow> = {}): CaravanRecurringBugRow {
-  return {
-    id: 'r1',
-    subjectEntityId: 'e1',
-    subjectDisplayName: 'TrailDataServer',
-    driftType: 'regression',
-    severity: 'error',
-    detectedAt: '2026-01-01T00:00:00.000Z',
     ...over,
   };
 }
@@ -117,14 +104,12 @@ function makeUnaddressedRow(
 
 /** CaravanReader のシンプルな mock を作る。 */
 function makeReader(overrides: Partial<{
-  listRecurringBugs: () => Promise<readonly CaravanRecurringBugRow[]>;
   getBugHistory: () => Promise<readonly CaravanBugHistoryRow[]>;
   getBugCausalInfo: (id: string) => Promise<CaravanBugCausalInfo | null>;
   listUnaddressedReviewFindings: () => Promise<readonly CaravanUnaddressedReviewFindingRow[]>;
   getReviewHistory: () => Promise<readonly CaravanReviewHistoryRow[]>;
 }> = {}): CaravanReader {
   return {
-    listRecurringBugs: overrides.listRecurringBugs ?? (() => Promise.resolve([])),
     getBugHistory: overrides.getBugHistory ?? (() => Promise.resolve([])),
     getBugCausalInfo: overrides.getBugCausalInfo ?? (() => Promise.resolve(null)),
     listUnaddressedReviewFindings:
@@ -315,7 +300,6 @@ describe('mountBugHistoryPanel', () => {
     const c = document.createElement('div');
     const reader = makeReader({
       getBugHistory: () => Promise.resolve([makeBugRow()]),
-      listRecurringBugs: () => Promise.resolve([]),
     });
     mountBugHistoryPanel(c, baseProps({ reader }));
     await flush();
@@ -330,7 +314,6 @@ describe('mountBugHistoryPanel', () => {
     const c = document.createElement('div');
     const reader = makeReader({
       getBugHistory: () => Promise.resolve([]),
-      listRecurringBugs: () => Promise.resolve([]),
     });
     mountBugHistoryPanel(c, baseProps({ reader }));
     await flush();
@@ -338,26 +321,11 @@ describe('mountBugHistoryPanel', () => {
     expect(c.textContent).toContain('flightRecord.bugfix.empty');
   });
 
-  it('recurring bugs があれば recurring セクションを表示する', async () => {
-    const c = document.createElement('div');
-    const reader = makeReader({
-      getBugHistory: () => Promise.resolve([]),
-      listRecurringBugs: () => Promise.resolve([makeRecurringRow()]),
-    });
-    mountBugHistoryPanel(c, baseProps({ reader }));
-    await flush();
-    const section = c.querySelector('[aria-label="recurring-bugs"]');
-    expect(section).not.toBeNull();
-    expect(section?.textContent).toContain('flightRecord.bugfix.recurring');
-    expect(section?.textContent).toContain('TrailDataServer');
-  });
-
   it('テーブル行クリックで BugCausal パネルが更新される（バグ ID 反映）', async () => {
     const c = document.createElement('div');
     const causalInfo = makeCausalInfo({ subject: 'Regression info', bugEntityId: 'entity-1' });
     const reader = makeReader({
       getBugHistory: () => Promise.resolve([makeBugRow({ bugEntityId: 'entity-1' })]),
-      listRecurringBugs: () => Promise.resolve([]),
       getBugCausalInfo: () => Promise.resolve(causalInfo),
     });
     mountBugHistoryPanel(c, baseProps({ reader }));
@@ -383,7 +351,6 @@ describe('mountBugHistoryPanel', () => {
     ];
     const reader = makeReader({
       getBugHistory: () => Promise.resolve(rows),
-      listRecurringBugs: () => Promise.resolve([]),
     });
     mountBugHistoryPanel(c, baseProps({ reader, pendingBugFilter: { bugEntityIds: ['entity-1'] } }));
     await flush();
@@ -396,7 +363,6 @@ describe('mountBugHistoryPanel', () => {
     const c = document.createElement('div');
     const reader = makeReader({
       getBugHistory: () => Promise.resolve([makeBugRow({ package: 'trail-viewer', commitSha: 'deadbeef123' })]),
-      listRecurringBugs: () => Promise.resolve([]),
     });
     mountBugHistoryPanel(c, baseProps({ reader }));
     await flush();
@@ -423,7 +389,6 @@ describe('mountBugHistoryPanel', () => {
         makeBugRow({ id: 'b1', bugEntityId: 'e1', workspace: 'anytime-trade' }),
         makeBugRow({ id: 'b2', bugEntityId: 'e2', workspace: '' }),
       ]),
-      listRecurringBugs: () => Promise.resolve([]),
     });
     mountBugHistoryPanel(c, baseProps({ reader }));
     await flush();
@@ -439,7 +404,6 @@ describe('mountBugHistoryPanel', () => {
     let selectedInstructionId: string | null = null;
     const reader = makeReader({
       getBugHistory: () => Promise.resolve([makeBugRow({ instructionId: 'inst-42' })]),
-      listRecurringBugs: () => Promise.resolve([]),
     });
     mountBugHistoryPanel(
       c,
@@ -465,7 +429,6 @@ describe('mountBugHistoryPanel', () => {
     const c = document.createElement('div');
     const reader = makeReader({
       getBugHistory: () => Promise.resolve([makeBugRow({ instructionId: null })]),
-      listRecurringBugs: () => Promise.resolve([]),
     });
     mountBugHistoryPanel(c, baseProps({ reader, onSelectInstruction: () => {} }));
     await flush();
@@ -478,7 +441,6 @@ describe('mountBugHistoryPanel', () => {
     const row = makeBugRow({ precededByFindingIds: ['f1', 'f2'] });
     const reader = makeReader({
       getBugHistory: () => Promise.resolve([row]),
-      listRecurringBugs: () => Promise.resolve([]),
     });
     mountBugHistoryPanel(
       c,

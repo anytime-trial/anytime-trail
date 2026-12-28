@@ -10,8 +10,6 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { openCaravanBookDb } from '../../src/db/connection';
 import type { CaravanDbConnection } from '../../src/db/connection/types';
-import { detectDrift } from '../../src/retrieve/detectDrift';
-import { explainDrift } from '../../src/retrieve/explainDrift';
 import { listRecurringBugs } from '../../src/retrieve/listRecurringBugs';
 import { listReviewTargetHintsPage } from '../../src/retrieve/listReviewTargetHints';
 import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
@@ -23,7 +21,7 @@ const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
 function brokenDb(): CaravanDbConnection {
   return {
     exec: () => {
-      throw new Error('no such table: caravan_drift_events');
+      throw new Error('no such table: caravan_bug_fixes');
     },
     run: () => {
       throw new Error('database disk image is malformed');
@@ -70,15 +68,6 @@ function insertEntity(id: string, type: string): void {
   );
 }
 
-function insertDrift(id: string, subject: string): void {
-  db.run(
-    `INSERT INTO caravan_drift_events
-       (id, subject_entity_id, predicate, drift_type, severity, detected_at, detail_json)
-     VALUES (?, ?, 'depends_on', 'review_unfixed', 'warn', ?, ?)`,
-    [id, subject, NOW, JSON.stringify({ target_file_path: 'packages/web-app/src/drift.ts' })],
-  );
-}
-
 function insertBugFix(i: number, pkg: string, committedAt: string): void {
   insertEntity(`bug${i}`, 'Bug');
   db.run(
@@ -118,40 +107,6 @@ beforeEach(async () => {
 afterEach(() => {
   handle.close();
   fs.rmSync(tmpDir, { recursive: true, force: true });
-});
-
-describe('detectDrift', () => {
-  test('SQL の失敗は空配列に畳まず投げる', () => {
-    expect(() => detectDrift({ db: brokenDb(), logger })).toThrow(/no such table/);
-  });
-});
-
-describe('explainDrift', () => {
-  test('イベント取得の失敗は null に畳まず投げる（「該当なし」と区別する）', () => {
-    expect(() => explainDrift({ db: brokenDb(), event_id: 'd1', logger })).toThrow(/no such table/);
-  });
-
-  test('イベントが無いときだけ null を返す', () => {
-    expect(explainDrift({ db, event_id: 'missing', logger })).toBeNull();
-  });
-
-  test('取得元の一部が読めなければ section_failed で申告し、他の取得元は返す', () => {
-    insertDrift('d1', 'subject');
-    insertFinding('rf1', 'packages/web-app/src/a.ts');
-    db.run(`UPDATE caravan_review_findings SET finding_entity_id = 'subject' WHERE id = 'rf1'`);
-
-    const result = explainDrift({ db: failingOn(db, /caravan_code_facts/), event_id: 'd1', logger });
-
-    expect(result?.sources.map((s) => s.source)).toContain('review');
-    expect(result?.incomplete).toEqual([
-      expect.objectContaining({ kind: 'section_failed', sections: ['code'] }),
-    ]);
-  });
-
-  test('すべて読めたら incomplete を付けない', () => {
-    insertDrift('d1', 'subject');
-    expect(explainDrift({ db, event_id: 'd1', logger })?.incomplete).toBeUndefined();
-  });
 });
 
 describe('listRecurringBugs', () => {
@@ -199,18 +154,19 @@ describe('listRecurringBugs', () => {
 
 describe('listReviewTargetHintsPage', () => {
   test('読めなかった経路を section_failed で申告し、読めた経路の候補は返す', () => {
-    insertDrift('d1', 'subject');
+    insertBugFix(1, 'web-app', NOW);
+    db.run(`UPDATE caravan_bug_fixes SET category = 'regression'`);
 
     const page = listReviewTargetHintsPage({ db: failingOn(db, /caravan_code_facts/), logger });
 
-    expect(page.items.map((h) => h.target_ref)).toEqual(['packages/web-app/src/drift.ts']);
+    expect(page.items.map((h) => h.target_ref)).toEqual(['packages/web-app/src/f1.ts']);
     expect(page.incomplete).toEqual([
       expect.objectContaining({ kind: 'section_failed', sections: ['recent_code_changes', 'unreviewed_files'] }),
     ]);
   });
 
   test('経路が失敗したら total は下限として扱う（読めなかった経路の候補数は分からない）', () => {
-    insertDrift('d1', 'subject');
+    insertBugFix(1, 'web-app', NOW);
     const page = listReviewTargetHintsPage({ db: failingOn(db, /caravan_code_facts/), logger });
     expect(page.total_is_lower_bound).toBe(true);
   });

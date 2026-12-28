@@ -10,8 +10,7 @@ export type ReviewTargetHint = {
   priority: 'high' | 'medium' | 'low';
   reason: string;
   /**
-   * 信頼区分（FR-22）。候補の根拠（ドリフト検出・修正コミット・コード解析）はどれも機械が書いた記録なので primary。
-   * ドリフトの元になった指摘の区分は問わない（候補に挙げる理由は「未解決のまま残っている」という事実のほう）
+   * 信頼区分（FR-22）。候補の根拠（修正コミット・コード解析）はどれも機械が書いた記録なので primary
    */
   trust: Trust;
 } & CappedSources;
@@ -30,8 +29,8 @@ type Priority = ReviewTargetHint['priority'];
 
 const PRIORITY_ORDER: readonly Priority[] = ['high', 'medium', 'low'];
 
-// 優先度ごとの枠の比率。high 候補（未対処レビュー指摘 + 直近 30 日の regression fix）は
-// 実 DB で数百件に達するため、素直に上から詰めると medium / low が一度も返らない。
+// 優先度ごとの枠の比率。high 候補（直近 30 日の regression fix）が
+// limit を超えると、素直に上から詰めると medium / low が一度も返らない。
 // 呼び出し側からは「該当なし」と区別が付かないので、優先度ごとに枠を割り当てる。
 /** 1 経路（直近の変更・未レビュー）から読む候補ファイルの上限。全ファイルを走査しないための頭打ち */
 const ROUTE_CAP = 50;
@@ -124,27 +123,6 @@ export function listReviewTargetHintsPage(
     } catch (err) {
       recordFailure(section, err);
     }
-  }
-
-  // High: files from unresolved review_unfixed / recurring_review_finding drift events
-  try {
-    const driftRows = db.exec(
-      `SELECT id, detail_json FROM caravan_drift_events
-       WHERE drift_type IN ('review_unfixed', 'recurring_review_finding')
-         AND resolved_at IS NULL
-       ORDER BY detected_at DESC, id`,
-    );
-    for (const row of driftRows[0]?.values ?? []) {
-      try {
-        const detail = JSON.parse(row[1] as string);
-        const ref: string | undefined = detail.target_file_path ?? detail.grouping_value;
-        if (ref) add(ref, 'high', 'unresolved review finding drift', sourceRef('drift', row[0] as string));
-      } catch (err) {
-        logger.error(`[listReviewTargetHints] malformed detail_json drift=${String(row[0])}: ${String(err)}`);
-      }
-    }
-  } catch (err) {
-    recordFailure('review_drift', err);
   }
 
   // High: files with regression fixes in the last 30 days

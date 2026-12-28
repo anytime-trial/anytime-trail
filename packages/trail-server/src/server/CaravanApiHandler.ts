@@ -14,43 +14,12 @@ import type {
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { aggregateDriftByDay } from '@anytime-markdown/trail-activity';
-import type { DriftHistoryPoint, RationaleNode } from '@anytime-markdown/trail-activity';
+import type { RationaleNode } from '@anytime-markdown/trail-activity';
 import type { Logger } from '../runtime/Logger';
 
 // ---------------------------------------------------------------------------
 //  Row types (mirrored in trail-viewer/src/data/types.ts)
 // ---------------------------------------------------------------------------
-
-export interface DriftEventRow {
-  id: string;
-  subjectEntityId: string;
-  subjectDisplayName: string;
-  predicate: string;
-  driftType: string;
-  severity: string;
-  conversationValue: string | null;
-  specValue: string | null;
-  codeValue: string | null;
-  detectedAt: string;
-  resolvedAt: string | null;
-  resolutionNote: string;
-  /** 出所ワークスペースの repo_name。'' は未解決（020_workspace_scope.sql）。 */
-  workspace: string;
-}
-
-export interface DriftEventDetail extends DriftEventRow {
-  detailJson: unknown;
-}
-
-export interface RecurringBugRow {
-  id: string;
-  subjectEntityId: string;
-  subjectDisplayName: string;
-  driftType: string;
-  severity: string;
-  detectedAt: string;
-}
 
 export interface BugHistoryRow {
   id: string;
@@ -550,7 +519,7 @@ export class CaravanApiHandler {
     db.close();
   }
 
-  // ---- drift events ----
+  // ---- workspaces ----
 
   /**
    * trail-caravan-book が保持するワークスペース（repo_name）の一覧。
@@ -568,7 +537,6 @@ export class CaravanApiHandler {
       for (const sql of [
         "SELECT DISTINCT workspace FROM caravan_reviews WHERE workspace != ''",
         "SELECT DISTINCT workspace FROM caravan_bug_fixes WHERE workspace != ''",
-        "SELECT DISTINCT workspace FROM caravan_drift_events WHERE workspace != ''",
       ]) {
         const result = db.exec(sql);
         for (const row of result[0]?.values ?? []) names.add(String(row[0]));
@@ -576,195 +544,6 @@ export class CaravanApiHandler {
       return [...names].sort((a, b) => a.localeCompare(b));
     } catch (err) {
       this.logger.error(`[CaravanApiHandler.listWorkspaces] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
-      return [];
-    } finally {
-      this.close(db);
-    }
-  }
-
-  async listDriftEvents(params: {
-    unresolvedOnly?: boolean;
-    severity?: string;
-    driftType?: string;
-    since?: string;
-    /**
-     * ワークスペース（repo_name）で絞る。空文字・未指定は絞り込みなし。
-     * caravan-book.db は複数ワークスペースを 1 DB に集約するため、これが無いと
-     * Flight Record の Drift タブに他ワークスペースの乖離が混ざる。
-     */
-    workspace?: string;
-    limit?: number;
-  }): Promise<DriftEventRow[]> {
-    const db = this.openReadOnly();
-    if (!db) return [];
-    try {
-      const limit = clampLimit(params.limit, 50);
-      const conditions: string[] = [];
-      const bindValues: unknown[] = [];
-
-      if (params.unresolvedOnly !== false) {
-        conditions.push('de.resolved_at IS NULL');
-      }
-      if (params.severity) {
-        conditions.push('de.severity = ?');
-        bindValues.push(params.severity);
-      }
-      if (params.driftType) {
-        conditions.push('de.drift_type = ?');
-        bindValues.push(params.driftType);
-      }
-      if (params.since) {
-        conditions.push('de.detected_at >= ?');
-        bindValues.push(params.since);
-      }
-      if (params.workspace) {
-        conditions.push('de.workspace = ?');
-        bindValues.push(params.workspace);
-      }
-
-      const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-      bindValues.push(limit);
-
-      const sql = `
-        SELECT de.id, de.subject_entity_id, COALESCE(e.display_name, e.canonical_name, '') AS subject_display_name,
-               de.predicate, de.drift_type, de.severity,
-               de.conversation_value, de.spec_value, de.code_value,
-               de.detected_at, de.resolved_at, de.resolution_note, de.workspace
-        FROM caravan_drift_events de
-        LEFT JOIN caravan_entities e ON e.id = de.subject_entity_id
-        ${where}
-        ORDER BY de.detected_at DESC
-        LIMIT ?
-      `;
-
-      const result = db.exec(sql, toBindParams(bindValues));
-      if (!result[0]) return [];
-      const { columns, values } = result[0];
-      return values.map((row) => {
-        const r = mapRow<Record<string, unknown>>(columns, row);
-        return {
-          id: toStr(r['id']),
-          subjectEntityId: toStr(r['subject_entity_id']),
-          subjectDisplayName: toStr(r['subject_display_name']),
-          predicate: toStr(r['predicate']),
-          driftType: toStr(r['drift_type']),
-          severity: toStr(r['severity']),
-          conversationValue: toNullStr(r['conversation_value']),
-          specValue: toNullStr(r['spec_value']),
-          codeValue: toNullStr(r['code_value']),
-          detectedAt: toStr(r['detected_at']),
-          resolvedAt: toNullStr(r['resolved_at']),
-          resolutionNote: toStr(r['resolution_note']),
-          workspace: toStr(r['workspace']),
-        };
-      });
-    } catch (err) {
-      this.logger.error(`[CaravanApiHandler.listDriftEvents] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
-      return [];
-    } finally {
-      this.close(db);
-    }
-  }
-
-  async getDriftEventDetail(eventId: string): Promise<DriftEventDetail | null> {
-    const db = this.openReadOnly();
-    if (!db) return null;
-    try {
-      const result = db.exec(
-        `SELECT de.id, de.subject_entity_id, COALESCE(e.display_name, e.canonical_name, '') AS subject_display_name,
-                de.predicate, de.drift_type, de.severity,
-                de.conversation_value, de.spec_value, de.code_value,
-                de.detected_at, de.resolved_at, de.resolution_note, de.detail_json, de.workspace
-         FROM caravan_drift_events de
-         LEFT JOIN caravan_entities e ON e.id = de.subject_entity_id
-         WHERE de.id = ?`,
-        [eventId],
-      );
-      if (!result[0]?.values[0]) return null;
-      const { columns, values } = result[0];
-      const r = mapRow<Record<string, unknown>>(columns, values[0]);
-      let detailJson: unknown = {};
-      try {
-        detailJson = JSON.parse(toStr(r['detail_json']) || '{}');
-      } catch {
-        detailJson = {};
-      }
-      return {
-        id: toStr(r['id']),
-        subjectEntityId: toStr(r['subject_entity_id']),
-        subjectDisplayName: toStr(r['subject_display_name']),
-        predicate: toStr(r['predicate']),
-        driftType: toStr(r['drift_type']),
-        severity: toStr(r['severity']),
-        conversationValue: toNullStr(r['conversation_value']),
-        specValue: toNullStr(r['spec_value']),
-        codeValue: toNullStr(r['code_value']),
-        detectedAt: toStr(r['detected_at']),
-        resolvedAt: toNullStr(r['resolved_at']),
-        resolutionNote: toStr(r['resolution_note']),
-        workspace: toStr(r['workspace']),
-        detailJson,
-      };
-    } catch (err) {
-      this.logger.error(`[CaravanApiHandler.getDriftEventDetail] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
-      return null;
-    } finally {
-      this.close(db);
-    }
-  }
-
-  // ---- recurring bugs ----
-
-  async listRecurringBugs(params: {
-    package?: string;
-    windowDays?: number;
-    /** ワークスペース（repo_name）で絞る。空文字・未指定は絞り込みなし。 */
-    workspace?: string;
-    limit?: number;
-  }): Promise<RecurringBugRow[]> {
-    const db = this.openReadOnly();
-    if (!db) return [];
-    try {
-      const limit = clampLimit(params.limit, 50);
-      const conditions: string[] = [
-        `de.drift_type IN ('regression_cluster','spec_violation_cluster')`,
-        `de.resolved_at IS NULL`,
-      ];
-      const bindValues: unknown[] = [];
-      if (params.windowDays) {
-        conditions.push(`de.detected_at >= datetime('now', '-' || ? || ' days')`);
-        bindValues.push(params.windowDays);
-      }
-      if (params.workspace) {
-        conditions.push('de.workspace = ?');
-        bindValues.push(params.workspace);
-      }
-      bindValues.push(limit);
-      const result = db.exec(
-        `SELECT de.id, de.subject_entity_id, COALESCE(e.display_name, e.canonical_name, '') AS subject_display_name,
-                de.drift_type, de.severity, de.detected_at
-         FROM caravan_drift_events de
-         LEFT JOIN caravan_entities e ON e.id = de.subject_entity_id
-         WHERE ${conditions.join(' AND ')}
-         ORDER BY de.detected_at DESC
-         LIMIT ?`,
-        toBindParams(bindValues),
-      );
-      if (!result[0]) return [];
-      const { columns, values } = result[0];
-      return values.map((row) => {
-        const r = mapRow<Record<string, unknown>>(columns, row);
-        return {
-          id: toStr(r['id']),
-          subjectEntityId: toStr(r['subject_entity_id']),
-          subjectDisplayName: toStr(r['subject_display_name']),
-          driftType: toStr(r['drift_type']),
-          severity: toStr(r['severity']),
-          detectedAt: toStr(r['detected_at']),
-        };
-      });
-    } catch (err) {
-      this.logger.error(`[CaravanApiHandler.listRecurringBugs] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
       return [];
     } finally {
       this.close(db);
@@ -1326,73 +1105,6 @@ export class CaravanApiHandler {
       });
     } catch (err) {
       this.logger.error(`[CaravanApiHandler.getFlightReviewFindings] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
-      return [];
-    } finally {
-      this.close(db);
-    }
-  }
-
-  /**
-   * Phase 6 S5-C: ドリフト件数の日次推移を返す。
-   * SQL は単純な範囲スキャンに留め、日次バケット化（JST 境界・0 埋め・未解決累計）は
-   * trail-activity の純粋関数で行う（sql.js は CTE + window の組み合わせで性能が崩れるため）。
-   */
-  async listDriftHistoryByDay(params: {
-    since?: string;
-    until?: string;
-    driftType?: string;
-    severity?: string;
-    timeZone?: string;
-  }): Promise<DriftHistoryPoint[]> {
-    const db = this.openReadOnly();
-    if (!db) return [];
-    try {
-      const conditions: string[] = [];
-      const bindValues: unknown[] = [];
-      if (params.since) {
-        // 3 種類を取る必要がある:
-        //   1) 範囲内で検知されたもの
-        //   2) 範囲前に検知され範囲内で解決されたもの（解決として数える）
-        //   3) 範囲前に検知され今も未解決のもの（累計の初期値になる。落とすとバックログが 0 から始まる）
-        conditions.push('(detected_at >= ? OR resolved_at >= ? OR resolved_at IS NULL)');
-        bindValues.push(params.since, params.since);
-      }
-      if (params.until) {
-        conditions.push('detected_at <= ?');
-        bindValues.push(params.until);
-      }
-      if (params.driftType) {
-        conditions.push('drift_type = ?');
-        bindValues.push(params.driftType);
-      }
-      if (params.severity) {
-        conditions.push('severity = ?');
-        bindValues.push(params.severity);
-      }
-      const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-      const result = db.exec(
-        `SELECT detected_at, resolved_at FROM caravan_drift_events ${where}`,
-        toBindParams(bindValues),
-      );
-      if (!result[0]) {
-        return aggregateDriftByDay([], {
-          sinceIso: params.since,
-          untilIso: params.until,
-          timeZone: params.timeZone,
-        });
-      }
-      const { columns, values } = result[0];
-      const events = values.map((row) => {
-        const r = mapRow<Record<string, unknown>>(columns, row);
-        return { detectedAt: toStr(r['detected_at']), resolvedAt: toNullStr(r['resolved_at']) };
-      });
-      return aggregateDriftByDay(events, {
-        sinceIso: params.since,
-        untilIso: params.until,
-        timeZone: params.timeZone,
-      });
-    } catch (err) {
-      this.logger.error(`[CaravanApiHandler.listDriftHistoryByDay] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
       return [];
     } finally {
       this.close(db);

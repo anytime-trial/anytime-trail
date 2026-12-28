@@ -67,7 +67,3 @@ export { listReviewTargetHints, listReviewTargetHintsPage } from '../retrieve/li
 export type { ReviewTargetHint } from '../retrieve/listReviewTargetHints';
 
 // ドリフト
-export { detectDrift } from '../retrieve/detectDrift';
-export type { DriftEventSummary, DetectDriftInput } from '../retrieve/detectDrift';
-export { explainDrift } from '../retrieve/explainDrift';
-export type { ExplainDriftResult, DriftSourceEvidence } from '../retrieve/explainDrift';

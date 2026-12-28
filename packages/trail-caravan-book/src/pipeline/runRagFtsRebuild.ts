@@ -1,9 +1,6 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import { PipelineRunLedger } from './PipelineRunLedger';
-import {
-  upsertEntityFts,
-  upsertDriftFts,
-} from '../rag/ftsSync';
+import { upsertEntityFts } from '../rag/ftsSync';
 
 export type RunRagFtsRebuildTrigger = 'manual' | 'cron' | 'startup';
 
@@ -13,7 +10,7 @@ export interface RunRagFtsRebuildInput {
   readonly onProgress?: (info: {
     processed: number;
     total: number;
-    phase: 'entities' | 'drift';
+    phase: 'entities';
   }) => void;
   readonly signal?: AbortSignal;
 }
@@ -74,40 +71,19 @@ export async function runRagFtsRebuild(
   try {
     if (signal?.aborted) throw new Error('aborted');
 
-    type FtsPhase = 'entities' | 'drift';
-
-    function rebuildPhase(
-      ids: string[],
-      phase: FtsPhase,
-      upsert: (db: CaravanDbConnection, id: string) => void,
-    ): void {
-      for (let i = 0; i < ids.length; i++) {
-        if (signal?.aborted) throw new Error('aborted');
-        upsert(db, ids[i]);
-        processed++;
-        if (i % PROGRESS_EVERY === 0) {
-          onProgress?.({ processed, total: ids.length, phase });
-        }
-      }
-    }
-
-    // 1. entities (valid_until IS NULL のみ)
+    // valid_until IS NULL の実体だけを索引へ載せる
     const entityRows = db.exec(
       `SELECT id FROM caravan_entities WHERE valid_until IS NULL ORDER BY id`,
     );
-    rebuildPhase(
-      (entityRows[0]?.values ?? []).map((r) => r[0] as string),
-      'entities',
-      upsertEntityFts,
-    );
-
-    // 2. drift events
-    const driftRows = db.exec(`SELECT id FROM caravan_drift_events ORDER BY id`);
-    rebuildPhase(
-      (driftRows[0]?.values ?? []).map((r) => r[0] as string),
-      'drift',
-      upsertDriftFts,
-    );
+    const ids = (entityRows[0]?.values ?? []).map((r) => r[0] as string);
+    for (let i = 0; i < ids.length; i++) {
+      if (signal?.aborted) throw new Error('aborted');
+      upsertEntityFts(db, ids[i]);
+      processed++;
+      if (i % PROGRESS_EVERY === 0) {
+        onProgress?.({ processed, total: ids.length, phase: 'entities' });
+      }
+    }
 
     const finishedAt = ts();
     const durationMs = Date.now() - startedMs;

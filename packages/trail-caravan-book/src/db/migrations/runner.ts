@@ -76,6 +76,9 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 47, file: '047_drop_episodes_fts.sql', requiresFts5: true },
   // 41 が読む表を消すので、41 より後に置く
   { version: 48, apply: applyDestructiveDropUnusedTables },
+  { version: 51, file: '051_drop_drift_events_fts.sql', requiresFts5: true },
+  // 39・41・49 が触る表を消すので、どれより後に置く
+  { version: 52, file: '052_drop_drift_events.sql' },
 ]
 // 未登録の migration（ファイルはあるが、まだ MIGRATIONS に入れない）:
 //   44: 044_purge_legacy_judgment_records.ts の applyDestructivePurgeLegacyJudgmentRecords（MCP が書いた

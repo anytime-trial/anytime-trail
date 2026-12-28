@@ -266,23 +266,6 @@ describe('TrailDataServer — notify methods (smoke)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// decodePathParam helper
-// ---------------------------------------------------------------------------
-
-describe('decodePathParam', () => {
-  it('decodes percent-encoded path params', async () => {
-    const { decodePathParam } = await import('../TrailDataServer');
-    expect(decodePathParam('/api/caravan/drift/events/drift%3Aentity%3Apkg', '/api/caravan/drift/events/')).toBe('drift:entity:pkg');
-  });
-
-  it('handles suffix stripping', async () => {
-    const { decodePathParam } = await import('../TrailDataServer');
-    const result = decodePathParam('/api/caravan/drift/events/my-id/resolve', '/api/caravan/drift/events/', '/resolve');
-    expect(result).toBe('my-id');
-  });
-});
-
-// ---------------------------------------------------------------------------
 // setC4Provider
 // ---------------------------------------------------------------------------
 

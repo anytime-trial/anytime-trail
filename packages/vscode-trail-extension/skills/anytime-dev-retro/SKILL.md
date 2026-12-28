@@ -59,7 +59,6 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 | bug:review 比 `quality.bugToReviewRatio` | memory | 上昇 |
 | 観点の穴 `quality.checklistNone` / クラスタ `quality.checklistNoneClusters`（checklist_ref='none' のカテゴリ×パッケージ束・2 件以上） | memory | 新規クラスタ出現 / 増加（null は列未マイグレーション＝測定不能） |
 | 条文効果 `quality.checklistByRef30d`（章別・30 日窓の観点キー付き指摘件数） | memory | 条文化・改訂した章の件数が減らない（2 回連続はメタ還流対象） |
-| 未解決 drift（`drift.byType` から spec_vs_code を除いて算出。設計書ドリフトは dev-cycle 段5 へ移管） | memory | 上昇 / 新種別出現 |
 | cc>15 関数数 `hotspotOver15` と `hotspots` top | trail | 上昇 / 新規高 cc 関数 |
 | SHORTCUT 技術負債 `techDebt.shortcutMarkers` / `techDebt.noTriggerMarkers` | source | 上昇 / no-trigger 増 |
 | スキル健全性 `skillHealth.brokenRefs` / `staleOver90` / `unused30d` | source+trail | 上昇 |
@@ -114,7 +113,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 
 - **サマリ**: 前回比で悪化/改善した上位シグナルを 3〜5 行。
 - **デルタ表**: メトリクス / 前回 / 今回 / 変化（↑↓→・新規）。**変化があった行を上に**。
-- **現在の主要シグナル**: hotspot top・drift 種別内訳・コスト内訳・SHORTCUT 技術負債（総数 / no-trigger 内訳・top ファイル）・スキル健全性（総数 / 参照切れ / 90 日超 stale / 30 日未使用・利用 top）・MCP 利用状況（`mcpHealth.servers` のサーバー別 30 日呼出と前 30 日比。`silent30d` / `vanished30d` は登録消失か規約の形骸化の兆候で、SessionStart フック `verify-settings-wiring.sh` 第 7 節の「宣言・承認・前回接続」チェックと対で読む）など現状値。
+- **現在の主要シグナル**: hotspot top・コスト内訳・SHORTCUT 技術負債（総数 / no-trigger 内訳・top ファイル）・スキル健全性（総数 / 参照切れ / 90 日超 stale / 30 日未使用・利用 top）・MCP 利用状況（`mcpHealth.servers` のサーバー別 30 日呼出と前 30 日比。`silent30d` / `vanished30d` は登録消失か規約の形骸化の兆候で、SessionStart フック `verify-settings-wiring.sh` 第 7 節の「宣言・承認・前回接続」チェックと対で読む）など現状値。
 - **観点昇格候補**（`quality.checklistNoneClusters`）: checklist_ref='none'（レビュー観点のチェックリストのどの章にも該当しない指摘。チェックリストを持たない環境では「対象外」と 1 行だけ書く）のカテゴリ×パッケージ束で 2 件以上のクラスタを**毎回列挙**する（同じ問題が 2 回起きたら規約へ反映するルールの機械化）。各クラスタは「チェックリストへの観点追加候補」で、§4 の閾値を満たしたら提案＋issueへ昇格する（§4.1）。条文化はissueの What 承認後に手動で行い、条文には出典 finding_id をインライン記載する（自動編集しない）。クラスタゼロ・列未マイグレーション（null）もその旨を明記する（沈黙させない）。
 - **条文効果**（`quality.checklistByRef30d`）: 前回レトロ以降に条文化・改訂した章があれば、その章の 30 日窓指摘件数の前回比を明記する（減少＝条文が効いている / 横ばい以上＝§4 メタ還流の観測 1 回目）。
 - **コスト詳細**（`grounding.token-budget.cjs` 出力。集計レベルの cost glance を超える深掘り）: モデル別コスト内訳 `byModel`（model / sessions / cost / cacheRead。Opus 比率を強調）・コスト上位セッション `topSessions`（session / cost / messageCount / peakContextTokens / compactCount / gitBranch / hygieneFlag）・セッション衛生 `hygiene`（expensiveNoCompact 等）・週次トレンド `trend.weekly`。狙いは RC2（Opus メインの超長大セッションが `/clear`・`/compact` なしで継続し `cache_read` が「文脈サイズ×ターン数」で二乗膨張する）の継続監視。
@@ -147,7 +146,6 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 
 昇格閾値（いずれか）:
 
-- spec_vs_code 以外で新しい種別の drift が出現、または spec_vs_code を除く未解決 drift が前回比 +20% 以上。
 - `quality.unaddressedFindings` が前回比 +10 以上、または `quality.reviewerEmpty` が増加して全レビューの過半。
 - `hotspots` に前回スナップショットに無い cc>200 の新規関数が出現。
 - `costWindow30d.opusCostSharePct`（30 日窓）が前回比 +5pt 以上、**かつ `costWindow30d.opusCostUsd` が前回比で増加**（AND 条件）。占有率だけが上がり絶対コストが横ばい・減少なら、分母縮小による見かけの上昇としてレポートに明記し、提案へ昇格させない。または `costWindow30d.cacheReadSharePct` が 99% 超で `costWindow30d.sessionsOver1000Msgs`（30 日窓）が増加。累積の `cost.*` では機械的に発火するため窓値で判定する。
@@ -196,7 +194,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 
 - 件名: `改善提案: <提案テーマ>`
 - 本文: 一文サマリ、提案書の docsRoot からの相対パス（`proposal/<YYYYMMDD>-<topic>.ja.md`）、起点シグナル（メトリクス名・前回比）、消化担当（`user` または `agent`）、優先度。実装前に提案書本体を Read するよう明記する
-- 優先度: 原則 `medium`。効率／品質／要件適合への影響が特に大きいシグナル（重大 drift・cc>200 新規関数・コスト急増）は `high`。本文に書き、`priority:high` のラベルがリポジトリにあれば付ける
+- 優先度: 原則 `medium`。効率／品質／要件適合への影響が特に大きいシグナル（cc>200 新規関数・コスト急増）は `high`。本文に書き、`priority:high` のラベルがリポジトリにあれば付ける
 - **ラベル `agent` は付けない**。`anytime-loop-start` は `agent` の付いた issue だけを自動実行するため、人が採否を判断して `agent` を付けるまで、ループの対象外に保つ
 
 **`visibility` が `PUBLIC` のリポジトリでは、issue は誰でも読める**。本文に書くのは上記の項目だけにし、ローカルの絶対パス・セッションの会話内容・資格情報・コストの内訳は書かない（詳細は提案書に置く）。
@@ -232,7 +230,7 @@ tikalk/adlc-team-skills の evals-specify / evals-analyze の発想を取り入�
 - grounding が `errors` を返したら silent に 0 を採用しない（測定不能として明示）。
 - 健全性レポートは毎回出すが、**proposal は閾値超のみ**（ノイズ抑制）。
 - DB の値は ingest ラグ（数十分〜Reload Window）を含む。直近の修正反映は遅延し得る旨をレポートに注記。
-- 設計書とコードの突合は `anytime-dev-cycle` 段5で行う。grounding.cjs は drift を集計し続けるが、本スキルは spec_vs_code をデルタ判定・提案昇格に使わない（レポートの現状値表示のみ）。
+- 設計書とコードの突合は `anytime-dev-cycle` 段5で行う。本スキルでは集計しない。
 - 提案の採否はユーザーが行う。採択された提案の要件書・設計書への反映は本スキルでは行わず、`anytime-dev-cycle` 段2（要件書・機能仕様書の作成・改訂 → What 承認）へ引き継ぐ（本スキルの出口は提案生成まで）。
 
 ## インシデントモード（事故発生時の要件化）

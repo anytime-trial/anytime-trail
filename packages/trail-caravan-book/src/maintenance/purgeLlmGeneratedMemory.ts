@@ -61,8 +61,7 @@ function collectPurgeableEntities(db: CaravanDbConnection): void {
              WHERE NOT ${GENERATED_EDGE} AND object_entity_id IS NOT NULL
       UNION SELECT bug_entity_id FROM caravan_bug_fixes
       UNION SELECT review_entity_id FROM caravan_reviews
-      UNION SELECT finding_entity_id FROM caravan_review_findings WHERE NOT ${EXTRACTED_FINDING}
-      UNION SELECT subject_entity_id FROM caravan_drift_events;
+      UNION SELECT finding_entity_id FROM caravan_review_findings WHERE NOT ${EXTRACTED_FINDING};
     CREATE TEMP TABLE llm_purge_entities (id TEXT PRIMARY KEY);
     INSERT OR IGNORE INTO llm_purge_entities
       SELECT subject_entity_id FROM caravan_edges WHERE ${GENERATED_EDGE}

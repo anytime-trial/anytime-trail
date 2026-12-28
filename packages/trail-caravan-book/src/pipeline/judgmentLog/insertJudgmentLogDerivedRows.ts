@@ -3,7 +3,6 @@ import * as path from 'node:path';
 import { entityId } from '../../canonical/entityId';
 import type { CaravanDbConnection } from '../../db/connection/types';
 import type {
-  DerivedDriftResolution,
   DerivedFlightCorrection,
   DerivedJudgment,
   DerivedReviewAddress,
@@ -17,7 +16,6 @@ import { addressesEdgeId } from './clearJudgmentLogDerivedRows';
 export interface DerivationIssue {
   readonly lineNo: number;
   readonly reason:
-    | 'unknown_drift'
     | 'unknown_finding'
     | 'unknown_flight_session'
     | 'finding_already_addressed'
@@ -72,7 +70,6 @@ export function insertJudgmentLogDerivedRows(ctx: InsertContext, d: JudgmentLogD
     const withPoints = ctx.tables.has('caravan_doctrine_point_resolutions');
     for (const j of d.judgments) insertJudgment(ctx, d.taskId, j, withPoints, issues);
   }
-  for (const r of d.driftResolutions) applyDriftResolution(ctx, r, issues);
   for (const r of d.reviewAddresses) applyReviewAddress(ctx, r, issues);
   if (d.flightCorrections.length > 0 && need('caravan_flight_reviews', 1)) {
     for (const c of d.flightCorrections) applyFlightCorrection(ctx, c, issues);
@@ -235,34 +232,6 @@ function materialsJson(j: DerivedJudgment): string | null {
   const { rationale, rejected, premortem } = j.materials;
   if (rationale === null && rejected === null && premortem === null) return null;
   return JSON.stringify({ rationale, rejected, premortem });
-}
-
-/** 見出しの時刻は分単位なので、その分の終わりまでを「記入の時点」とみなす。 */
-const MINUTE_MS = 60_000;
-
-/**
- * drift の解決。今のライフサイクルより前に書かれた解決は当てない。
- *
- * ドリフト検出は自動解決した drift が再発すると、同じ行を開き直して detected_at を再発の時刻へ進める。
- * log.md を後で読み直したとき（別の項目の追記でハッシュが変わったとき）、開き直しより前に書いた解決を
- * 当て直すと、再発した drift を人の確認なしに閉じてしまう。detected_at が記入の分より後なら、
- * その解決は前のライフサイクルのものとして当てない（警告も出さない。drift は未解決として見える）。
- * 既に別の経路（自動解決・MCP）で解決済みの行には触れない。
- */
-function applyDriftResolution(ctx: InsertContext, r: DerivedDriftResolution, issues: DerivationIssue[]): void {
-  const row = ctx.db.exec(`SELECT detected_at FROM caravan_drift_events WHERE id = ?`, [r.driftId])[0]?.values?.[0];
-  if (row === undefined) {
-    issues.push({ lineNo: r.lineNo, reason: 'unknown_drift', message: `drift #${r.driftId} がありません`, retry: true });
-    return;
-  }
-  const detectedMs = Date.parse(String(row[0]));
-  if (Number.isFinite(detectedMs) && detectedMs >= Date.parse(r.resolvedAt) + MINUTE_MS) return;
-  ctx.db.run(
-    `UPDATE caravan_drift_events
-        SET resolved_at = ?, resolution_note = ?, resolution_kind = ?, resolution_source_path = ?
-      WHERE id = ? AND resolved_at IS NULL`,
-    [r.resolvedAt, r.note, r.kind, ctx.sourcePath, r.driftId],
-  );
 }
 
 /**

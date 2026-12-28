@@ -2,18 +2,9 @@
  * Phase 5 integration tests: verifies data-layer logic across all Caravan sub-tabs.
  * No DOM rendering — tests the pure logic pipeline: fetch params → filter → display data.
  */
-import { filterDriftRows } from '../driftFilter';
-import type { CaravanDriftEventRow, CaravanBugHistoryRow, CaravanReviewHistoryRow } from '../../../data/types';
+import type { CaravanBugHistoryRow, CaravanReviewHistoryRow } from '../../../data/types';
 
 // ---- Synthetic dataset ----
-
-const DRIFT_EVENTS: readonly CaravanDriftEventRow[] = [
-  { id: 'd1', subjectEntityId: 'e1', subjectDisplayName: 'TrailDataServer', predicate: 'has_impl', driftType: 'spec_vs_code', severity: 'error', conversationValue: null, specValue: 'expected', codeValue: 'actual', detectedAt: '2026-01-10T00:00:00.000Z', resolvedAt: null, resolutionNote: '', workspace: '' },
-  { id: 'd2', subjectEntityId: 'e2', subjectDisplayName: 'CaravanReader', predicate: 'has_test', driftType: 'test_missing', severity: 'warn', conversationValue: null, specValue: null, codeValue: null, detectedAt: '2026-01-11T00:00:00.000Z', resolvedAt: null, resolutionNote: '', workspace: '' },
-  { id: 'd3', subjectEntityId: 'e3', subjectDisplayName: 'BugPanel', predicate: 'has_impl', driftType: 'spec_vs_code', severity: 'info', conversationValue: null, specValue: null, codeValue: null, detectedAt: '2026-01-12T00:00:00.000Z', resolvedAt: '2026-01-15T00:00:00.000Z', resolutionNote: 'Fixed', workspace: '' },
-  { id: 'd4', subjectEntityId: 'e4', subjectDisplayName: 'ReviewPanel', predicate: 'has_impl', driftType: 'spec_vs_code', severity: 'warn', conversationValue: null, specValue: null, codeValue: null, detectedAt: '2026-01-13T00:00:00.000Z', resolvedAt: null, resolutionNote: '', workspace: '' },
-  { id: 'd5', subjectEntityId: 'e5', subjectDisplayName: 'PipelineRuns', predicate: 'has_test', driftType: 'test_missing', severity: 'error', conversationValue: null, specValue: null, codeValue: null, detectedAt: '2026-01-14T00:00:00.000Z', resolvedAt: null, resolutionNote: '', workspace: '' },
-];
 
 const BUG_HISTORY: readonly CaravanBugHistoryRow[] = Array.from({ length: 10 }, (_, i) => ({
   id: `b${i}`,
@@ -49,40 +40,6 @@ const REVIEW_HISTORY: readonly CaravanReviewHistoryRow[] = Array.from({ length: 
   addressedAt: i % 3 === 0 ? `2026-02-${String(i + 1).padStart(2, '0')}T00:00:00.000Z` : null,
   precedesBugEntityIds: [],
 }));
-
-// ---- Drift tab ----
-
-describe('Phase 5 integration: Drift tab', () => {
-  it('shows all 5 drift events without filters', () => {
-    const result = filterDriftRows(DRIFT_EVENTS, { unresolvedOnly: false, severityFilter: '', typeFilter: '', fixTargetFilter: '' });
-    expect(result).toHaveLength(5);
-  });
-
-  it('unresolvedOnly=true excludes resolved event d3', () => {
-    const result = filterDriftRows(DRIFT_EVENTS, { unresolvedOnly: true, severityFilter: '', typeFilter: '', fixTargetFilter: '' });
-    expect(result).toHaveLength(4);
-    expect(result.some((r) => r.id === 'd3')).toBe(false);
-  });
-
-  it('severity=error filter shows 2 events', () => {
-    const result = filterDriftRows(DRIFT_EVENTS, { unresolvedOnly: false, severityFilter: 'error', typeFilter: '', fixTargetFilter: '' });
-    expect(result).toHaveLength(2);
-    expect(result.every((r) => r.severity === 'error')).toBe(true);
-  });
-
-  it('type=test_missing filter shows 2 events', () => {
-    const result = filterDriftRows(DRIFT_EVENTS, { unresolvedOnly: false, severityFilter: '', typeFilter: 'test_missing', fixTargetFilter: '' });
-    expect(result).toHaveLength(2);
-    expect(result.every((r) => r.driftType === 'test_missing')).toBe(true);
-  });
-
-  it('unresolvedOnly + error severity shows d1 and d5 only', () => {
-    const result = filterDriftRows(DRIFT_EVENTS, { unresolvedOnly: true, severityFilter: 'error', typeFilter: '', fixTargetFilter: '' });
-    expect(result).toHaveLength(2);
-    const ids = result.map((r) => r.id).sort();
-    expect(ids).toEqual(['d1', 'd5']);
-  });
-});
 
 // ---- Bug History tab ----
 

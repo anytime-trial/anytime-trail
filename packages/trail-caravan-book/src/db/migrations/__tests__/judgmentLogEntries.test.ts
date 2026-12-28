@@ -81,8 +81,7 @@ describe('migration 043: caravan_judgment_log_entries', () => {
     expect(() => insertEntry(db)).toThrow(/UNIQUE/);
   });
 
-  it('drift と レビュー指摘に出所の列を足す', () => {
-    expect(columns(db, 'caravan_drift_events')).toContain('resolution_source_path');
+  it('レビュー指摘に出所の列を足す', () => {
     expect(columns(db, 'caravan_review_findings')).toContain('addressed_source_path');
   });
 

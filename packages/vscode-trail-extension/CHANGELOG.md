@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The `episodes` field in `search_caravan_book` and `root_cause_episode` in `get_bug_causality`. They have been empty since conversation ingestion was removed.
 - The `/api/caravan/edges/invalidations` endpoint.
 - Tables in `caravan-book.db` that are no longer written: conversation episodes, review runs, edge invalidations, and design documents. **They are deleted, including any rows left in them, when the database is first opened with this version. This cannot be undone.** Back up `caravan-book.db` first if you need the old conversation excerpts. To also remove the entities extracted from conversations, run `purge-llm-generated --apply` before updating; afterwards their origin can no longer be determined.
+- Drift detection, because it kept reporting old review findings as unresolved after they had been fixed. This removes the Drift tab and the recurring bugs list of the Bug Fixed tab in Flight Record, the MCP tools `detect_drift` and `explain_drift`, the `/api/caravan/drift/*` and `/api/caravan/bugs/recurring` endpoints, and the `DriftCaravanAnalyzer` analyzer. `list_review_target_hints` no longer suggests files based on unaddressed review findings. **The detection records (`caravan_drift_events`) are deleted when the database is first opened with this version. This cannot be undone.** Review findings, bug fixes, and package boundary warnings (`list_boundary_drift`) are kept.
+- `drift 解決` entries in `log.md` are now only stored as records of a decision.
+- Bundled skill `anytime-dev-retro`: the drift metrics and the proposal conditions based on them.
 
 ## [2.4.2] - 2026-12-27
 

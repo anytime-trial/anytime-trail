@@ -130,11 +130,8 @@ describe('deriveJudgmentLog', () => {
     });
   });
 
-  it('drift・指摘・振り返りは対象ごとに最後の記入を使う', () => {
+  it('指摘・振り返りは対象ごとに最後の記入を使う', () => {
     const d = derive(LOG);
-    expect(d.driftResolutions).toEqual([
-      expect.objectContaining({ driftId: 'd1', kind: 'accepted_deviation', note: '受け入れる', resolvedAt: '2026-12-21T13:00:00.000Z' }),
-    ]);
     expect(d.reviewAddresses).toEqual([expect.objectContaining({ findingId: 'f1', commitSha: 'abcdef1' })]);
     expect(d.flightCorrections).toEqual([expect.objectContaining({ sessionId: S1, outcome: 'partial', tags: ['a', 'b'], notes: null })]);
   });

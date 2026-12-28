@@ -21,8 +21,11 @@ export const JUDGMENT_LOG_LABELS = [
 ] as const;
 export type JudgmentLogLabel = (typeof JUDGMENT_LOG_LABELS)[number];
 
-/** 承認を伴わない判断の記録。構造を持たず、本文をそのまま残す。 */
-export type JudgmentLogNoteLabel = '決定' | '却下' | '訂正' | '残り';
+/**
+ * 承認を伴わない判断の記録。構造を持たず、本文をそのまま残す。
+ * `drift 解決` は設計書とコードの食い違いを直した・受け入れた記録で、反映先の表は無い。
+ */
+export type JudgmentLogNoteLabel = '決定' | '却下' | '訂正' | '残り' | 'drift 解決';
 
 /** 子項目 `  - <キー>: <値>`。 */
 export interface JudgmentLogChild {
@@ -207,14 +210,6 @@ export interface ApprovalDetail {
   readonly artifactVersions: readonly ArtifactVersion[];
 }
 
-export interface DriftResolutionDetail {
-  readonly kind: 'drift_resolution';
-  readonly driftId: string;
-  /** `是正` → fixed、`逸脱受容` → accepted_deviation（caravan_drift_events.resolution_kind の値） */
-  readonly resolutionKind: 'fixed' | 'accepted_deviation';
-  readonly reason: string;
-}
-
 export interface ReviewAddressDetail {
   readonly kind: 'review_address';
   readonly findingId: string;
@@ -255,7 +250,6 @@ export type JudgmentLogDetail =
   | { readonly kind: 'completion' }
   | { readonly kind: 'note'; readonly label: JudgmentLogNoteLabel }
   | ApprovalDetail
-  | DriftResolutionDetail
   | ReviewAddressDetail
   | EmergencyDetail
   | FlightReviewCorrectionDetail

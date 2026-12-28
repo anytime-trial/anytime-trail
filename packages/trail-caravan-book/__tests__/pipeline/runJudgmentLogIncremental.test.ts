@@ -67,20 +67,6 @@ function run(opts: { readDoc?: (p: string) => string | null } = {}) {
   });
 }
 
-function insertDrift(id: string, detectedAt: string): void {
-  const subject = entityId('File', id);
-  db.run(
-    `INSERT OR IGNORE INTO caravan_entities (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
-     VALUES (?, 'File', ?, ?, ?, ?, ?)`,
-    [subject, id, id, T0, T0, T0],
-  );
-  db.run(
-    `INSERT INTO caravan_drift_events (id, subject_entity_id, predicate, drift_type, severity, detected_at)
-     VALUES (?, ?, 'p', 'spec_vs_code', 'warn', ?)`,
-    [id, subject, detectedAt],
-  );
-}
-
 function insertFinding(id: string, addressedSha: string | null = null): string {
   const reviewId = entityId('Review', 'r1');
   db.run(
@@ -143,7 +129,6 @@ afterEach(() => {
 
 describe('runJudgmentLogIncremental', () => {
   it('§2 の例を含む log.md から 4 群の行を作る', async () => {
-    insertDrift('d1', T0);
     const fe = insertFinding('f1');
     insertFlightReview(S1);
     writeLog([
@@ -240,9 +225,8 @@ describe('runJudgmentLogIncremental', () => {
       { point_text: '既存行', answer_text: '削除する' },
     ]);
 
-    expect(rows(`SELECT resolved_at, resolution_kind, resolution_note, resolution_source_path FROM caravan_drift_events`)).toEqual([
-      { resolved_at: '2026-12-21T12:11:00.000Z', resolution_kind: 'fixed', resolution_note: '直した', resolution_source_path: logPath() },
-    ]);
+    // drift 解決は判断の記録として項目表にだけ残り、警告にならない
+    expect(rows(`SELECT body FROM caravan_judgment_log_entries WHERE label = 'drift 解決'`)).toEqual([{ body: '#d1 是正。理由: 直した' }]);
     expect(rows(`SELECT addressed_commit_sha, addressed_signals_json, addressed_source_path FROM caravan_review_findings`)).toEqual([
       { addressed_commit_sha: 'abcdef1234', addressed_signals_json: '["judgment_log"]', addressed_source_path: logPath() },
     ]);
@@ -334,40 +318,13 @@ describe('runJudgmentLogIncremental', () => {
     expect(rows(`SELECT COUNT(*) AS c FROM caravan_judgment_log_entries`)[0]['c']).toBe(3);
   });
 
-  it('drift 検出が記入より後に開き直した drift は解決し直さない', async () => {
-    insertDrift('d1', '2026-12-21T12:30:00.000Z');
-    insertDrift('d2', '2026-12-21T12:11:40.000Z');
-    writeLog(block('2026-12-21 12:11', S1, ['- drift 解決: #d1 是正。理由: x', '- drift 解決: #d2 逸脱受容。理由: y']));
-    await run();
-    expect(rows(`SELECT id, resolved_at FROM caravan_drift_events ORDER BY id`)).toEqual([
-      { id: 'd1', resolved_at: null },
-      // 同じ分の中の検出は、記入の時点より前とみなす
-      { id: 'd2', resolved_at: '2026-12-21T12:11:00.000Z' },
-    ]);
-  });
-
-  it('自動解決し直された drift の出所だけを外し、解決は消さない', async () => {
-    insertDrift('d1', T0);
-    writeLog(block('2026-12-21 12:11', S1, ['- drift 解決: #d1 是正。理由: x']));
-    await run();
-    // ドリフト検出が開き直して自動解決した状態を作る（出所の列だけが残る）
-    db.run(`UPDATE caravan_drift_events SET resolved_at = ?, resolution_note = 'auto: drift no longer present', resolution_kind = NULL`, [NOW]);
-    fs.rmSync(logPath());
-    await run();
-    expect(rows(`SELECT resolved_at, resolution_note, resolution_source_path FROM caravan_drift_events`)).toEqual([
-      { resolved_at: NOW, resolution_note: 'auto: drift no longer present', resolution_source_path: null },
-    ]);
-  });
-
-  it('消えたファイルの派生行を消し、解決・対処・訂正を戻す', async () => {
-    insertDrift('d1', T0);
+  it('消えたファイルの派生行を消し、対処・訂正を戻す', async () => {
     const fe = insertFinding('f1');
     insertFlightReview(S1);
     writeLog(block('2026-12-21 12:11', S1, [
       '- 目的: a',
       '- 承認: X（人: 承認）。ok',
       '  - 論点: P → A',
-      '- drift 解決: #d1 是正。理由: x',
       '- レビュー対処: #f1 → abcdef1',
       `- 振り返り訂正: ${S1} 結果=success`,
     ]));
@@ -379,7 +336,6 @@ describe('runJudgmentLogIncremental', () => {
     for (const t of ['caravan_instructions', 'caravan_instruction_sessions', 'caravan_doctrine_judgments', 'caravan_doctrine_point_resolutions', 'caravan_judgment_log_entries', 'caravan_judgment_log_sources']) {
       expect(rows(`SELECT COUNT(*) AS c FROM ${t}`)[0]['c']).toBe(0);
     }
-    expect(rows(`SELECT resolved_at, resolution_kind FROM caravan_drift_events`)).toEqual([{ resolved_at: null, resolution_kind: null }]);
     expect(rows(`SELECT addressed_commit_sha FROM caravan_review_findings`)).toEqual([{ addressed_commit_sha: null }]);
     expect(rows(`SELECT COUNT(*) AS c FROM caravan_edges WHERE object_entity_id = ?`, [fe])[0]['c']).toBe(0);
     expect(rows(`SELECT outcome, outcome_source FROM caravan_flight_reviews`)).toEqual([{ outcome: 'unknown', outcome_source: 'machine' }]);
@@ -396,23 +352,19 @@ describe('runJudgmentLogIncremental', () => {
 
   it('見つからない ID は警告にし、後で現れたら次の回に取り込む', async () => {
     writeLog(block('2026-12-21 12:11', S1, [
-      '- drift 解決: #d9 是正。理由: x',
       '- レビュー対処: #f9 → abcdef1',
       `- 振り返り訂正: ${S2} 結果=partial`,
     ]));
     await run();
     expect(rows(`SELECT reason FROM caravan_failed_items WHERE scope = 'judgment_log' ORDER BY reason`).map((r) => r['reason'])).toEqual([
-      'unknown_drift',
       'unknown_finding',
       'unknown_flight_session',
     ]);
-    insertDrift('d9', T0);
     insertFinding('f9');
     insertFlightReview(S2);
     const second = await run();
     expect(second.items_processed).toBe(1);
     expect(rows(`SELECT COUNT(*) AS c FROM caravan_failed_items WHERE scope = 'judgment_log'`)[0]['c']).toBe(0);
-    expect(rows(`SELECT resolution_kind FROM caravan_drift_events`)).toEqual([{ resolution_kind: 'fixed' }]);
     expect(rows(`SELECT pending_refs FROM caravan_judgment_log_sources`)).toEqual([{ pending_refs: 0 }]);
   });
 
