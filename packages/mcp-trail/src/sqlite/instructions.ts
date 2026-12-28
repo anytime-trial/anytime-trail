@@ -3,13 +3,6 @@
 // MCP からの宣言（record_instruction）は spec 31.trail/24 FR-JL-9 で削除した。
 
 import type { Database } from 'better-sqlite3';
-import {
-  CREATE_INSTRUCTIONS,
-  CREATE_INSTRUCTION_SESSIONS,
-  CREATE_INSTRUCTION_INDEXES,
-  CARAVAN_INSTRUCTION_RENAMES,
-  planTableRenames,
-} from '@anytime-markdown/trail-activity';
 import { resolveMainWorktreeRoot } from '@anytime-markdown/trail-caravan-book';
 
 export interface OpenInstructionRow {
@@ -19,60 +12,6 @@ export interface OpenInstructionRow {
   readonly startedAt: string;
   readonly workspaceName: string;
   readonly sessionCount: number;
-}
-
-/**
- * 旧名のテーブル（instructions 等）が残る caravan-book.db を caravan_ 接頭辞へ改名する
- * （存在ガード付き・冪等）。ensure（IF NOT EXISTS）より先に呼ばないと、新名の空テーブルが
- * でき旧名側のデータと分裂する。REFERENCES 句の書き換えは foreign_keys=ON のときだけ
- * 行われるため、改名中のみ ON へ切り替えて元値に戻す。
- */
-export function renameLegacyInstructionTables(db: Database): void {
-  const existing = new Set(
-    (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as Array<{ name: string }>).map(
-      (r) => r.name,
-    ),
-  );
-  const statements = planTableRenames(existing, CARAVAN_INSTRUCTION_RENAMES);
-  if (statements.length === 0) return;
-  const fkWasOn = Number(db.pragma('foreign_keys', { simple: true })) === 1;
-  db.pragma('foreign_keys = ON');
-  try {
-    db.exec(['BEGIN', ...statements, 'COMMIT'].join(';\n'));
-  } catch (e) {
-    try {
-      db.exec('ROLLBACK');
-    } catch {
-      // ROLLBACK 失敗は元例外を優先して伝播させる
-    }
-    throw e;
-  } finally {
-    if (!fkWasOn) db.pragma('foreign_keys = OFF');
-  }
-}
-
-/** 台帳を冪等に作る（旧名の改名を含む）。本番の書き手は判断ログの取り込みで、ここはテストのスキーマ作成に使う。 */
-export function ensureInstructionTables(db: Database): void {
-  renameLegacyInstructionTables(db);
-  db.exec(CREATE_INSTRUCTIONS);
-  db.exec(CREATE_INSTRUCTION_SESSIONS);
-  for (const idx of CREATE_INSTRUCTION_INDEXES) db.exec(idx);
-}
-/**
- * セッションが属する指示（タスク）ID を返す。対応は判断ログ（log.md）の取り込みが
- * caravan_instruction_sessions に書く（spec 31.trail/24）。未対応・台帳未作成は null。
- *
- * ensure（CREATE TABLE）を呼ばない: 台帳の不在を「対応なし」に縮退させる（readonly 接続でも安全）。
- */
-export function findInstructionIdForSession(db: Database, sessionId: string): string | null {
-  const exists = db
-    .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'caravan_instruction_sessions'`)
-    .get() as { name: string } | undefined;
-  if (exists === undefined) return null;
-  const row = db
-    .prepare('SELECT instruction_id FROM caravan_instruction_sessions WHERE session_id = ?')
-    .get(sessionId) as { instruction_id: string } | undefined;
-  return row?.instruction_id ?? null;
 }
 
 /**

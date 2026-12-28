@@ -31,7 +31,7 @@ describe('DB パス解決の workspacePath 受け渡し（全ツール走査）'
         .map((f) => path.join(TOOLS_DIR, f));
 
     it('走査対象のツールが存在する（グロブ切れの空振り防止）', () => {
-        expect(files.length).toBeGreaterThan(10);
+        expect(files.length).toBeGreaterThan(5);
     });
 
     it('引数なしの resolveDbPath({}) / resolveCaravanDbPath({}) が存在しない', () => {

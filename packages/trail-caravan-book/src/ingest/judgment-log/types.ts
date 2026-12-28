@@ -1,9 +1,19 @@
-import type { OperationKind } from '@anytime-markdown/trail-activity';
-
 /**
  * 判断ログ（`<docsRoot>/records/tasks/<タスク ID>/log.md`）の機械可読の書式の型。
  * 書式の正本は spec `31.trail/24.judgment-log-ingest` §2 と、判断ログ定義書の「機械可読の書式」節。
  */
+
+/** 承認の子項目「操作種別」に書ける値。パスに現れない操作（push・リリース・破壊的 git）を申告するために使う。 */
+export const OPERATION_KINDS = [
+  'code_change',
+  'dependency_change',
+  'destructive_git',
+  'remote_push',
+  'production_release',
+  'persistent_data_write',
+] as const;
+
+export type OperationKind = (typeof OPERATION_KINDS)[number];
 
 /** 項目のラベル（spec §2.2）。この 12 種類以外は `unknown_label` で警告して取り込まない。 */
 export const JUDGMENT_LOG_LABELS = [

@@ -38,8 +38,6 @@ describe('tool annotations', () => {
 
   test.each([
     ['get_code_dependencies', { readOnlyHint: true }],
-    ['evaluate_doctrine_gate', { readOnlyHint: true }],
-    ['record_plan_snapshot', { readOnlyHint: false, destructiveHint: false }],
     ['get_plan_context', { readOnlyHint: true }],
     ['upsert_community_summaries', { readOnlyHint: false, destructiveHint: true }],
     ['analyze_release_code', { readOnlyHint: false, destructiveHint: true }],

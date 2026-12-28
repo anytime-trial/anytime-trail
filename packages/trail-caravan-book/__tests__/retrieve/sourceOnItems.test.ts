@@ -8,12 +8,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { openCaravanBookDb } from '../../src/db/connection';
-import { getBugCausality } from '../../src/retrieve/getBugCausality';
 import { getBugHistory } from '../../src/retrieve/getBugHistory';
-import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
-import { listRecurringBugs } from '../../src/retrieve/listRecurringBugs';
-import { listReviewTargetHints } from '../../src/retrieve/listReviewTargetHints';
-import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
+import { listReviewFindings } from '../../src/retrieve/listReviewFindings';
 
 const NOW = new Date().toISOString();
 const FILE = 'packages/web-app/src/auth.ts';
@@ -60,31 +56,18 @@ describe('R2 の各項目に出典がある（AC-09）', () => {
     expect(entries.map((e) => e.source).sort()).toEqual(['commit:sha1', 'commit:sha2']);
   });
 
-  it('get_review_history: レビューと、その中の各指摘', () => {
-    const [review] = getReviewHistory({ db: handle.db });
-    expect(review.source).toBe('review:r1');
-    expect(review.findings.map((f) => f.source)).toEqual(['finding:rf1']);
+  it('list_review_findings の all: 指摘の出典と親レビュー ID', () => {
+    const [finding] = listReviewFindings({ db: handle.db, status: 'all' });
+    expect(finding.review_id).toBe('r1');
+    expect(finding.source).toBe('finding:rf1');
   });
 
-  it('list_unaddressed_review_findings: 指摘', () => {
-    expect(listUnaddressedReviewFindings({ db: handle.db }).map((f) => f.source)).toEqual(['finding:rf1']);
+  it('list_review_findings の既定: 指摘', () => {
+    expect(listReviewFindings({ db: handle.db }).map((f) => f.source)).toEqual(['finding:rf1']);
   });
 
-  it('list_recurring_bugs: グループは構成する修正コミットを sources に並べ、各修正にも出典がある', () => {
-    const [group] = listRecurringBugs({ db: handle.db, package: 'web-app', logger });
-    expect([...group.sources].sort()).toEqual(['commit:sha1', 'commit:sha2']);
-    expect(group.sources_omitted).toBeUndefined();
-    expect(group.bugs.every((b) => b.source.startsWith('commit:'))).toBe(true);
-  });
-
-  it('list_review_target_hints: 候補に挙げた根拠（直近の regression 修正）を sources に並べる', () => {
-    const hint = listReviewTargetHints({ db: handle.db, logger }).find((h) => h.target_ref === FILE);
-    expect(hint?.reason).toBe('regression fix in last 30 days');
-    expect([...(hint?.sources ?? [])].sort()).toEqual(['commit:sha1', 'commit:sha2']);
-  });
-
-  it('get_bug_causality: カードは修正コミット', () => {
-    const { cards } = getBugCausality(handle.db, { commit_sha: 'sha1' });
-    expect(cards.map((c) => c.source)).toEqual(['commit:sha1']);
+  it('get_bug_history の full: 修正コミット', () => {
+    const entries = getBugHistory({ db: handle.db, commit_sha: 'sha1', detail: 'full', logger });
+    expect(entries.map((entry) => entry.source)).toEqual(['commit:sha1']);
   });
 });

@@ -82,3 +82,23 @@ describe('migration 046: caravan_doctrine_judgments の材料の列', () => {
     }
   });
 });
+
+describe('caravan_doctrine_judgments の CHECK', () => {
+  it.each([
+    ['delegated_at', '2026-12-21 12:11', TS],
+    ['gate_verdict', 'maybe', 'escalate'],
+    ['gate_reasons_json', 'not json', '["severity_high"]'],
+    ['underspecified_points_json', 'not json', '["論点"]'],
+  ])('%s は不正な値を拒み、正しい値を受ける', (column, invalid, valid) => {
+    const db = BetterSqlite3CaravanDb.openInCaravan();
+    try {
+      db.run(CREATE_DOCTRINE_JUDGMENTS);
+      insertJudgment(db, null, null);
+      const update = (value: string) => db.run(`UPDATE caravan_doctrine_judgments SET ${column} = ?`, [value]);
+      expect(() => update(invalid)).toThrow(/CHECK/);
+      expect(() => update(valid)).not.toThrow();
+    } finally {
+      db.close();
+    }
+  });
+});

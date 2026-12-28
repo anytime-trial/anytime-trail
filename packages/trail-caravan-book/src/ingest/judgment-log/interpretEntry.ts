@@ -1,5 +1,4 @@
-import { OPERATION_KINDS, type OperationKind } from '@anytime-markdown/trail-activity';
-
+import { type ApprovalResult, parseApprovalBody } from '../../canonical/approvalBody';
 import {
   applyMaterial,
   emptyMaterials,
@@ -26,6 +25,8 @@ import {
   type JudgmentLogWarning,
   type JudgmentLogWarningKind,
   type UnderspecifiedPoint,
+  OPERATION_KINDS,
+  type OperationKind,
 } from './types';
 
 /**
@@ -116,9 +117,6 @@ function warning(lineNo: number, kind: JudgmentLogWarningKind, message: string):
 
 // ── 承認 ──────────────────────────────────────────────────────────
 
-/** `<主題>（<判断者>: <結果>）。<理由>`。主題に全角括弧を含めても最初の判断者の括弧で区切る。 */
-const APPROVAL_BODY = /^(.+?)（(人|代行): (承認|修正して承認|差し戻し)）(?:。(.*))?$/;
-
 const AGENT_JUDGMENT_WORDS: Readonly<Record<string, AgentJudgment>> = {
   承認: 'approve',
   approve: 'approve',
@@ -161,17 +159,14 @@ interface ApprovalChildren extends MaterialsAccumulator {
 }
 
 function interpretApproval(entry: JudgmentLogRawEntry): InterpretedEntry {
-  const m = APPROVAL_BODY.exec(entry.body);
-  if (!m) {
+  const parsed = parseApprovalBody(entry.body);
+  if (parsed === null) {
     return invalid(entry, '承認の本文は「<主題>（人: 承認 | 人: 修正して承認 | 人: 差し戻し | 代行: 承認）。<理由>」です');
   }
-  const [, subject, who, result, reason] = m;
-  if (who === '代行' && result !== '承認') {
-    return invalid(entry, `代行できるのは承認だけです（代行: ${result}）`);
-  }
+  const { subject, delegated, result, reason } = parsed;
   const warnings: JudgmentLogWarning[] = [];
   const children = readApprovalChildren(entry.children, warnings);
-  const decision = decideApproval(who === '代行', result, children);
+  const decision = decideApproval(delegated, result, children);
   if (decision.kind === 'invalid_delegation') {
     warnings.push(
       warning(entry.lineNo, 'invalid_delegation', `代行の条件を満たしません（${decision.missing.join('、')}）。代行として数えません`),
@@ -187,9 +182,9 @@ function interpretApproval(entry: JudgmentLogRawEntry): InterpretedEntry {
   return ok(
     {
       kind: 'approval',
-      subject: subject.trim(),
+      subject,
       decision,
-      reason: (reason ?? '').trim(),
+      reason,
       agentJudgment: children.agentJudgment,
       coverage: children.coverage,
       gate: children.gate,
@@ -207,7 +202,7 @@ function interpretApproval(entry: JudgmentLogRawEntry): InterpretedEntry {
   );
 }
 
-function decideApproval(delegated: boolean, result: string, c: ApprovalChildren): ApprovalDecision {
+function decideApproval(delegated: boolean, result: ApprovalResult, c: ApprovalChildren): ApprovalDecision {
   if (!delegated) {
     if (result === '修正して承認') return { kind: 'human', outcome: 'modified' };
     if (result === '差し戻し') return { kind: 'human', outcome: 'reject' };
@@ -220,7 +215,7 @@ function decideApproval(delegated: boolean, result: string, c: ApprovalChildren)
 /**
  * 代行の条件。必須は引用と規範版（判断ログ定義書 §4）。ほかの子項目は書かれていれば条件を検査する
  * （書かれた値が代行の条件に反するのに代行として数えると、fail-closed が崩れるため）。
- * 代行できる操作はコード変更だけ（それ以外は ODD 外で、ゲートが escalate にする）。
+ * 代行できる操作はコード変更だけ（それ以外は必ず人へ聞く）。
  */
 const DELEGATION_RULES: readonly (readonly [DelegationDefect, (c: ApprovalChildren) => boolean])[] = [
   ['引用', (c) => c.citations.length === 0],

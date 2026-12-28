@@ -8,8 +8,6 @@
 export type SourceKind =
   /** git のコミット（不具合修正・共変更の根拠） */
   | 'commit'
-  /** caravan_reviews の 1 件 */
-  | 'review'
   /** caravan_review_findings の 1 件 */
   | 'finding';
 

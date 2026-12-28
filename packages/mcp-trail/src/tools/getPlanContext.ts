@@ -7,7 +7,8 @@ import {
   attachTrailDbReadOnly,
 } from '@anytime-markdown/trail-caravan-book/query';
 import type { PlanContextResult } from '@anytime-markdown/trail-caravan-book/query';
-import { resolveCaravanDbPath, resolveDbPath } from '../dbPath';
+import { resolveCaravanDbPath, resolveDbPath, resolveWorkspacePath } from '../dbPath';
+import { workspaceFileExists } from '../workspaceFiles';
 
 export const GetPlanContextInputSchema = z.object({
   workspacePath: workspacePathParam,
@@ -42,6 +43,7 @@ export async function handleGetPlanContext(input: GetPlanContextToolInput): Prom
       target_paths: input.target_paths,
       token_budget: input.token_budget,
       exclude_trust: input.exclude_trust,
+      fileExists: workspaceFileExists(resolveWorkspacePath(input.workspacePath).path),
     });
   } finally {
     memHandle.close();

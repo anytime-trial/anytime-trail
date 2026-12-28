@@ -6,16 +6,25 @@
 
 ## [Unreleased]
 
+### 変更
+
+- MCP ツール `get_bug_causality` を `get_bug_history` へ、`list_unaddressed_review_findings` と `get_review_history` を新しい `list_review_findings` へ統合し、元の 3 ツールを削除した。
+  - `get_bug_history` は、`commit_sha`・`query`（件名の語）・フォルダでも絞り込める。`detail: full` で、修正の理由（`why`）と再発の件数（`recurrence`）を返す。`get_bug_causality` の `cards`・`matched` は無くなり、`items` で返す。条件を付けなければ、空でなく全体から新しい順に返す。
+  - `list_review_findings` は、既定で未対処の指摘だけを返す。`status: all` で対処済みも返す。親レビューの題名・日時と、対処の日時・コミットも返す。`get_review_history` と違い、レビューごとにまとめず指摘を 1 件ずつ返す。`limit` の既定は 50 で、レビューの `source_kind`・`source_ref`・`target_kind`・`severity_overall` は返さない。
+
+### 修正
+
+- `get_plan_context` の `cochange_partners` が、削除済み・改名前のファイルを返していた。改名をたどって現在のパスにまとめ、現存しないファイルは除いて件数を `missing_files_excluded` に返す。変更予定のパスの配下にあるファイルも、共変更の相手に含めない。
+- `get_plan_context` の `recurring_bugs` が、パッケージと分類が同じ不具合をまとめ、1 回だけの不具合や別のファイルの不具合も含んでいた。2 回以上直したファイルごとに返す（`package`・`category` の代わりに `file_path`）。改名前のパスに付いた不具合も数える。レビュー指摘への対処は数えず、件数を `review_fixes_excluded` に返す。現存しないファイルは除き、件数を `missing_files_excluded` に含める。
+- 未対処のレビュー指摘の一覧（現 `list_review_findings`）が、別のリポジトリへ移したファイルなど、現存しないファイルへの指摘を返していた。除いて件数を `meta.incomplete` の `missing_files_excluded` に返す（`include_missing_files` で含められる）。後で対応と決めた指摘と、対処の記録が無い指摘を `handling` で区別し、`target_repo` も返す。
+
 ### 削除
 
-- `get_bug_history`・`list_recurring_bugs`・`get_bug_causality`・`list_review_target_hints`・`get_review_history`・`list_unaddressed_review_findings`・`get_plan_context` の `meta` から、`asOf`・`asOfSource` と `incomplete` の `ingest_error` を削除した。元の表 `caravan_pipeline_state` と `caravan_pipeline_runs` の廃止による。これらのツールの `meta` は `incomplete` だけを持ち、理由が無ければ空のオブジェクトになる。コードグラフ系のツールの `meta` は変わらない。
-- `get_doctrine_agreement` から `underspecifiedResolved`・`judgmentLogWarnings`・`missingMaterials` を削除した。元の表 `caravan_doctrine_point_resolutions` と `caravan_failed_items` の廃止による。論点を申告した判断は、回答後も一致率の分母に入らない。`unreadableDeclarations` は申告列を読めなかった件数だけになる。
-- `get_acceptance_review` の判断から `pointResolutions` を削除した。Markdown は、指示から定まらない論点を「解消済み / 未解消」に分けず、回答も出さない。
-- `list_review_target_hints` の `medium`（直近 7 日に変更）と `low`（90 日レビューなし）の候補を削除した。`priority` は常に `high` になる。
+- `get_bug_history`・`get_bug_causality`・`get_review_history`・`list_unaddressed_review_findings`・`get_plan_context` の `meta` から、`asOf`・`asOfSource` と `incomplete` の `ingest_error` を削除した。元の表 `caravan_pipeline_state` と `caravan_pipeline_runs` の廃止による。これらのツールの `meta` は `incomplete` だけを持ち、理由が無ければ空のオブジェクトになる。コードグラフ系のツールの `meta` は変わらない。
+- MCP ツール `evaluate_approval_policy`・`get_odd_policy`・`record_plan_snapshot`・`verify_plan_snapshot`・`get_threat_framework`・`get_doctrine_agreement`・`list_instruction_judgments`・`evaluate_doctrine_gate`・`get_acceptance_review`・`list_review_target_hints`・`evaluate_reverse_spec`・`list_recurring_bugs`・`get_cochange_partners` を削除した。再発と共変更は `get_plan_context` で引く。`odd.json` は読まなくなる。プランの指紋のテーブル `caravan_plan_snapshots` は消さない。
 - ツール `detect_drift` と `explain_drift` を、ドリフト検出の廃止に合わせて削除した。
 - ツール `list_boundary_drift` を、境界ドリフト検出の廃止に合わせて削除した。
 - ツール `get_important_files` を、元データの解析結果の廃止に合わせて削除した。
-- `list_review_target_hints` から、未対処のレビュー指摘を根拠にした候補を削除した。直近 30 日の回帰修正が触ったファイルだけを返す。
 - ツール `check_alignment`（設計書追随チェック）を削除した。
 - `search_caravan_book` の応答の `episodes` と、`get_bug_causality` の `root_cause_episode` を削除した。会話の取り込みを廃止してから常に空だったため。
 - `search_caravan_book` のベクトル検索と環境変数 `OLLAMA_BASE_URL` を廃止し、キーワード検索だけにした。
@@ -31,7 +40,6 @@
 
 ### 変更
 
-- ADR の脅威分類・検知プロンプトのツールを追加した（スキーマは trail-core 側）。
 - DB 改名に追従し、活動・記憶データベースを `activity.db` / `caravan-book.db` として解決するようにした。
 - ワークスペースルートの解決を `resolveWorkspacePath`（`src/dbPath.ts`）へ一元化した（2026-08-02）。優先順は `workspacePath` 引数 > `TRAIL_WORKSPACE_PATH` > `process.cwd()`。各ツールが個別に `process.env` を読む重複を除去した
 - 全ツールに任意の `workspacePath` 引数を追加した。memory-core 系 13 ツールはこれまで引数を持たず cwd 固定で、別ワークスペースから呼ぶと他プロジェクトの DB を掴み得た

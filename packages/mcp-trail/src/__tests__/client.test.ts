@@ -12,7 +12,6 @@ import {
   getCodeGraphExplain,
   getCodeGraphQuery,
   getCodeGraphPath,
-  getTemporalCoupling,
   TrailServerHttpError,
 } from '../client';
 
@@ -384,7 +383,7 @@ describe('client.ts', () => {
     });
   });
 
-  describe('Phase3 HTTP callers: query / path / temporal-coupling', () => {
+  describe('Phase3 HTTP callers: query / path', () => {
     test('getCodeGraphQuery with depth → exact URL', async () => {
       const payload = { nodes: ['Foo'], edges: [] };
       const fetchMock = mockFetch([{ ok: true, status: 200, body: payload }]);
@@ -409,24 +408,6 @@ describe('client.ts', () => {
       expect(fetchMock.mock.calls[0][0]).toBe(`${URL}/api/code-graph/path?from=a%3Ax&to=b%3Ay&repo=repo1`);
     });
 
-    test('getTemporalCoupling with windowDays+topK → exact URL (repo→granularity→windowDays→topK)', async () => {
-      const payload = { edges: [{ source: 'a.ts', target: 'b.ts', jaccard: 0.8 }] };
-      const fetchMock = mockFetch([{ ok: true, status: 200, body: payload }]);
-      const out = await getTemporalCoupling(URL, 'repo1', { windowDays: 30, topK: 100 });
-      expect(out).toEqual(payload);
-      expect(fetchMock.mock.calls[0][0]).toBe(
-        `${URL}/api/temporal-coupling?repo=repo1&granularity=commit&windowDays=30&topK=100`,
-      );
-    });
-
-    // FR-33（K8）: 起点ファイルをサーバーへ渡し、サーバー側で絞ってから順位付けさせる
-    test('getTemporalCoupling with file → file を URL エンコードして付ける', async () => {
-      const fetchMock = mockFetch([{ ok: true, status: 200, body: { edges: [] } }]);
-      await getTemporalCoupling(URL, 'repo1', { topK: 500, file: 'packages/a b/x.ts' });
-      expect(fetchMock.mock.calls[0][0]).toBe(
-        `${URL}/api/temporal-coupling?repo=repo1&granularity=commit&topK=500&file=packages%2Fa+b%2Fx.ts`,
-      );
-    });
   });
 
   describe('community endpoints', () => {

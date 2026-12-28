@@ -1,6 +1,6 @@
 {
   "name": "@anytime-markdown/trail-activity",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "license": "MIT",
   "private": true,
   "main": "src/index.ts",
@@ -29,6 +29,7 @@
     "./c4/services": "./src/c4/services/catalog.ts",
     "./c4/sequence": "./src/c4/sequence.ts",
     "./codeGraph": "./src/codeGraph.ts",
+    "./graphPayload": "./src/graphPayload.ts",
     "./codeGraphDiff": "./src/codeGraphDiff.ts",
     "./codeGraphNodeId": "./src/codeGraphNodeId.ts",
     "./authorHeatmap": "./src/authorHeatmap/index.ts",

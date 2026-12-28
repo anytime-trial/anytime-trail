@@ -53,15 +53,14 @@ export async function openTrailDb(
 /**
  * caravan-book.db を better-sqlite3 で開く。
  *
- * 指示台帳（caravan_instructions / caravan_instruction_sessions）の移設
- * （2026-08-07）に伴い、指示台帳の直書きはこちらを使う。
+ * 本番の呼び出しは readonly だけで、readwrite はテストが使う（書き込むツールは
+ * 2026-12-28 に廃止した）。
  *
  * ファイル不在は原則 throw（fail-closed。場所違いの空 DB を黙って作ると以降の
  * クエリが一律 0 件の偽陰性になる）。**例外は readwrite かつ同ディレクトリに
  * activity.db が実在する場合**で、このときだけ新規作成を許す — 既存ワークスペース
  * （activity.db 実在が正しい `<trailHome>/db` の証左）で、拡張が caravan-book.db を
- * 作るより先にセッション開始の宣言が届いても記録を落とさないため
- * （「デーモン未起動でも宣言が落ちない」設計要件の維持）。
+ * 作るより先に書き込みが届いても記録を落とさないため。
  *
  * 拡張の memory pipeline / デーモンと同一ファイルを共有するため WAL を保証し、
  * busy_timeout を設定する（書き込みは短時間）。

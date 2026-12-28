@@ -9,7 +9,7 @@ import * as path from 'node:path';
 import BetterSqlite3 from 'better-sqlite3';
 
 import { listOpenInstructionsDirect } from '../instructions';
-import { insertInstructionRow } from '../../__tests__/helpers/judgmentFixtures';
+import { insertInstructionRow } from '../../__tests__/helpers/instructionFixtures';
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd, stdio: 'pipe' });

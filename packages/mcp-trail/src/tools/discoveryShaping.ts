@@ -163,29 +163,3 @@ export function capQueryResult(
     truncated: capped.length < nodes.length || cappedEdges.length < induced.length,
   };
 }
-
-// --- get_cochange_partners のファイル絞り込み -----------------------------
-
-interface CochangeEdge {
-  source: string;
-  target: string;
-  jaccard?: number;
-}
-
-export interface CochangePartner {
-  partner: string;
-  jaccard: number;
-}
-
-/** temporal-coupling の edges から file を含むものを抽出し、相手側＋jaccard を降順 top_n で返す。 */
-export function filterCochangePartners(
-  raw: { edges?: CochangeEdge[] },
-  file: string,
-  topN: number,
-): CochangePartner[] {
-  return (raw.edges ?? [])
-    .filter((e) => e.source === file || e.target === file)
-    .map((e) => ({ partner: e.source === file ? e.target : e.source, jaccard: e.jaccard ?? 0 }))
-    .sort((a, b) => b.jaccard - a.jaccard)
-    .slice(0, topN);
-}

@@ -4,7 +4,7 @@
 // root の `index.ts` は ingest/pipeline を re-export しており、webpack がこれらを tree-shake できない。
 // mcp-trail のような thin client はここ (`/query`) から import することで `retrieve/` `db/` `logger` だけを取り込む。
 //
-// 含めてよいのは取り込みを引かないモジュール (`retrieve/*` `db/*` `logger`) のみ。
+// 含めてよいのは取り込みを引かないモジュール (`retrieve/*` `db/*` `canonical/*` `logger`) のみ。
 // pipeline / ingest 由来のシンボルは絶対に re-export しないこと。
 
 // DB / logger
@@ -24,18 +24,10 @@ export type { SourceKind, SourceRef, CappedSources } from '../retrieve/sourceRef
 export type { Trust } from '../retrieve/trust';
 
 // バグ履歴
-export { getBugCausality, getBugCausalityPage } from '../retrieve/getBugCausality';
-export type { GetBugCausalityInput, GetBugCausalityResult, BugCausalityCard } from '../retrieve/getBugCausality';
-export { listRecurringBugs, DEFAULT_RECURRING_BUGS_LIMIT } from '../retrieve/listRecurringBugs';
-export type { RecurringBugGroup, BugFixSummary } from '../retrieve/listRecurringBugs';
 export { getBugHistory, getBugHistoryPage } from '../retrieve/getBugHistory';
 export type { BugHistoryEntry } from '../retrieve/getBugHistory';
 
 // レビュー
-export { listUnaddressedReviewFindings, listUnaddressedReviewFindingsPage } from '../retrieve/listUnaddressedReviewFindings';
-export type { UnaddressedReviewFinding } from '../retrieve/listUnaddressedReviewFindings';
-export { getReviewHistory, getReviewHistoryPage } from '../retrieve/getReviewHistory';
+export { listReviewFindings, listReviewFindingsPage } from '../retrieve/listReviewFindings';
+export type { ReviewFindingEntry } from '../retrieve/listReviewFindings';
 export { packagePathCondition } from '../retrieve/packagePathSql';
-export type { ReviewHistoryEntry, ReviewFindingSummary } from '../retrieve/getReviewHistory';
-export { listReviewTargetHints, listReviewTargetHintsPage } from '../retrieve/listReviewTargetHints';
-export type { ReviewTargetHint } from '../retrieve/listReviewTargetHints';

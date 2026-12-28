@@ -7,7 +7,7 @@ description: "手動起動専用（`/anytime-dev-retro`。モデルは自動起�
 
 # anytime-dev-retro — 開発のふりかえり（定期分析＋インシデント要件化＋doctrine 抽出）
 
-更新日: 2026-12-28（ドリフトの集計を廃止。振り返りの表の廃止に合わせ、指示の件数だけで読み先を選ぶ。2026-12-25: スナップショットと健全性レポートの出力先を、タスクのフォルダと log.md に変更。2026-12-23: 改善提案の起票先を GitHub issue に変更。2026-12-22: 振り返りの自動記録の廃止に合わせ、`flightRecord.reviews30d` と `staleDays` の指標を削除。2026-12-20: Anytime Markdown の文書検索の廃止に合わせ、`docCore` の指標を削除。2026-09-29: チケットリポジトリの既定値の記述を削除し、チケットを使わない運用を `ticketStatus: "not-used"` として未起票と区別。2026-08-22 に旧 `anytime-reverse-doctrine` を doctrine 抽出モードとして統合）
+更新日: 2026-12-28（MCP ツールの削除に合わせ、観測経路の突合スモークとゲート理由分布を廃止。ドリフトの集計を廃止。振り返りの表の廃止に合わせ、指示の件数だけで読み先を選ぶ。2026-12-25: スナップショットと健全性レポートの出力先を、タスクのフォルダと log.md に変更。2026-12-23: 改善提案の起票先を GitHub issue に変更。2026-12-22: 振り返りの自動記録の廃止に合わせ、`flightRecord.reviews30d` と `staleDays` の指標を削除。2026-12-20: Anytime Markdown の文書検索の廃止に合わせ、`docCore` の指標を削除。2026-09-29: チケットリポジトリの既定値の記述を削除し、チケットを使わない運用を `ticketStatus: "not-used"` として未起票と区別。2026-08-22 に旧 `anytime-reverse-doctrine` を doctrine 抽出モードとして統合）
 
 Trail が蓄積する 2 つのローカル DB を横断分析し、**前回からの変化（デルタ）に基づく**健全性レポートを出力する。変化が閾値を超えたシグナルだけ改善提案に昇格させ、提案書に加えて GitHub issue を起票する（毎回同じ指摘を繰り返さないのが本スキルの肝）。
 
@@ -36,8 +36,6 @@ node .claude/skills/anytime-dev-retro/grounding.cjs > <docsRoot>/records/tasks/T
 # (2) セッション粒度のコスト grounding（旧 anytime-token-budget）
 node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/records/tasks/TASK-<YYYYMMDD>-dev-retro/signals.token-budget.json
 ```
-
-- **(3) 観測経路の突合スモーク**（MCP が使えるセッションのみ。headless ならスキップし、その旨をレポートへ明記する）: mcp-trail `get_doctrine_agreement`（範囲指定なし）を呼び、(a) 返り値の `sourceErrors` が空であること、(b) `total` が DB 直読カウント（`node:sqlite` readOnly で `SELECT COUNT(*) FROM caravan_doctrine_judgments`）と一致することを確認する。`sourceErrors` 非空・件数乖離は**観測経路の故障**としてレポート冒頭に明記し、doctrine 系指標は測定不能として扱う（誤った 0 を真値にしない）。DB が壊れると MCP が全指標 0 を返すことがあるため、件数を突き合わせる。
 
 - `<YYYYMMDD>` は snapshot の `generatedAt` を JST に変換した日付。タスクのフォルダは上記 `mkdir -p` で必ず先に用意する。同じ日に 2 回実行したら、スナップショットは上書きし、`log.md` には追記する。
 - コスト grounding が cwd 相対で DB を見つけられない場合は引数で明示: `node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs <workspace>/.anytime/trail/db`。
@@ -72,10 +70,8 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 | 具体化の取りこぼし `doctrineGap.missedByPromptShape`（指示の型別。申告が空なのに人が modified した判断） | memory(doctrine) | 同一 shape の再出現 / 増加 |
 | 指示不足の申告率 `doctrineGap.instructionGapRatePct` | memory(doctrine) | **0 へ張り付く**（申告の形骸化。上昇は正常） |
 | 申告の読み取り不能 `doctrineGap.unreadableDeclarations` | memory(doctrine) | 1 件以上（他 2 指標の解釈を保留する） |
-| ゲート理由分布 `doctrineGap.escalateReasons` / `gateVerdicts`（全期間・エスカレーション理由コード別件数） | memory(doctrine) | `doctrine_silent` + `no_canon_citation` の比率増加（canon 補完の遅れ）/ `underspecified_instruction` の滞留（論点の回答が log.md の `承認` の子項目 `論点: <論点> → <回答>` に書かれていない） |
 
 - **具体化観点（DCT-14）の読み方**: `doctrineGap` は**レビューでは拾えない失敗**を測る。主材料は `missedCount`（申告が空＝「この指示だけで結論は一意に定まる」と言い切ったのに、人が `modified` で覆した判断）で、`declaredCount`（申告できた側）は既に運用が働いた記録なので学ぶべきは取りこぼした側にある。`missedByPromptShape` の型は grounding が決定論で付ける**近似**（`terse`=15 文字以下の継続指示 / `question`=疑問符で終わる指示 / `other` / `undeclared`=指示台帳へ未紐付け）で、E-1〜E-3 への当てはめは `missedSamples` の `originPrompt` を読んで判断する。**`available: false`（列未マイグレーション）は 0 件ではなく測定不能**として扱う。
-  - **ゲート理由分布（DCT-19）の読み方**: `escalateReasons` のうち `always_human_operation` / `restricted_area` / `severity_high` は設計どおりの人間ゲートで是正対象ではない。是正が効くのは `doctrine_silent` / `no_canon_citation`（→ 該当判断の subject を集計し canon 補完の入力にする）と `underspecified_instruction`（→ 解消経路の運用を確認する）。前回スナップショットとの比率デルタで読む。`gateVerdicts` / `escalateReasons` が `null` の場合は列未導入で測定不能。
   - **修正方針の二択は取りこぼしに数えない**。方針の選択は自動選択規約の対象で、`underspecified_points` に書かないことが正しい（2026-08-07 判断）。`missedSamples` に方針選択が覆されただけの判断が混ざっていたら、観点昇格の候補から外す。
 
 - **再発の「2 回」判定**: `recurrence.danglingClusters` は件数ではなく、同一 target の滞留サイクル数（初出 / 2 回目 / 3 回目以降）で扱う。同一 target が**前回スナップショットにも存在**していたら「2 回目」とみなし、R023（constraint メモリ昇格）の発火候補として §4 の提案へ昇格する。grounding はステートレスに現在値のみ出力するため、前回スナップショットとの突合で滞留サイクル数を数えるのは本デルタ比較の責務である。`skillHealth.brokenRefs` 対象の同一スキルが前回にも存在した場合は、R024（スキル本文反映）の発火候補として扱う。
@@ -134,7 +130,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 - **指示の台帳**（`flightRecord`・30 日窓）: 滞留指示（openOver7d）と、指示単位コスト上位 `topInstructionsByCost30d`（caravan_instruction_sessions × trail.activity_session_costs の突合。セッション粒度のコスト分析を「1 指示にいくら掛かったか」の作業単位へ引き上げる）。`source` が `trail(legacy)` の場合は、旧版が `activity.db` に残した記録だけを数えたと明記する。`residualTrail` は、数えていない旧版の記録の件数である。
 - **具体化観点の候補**（`doctrineGap`）: `missedCount` が 1 件以上なら `missedSamples` を**毎回列挙**する（subject / promptShape / originPrompt）。各件は「着手前に聞けたはずの論点」で、§4 の閾値を満たしたら具体化観点への昇格提案＋issueへ回す。`available: false`（DCT-14 未マイグレーション）・`missedCount` が 0 のときもその旨を明記する（沈黙させない）。`unreadableDeclarations` が 1 件以上なら申告率の解釈を保留する旨を添える。
 - **評価ケース層**（§4.2）: `grep -rhoE "EVAL-[0-9]+" packages/*/__tests__ | sort -u | wc -l` の件数と前回比、`test.failing`（昇格待ち）の件数。2 回連続で増分 0 なら §4.2 の抽出運用見直しを提案候補にする。
-- **grounding errors**（あれば）: 測定不能だったシグナル。手順 1 (3) の突合スモークで検出した観測経路の故障もここへ含める。
+- **grounding errors**（あれば）: 測定不能だったシグナル。
 - 末尾に「次アクション候補」を箇条書き（提案に昇格したものは proposal へのリンク）。
 
 `log.md` は追記のみなので、ブロックは一時ファイルに書き上げてから追記する。
@@ -164,7 +160,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 - **具体化の取りこぼしの再発**: `doctrineGap.missedByPromptShape` に**前回スナップショットにも存在した shape** が残存（2 回目の観測）→ 具体化観点のチェックリスト（スキル `elaboration-checklist` 等。無ければ新設）への観点追加を提案・issue起票する。観点には「気づくトリガ（指示側の兆候）」を必ず持たせ、**トリガを書けない項目は昇格させない**（当てはめようのない一般論を増やさない）。出典として `missedSamples` の subject と originPrompt を提案書へ引く。観点はレビュー観点（`code-review-checklist`）とは別立てで、混ぜない — 対象（成果物 / 指示）も時点（実装後 / 着手前）も是正の宛先も異なるため。**上限 15 項目**を超えたら統合か削除を先に提案する。
   - 昇格の判定前に、当該 `missedSample` が「修正方針の二択が覆されただけ」でないかを確認する。方針の選択は自動選択規約の対象で観点化しない（2026-08-07 判断）。
   - **3 か月連続で昇格候補が 0 件なら、具体化観点の機構自体を畳む提案を出す**（提案書の撤退条件）。母数が育たないなら機構を維持するコストに見合わない。
-- **観点の穴クラスタの残存**: `quality.checklistNoneClusters` に前回スナップショットと同一（カテゴリ×パッケージ）のクラスタが残存（2 回目の観測）→ レビュー観点のチェックリスト（スキル `code-review-checklist` 等。無ければ新設）への観点追加を提案・issue起票する。issueには対象クラスタと出典 finding_id（`list_unaddressed_review_findings` の `checklist_ref='none'` で列挙）を明記し、条文化はissue承認後に手動で行う（条文末尾に出典 finding_id をインライン記載）。
+- **観点の穴クラスタの残存**: `quality.checklistNoneClusters` に前回スナップショットと同一（カテゴリ×パッケージ）のクラスタが残存（2 回目の観測）→ レビュー観点のチェックリスト（スキル `code-review-checklist` 等。無ければ新設）への観点追加を提案・issue起票する。issueには対象クラスタと出典 finding_id（`list_review_findings` の `checklist_ref='none'` で列挙）を明記し、条文化はissue承認後に手動で行う（条文末尾に出典 finding_id をインライン記載）。
 - **条文が効いていない（メタ還流）**: 条文化・改訂した章の `quality.checklistByRef30d` が**条文化後 2 回連続のレトロ**で減少しない → 条文の再改訂でなく、条文の書き方（NG/OK 例の具体性）またはレビュー委任プロンプトへの観点注入方法の見直しを提案する（「改善機構の空回り」と同原則）。
 - **改善機構の空回り（メタ還流）**: 「スキル改訂が効いていない」または「委任テンプレの成績悪化」が**同一対象で 2 回連続のレトロ**にわたり発火した場合、対象本文の再改訂ではなく**機構側の改訂**（還流ルール＝CLAUDE.md 等の再発時の規約・本スキルの昇格閾値・委譲契約テンプレの書式）を提案対象にする。改訂を繰り返しても効かないのは直し方でなく直す仕組みの欠陥を示唆するため、改善手続き自体を改訂対象に含める（Hyperagents arXiv:2603.19461 の知見。固定されたメタ機構が改善の頭打ちを作る）。標本 5 件未満の版は判定しない規則はここでも維持する。
 
@@ -217,7 +213,7 @@ tikalk/adlc-team-skills の evals-specify / evals-analyze の発想を取り入�
 
 **評価ケース層の抽出手順**（実トレース → fixture）:
 
-1. 対象は LLM 依存の取込・判定機構（レビュー取込パーサ・doctrine カバレッジゲート・再発検出）。
+1. 対象は LLM 依存の取込・判定機構（レビュー取込パーサ・再発検出）。
 2. `caravan_review_findings` / `caravan_doctrine_judgments` 等の実レコードから失敗・成功の代表例を read-only でサンプルする。
 3. **観測可能な二値の Pass/Fail 条件**を定義する。期待値は憶測で書かず、確定できるものは実測（現行実装への入力）で固定する。
 4. サニタイズ（機密・無関係コードの除去・構造を保存する最小化）して jest fixture 化し、由来の finding id をコメントへ残す。

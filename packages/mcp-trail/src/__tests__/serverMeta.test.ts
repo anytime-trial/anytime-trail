@@ -11,6 +11,7 @@ import { openBetterSqlite3 } from '../internal/loadBetterSqlite3';
 import * as router from '../router';
 import * as planContextTool from '../tools/getPlanContext';
 import * as bugHistoryTool from '../tools/getBugHistory';
+import * as reviewFindingsTool from '../tools/listReviewFindings';
 import { createMcpServer } from '../server';
 
 const GRAPH_AT = '2026-09-30T02:39:50.811Z';
@@ -82,6 +83,24 @@ describe('R3: 解析の時点を meta に載せる', () => {
 });
 
 describe('R2: 時点を載せず、incomplete だけを meta へ寄せる', () => {
+  it('履歴ツールの統合後は 16 本を登録し、追加フィールドをハンドラーへ渡す', async () => {
+    const { tools } = await client.listTools();
+    expect(tools).toHaveLength(16);
+    expect(tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(['get_bug_history', 'list_review_findings']));
+    const bugHistory = jest.spyOn(bugHistoryTool, 'handleGetBugHistory').mockResolvedValue({ items: [] });
+    const reviewFindings = jest.spyOn(reviewFindingsTool, 'handleListReviewFindings').mockResolvedValue({
+      items: [], incomplete: [{ kind: 'missing_files_excluded', unit: 'review_findings', count: 2 }],
+    });
+    const bugInput = { workspacePath: ws, detail: 'full', query: 'crash', commit_sha: 'abc' };
+    const reviewInput = { workspacePath: ws, status: 'all', package: 'mcp-trail' };
+    await call('get_bug_history', bugInput);
+    expect(bugHistory).toHaveBeenCalledWith(bugInput);
+    expect(await call('list_review_findings', reviewInput)).toEqual({
+      items: [], meta: { incomplete: [{ kind: 'missing_files_excluded', unit: 'review_findings', count: 2 }] },
+    });
+    expect(reviewFindings).toHaveBeenCalledWith(reviewInput);
+  });
+
   it('配列応答の get_bug_history は { items, meta } になり、meta に時点を載せない', async () => {
     jest.spyOn(bugHistoryTool, 'handleGetBugHistory').mockResolvedValue({ items: [] });
     const body = await call('get_bug_history', { workspacePath: ws });

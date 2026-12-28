@@ -24,19 +24,13 @@ export { runBugHistoryIncremental } from './pipeline/runBugHistoryIncremental';
 export type { BugHistoryIncrementalResult } from './pipeline/runBugHistoryIncremental';
 export { runJudgmentLogIncremental, JUDGMENT_LOG_SCOPE } from './pipeline/runJudgmentLogIncremental';
 export type { JudgmentLogIncrementalResult } from './pipeline/runJudgmentLogIncremental';
-export { listRecurringBugs } from './retrieve/listRecurringBugs';
-export type { RecurringBugGroup, BugFixSummary } from './retrieve/listRecurringBugs';
-export { getBugHistory } from './retrieve/getBugHistory';
+export { getBugHistory, getBugHistoryPage } from './retrieve/getBugHistory';
 export type { BugHistoryEntry } from './retrieve/getBugHistory';
 
-export { listUnaddressedReviewFindings } from './retrieve/listUnaddressedReviewFindings';
-export type { UnaddressedReviewFinding } from './retrieve/listUnaddressedReviewFindings';
-export { getReviewHistory } from './retrieve/getReviewHistory';
+export { listReviewFindings, listReviewFindingsPage } from './retrieve/listReviewFindings';
+export type { ReviewFindingEntry } from './retrieve/listReviewFindings';
 export { packagePathCondition } from './retrieve/packagePathSql';
-export type { ReviewHistoryEntry, ReviewFindingSummary } from './retrieve/getReviewHistory';
 
-export { listReviewTargetHints } from './retrieve/listReviewTargetHints';
-export type { ReviewTargetHint } from './retrieve/listReviewTargetHints';
 
 
 
@@ -96,16 +90,4 @@ export type {
   LepStage,
 } from './lep';
 
-// 判断ログ（log.md）の読み取り。mcp-trail evaluate_doctrine_gate が DB を経由せずに読む（spec 31.trail/24 FR-JL-7）
-export { parseJudgmentLog } from './ingest/judgment-log/parseJudgmentLog';
-export { deriveJudgmentLog } from './ingest/judgment-log/deriveJudgmentLog';
-export type { DerivedJudgment, DerivedPoint, JudgmentLogDerivation } from './ingest/judgment-log/deriveJudgmentLog';
-export type { ParsedJudgmentLog, JudgmentLogWarning } from './ingest/judgment-log/types';
-export {
-  JUDGMENT_LOG_DIR_ENV,
-  TASK_ID_PATTERN,
-  judgmentLogPathForTask,
-  readDocsRootFromClaudeMd,
-  resolveJudgmentLogTasksDir,
-} from './ingest/judgment-log/resolveTasksDir';
 export { resolveMainWorktreeRoot } from './ingest/judgment-log/mainWorktreeRoot';

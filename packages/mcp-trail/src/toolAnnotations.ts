@@ -5,7 +5,7 @@ import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
  * 全ツールの注釈（SEC-03）。分類は `spec/35.mcp/04.tool-irreversibility` の 3 段階に従う。
  *
  * - never（読み取り・判定のみ）→ readOnlyHint: true
- * - maybe のうち追記だけのもの → readOnlyHint: false, destructiveHint: false
+ * - maybe のうち追記だけのもの → readOnlyHint: false, destructiveHint: false（現在は該当なし）
  * - maybe のうち既存の値を上書き・置換するもの → destructiveHint: true
  * - always → destructiveHint: true
  *
@@ -13,40 +13,22 @@ import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
  * 明示的に false を書く。分類は名前でなく実際の振る舞いで決める（判定 #137）。
  */
 const READ_ONLY: ToolAnnotations = { readOnlyHint: true };
-const APPEND_ONLY: ToolAnnotations = { readOnlyHint: false, destructiveHint: false };
 const OVERWRITES: ToolAnnotations = { readOnlyHint: false, destructiveHint: true };
 
 export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   // never
-  evaluate_approval_policy: READ_ONLY,
-  evaluate_doctrine_gate: READ_ONLY, // 書き込みなし。記録は判断ログ（log.md）へのエージェントの追記（spec 31.trail/24 FR-JL-6）
-  evaluate_reverse_spec: READ_ONLY,
   find_code_path: READ_ONLY,
   get_c4_model: READ_ONLY,
-  get_acceptance_review: READ_ONLY,
   get_analyze_status: READ_ONLY,
-  get_bug_causality: READ_ONLY,
   get_bug_history: READ_ONLY,
-  get_cochange_partners: READ_ONLY,
   get_code_dependencies: READ_ONLY,
-  get_doctrine_agreement: READ_ONLY,
-  get_odd_policy: READ_ONLY,
   get_plan_context: READ_ONLY,
-  get_review_history: READ_ONLY,
-  get_threat_framework: READ_ONLY,
   list_communities: READ_ONLY,
   list_community_nodes: READ_ONLY,
   list_elements: READ_ONLY,
-  list_instruction_judgments: READ_ONLY,
   list_open_instructions: READ_ONLY,
-  list_recurring_bugs: READ_ONLY,
-  list_review_target_hints: READ_ONLY,
-  list_unaddressed_review_findings: READ_ONLY,
+  list_review_findings: READ_ONLY,
   query_code_graph: READ_ONLY,
-  verify_plan_snapshot: READ_ONLY,
-
-  // maybe: 追記だけ
-  record_plan_snapshot: APPEND_ONLY,
 
   // maybe: 上書き・置換
   analyze_current_code: OVERWRITES, // 現在のコードグラフを置き換える

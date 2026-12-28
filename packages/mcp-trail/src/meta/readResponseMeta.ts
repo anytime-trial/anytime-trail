@@ -51,17 +51,6 @@ function codeGraphMeta(db: Database, tool: MetaToolName, ctx: MetaContext): Resp
   return { asOf: row.generated_at, asOfSource: 'code_graph' };
 }
 
-function sessionCommitsMeta(db: Database, tool: MetaToolName, ctx: MetaContext): ResponseMeta {
-  const repoName = resolveToolRepo(tool, ctx, db);
-  const row = get<{ at: string | null }>(
-    db,
-    `SELECT MAX(committed_at) AS at FROM activity_session_commits WHERE repo_id = (${REPO_ID_SQL}) AND committed_at != ''`,
-    [repoName],
-  );
-  if (!row?.at) return unavailable('session_commits', 'session_commits', `no commits recorded for repo: ${repoName}`);
-  return { asOf: row.at, asOfSource: 'session_commits' };
-}
-
 /**
  * R3（構造）のツールの応答に付ける meta を読む（FR-04）。R2（取得）は時点を持たず、ここを通らない。
  *
@@ -71,16 +60,7 @@ function sessionCommitsMeta(db: Database, tool: MetaToolName, ctx: MetaContext):
 export async function readResponseMeta(tool: MetaToolName, ctx: MetaContext): Promise<ResponseMeta> {
   const source = META_SOURCES[tool];
   try {
-    switch (source.kind) {
-      case 'code_graph':
-        return await withTrailDb(ctx, (db) => codeGraphMeta(db, tool, ctx));
-      case 'session_commits':
-        return await withTrailDb(ctx, (db) => sessionCommitsMeta(db, tool, ctx));
-      default: {
-        const exhaustive: never = source;
-        throw new Error(`Unhandled meta source: ${JSON.stringify(exhaustive)}`);
-      }
-    }
+    return await withTrailDb(ctx, (db) => codeGraphMeta(db, tool, ctx));
   } catch (err) {
     const detail = errorMessage(err);
     console.error(`[mcp-trail] response meta unavailable (tool=${tool}, source=${source.kind}): ${detail}`);

@@ -8,7 +8,7 @@ import * as path from 'node:path';
 
 import { openCaravanDb, type OpenedDb } from '../openDb';
 import { listOpenInstructionsDirect } from '../instructions';
-import { insertInstructionRow } from '../../__tests__/helpers/judgmentFixtures';
+import { insertInstructionRow } from '../../__tests__/helpers/instructionFixtures';
 
 describe('openCaravanDb', () => {
   let tempDir: string;

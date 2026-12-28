@@ -112,37 +112,25 @@ VS Code 拡張のコマンド（`Anytime Trail: コード解析` 等）と同じ
 > 書き込み完了後、TrailDataServer は `model-updated` を WebSocket 通知するため、Trail Viewer 側のキャッシュも自動再取得される（Reload Window 不要）。
 
 
-### 4.4 レビュー対象の優先順位付け（trail-caravan-book）
+### 4.4 バグ履歴（trail-caravan-book）
+
+コミット単位のバグ修正履歴。繰り返し直したファイルは `get_plan_context` で引く。
 
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |
-| `list_review_target_hints` | `limit?` | 直近 30 日の回帰修正に基づく優先レビュー対象候補を返す。読めなかったときは `meta.incomplete`（`section_failed`）で申告する |
-
-> [!NOTE]
-> レビューの実行そのものはエージェント側（`code-reviewer` subagent 経由）が担います。MCP からの実行登録（旧 `run_review_agent` / `get_review_run_status` / `list_review_runs`）は 2026-08-19 に削除しました。
+| `get_bug_history` | `package?` / `file_path?`（フォルダ可） / `category?` / `commit_sha?` / `query?` / `detail?`（`summary` / `full`・既定 `summary`） / `limit?`（既定 20、`full` は 3） | バグ修正履歴（影響ファイルパス・推定の導入コミット付き）を取得する。`detail=full` で、修正の理由（`why`）と再発の件数（`recurrence`）を足す |
 
 
-### 4.5 バグ履歴（trail-caravan-book）
-
-コミット単位のバグ修正履歴と繰り返しバグのパターン分析。
-
-| ツール | 主要パラメータ | 用途 |
-| --- | --- | --- |
-| `get_bug_history` | `package?` / `file_path?` / `category?` / `limit?` | バグ修正履歴（影響ファイルパス・導入コミット付き）を取得する |
-| `list_recurring_bugs` | `package` か `file_path` のどちらか（必須）/ `windowDays?` / `minCount?` / `limit?`（既定 20） | 一定期間内に繰り返し発生しているバググループを一覧する。`bugs` は `limit` 件で切り、`bug_count` は切る前の件数。切ったら `meta.incomplete` で申告する |
-
-
-### 4.6 レビュー所見（trail-caravan-book）
+### 4.5 レビュー所見（trail-caravan-book）
 
 レビュー結果の追跡と対応済みコミットのリンク管理。
 
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |
-| `list_unaddressed_review_findings` | `severity?` / `daysSinceMin?` / `target_file_path?` / `category?` / `limit?` | 未対応のレビュー所見を severity・経過日数・カテゴリでフィルタして一覧する |
-| `get_review_history` | `target_file_path?` / `package?` / `category?` / `limit?` | レビュー履歴（所見付き）を取得する。`package` はパッケージのディレクトリ名で、`target_file_path` が `packages/<package>/` で始まる所見に絞る |
+| `list_review_findings` | `status?`（`unaddressed` / `all`・既定 `unaddressed`） / `severity?` / `daysSinceMin?` / `target_file_path?` / `package?` / `category?` / `checklist_ref?` / `handling?` / `include_missing_files?` / `limit?`（既定 50） | レビュー所見を一覧する。既定は未対応だけで、`all` は対応済みも返す（`addressed_at` と `handling` で見分ける）。`handling` での絞り込みは、後で対応と決めたもの（`deferred`）と、対処の記録が無いもの（`unrecorded`。直し済みのこともある）を受ける。`package` はパッケージのディレクトリ名。現存しないファイルへの所見は除き、件数を `meta.incomplete` で申告する |
 
 
-### 4.7 コード構造 discovery（読み取り）
+### 4.6 コード構造 discovery（読み取り）
 
 コードグラフの事前計算結果を低トークンで返し、`Read` / `Grep` での構造把握を畳む。`TrailDataServer` 起動が前提（未起動時はエラー）。グラフ未解析時は先に `analyze_current_code` を実行する。
 
@@ -151,7 +139,6 @@ VS Code 拡張のコマンド（`Anytime Trail: コード解析` 等）と同じ
 | `get_code_dependencies` | `nodeId`（ファイルパス可。リポジトリ相対パスか `<repo>:<拡張子なし>` のノード ID。`repoName` を渡すと filePath を解決）/ `limit?`（edge 上限・既定 50） | 指定ノードの依存元（incoming）・依存先（outgoing）を返す（depth 1・各 `limit` 件まで＋ `incomingTotal` / `outgoingTotal` / `truncated` 付与）。god-node の巨大戻りを抑制。変更前の影響範囲（blast radius）確認に使い import の grep を畳む |
 | `query_code_graph` | `q`（キーワード）/ `detail?`（`summary`/`full`・既定 `summary`）/ `depth?`（隣接展開・既定 0・0〜3）/ `limit?`（ノード上限・既定 30） | id/label が一致するノードを importance 順で返す**検索専用**ツール（`summary`=ノードのみ／`full`=返却ノード内に閉じた induced edge も付与＝`{ nodes, edges, nodeTotal, edgeTotal, truncated }`）。シンボル/ファイルの所在当てに使う。依存の展開は `get_code_dependencies` / `find_code_path` を使う |
 | `find_code_path` | `from` / `to`（filePath 可・`repoName` で解決） | 2 ノード間の依存経路 `{ found, path, hops }` を返す |
-| `get_cochange_partners` | `file`（repo 相対パス）/ `top_n?`（既定 10）/ `windowDays?`（既定 90） | git 履歴で一緒に変更されるファイルを `{ partner, jaccard }`（jaccard 降順）で返す。import グラフが捉えない関連を補完 |
 
 
 ## 5. 使用例

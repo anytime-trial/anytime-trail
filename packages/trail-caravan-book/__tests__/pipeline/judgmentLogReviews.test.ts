@@ -4,7 +4,7 @@ import * as path from 'node:path';
 
 import { openCaravanBookDb, type CaravanBookDb } from '../../src/db/connection';
 import { runJudgmentLogIncremental } from '../../src/pipeline/runJudgmentLogIncremental';
-import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
+import { listReviewFindings } from '../../src/retrieve/listReviewFindings';
 
 // log.md のレビュー指摘を DB へ入れる（spec 31.trail/24 §8、受け入れ基準 §8.5）
 
@@ -89,7 +89,7 @@ it('レビュー対処の番号が、同じ log.md の指摘を対処済みに�
 
 it('直した・却下した指摘は未対処の一覧に出ず、残りは出る', async () => {
   await ingest(BASE + block('- 決定: 指摘 #1 を直した', '- 却下: 指摘 #2。理由: 1 か所', '- 残り: 指摘 #3 は次回'));
-  expect(listUnaddressedReviewFindings({ db: book.db }).map((f) => f.target_file_path)).toEqual(['packages/a/src/baz.ts']);
+  expect(listReviewFindings({ db: book.db }).map((f) => f.target_file_path)).toEqual(['packages/a/src/baz.ts']);
 });
 
 it('対処の行が消えたら未対処へ戻し、指摘の行が消えたらレビューごと消す', async () => {

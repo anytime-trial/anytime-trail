@@ -5,7 +5,11 @@ import { join, relative, resolve } from 'node:path';
 // 記録は判断ログ（log.md）への追記で行う（spec 31.trail/24 FR-JL-9）。知識グラフの検索と要約は廃止した。
 
 const REMOVED_TOOLS = [
+  'get_bug_causality',
+  'get_review_history',
+  'list_unaddressed_review_findings',
   'record_instruction',
+  'list_review_target_hints',
   'record_doctrine_judgment',
   'record_human_decision',
   'record_delegated_approval',
@@ -17,6 +21,18 @@ const REMOVED_TOOLS = [
   'search_caravan_book',
   'list_caravan_communities',
   'upsert_caravan_community_summaries',
+  'list_instruction_judgments',
+  'record_plan_snapshot',
+  'verify_plan_snapshot',
+  'get_odd_policy',
+  'get_threat_framework',
+  'evaluate_approval_policy',
+  'get_doctrine_agreement',
+  'evaluate_doctrine_gate',
+  'get_acceptance_review',
+  'evaluate_reverse_spec',
+  'get_cochange_partners',
+  'list_recurring_bugs',
 ] as const;
 
 const PACKAGES_DIR = resolve(__dirname, '../../..');

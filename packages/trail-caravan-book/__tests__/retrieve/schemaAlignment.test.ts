@@ -3,13 +3,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { openCaravanBookDb } from '../../src/db/connection';
 import type { CaravanLogger } from '../../src/logger';
-import { getBugCausality } from '../../src/retrieve/getBugCausality';
 import { getPlanContext } from '../../src/retrieve/getPlanContext';
 import { getBugHistory } from '../../src/retrieve/getBugHistory';
-import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
-import { listRecurringBugs } from '../../src/retrieve/listRecurringBugs';
-import { listReviewTargetHints } from '../../src/retrieve/listReviewTargetHints';
-import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
+import { listReviewFindings } from '../../src/retrieve/listReviewFindings';
 
 /**
  * retrieve のクエリが**実スキーマ（migrations）と一致している**ことを固定する。
@@ -55,15 +51,7 @@ describe('retrieve クエリとスキーマの整合', () => {
     expect(rows[0]?.values ?? []).toEqual([]);
   });
 
-  it('listReviewTargetHints の全クエリがスキーマに通る', () => {
-    listReviewTargetHints({ db: handle.db, logger });
-    expect(errors).toEqual([]);
-  });
-
-  it('getBugHistory / listRecurringBugs がスキーマに通る', () => {
-    // 条件なしは例外になった（K9）。以前の条件なしの呼び出しは SQL を 1 本も実行せず、検査として空振りしていた
-    listRecurringBugs({ db: handle.db, package: 'web-app', logger });
-    listRecurringBugs({ db: handle.db, file_path: 'src/a.ts', logger });
+  it('getBugHistory がスキーマに通る', () => {
     getBugHistory({ db: handle.db, logger });
     getBugHistory({ db: handle.db, package: 'web-app', category: 'logic', logger });
     getBugHistory({ db: handle.db, file_path: 'src/a.ts', package: 'web-app', logger });
@@ -71,19 +59,20 @@ describe('retrieve クエリとスキーマの整合', () => {
   });
 
   it('レビュー系の取得がスキーマに通る', () => {
-    getReviewHistory({ db: handle.db, logger });
-    getReviewHistory({ db: handle.db, target_file_path: 'src/a.ts', package: 'web-app', category: 'logic', logger });
-    listUnaddressedReviewFindings({ db: handle.db, logger });
+    listReviewFindings({ db: handle.db, status: 'all', logger });
+    listReviewFindings({ db: handle.db, status: 'all', target_file_path: 'src/a.ts', package: 'web-app', category: 'logic', logger });
+    listReviewFindings({ db: handle.db, logger });
     expect(errors).toEqual([]);
   });
 
-  it('get_bug_causality の検索がスキーマに通る', () => {
-    getBugCausality(handle.db, { commit_sha: 'abc', file_path: 'src/a.ts', query: 'crash' });
+  it('get_bug_history の full 検索がスキーマに通る', () => {
+    getBugHistory({ db: handle.db, commit_sha: 'abc', file_path: 'src/a.ts', query: 'crash', detail: 'full', logger });
+    expect(errors).toEqual([]);
   });
 
   it('計画文脈の取得がスキーマに通る', () => {
-    // activity.db を接続していないので、欠けるのは共変更だけ
+    // activity.db を接続していないので、共変更と、改名前のパスに付いた不具合が欠ける
     const result = getPlanContext(handle.db, { target_paths: ['src/a.ts'] });
-    expect(result.incomplete?.map((r) => r.kind)).toEqual(['trail_db_unavailable']);
+    expect(result.incomplete?.map((r) => r.kind)).toEqual(['renames_unavailable', 'trail_db_unavailable']);
   });
 });

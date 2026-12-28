@@ -8,11 +8,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { openCaravanBookDb } from '../../src/db/connection';
-import { getBugCausalityPage } from '../../src/retrieve/getBugCausality';
 import { getBugHistory, getBugHistoryPage } from '../../src/retrieve/getBugHistory';
-import { getReviewHistoryPage } from '../../src/retrieve/getReviewHistory';
-import { listReviewTargetHintsPage } from '../../src/retrieve/listReviewTargetHints';
-import { listUnaddressedReviewFindingsPage } from '../../src/retrieve/listUnaddressedReviewFindings';
+import { listReviewFindingsPage } from '../../src/retrieve/listReviewFindings';
 import { truncationReasons } from '../../src/retrieve/incomplete';
 
 const NOW = new Date().toISOString();
@@ -65,30 +62,22 @@ describe('*Page は上限で切る前の総件数を返す', () => {
     expect(getBugHistory({ db: handle.db, limit: 2, logger })).toHaveLength(2);
   });
 
-  it('list_unaddressed_review_findings', () => {
-    const page = listUnaddressedReviewFindingsPage({ db: handle.db, limit: 1 });
+  it('list_review_findings の未対処', () => {
+    const page = listReviewFindingsPage({ db: handle.db, limit: 1 });
     expect(page.items).toHaveLength(1);
     expect(page.total).toBe(3);
   });
 
-  it('get_review_history は指摘の行数で数える（上限も指摘の行に掛かるため）', () => {
-    const page = getReviewHistoryPage({ db: handle.db, limit: 2 });
-    expect(page.items[0].findings).toHaveLength(2);
-    expect(page.returned).toBe(2);
+  it('list_review_findings の all も指摘の行数で数える', () => {
+    const page = listReviewFindingsPage({ db: handle.db, status: 'all', limit: 2 });
+    expect(page.items).toHaveLength(2);
     expect(page.total).toBe(3);
   });
 
-  it('get_bug_causality', () => {
-    const page = getBugCausalityPage(handle.db, { file_path: FILE, limit: 1 });
-    expect(page.cards).toHaveLength(1);
-    expect(page.total).toBe(3);
-  });
-
-  it('list_review_target_hints は候補の総数を返す', () => {
-    const page = listReviewTargetHintsPage({ db: handle.db, limit: 1, logger });
+  it('get_bug_history の full', () => {
+    const page = getBugHistoryPage({ db: handle.db, file_path: FILE, limit: 1, detail: 'full', logger });
     expect(page.items).toHaveLength(1);
-    expect(page.total).toBeGreaterThan(1);
-    expect(page.total_is_lower_bound).toBeUndefined();
+    expect(page.total).toBe(3);
   });
 });
 

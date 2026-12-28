@@ -15,7 +15,7 @@ export type ListOpenInstructionsInput = z.infer<typeof ListOpenInstructionsInput
 /**
  * 未完了の指示（判断ログ log.md から取り込んだタスク）の一覧。**読み取り専用**（ensure・移行を起動しない）。
  * 移行過渡期には旧指示が activity.db 側に残るため、memory + trail の両読みを id で
- * memory 優先に重複排除して返す（get_doctrine_agreement と同方針。移行完了後は
+ * memory 優先に重複排除して返す（移行完了後は
  * trail 側が常に空になり union は no-op）。
  */
 export async function handleListOpenInstructions(

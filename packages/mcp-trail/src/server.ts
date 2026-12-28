@@ -1,12 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { handleListInstructionJudgments, ListInstructionJudgmentsInputSchema } from './tools/listInstructionJudgments';
-import {
-  handleRecordPlanSnapshot,
-  handleVerifyPlanSnapshot,
-  RecordPlanSnapshotInputSchema,
-  VerifyPlanSnapshotInputSchema,
-} from './tools/planSnapshot';
 
 import { analyzeCurrentCodeWithProgress } from './client.js';
 import { probeServerAlive } from './probe.js';
@@ -19,33 +12,14 @@ import {
   capDependencies,
   toDependencyPaths,
   capQueryResult,
-  filterCochangePartners,
   filterCommunityNodes,
   projectCommunities,
   type RawCommunity,
 } from './tools/discoveryShaping.js';
-import {
-  EvaluateReverseSpecInputSchema,
-  handleEvaluateReverseSpec,
-} from './tools/evaluateReverseSpec.js';
 import { GetBugHistoryInputSchema, handleGetBugHistory } from './tools/getBugHistory.js';
-import { GetReviewHistoryInputSchema, handleGetReviewHistory } from './tools/getReviewHistory.js';
-import { handleListRecurringBugs,ListRecurringBugsInputSchema } from './tools/listRecurringBugs.js';
-import { handleListReviewTargetHints,ListReviewTargetHintsInputSchema } from './tools/listReviewTargetHints.js';
-import { handleListUnaddressedReviewFindings,ListUnaddressedReviewFindingsInputSchema } from './tools/listUnaddressedReviewFindings.js';
+import { handleListReviewFindings, ListReviewFindingsInputSchema } from './tools/listReviewFindings.js';
 import { toCodeGraphNodeId } from './tools/nodeId.js';
 import { handleListOpenInstructions, ListOpenInstructionsInputSchema } from './tools/listOpenInstructions.js';
-import { EvaluateDoctrineGateInputSchema, handleEvaluateDoctrineGate } from './tools/evaluateDoctrineGate.js';
-import {
-  handleGetOddPolicy,
-  handleEvaluateApprovalPolicy,
-  GetOddPolicyInputSchema,
-  EvaluateApprovalPolicyInputSchema,
-} from './tools/oddPolicy.js';
-import { handleGetDoctrineAgreement, GetDoctrineAgreementInputSchema } from './tools/getDoctrineAgreement.js';
-import { handleGetThreatFramework, GetThreatFrameworkInputSchema } from './tools/getThreatFramework.js';
-import { handleGetAcceptanceReview, GetAcceptanceReviewInputSchema } from './tools/getAcceptanceReview.js';
-import { handleGetBugCausality, GetBugCausalityInputSchema } from './tools/getBugCausality.js';
 import { handleGetPlanContext, GetPlanContextInputSchema } from './tools/getPlanContext.js';
 import { attachMeta, NO_AS_OF_META, type IncompleteOnlyMeta } from './meta/responseMeta.js';
 import { readResponseMeta } from './meta/readResponseMeta.js';
@@ -302,59 +276,8 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   );
 
   // -------------------------------------------------------------------------
-  //  Doctrine gate（書き込みなし。記録は判断ログ log.md への追記。spec 31.trail/24）
-  // -------------------------------------------------------------------------
-
-  server.registerTool(
-    'evaluate_doctrine_gate',
-    { description: 'Evaluate whether a What approval may be delegated, BEFORE asking the human. Writes nothing (no DB, no file): the record is the 承認 entry you append to the task judgment log <docsRoot>/records/tasks/<task_id>/log.md. Flow (D2): call this → if gate.verdict is "delegable" AND your judgment is "approve" (canDelegate=true), proceed WITHOUT asking and append "- 承認: <subject>（代行: 承認）。<理由>" with 引用 and 規範版 children (a delegation without them is not counted); otherwise ask the human and append "- 承認: <subject>（人: 承認 | 修正して承認 | 差し戻し）。<理由>". Every 承認 (human or delegated) must also carry 根拠 / 却下案 (one line per alternative, or なし) / 想定失敗 / 成果物版 (one line per artifact) children: a delegation missing any is not counted, a human approval missing any is ingested with a missing_materials warning. howToRecord returns the entry template. Citations are resolution-checked (file exists + verbatim quote). Omitting target_paths, severity, operation_kind or underspecified_points escalates (fail-closed); a non-empty underspecified_points escalates with underspecified_instruction — ask the human those points and write their answers as "論点: <点> → <回答>" in log.md, then call again: answered points count as resolved. Points declared in earlier 承認 entries of the same subject are read straight from log.md and cannot be dropped (unioned back and reported in droppedPoints, DCT-19). A task without a log.md escalates with task_log_missing. Package add/update, destructive operations, remote push and production release always escalate — declare them via operation_kind.', inputSchema: {
-      ...EvaluateDoctrineGateInputSchema.shape,
-    }, },
-    (args) => {
-      const result = handleEvaluateDoctrineGate(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  // -------------------------------------------------------------------------
   //  指示（タスク。判断ログ log.md から取り込まれる）
   // -------------------------------------------------------------------------
-
-  server.registerTool(
-    'list_instruction_judgments',
-    {
-      description: 'Return grounding judgments belonging to one instruction in chronological order (subject / tool_name / action_scope / gate_verdict / human_decision / delegated_at / materials / artifactVersions; the last two are null when the 承認 entry has no such children). Lets humans audit whether MCP tool calls at the always stage stayed within the original instruction scope (DCT-13). Read-only.',
-      inputSchema: { ...ListInstructionJudgmentsInputSchema.shape },
-    },
-    async (args) => {
-      const result = await handleListInstructionJudgments(args);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'record_plan_snapshot',
-    {
-      description: 'Record a fingerprint of every heading section of a plan markdown file (sha256 per section) linked to this session\'s instruction. Call it when you start executing a plan; before each task call verify_plan_snapshot and, if the human edited the plan since, stop and re-confirm the changed sections instead of continuing.',
-      inputSchema: { ...RecordPlanSnapshotInputSchema.shape },
-    },
-    async (args) => {
-      const result = await handleRecordPlanSnapshot(args);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'verify_plan_snapshot',
-    {
-      description: 'Compare the current plan markdown file with its latest recorded snapshot and return the sections the human changed / removed / added since (heading line + occurrence). recorded=false means no snapshot exists yet (distinct from an empty diff). Read-only.',
-      inputSchema: { ...VerifyPlanSnapshotInputSchema.shape },
-    },
-    async (args) => {
-      const result = await handleVerifyPlanSnapshot(args);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
-    },
-  );
 
   server.registerTool(
     'list_open_instructions',
@@ -368,112 +291,18 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     },
   );
 
-  server.registerTool(
-    'get_odd_policy',
-    { description: "Resolve the ODD (Operational Design Domain) policy registry for the workspace and report where it came from: 'registry' (.anytime/trail/odd.json parsed), 'derived' (no registry file — built-in default, identical to pre-registry behaviour), or 'invalid' (the file exists but is broken). An invalid registry is NOT silently replaced by the default: a protection someone tried to add must not disappear because of a syntax error. Returns both `registry` (the resolved internal shape) and `registrySource` (the same policy in odd.json file format). Use `registrySource` — not `registry` — when seeding or editing .anytime/trail/odd.json: the internal shape differs at `narrowing` and `godNodePercentile`, and copying it produces a registry that is either rejected as invalid or silently falls back to the default percentile.", inputSchema: {
-      workspacePath: GetOddPolicyInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = handleGetOddPolicy(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'get_threat_framework',
-    { description: "Return the agentic threat framework (5 tactics, 17 techniques ADR.T0001-T0017) ported from Uber's ADR (Apache-2.0). Read-only static data compiled into trail-activity — no DB or network access. Use it to ground threat analysis of agent sessions: pass `tactic` to narrow to one tactic's techniques, omit it for the full framework. Each technique carries id / name / jaName / description.", inputSchema: {
-      tactic: GetThreatFrameworkInputSchema.shape.tactic,
-    }, },
-    async (args) => {
-      const result = handleGetThreatFramework(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'evaluate_approval_policy',
-    { description: "Evaluate whether an operation is allow / confirm / deny under the ODD policy registry (Phase 7-A Approval Rule Engine). Rules, in order: broken registry, ODD boundary / restricted area, language outside ODD, dynamic narrowing (release freeze / incident), God Node impact, then the declared per-operation policy. An operation kind with no declared policy resolves to confirm, never allow. declaredVerdict reports what the registry said even when a higher rule overrode it.", inputSchema: {
-      operation_kind: EvaluateApprovalPolicyInputSchema.shape.operation_kind,
-      target_paths: EvaluateApprovalPolicyInputSchema.shape.target_paths,
-      language: EvaluateApprovalPolicyInputSchema.shape.language,
-      is_god_node: EvaluateApprovalPolicyInputSchema.shape.is_god_node,
-      workspacePath: EvaluateApprovalPolicyInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = handleEvaluateApprovalPolicy(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'get_doctrine_agreement',
-    { description: 'Aggregate doctrine judgment metrics: agreement rate (covered + human-decided, escalate excluded), escalation rate, citation resolution rate, canon-grounded rate (covered judgments citing at least one approved clause), delegable rate (coverage gate verdicts that would have allowed delegation), delegated / delegatedAudited counts (D2 delegations and their sampling audits), and pending (neither decided nor delegated) count. Also instructionGapRate / underspecified (DCT-14 declarations of points the instruction did not determine; denominator = all judgments; a judgment with declared points stays out of the agreement-rate denominator even after the human answers them) and unreadableDeclarations (unreadable declaration columns). Judgment-log ingest warnings are not counted here; they go to the ingest log. Judgments are ingested from the task judgment logs (<docsRoot>/records/tasks/*/log.md) and lag them by one ingest run; log-derived rows carry model_id only when the 承認 entry has a モデル child, and never tool_name / action_scope. Judgments recorded before 2026-08-07 were backfilled as empty declarations and stay in the agreement-rate denominator, so pass since="2026-08-07" when reading instructionGapRate as a live signal. A non-zero unreadableDeclarations means the other two rates are not yet interpretable. The result also carries sourceErrors: per-DB read failures (empty when both activity.db and caravan-book.db were readable). When sourceErrors is non-empty the metrics are degraded (built from the remaining source only) — treat zeros as unmeasurable, not as truth.', inputSchema: {
-      since: GetDoctrineAgreementInputSchema.shape.since,
-      until: GetDoctrineAgreementInputSchema.shape.until,
-      workspacePath: GetDoctrineAgreementInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleGetDoctrineAgreement(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'get_acceptance_review',
-    { description: 'Assemble acceptance-review material for optional session, commit, branch, or refs (DCT-13): delegated judgments with agent trust, cited clauses, artifact diff, escalations, and all doctrine clauses. Partial read failures are reported in incomplete. Returns both structured data and a Markdown rendering meant to be pasted into the completion report. Read-only. The diff is taken from git directly (not the lagging activity_session_commits import); a git failure degrades to available=false with a reason instead of failing the whole call.', inputSchema: {
-      session_id: GetAcceptanceReviewInputSchema.shape.session_id,
-      commit: GetAcceptanceReviewInputSchema.shape.commit,
-      branch: GetAcceptanceReviewInputSchema.shape.branch,
-      base_ref: GetAcceptanceReviewInputSchema.shape.base_ref,
-      head_ref: GetAcceptanceReviewInputSchema.shape.head_ref,
-      include_diff: GetAcceptanceReviewInputSchema.shape.include_diff,
-      workspacePath: GetAcceptanceReviewInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleGetAcceptanceReview(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  // -------------------------------------------------------------------------
-  //  Review agent tools (trail-caravan-book)
-  // -------------------------------------------------------------------------
-
-  server.registerTool(
-    'list_review_target_hints',
-    { description: 'List prioritized review target candidates based on regression fixes in the last 30 days. If the read fails, it is reported in meta.incomplete as section_failed' + INCOMPLETE_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, exclude_trust: ListReviewTargetHintsInputSchema.shape.exclude_trust, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
-    async (args) => {
-      const result = await handleListReviewTargetHints(args);
-      return metaContent(result, NO_AS_OF_META);
-    },
-  );
-
   // -------------------------------------------------------------------------
   //  Bug history tools (trail-caravan-book)
   // -------------------------------------------------------------------------
 
   server.registerTool(
-    'list_recurring_bugs',
-    { description: 'List recurring bug groups for a package or a file path (one is required) within a time window. bugs is capped by limit (default 20) and bug_count keeps the full count; a cap is reported in meta.incomplete. A database failure is an error, never an empty list' + INCOMPLETE_NOTE, inputSchema: {
-      package: ListRecurringBugsInputSchema.shape.package,
-      file_path: ListRecurringBugsInputSchema.shape.file_path,
-      windowDays: ListRecurringBugsInputSchema.shape.windowDays,
-      minCount: ListRecurringBugsInputSchema.shape.minCount,
-      limit: ListRecurringBugsInputSchema.shape.limit,
-      exclude_trust: ListRecurringBugsInputSchema.shape.exclude_trust,
-      workspacePath: ListRecurringBugsInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleListRecurringBugs(args);
-      return metaContent(result, NO_AS_OF_META);
-    },
-  );
-
-  server.registerTool(
     'get_bug_history',
-    { description: 'Retrieve bug fix history with affected file paths and root-cause entity references' + INCOMPLETE_NOTE, inputSchema: {
+    { description: 'Retrieve bug fix history with affected file paths. For cause analysis, use detail="full" to include why (from the fix commit body) and recurrence counts. The introduced_commit_sha, when present, is inferred.' + INCOMPLETE_NOTE, inputSchema: {
       package: GetBugHistoryInputSchema.shape.package,
       file_path: GetBugHistoryInputSchema.shape.file_path,
+      commit_sha: GetBugHistoryInputSchema.shape.commit_sha,
+      query: GetBugHistoryInputSchema.shape.query,
+      detail: GetBugHistoryInputSchema.shape.detail,
       category: GetBugHistoryInputSchema.shape.category,
       limit: GetBugHistoryInputSchema.shape.limit,
       exclude_trust: GetBugHistoryInputSchema.shape.exclude_trust,
@@ -490,77 +319,30 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   // -------------------------------------------------------------------------
 
   server.registerTool(
-    'list_unaddressed_review_findings',
-    { description: 'List review findings that have not yet been addressed, with optional severity/age/category filters' + INCOMPLETE_NOTE, inputSchema: {
-      severity: ListUnaddressedReviewFindingsInputSchema.shape.severity,
-      daysSinceMin: ListUnaddressedReviewFindingsInputSchema.shape.daysSinceMin,
-      target_file_path: ListUnaddressedReviewFindingsInputSchema.shape.target_file_path,
-      category: ListUnaddressedReviewFindingsInputSchema.shape.category,
-      checklist_ref: ListUnaddressedReviewFindingsInputSchema.shape.checklist_ref,
-      limit: ListUnaddressedReviewFindingsInputSchema.shape.limit,
-      exclude_trust: ListUnaddressedReviewFindingsInputSchema.shape.exclude_trust,
-      workspacePath: ListUnaddressedReviewFindingsInputSchema.shape.workspacePath,
+    'list_review_findings',
+    { description: 'List unaddressed review findings by default. With status="all", the results also include addressed findings. Check addressed_at and handling to see how each was handled. Deferred means a decision was made to fix it later. Unrecorded means no handling was recorded, so check the code first because it may already be fixed. By default, findings on files missing from the workspace are excluded and counted in meta.incomplete (missing_files_excluded).' + INCOMPLETE_NOTE, inputSchema: {
+      status: ListReviewFindingsInputSchema.shape.status,
+      package: ListReviewFindingsInputSchema.shape.package,
+      severity: ListReviewFindingsInputSchema.shape.severity,
+      daysSinceMin: ListReviewFindingsInputSchema.shape.daysSinceMin,
+      target_file_path: ListReviewFindingsInputSchema.shape.target_file_path,
+      category: ListReviewFindingsInputSchema.shape.category,
+      checklist_ref: ListReviewFindingsInputSchema.shape.checklist_ref,
+      handling: ListReviewFindingsInputSchema.shape.handling,
+      include_missing_files: ListReviewFindingsInputSchema.shape.include_missing_files,
+      limit: ListReviewFindingsInputSchema.shape.limit,
+      exclude_trust: ListReviewFindingsInputSchema.shape.exclude_trust,
+      workspacePath: ListReviewFindingsInputSchema.shape.workspacePath,
     }, },
     async (args) => {
-      const result = await handleListUnaddressedReviewFindings(args);
-      return metaContent(result, NO_AS_OF_META);
-    },
-  );
-
-  server.registerTool(
-    'get_review_history',
-    { description: 'Retrieve review history with findings' + INCOMPLETE_NOTE, inputSchema: {
-      target_file_path: GetReviewHistoryInputSchema.shape.target_file_path,
-      package: GetReviewHistoryInputSchema.shape.package,
-      category: GetReviewHistoryInputSchema.shape.category,
-      limit: GetReviewHistoryInputSchema.shape.limit,
-      exclude_trust: GetReviewHistoryInputSchema.shape.exclude_trust,
-      workspacePath: GetReviewHistoryInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleGetReviewHistory(args);
-      return metaContent(result, NO_AS_OF_META);
-    },
-  );
-
-  // -------------------------------------------------------------------------
-  //  Reverse spec evaluation (@anytime-trial/markdown-eval-core)
-  // -------------------------------------------------------------------------
-
-  server.registerTool(
-    'evaluate_reverse_spec',
-    { description: 'Pair golden and candidate markdown design documents, compute heuristic scores (intent / design / completeness) and excerpts for downstream LLM scoring. Used by /anytime-reverse-spec evaluate=true. LLM 推論はこのツールでは行わず、呼び出し側 (スキル実行 Agent) が excerpt を読んで採点する。', inputSchema: {
-      goldenFiles: EvaluateReverseSpecInputSchema.shape.goldenFiles,
-      candidateDir: EvaluateReverseSpecInputSchema.shape.candidateDir,
-      documentGlob: EvaluateReverseSpecInputSchema.shape.documentGlob,
-      excludeGlobs: EvaluateReverseSpecInputSchema.shape.excludeGlobs,
-      maxExcerptChars: EvaluateReverseSpecInputSchema.shape.maxExcerptChars,
-    }, },
-    async (args) => {
-      const result = await handleEvaluateReverseSpec(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'get_bug_causality',
-    { description: 'Return causality cards for bug fixes (symptom → root cause from commit body → introduced commit (inferred) → recurrence). Retro-analysis entry point; resolve by commit_sha, file_path or symptom keywords (spec memory-core §7.6)' + INCOMPLETE_NOTE, inputSchema: {
-      query: GetBugCausalityInputSchema.shape.query,
-      commit_sha: GetBugCausalityInputSchema.shape.commit_sha,
-      file_path: GetBugCausalityInputSchema.shape.file_path,
-      limit: GetBugCausalityInputSchema.shape.limit,
-      exclude_trust: GetBugCausalityInputSchema.shape.exclude_trust,
-      workspacePath: GetBugCausalityInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleGetBugCausality(args);
+      const result = await handleListReviewFindings(args);
       return metaContent(result, NO_AS_OF_META);
     },
   );
 
   server.registerTool(
     'get_plan_context',
-    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; sections that could not be read (activity.db not attached, a section query failed) are listed in `meta.incomplete` — an empty section is only "none" when `meta.incomplete` is absent. A stalled ingest is not reported here, so `meta.incomplete` says nothing about how fresh the data is (spec memory-core §7.7)' + INCOMPLETE_NOTE, inputSchema: {
+    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; recurring_bugs lists files under the target paths that were fixed 2 or more times (commits that only address review findings are not counted and are reported in `review_fixes_excluded`; for a directory, changelogs, READMEs, manifests and tests are skipped); for recurring_bugs and cochange_partners, renamed files are followed to their current path (unaddressed_findings match only the given paths), and files that no longer exist in this workspace are left out and counted in `missing_files_excluded` (files of other repositories that share a target path are counted too); sections that could not be read (activity.db not attached, a section query failed) are listed in `meta.incomplete` — an empty section is only "none" when `meta.incomplete` is absent. A stalled ingest is not reported here, so `meta.incomplete` says nothing about how fresh the data is (spec memory-core §7.7)' + INCOMPLETE_NOTE, inputSchema: {
       target_paths: GetPlanContextInputSchema.shape.target_paths,
       token_budget: GetPlanContextInputSchema.shape.token_budget,
       exclude_trust: GetPlanContextInputSchema.shape.exclude_trust,
@@ -652,31 +434,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       const resolvedFrom = toCodeGraphNodeId(repo, from);
       const resolvedTo = toCodeGraphNodeId(repo, to);
       const result = await route('find_code_path', { from: resolvedFrom, to: resolvedTo }, opts);
-      return metaContent(result, meta);
-    },
-  );
-
-  server.registerTool(
-    'get_cochange_partners',
-    {
-      description:
-        'List files that historically change together with the given file (git temporal coupling). Use to find related files a change should touch, that the import graph misses. Returns { items, meta } where items is up to top_n { partner, jaccard } sorted by jaccard. file is a repo-relative path (e.g. packages/x/src/Foo.ts).' + META_NOTE,
-      inputSchema: {
-        file: z.string().min(1).describe('Repo-relative file path'),
-        top_n: z.number().int().min(1).max(100).default(10).describe('Max partners (default 10)'),
-        windowDays: z.number().int().min(1).max(365).default(90).describe('History window in days (default 90)'),
-        ...commonParams,
-      },
-    },
-    async ({ file, top_n, windowDays, repoName, serverUrl }) => {
-      const opts = buildRouteOpts({ repoName, serverUrl }, options);
-      const meta = await readResponseMeta('get_cochange_partners', { repoName: opts.repoName, workspacePath: opts.workspacePath });
-      // サーバーは file で絞ってから順位付けする（FR-33）。topK を 500 のままにし、クライアント側の絞り込みも
-      // 残すのは、file を無視する古いサーバーでも従来どおり動かすため。
-      const raw = (await route('get_cochange_partners', { opts: { windowDays, topK: 500, file } }, opts)) as {
-        edges?: Array<{ source: string; target: string; jaccard?: number }>;
-      };
-      const result = filterCochangePartners(raw, file, top_n);
       return metaContent(result, meta);
     },
   );

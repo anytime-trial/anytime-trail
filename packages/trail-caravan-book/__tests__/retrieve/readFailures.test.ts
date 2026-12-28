@@ -13,8 +13,7 @@ import type { CaravanDbConnection } from '../../src/db/connection/types';
 import { BetterSqlite3CaravanDb } from '../../src/db/connection/BetterSqlite3CaravanDb';
 import { attachTrailDbFromHandle } from '../../src/db/attach';
 import { getBugHistory } from '../../src/retrieve/getBugHistory';
-import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
-import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
+import { listReviewFindings } from '../../src/retrieve/listReviewFindings';
 import { getPlanContext } from '../../src/retrieve/getPlanContext';
 import { truncateDetail, INCOMPLETE_DETAIL_MAX_CHARS } from '../../src/retrieve/incomplete';
 
@@ -42,14 +41,14 @@ describe('SQL 例外を空配列に畳まない', () => {
     expect(() => getBugHistory({ db: brokenDb(), file_path: 'src/a.ts', logger: silentLogger })).toThrow(/no such table/);
   });
 
-  test('getReviewHistory は例外を投げる', () => {
-    expect(() => getReviewHistory({ db: brokenDb(), target_file_path: 'src/a.ts', logger: silentLogger })).toThrow(
+  test('listReviewFindings（all）は例外を投げる', () => {
+    expect(() => listReviewFindings({ db: brokenDb(), status: 'all', target_file_path: 'src/a.ts', logger: silentLogger })).toThrow(
       /no such table/,
     );
   });
 
-  test('listUnaddressedReviewFindings は例外を投げる', () => {
-    expect(() => listUnaddressedReviewFindings({ db: brokenDb(), logger: silentLogger })).toThrow(/no such table/);
+  test('listReviewFindings は例外を投げる', () => {
+    expect(() => listReviewFindings({ db: brokenDb(), logger: silentLogger })).toThrow(/no such table/);
   });
 });
 
@@ -76,6 +75,7 @@ describe('縮退は incomplete で申告する', () => {
     const result = getPlanContext(db, { target_paths: ['src/a.ts'] });
     expect(result.cochange_partners).toEqual([]);
     expect(result.incomplete).toEqual([
+      expect.objectContaining({ kind: 'renames_unavailable', sections: ['recurring_bugs'] }),
       expect.objectContaining({ kind: 'trail_db_unavailable', sections: ['cochange_partners'] }),
     ]);
   });
@@ -100,8 +100,9 @@ describe('縮退は incomplete で申告する', () => {
       `INSERT INTO caravan_bug_fixes
          (id, commit_sha, package, category, subject_summary,
           affected_file_paths_json, committed_at, recorded_at, workspace)
-       VALUES ('bf1', 'sha1', 'web-app', 'logic', 'crash', '["src/a.ts"]', ?, ?, 'test-repo')`,
-      [TS, TS],
+       VALUES ('bf1', 'sha1', 'web-app', 'logic', 'crash', '["src/a.ts"]', ?, ?, 'test-repo'),
+              ('bf2', 'sha2', 'web-app', 'logic', 'crash again', '["src/a.ts"]', ?, ?, 'test-repo')`,
+      [TS, TS, TS, TS],
     );
     const trailHandle = BetterSqlite3CaravanDb.openInCaravan();
     // activity_commit_files が無い trail を接続する（スキーマ不整合の代理）
@@ -113,6 +114,7 @@ describe('縮退は incomplete で申告する', () => {
       expect(result.recurring_bugs).toHaveLength(1);
       expect(result.cochange_partners).toEqual([]);
       expect(result.incomplete).toEqual([
+        expect.objectContaining({ kind: 'renames_unavailable', sections: ['recurring_bugs'] }),
         expect.objectContaining({
           kind: 'section_failed',
           sections: ['cochange_partners'],

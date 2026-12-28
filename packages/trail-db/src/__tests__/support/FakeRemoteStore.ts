@@ -26,6 +26,13 @@ function settle(fn: () => void): Promise<void> {
  */
 export class FakeRemoteStore implements IRemoteTrailStore {
   commitRows: unknown[] = [];
+  commitFileRows: unknown[] = [];
+  /** リモートの trail_repos（repo_id → repo_name）。0 はスキーマが seed する未解決 sentinel。 */
+  repos = new Map<number, string>([[0, '']]);
+  releaseRows: unknown[] = [];
+  currentGraphRepoIds: number[] = [];
+  codeGraphRows: unknown[] = [];
+  codeGraphCommunityRows: unknown[] = [];
 
   sessionRows: SessionRow[] = [];
   messageRows: MessageRow[] = [];
@@ -55,7 +62,16 @@ export class FakeRemoteStore implements IRemoteTrailStore {
   }
   async getExistingSessionIds(): Promise<readonly string[]> { return []; }
   async getExistingSyncedAt(): Promise<ReadonlyMap<string, string>> { return new Map(); }
-  async upsertRepos(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
+  /** 本番の trail_repos と同じく repo_id で upsert し、UNIQUE (repo_name) 違反は throw する。 */
+  upsertRepos(rows: readonly { repo_id: number; repo_name: string }[]): Promise<void> {
+    return settle(() => {
+      for (const r of rows) {
+        const holder = [...this.repos].find(([id, name]) => name === r.repo_name && id !== r.repo_id);
+        if (holder) throw new Error('duplicate key value violates unique constraint "trail_repos_repo_name_key"');
+        this.repos.set(r.repo_id, r.repo_name);
+      }
+    });
+  }
   async unsafeClearRepos(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
 
   async upsertSessions(rows: readonly SessionRow[]): Promise<void> {
@@ -79,11 +95,12 @@ export class FakeRemoteStore implements IRemoteTrailStore {
   async upsertCommits(rows: readonly unknown[]): Promise<void> {
     this.commitRows.push(...rows);
   }
-  async upsertCommitFiles(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
+  async upsertCommitFiles(rows: readonly unknown[]): Promise<void> { this.commitFileRows.push(...rows); }
   /** 本番の trail_releases と同じく release_id で upsert し、UNIQUE (repo_id, tag) 違反は throw する。 */
   upsertReleases(rows: readonly { release_id?: number | null; repo_name?: string; tag: string }[]): Promise<void> {
     return settle(() => {
       for (const r of rows) {
+        this.releaseRows.push(r);
         if (r.release_id == null) continue;
         const key = `${r.repo_name ?? ''}:${r.tag}`;
         const holder = [...this.releases].find(([id, k]) => k === key && id !== r.release_id);
@@ -109,7 +126,7 @@ export class FakeRemoteStore implements IRemoteTrailStore {
 
   async upsertDailyCounts(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
   async unsafeClearCurrentGraphs(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
-  async upsertCurrentGraph(_repoId: number, _graphJson: string, _commitId: string): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
+  async upsertCurrentGraph(repoId: number, _graphJson: string, _commitId: string): Promise<void> { this.currentGraphRepoIds.push(repoId); }
   getReleaseGraphVersions(): Promise<ReadonlyMap<number, string>> {
     return Promise.resolve(new Map([...this.releaseGraphs].map(([id, g]) => [id, g.version])));
   }
@@ -132,8 +149,8 @@ export class FakeRemoteStore implements IRemoteTrailStore {
   }
 
   async unsafeClearCurrentCodeGraphs(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
-  async upsertCurrentCodeGraphs(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
-  async upsertCurrentCodeGraphCommunities(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
+  async upsertCurrentCodeGraphs(rows: readonly unknown[]): Promise<void> { this.codeGraphRows.push(...rows); }
+  async upsertCurrentCodeGraphCommunities(rows: readonly unknown[]): Promise<void> { this.codeGraphCommunityRows.push(...rows); }
   async unsafeClearReleaseCodeGraphs(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
   async upsertReleaseCodeGraphs(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
   async upsertReleaseCodeGraphCommunities(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }

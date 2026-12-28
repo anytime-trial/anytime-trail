@@ -35,7 +35,6 @@ const DISCOVERY_TOOLS = new Set([
   'get_code_dependencies',
   'query_code_graph',
   'find_code_path',
-  'get_cochange_partners',
 ]);
 
 const HTTP_ONLY_TOOLS = new Set([...ANALYZE_TOOLS, ...DISCOVERY_TOOLS]);
@@ -56,7 +55,7 @@ export function httpOnlyUnavailableError(toolName: string, forceDirect: boolean)
   const directTools = [...READ_TOOLS, ...WRITE_TOOLS].join(', ');
   const alternatives =
     `Tools that work without TrailDataServer (read/write the DB directly): ${directTools}. ` +
-    'Tools outside the code-graph and analysis group (get_bug_history, get_review_history, ...) never need it.';
+    'Tools outside the code-graph and analysis group (get_bug_history, list_review_findings, ...) never need it.';
   if (forceDirect) {
     return new Error(
       `${toolName} needs TrailDataServer over HTTP, but MCP_TRAIL_FORCE_DIRECT=1 disables HTTP for this MCP server. ` +
@@ -228,12 +227,6 @@ async function invokeHttp(
         (args as { from: string }).from,
         (args as { to: string }).to,
         repoName,
-      );
-    case 'get_cochange_partners':
-      return httpClient.getTemporalCoupling(
-        serverUrl,
-        repoName,
-        (args as { opts?: { windowDays?: number; topK?: number; granularity?: string; file?: string } }).opts ?? {},
       );
     default:
       throw new Error(`Unhandled HTTP tool: ${toolName}`);
