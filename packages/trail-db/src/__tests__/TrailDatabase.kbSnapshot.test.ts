@@ -56,7 +56,7 @@ function makeFakeSnapshotter(): { calls: string[]; snap: IKnowledgeBaseSnapshott
 function captureShrinkWarnings(db: TrailDatabase): string[] {
   const warnings: string[] = [];
   const target = db as unknown as { logger: DbLogger };
-  target.logger = { ...noopDbLogger, warn: (msg) => void (msg.includes('KB shrink detected') && warnings.push(msg)) };
+  target.logger = { ...noopDbLogger, warn: (msg) => void (msg.includes('shrink detected') && warnings.push(msg)) };
   return warnings;
 }
 
@@ -123,14 +123,17 @@ describe('TrailDatabase KB persistence (Pre-write Snapshot + Shrink Audit)', () 
       warnings = captureShrinkWarnings(db);
     });
 
-    it('activity_current_code_graphs の総数が 50% 以上減少すると、警告ログと onKbShrinkAlert に出る', () => {
-      const alerts: KbShrinkAlert[] = [];
-      db.setKbShrinkAlertHandler((a) => alerts.push(a));
-
+    it('activity_current_code_graphs の総数が 50% 以上減少すると、ハンドラが無ければ警告ログ、あればハンドラだけに出る', () => {
       db.saveCurrentCodeGraph('repo1', makeCodeGraph(100));
       db.saveCurrentCodeGraph('repo1', makeCodeGraph(10));
-
       expect(warnings).toEqual([expect.stringContaining('activity_current_code_graphs (repo1) 100 -> 10')]);
+
+      warnings.length = 0;
+      const alerts: KbShrinkAlert[] = [];
+      db.setKbShrinkAlertHandler((a) => alerts.push(a));
+      db.saveCurrentCodeGraph('repo1', makeCodeGraph(100));
+      db.saveCurrentCodeGraph('repo1', makeCodeGraph(10));
+      expect(warnings).toEqual([]);
       expect(alerts).toHaveLength(1);
       expect(alerts[0].lossRate).toBeCloseTo(0.9);
       expect(alerts[0].repoName).toBe('repo1');

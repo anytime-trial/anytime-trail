@@ -6,7 +6,6 @@ import path from 'node:path';
 
 import type { CodeGraph } from '@anytime-markdown/trail-activity/codeGraph';
 
-import { type DbLogger, noopDbLogger } from '../DbLogger';
 import type { TrailDatabase } from '../TrailDatabase';
 import { createFileBackedTestDb } from './support/createTestDb';
 
@@ -74,10 +73,7 @@ describe('TrailDatabase KB persistence integration (real file lifecycle)', () =>
 
     // (3) 最新世代（100 ノード時点の状態）から復元 → close → ファイル復元 → 再 init が
     //     一体で行われ、同じインスタンスから縮小前の総数が読める
-    const warn = jest.fn();
-    (db as unknown as { logger: DbLogger }).logger = { ...noopDbLogger, warn };
     await db.restoreKnowledgeBaseSnapshot(1);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[kb-restore] restored activity.db from snapshot generation 1'));
     const restored = db.getCurrentCodeGraph('repo1');
     expect(restored?.nodes).toHaveLength(100);
 

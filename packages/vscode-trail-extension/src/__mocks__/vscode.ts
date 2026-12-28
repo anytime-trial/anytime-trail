@@ -35,6 +35,10 @@ export const ThemeColor = class {
   constructor(public id: string) {}
 };
 
+export const l10n = {
+  t: (message: string, ...args: unknown[]) => message.replace(/\{(\d+)\}/g, (_m, i: string) => String(args[Number(i)])),
+};
+
 export const window = {
   showInformationMessage: jest.fn(),
   showWarningMessage: jest.fn(),

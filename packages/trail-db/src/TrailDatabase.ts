@@ -925,7 +925,7 @@ export class TrailDatabase {
    * KB スナップショットから activity.db 全体を復元する。
    *
    * メモリ上の古い DB が復元結果を上書きしないよう close → ファイル復元 → 再 init の
-   * 順で行う。復元したことは警告ログに残す。
+   * 順で行う。復元したことの記録は呼び出し側が残す。
    * 復元失敗時も DB は開き直す。同じファイルを開く別プロセス（daemon 等）は
    * 呼び出し側が事前に停止すること。
    * @throws snapshotter が無い（in-memory）/ 指定世代が存在しない場合
@@ -945,9 +945,6 @@ export class TrailDatabase {
       // 復元の成否によらず DB を開き直す（close したまま放置しない）
       await this.init();
     }
-    this.logger.warn(
-      `[kb-restore] restored activity.db from snapshot generation ${generation} (${result.restoredFrom}); safety copy: ${result.safetyCopy ?? '(none)'}`,
-    );
     return result;
   }
 
@@ -997,7 +994,8 @@ export class TrailDatabase {
 
   /**
    * Shrink Audit: 書込後の総数が閾値（50% 以上減少かつ書込前 20 以上）を超えて
-   * 縮小していたら警告ログに残し、ハンドラへ通知する。
+   * 縮小していたらハンドラへ通知する。ログに残すのは受け手の役目で、ハンドラが無いときだけここで残す
+   * （daemon の logger は出力パネルにしか届かないため、両方で書いても保存されるログは増えない）。
    * delete 系（意図的全消去）では呼ばない — 常に誤警報になるため。
    */
   private auditKbShrink(alert: Omit<KbShrinkAlert, 'lossRate'>): void {
@@ -1006,10 +1004,13 @@ export class TrailDatabase {
     const lossRate = (before - after) / before;
     if (lossRate < KB_SHRINK_LOSS_RATE) return;
     const full: KbShrinkAlert = { ...alert, lossRate };
+    if (this.onKbShrinkAlert) {
+      this.onKbShrinkAlert(full);
+      return;
+    }
     this.logger.warn(
-      `[kb-audit] KB shrink detected: ${alert.table} (${alert.repoName}) ${before} -> ${after} (loss ${(lossRate * 100).toFixed(0)}%)`,
+      `[kb-audit] shrink detected: ${alert.table} (${alert.repoName}) ${before} -> ${after} (loss ${(lossRate * 100).toFixed(0)}%)`,
     );
-    this.onKbShrinkAlert?.(full);
   }
 
   /**

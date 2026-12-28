@@ -269,8 +269,5 @@ describe('emergencyCommands', () => {
       expect(mockedWindow.showErrorMessage).toHaveBeenCalledWith(expect.stringMatching(/moved/i));
       expect(fetchCalls).toHaveLength(0);
     });
-
-    // 理由の正本はタスクの log.md の `緊急操作`（spec 31.trail/24 FR-JL-11）。コマンドは理由を聞かず、
-    // セーフポイントのラベルを理由へ流用もしない（流用すると log.md の理由が「記入済み」に隠れる）
   });
 });
