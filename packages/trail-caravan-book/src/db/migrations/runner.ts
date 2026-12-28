@@ -96,6 +96,8 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 58, apply: applyDestructiveDropKnowledgeGraph },
   // 41・54・58 が行を消す caravan_failed_items を表ごと消すので、どれより後に置く
   { version: 59, file: '059_drop_point_resolutions_failed_items.sql' },
+  // 4〜35 が作り変え、59 までのテストが行を入れる 3 表を消すので、どれより後に置く
+  { version: 60, file: '060_drop_pipeline_tables.sql' },
 ]
 // 未登録の migration（ファイルはあるが、まだ MIGRATIONS に入れない）:
 //   44: 044_purge_legacy_judgment_records.ts の applyDestructivePurgeLegacyJudgmentRecords（MCP が書いた

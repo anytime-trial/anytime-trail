@@ -8,16 +8,8 @@
 
 import * as path from 'node:path';
 
-import {
-  openCaravanBookDb,
-  type CaravanBookDb,
-  type PipelineRunLedgerFactory,
-} from '@anytime-markdown/trail-caravan-book';
-import {
-  CaravanBookService,
-  PipelineRunLedger,
-  createPipelineRunLedgerFactory,
-} from '@anytime-markdown/trail-caravan-book/pipeline';
+import { openCaravanBookDb } from '@anytime-markdown/trail-caravan-book';
+import { CaravanBookService } from '@anytime-markdown/trail-caravan-book/pipeline';
 import { makeChildAnalyzeFn } from '../analyze/childAnalyzeFn';
 import { removeServerEndpoint, writeServerEndpoint } from '@anytime-markdown/trail-activity/serverEndpoint';
 import { type DbLogger, resolveBundledNativeBinding, TrailDatabase } from '@anytime-markdown/trail-db';
@@ -25,7 +17,6 @@ import { type DbLogger, resolveBundledNativeBinding, TrailDatabase } from '@anyt
 import { AnalyzeAllRunner, type AnalyzeAllRunnerOptions } from '../runner/AnalyzeAllRunner';
 import { TrailDataServer } from '../server/TrailDataServer';
 import { CodeGraphService } from '../analyze/CodeGraphService';
-import { LogService } from '../services/LogService';
 import type { Logger } from '../runtime/Logger';
 import {
   runAnalyzeCurrentCodePipeline,
@@ -165,22 +156,6 @@ function emitAnalyzeReleaseProgress(message: string): void {
   sendEvent('progress', { message });
 }
 
-/** startHttpServer() で構築した LogService 用 caravan-book.db 接続。 */
-let httpLogLedgerDb: CaravanBookDb | null = null;
-/** daemon の生存期間を表す wave='system' の run。disposeAll() で閉じる。 */
-let httpSystemRunLedger: PipelineRunLedger | null = null;
-// daemon_session run の生存証明。これが止まったまま systemTimeoutMinutes を超えると
-// pipelineWatchdog が run をゴーストとして回収する（クラッシュ時の 'running' 恒久残留対策）。
-// 間隔は trail-caravan-book pipelineWatchdog の systemTimeoutMinutes 既定 30 分と結合しており、
-// 「間隔 × 3 <= 閾値」を割ると正常稼働中の daemon が偽 timeout になる。変更時は両方を見る。
-let httpSystemRunHeartbeatTimer: ReturnType<typeof setInterval> | null = null;
-const SYSTEM_RUN_HEARTBEAT_INTERVAL_MS = 5 * 60 * 1000;
-/**
- * Wave 1/2/4 の実行台帳ファクトリ。LogService と同じ caravan-book.db 接続を共有するため
- * startHttpServer() で確定し、その後の rebuildAnalyzeAllRunner() が LepOrchestrator へ注入する。
- */
-let httpPipelineRunLedgerFactory: PipelineRunLedgerFactory | null = null;
-
 /** テスト用: 状態リセット。 */
 export function _resetForTest(): void {
   caravanBookService = null;
@@ -190,8 +165,6 @@ export function _resetForTest(): void {
   httpCodeGraphService = null;
   httpTrailDb = null;
   httpPort = null;
-  httpLogLedgerDb = null;
-  httpPipelineRunLedgerFactory = null;
 }
 
 /** テスト用: 現在の AnalyzeAllRunner を返す (import パイプライン配線の検証用)。 */
@@ -272,8 +245,6 @@ async function rebuildAnalyzeAllRunner(trailDb: TrailDatabase | undefined): Prom
     disabledPrimaryAnalyzers: cfg.disabledCaravanAnalyzers,
     importAllStatusFilePath: cfg.importAllStatusFilePath,
     pipelineStatusFilePath: cfg.pipelineStatusFilePath,
-    // startHttpServer() 後に呼び直される再構築で確定する (LogService と同じ接続)。
-    openPipelineRunLedger: httpPipelineRunLedgerFactory ?? undefined,
     onImportProgress: (message: string) => sendEvent('progress', { message }),
     // typescript を引き込む同期 `analyze` の代わりに analyze-child へ fork する非同期
     // 実装を注入する。release 解析は TrailGraph のみ使うため child の graph を返す。
@@ -368,7 +339,7 @@ async function startHttpServer(opts: SerializableHttpServerOptions): Promise<voi
 
   // ---- 付属オブジェクトの構築と wire ----
 
-  await wireLogService(server, opts);
+  await ensureCaravanBookDb(opts);
   wireVsCodeBridgeCallbacks(server);
   wireAnalyzeCallbacks(server, opts);
 
@@ -417,52 +388,22 @@ function publishServerEndpoint(trailDbPath: string, url: string): void {
 }
 
 /**
- * LogService と Wave 1/2/4 の実行台帳 (PipelineRunLedger) を wire する。
- * opts.logService 未指定なら何もしない。
+ * caravan-book.db を作り、移行を当てる。opts.caravanDbPath 未指定なら何もしない。
+ *
+ * mcp-trail は読み取り専用で開くので、取り込み（Wave 3）が一度も走っていないワークスペースでも
+ * 表が揃っているように、起動時に当てる。失敗しても HTTP サーバーは止めない（取り込みの実行時に
+ * 同じ失敗が改めて報告される）。
  */
-async function wireLogService(
-  server: TrailDataServer,
-  opts: SerializableHttpServerOptions,
-): Promise<void> {
-  if (opts.logService) {
-    const lsCfg = opts.logService;
-    if (!opts.caravanDbPath) {
-      throw new Error('logService requires caravanDbPath');
-    }
-    // 実在確認込みで解決する。実在しないパスを渡すと openCaravanBookDb は必ず失敗するため、
-    // 見つからないときは undefined を渡して better-sqlite3 の既定解決へ落とす。
-    const nativeBinding = lsCfg.nativeBinding ?? resolveBundledNativeBinding(opts.distPath) ?? undefined;
-    const logLedgerCoreDb = await openCaravanBookDb(opts.caravanDbPath, { nativeBinding });
-    const logLedgerDb = logLedgerCoreDb.conn ?? logLedgerCoreDb.db;
-    const systemRunLedger = new PipelineRunLedger({
-      db: logLedgerDb,
-      scope: 'daemon_session',
-      wave: 'system',
-      tier: 0,
-      logger: daemonLoggerAsLogger,
-    });
-    const systemRunId = systemRunLedger.start();
-    httpSystemRunLedger = systemRunLedger;
-    // 生存 heartbeat。shutdown で finish() できずに死んだ場合も watchdog が回収できるようにする。
-    httpSystemRunHeartbeatTimer = setInterval(() => {
-      try {
-        systemRunLedger.heartbeat();
-      } catch (err) {
-        daemonLogger.error(`[daemon] system run heartbeat error: ${formatError(err)}`);
-      }
-    }, SYSTEM_RUN_HEARTBEAT_INTERVAL_MS);
-    httpSystemRunHeartbeatTimer.unref?.();
-    const logService = new LogService(logLedgerDb, systemRunId);
-    server.setLogService(logService);
-    httpLogLedgerDb = logLedgerCoreDb;
-    // Wave 1/2/4 の台帳も同じ接続を使う。CLI 経路 (cli.ts) だけがこれを注入しており、
-    // production 経路である daemon では落ちていたため sources / primary / derived の run が
-    // 1 行も残っていなかった。
-    httpPipelineRunLedgerFactory = createPipelineRunLedgerFactory({
-      db: logLedgerDb,
-      logger: daemonLoggerAsLogger,
-    });
-    daemonLogger.info(`[daemon] LogService wired: ${opts.caravanDbPath}`);
+async function ensureCaravanBookDb(opts: SerializableHttpServerOptions): Promise<void> {
+  if (!opts.caravanDbPath) return;
+  // 実在しないパスを渡すと openCaravanBookDb は必ず失敗するため、見つからないときは undefined を渡して
+  // better-sqlite3 の既定解決へ落とす。
+  const nativeBinding = opts.caravanNativeBinding ?? resolveBundledNativeBinding(opts.distPath) ?? undefined;
+  try {
+    const opened = await openCaravanBookDb(opts.caravanDbPath, { nativeBinding });
+    opened.close();
+  } catch (err) {
+    daemonLogger.error(`[daemon] failed to prepare caravan-book.db at ${opts.caravanDbPath}: ${formatError(err)}`);
   }
 }
 
@@ -641,26 +582,6 @@ async function disposeAll(): Promise<void> {
     await disposeQuietly('HTTP server stop', () => server.stop());
     httpServer = null;
   }
-  if (httpSystemRunHeartbeatTimer) {
-    clearInterval(httpSystemRunHeartbeatTimer);
-    httpSystemRunHeartbeatTimer = null;
-  }
-  if (httpSystemRunLedger) {
-    // system run を正常終了として閉じる。閉じずに死んだ場合は heartbeat の停止を
-    // pipelineWatchdog (systemTimeoutMinutes) が検知して回収する。
-    const systemRunLedger = httpSystemRunLedger;
-    disposeQuietlySync('system run finish', () => systemRunLedger.finish('success'));
-    httpSystemRunLedger = null;
-  }
-  if (httpLogLedgerDb) {
-    const logLedgerDb = httpLogLedgerDb;
-    disposeQuietlySync('log ledger db close', () => logLedgerDb.close());
-    httpLogLedgerDb = null;
-  }
-  // ファクトリは上の接続をクロージャで掴んでいるため、接続と同時に手放す。残すと次の
-  // startHttpServer() が閉じた接続の台帳を注入し、runLedgerEnabled が true を返したまま
-  // 記録は 1 行も残らない（配線漏れを観測するための getter が嘘をつく）。
-  httpPipelineRunLedgerFactory = null;
   httpCodeGraphService = null;
   httpTrailDb = null;
   httpPort = null;

@@ -12,6 +12,5 @@ export { LepOrchestrator, stageIncludesMemory } from './LepOrchestrator';
 export type {
   LepRunOnceOptions,
   LepRunOnceResult,
-  PipelineRunLedgerFactory,
 } from './LepOrchestrator';
 export { BaseAnalyzer } from './BaseAnalyzer';

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Removed
 
+- Removed `asOf`, `asOfSource`, and the `ingest_error` entry of `incomplete` from the `meta` of `get_bug_history`, `list_recurring_bugs`, `get_bug_causality`, `list_review_target_hints`, `get_review_history`, `list_unaddressed_review_findings`, and `get_plan_context`, because the tables `caravan_pipeline_state` and `caravan_pipeline_runs` were retired. The `meta` of these tools now carries only `incomplete`, and is an empty object when there is nothing to report. The `meta` of the code graph tools is unchanged.
 - Removed `underspecifiedResolved`, `judgmentLogWarnings`, and `missingMaterials` from `get_doctrine_agreement`, because the tables `caravan_doctrine_point_resolutions` and `caravan_failed_items` were retired. A judgment that declared points stays out of the agreement-rate denominator even after the points are answered. `unreadableDeclarations` now counts only unreadable declaration columns.
 - Removed `pointResolutions` from the judgments of `get_acceptance_review`. The Markdown no longer splits the points the instruction did not determine into resolved and unresolved, and no longer shows the answers.
 - Removed the `medium` (code changed in last 7 days) and `low` (no review in last 90 days) candidates from `list_review_target_hints`. `priority` is now always `high`.

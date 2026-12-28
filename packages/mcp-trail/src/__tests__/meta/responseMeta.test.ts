@@ -3,9 +3,9 @@
  * R2・R3 の応答に共通の meta を付ける。オブジェクト応答は今のキーを残して末尾に meta を足し、
  * トップレベルが配列の応答は { items, meta } に変える。R2 が個別に持っていた incomplete は meta へ寄せる。
  */
-import { attachMeta, type ResponseMeta } from '../../meta/responseMeta';
+import { attachMeta, NO_AS_OF_META, type ResponseMeta } from '../../meta/responseMeta';
 
-const META: ResponseMeta = { asOf: '2026-11-27T04:23:54.445Z', asOfSource: 'judgment_log_incremental' };
+const META: ResponseMeta = { asOf: '2026-11-27T04:23:54.445Z', asOfSource: 'code_graph' };
 
 describe('attachMeta', () => {
   it('オブジェクト応答は既存のキーをそのまま残し、meta を足す', () => {
@@ -28,17 +28,17 @@ describe('attachMeta', () => {
     expect(out).toEqual({ entities: [], meta: { ...META, incomplete: [other] } });
   });
 
-  it('応答側と meta 側の incomplete を合わせ、同じスコープの ingest_error は 1 件にする', () => {
-    const stopped = {
-      kind: 'ingest_error' as const,
-      scope: 'bug_history_incremental',
-      status: 'error' as const,
-      last_processed_at: '2026-11-01T00:00:00.000Z',
-      detail: 'boom',
-    };
+  it('応答側と meta 側の incomplete を、応答側を先にして合わせる', () => {
     const other = { kind: 'section_failed' as const, sections: ['cochange'], detail: 'boom' };
-    const out = attachMeta({ incomplete: [other, stopped] }, { ...META, incomplete: [stopped] });
-    expect(out).toEqual({ meta: { ...META, incomplete: [other, stopped] } });
+    const unavailable = { kind: 'as_of_unavailable' as const, source: 'code_graph' as const, detail: 'x' };
+    const out = attachMeta({ incomplete: [other] }, { ...META, incomplete: [unavailable] });
+    expect(out).toEqual({ meta: { ...META, incomplete: [other, unavailable] } });
+  });
+
+  it('時点を持たない meta（R2）は、incomplete だけを運ぶ', () => {
+    const other = { kind: 'section_failed' as const, sections: ['cochange'], detail: 'boom' };
+    expect(attachMeta([], NO_AS_OF_META)).toEqual({ items: [], meta: {} });
+    expect(attachMeta({ a: 1, incomplete: [other] }, NO_AS_OF_META)).toEqual({ a: 1, meta: { incomplete: [other] } });
   });
 
   it('想定外の形の incomplete は捨てずに元の位置へ残す（申告を失わない）', () => {

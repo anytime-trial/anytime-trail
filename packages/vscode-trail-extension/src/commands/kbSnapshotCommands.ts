@@ -32,7 +32,7 @@ export interface KbSnapshotCommandDeps {
 	stopDaemon: () => Promise<void>;
 }
 
-/** 預けてある復元の記録を、警告ログへ出して消す。daemon に接続してから呼ぶ（接続前に消すと、届く前に失われ得る）。 */
+/** 預けてある復元の記録を、警告ログへ出して消す。復元は Reload Window を伴い出力チャネルが消えるので、再読み込み後の接続時に呼ぶ。 */
 export function flushPendingRestoreLogs(state: vscode.Memento): void {
 	const pending = state.get<string[]>(PENDING_RESTORE_LOGS_KEY, []);
 	if (pending.length === 0) return;

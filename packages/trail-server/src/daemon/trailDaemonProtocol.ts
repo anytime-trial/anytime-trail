@@ -111,8 +111,13 @@ export interface SerializableHttpServerOptions {
    * basename からの導出をやめ主 repo 名を明示注入する。未指定時は `basename(gitRoot)` へフォールバック。
    */
   readonly defaultRepoName?: string;
-  /** memory (better-sqlite3) DB ファイルの絶対パス。省略時は LogService を構築できない。 */
+  /**
+   * caravan-book.db の絶対パス。指定すると、daemon が起動時にこの DB を作って移行を当てる。
+   * mcp-trail は読み取り専用で開くので、取り込みが一度も走っていなくても表が揃っている必要がある。
+   */
   readonly caravanDbPath?: string;
+  /** better-sqlite3 の native binding の絶対パス。省略時は distPath から導出する。 */
+  readonly caravanNativeBinding?: string;
   /**
    * lep.json `workspace.configPaths` から extension が解決した絶対ファイルパス群。
    * daemon は fork 時 cwd 未指定でワークスペースルートを確実に知らないため、categories /
@@ -138,23 +143,8 @@ export interface SerializableHttpServerOptions {
    * 省略時は Python 解析が無効になる（TS のみ）。
    */
   readonly pythonWasmPath?: string;
-  /**
-   * LogService 構築設定。指定時に daemon 内で BetterSqlite3CaravanDb + LogService を構築し
-   * setLogService で wire する。
-   * 非シリアライズ要素 (db handle) は daemon 側で wire する。
-   */
-  readonly logService?: SerializableLogServiceConfig;
   /** ドキュメントパスの初期設定。startHttpServer 完了後に setDocsPath を呼ぶ。 */
   readonly docsPath?: string;
-}
-
-/**
- * daemon が LogService を構築するのに必要なシリアライズ可能な設定。
- * db handle は daemon 側で wire する。
- */
-export interface SerializableLogServiceConfig {
-  /** better-sqlite3 native binding への絶対パス。省略時は distPath から導出する。 */
-  readonly nativeBinding?: string;
 }
 
 /**

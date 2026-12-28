@@ -47,7 +47,7 @@ import { handleGetThreatFramework, GetThreatFrameworkInputSchema } from './tools
 import { handleGetAcceptanceReview, GetAcceptanceReviewInputSchema } from './tools/getAcceptanceReview.js';
 import { handleGetBugCausality, GetBugCausalityInputSchema } from './tools/getBugCausality.js';
 import { handleGetPlanContext, GetPlanContextInputSchema } from './tools/getPlanContext.js';
-import { attachMeta, type ResponseMeta } from './meta/responseMeta.js';
+import { attachMeta, NO_AS_OF_META, type IncompleteOnlyMeta } from './meta/responseMeta.js';
 import { readResponseMeta } from './meta/readResponseMeta.js';
 
 export interface McpTrailOptions {
@@ -83,17 +83,22 @@ function buildRouteOpts(args: { repoName?: string; serverUrl?: string }, options
 }
 
 /**
- * R2・R3 の応答に共通の meta（元データの時点・不完全性）を付けて MCP の text 応答にする（FR-04・FR-23、提案 K2）。
+ * R2・R3 の応答に共通の meta を付けて MCP の text 応答にする（FR-04・FR-23、提案 K2）。
+ * R3 の meta は元データの時点と不完全性を、R2 の meta は不完全性だけを持つ。
  * R1・R4・R5 は対象外で、従来どおり JSON をそのまま返す。
  *
- * meta は各ハンドラが本体より先に readResponseMeta で読む。本体の後に読むと、その間に終わった取込・解析の
+ * R3 の meta は各ハンドラが本体より先に readResponseMeta で読む。本体の後に読むと、その間に終わった取込・解析の
  * 時点が載り、データを新しく見せてしまう。先に読めば、競合しても asOf は古く見える側（安全側）にだけずれる。
  */
-/** R2・R3 のツール説明に足す、応答の meta の読み方（LLM が items と meta を取り違えないため） */
+/** R3 のツール説明に足す、応答の meta の読み方（LLM が items と meta を取り違えないため） */
 const META_NOTE =
   ' Response carries meta { asOf (source data time, UTC), asOfSource, incomplete? }; top-level arrays come as { items, meta }. A sparse result is only "none" when meta.incomplete is absent.';
 
-function metaContent(value: unknown, meta: ResponseMeta) {
+/** R2 のツール説明に足す、応答の meta の読み方。R2 は元データの時点を返さない */
+const INCOMPLETE_NOTE =
+  ' Response carries meta { incomplete? }; top-level arrays come as { items, meta }. A sparse result is only "none" when meta.incomplete is absent.';
+
+function metaContent(value: unknown, meta: IncompleteOnlyMeta) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(attachMeta(value, meta), null, 2) }] };
 }
 
@@ -436,11 +441,10 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_review_target_hints',
-    { description: 'List prioritized review target candidates based on regression fixes in the last 30 days. If the read fails, it is reported in meta.incomplete as section_failed' + META_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, exclude_trust: ListReviewTargetHintsInputSchema.shape.exclude_trust, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
+    { description: 'List prioritized review target candidates based on regression fixes in the last 30 days. If the read fails, it is reported in meta.incomplete as section_failed' + INCOMPLETE_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, exclude_trust: ListReviewTargetHintsInputSchema.shape.exclude_trust, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
     async (args) => {
-      const meta = await readResponseMeta('list_review_target_hints', { workspacePath: args.workspacePath });
       const result = await handleListReviewTargetHints(args);
-      return metaContent(result, meta);
+      return metaContent(result, NO_AS_OF_META);
     },
   );
 
@@ -450,7 +454,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_recurring_bugs',
-    { description: 'List recurring bug groups for a package or a file path (one is required) within a time window. bugs is capped by limit (default 20) and bug_count keeps the full count; a cap is reported in meta.incomplete. A database failure is an error, never an empty list' + META_NOTE, inputSchema: {
+    { description: 'List recurring bug groups for a package or a file path (one is required) within a time window. bugs is capped by limit (default 20) and bug_count keeps the full count; a cap is reported in meta.incomplete. A database failure is an error, never an empty list' + INCOMPLETE_NOTE, inputSchema: {
       package: ListRecurringBugsInputSchema.shape.package,
       file_path: ListRecurringBugsInputSchema.shape.file_path,
       windowDays: ListRecurringBugsInputSchema.shape.windowDays,
@@ -460,15 +464,14 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: ListRecurringBugsInputSchema.shape.workspacePath,
     }, },
     async (args) => {
-      const meta = await readResponseMeta('list_recurring_bugs', { workspacePath: args.workspacePath });
       const result = await handleListRecurringBugs(args);
-      return metaContent(result, meta);
+      return metaContent(result, NO_AS_OF_META);
     },
   );
 
   server.registerTool(
     'get_bug_history',
-    { description: 'Retrieve bug fix history with affected file paths and root-cause entity references' + META_NOTE, inputSchema: {
+    { description: 'Retrieve bug fix history with affected file paths and root-cause entity references' + INCOMPLETE_NOTE, inputSchema: {
       package: GetBugHistoryInputSchema.shape.package,
       file_path: GetBugHistoryInputSchema.shape.file_path,
       category: GetBugHistoryInputSchema.shape.category,
@@ -477,9 +480,8 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: GetBugHistoryInputSchema.shape.workspacePath,
     }, },
     async (args) => {
-      const meta = await readResponseMeta('get_bug_history', { workspacePath: args.workspacePath });
       const result = await handleGetBugHistory(args);
-      return metaContent(result, meta);
+      return metaContent(result, NO_AS_OF_META);
     },
   );
 
@@ -489,7 +491,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_unaddressed_review_findings',
-    { description: 'List review findings that have not yet been addressed, with optional severity/age/category filters' + META_NOTE, inputSchema: {
+    { description: 'List review findings that have not yet been addressed, with optional severity/age/category filters' + INCOMPLETE_NOTE, inputSchema: {
       severity: ListUnaddressedReviewFindingsInputSchema.shape.severity,
       daysSinceMin: ListUnaddressedReviewFindingsInputSchema.shape.daysSinceMin,
       target_file_path: ListUnaddressedReviewFindingsInputSchema.shape.target_file_path,
@@ -500,15 +502,14 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: ListUnaddressedReviewFindingsInputSchema.shape.workspacePath,
     }, },
     async (args) => {
-      const meta = await readResponseMeta('list_unaddressed_review_findings', { workspacePath: args.workspacePath });
       const result = await handleListUnaddressedReviewFindings(args);
-      return metaContent(result, meta);
+      return metaContent(result, NO_AS_OF_META);
     },
   );
 
   server.registerTool(
     'get_review_history',
-    { description: 'Retrieve review history with findings' + META_NOTE, inputSchema: {
+    { description: 'Retrieve review history with findings' + INCOMPLETE_NOTE, inputSchema: {
       target_file_path: GetReviewHistoryInputSchema.shape.target_file_path,
       package: GetReviewHistoryInputSchema.shape.package,
       category: GetReviewHistoryInputSchema.shape.category,
@@ -517,9 +518,8 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: GetReviewHistoryInputSchema.shape.workspacePath,
     }, },
     async (args) => {
-      const meta = await readResponseMeta('get_review_history', { workspacePath: args.workspacePath });
       const result = await handleGetReviewHistory(args);
-      return metaContent(result, meta);
+      return metaContent(result, NO_AS_OF_META);
     },
   );
 
@@ -544,7 +544,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'get_bug_causality',
-    { description: 'Return causality cards for bug fixes (symptom → root cause from commit body → introduced commit (inferred) → recurrence). Retro-analysis entry point; resolve by commit_sha, file_path or symptom keywords (spec memory-core §7.6)' + META_NOTE, inputSchema: {
+    { description: 'Return causality cards for bug fixes (symptom → root cause from commit body → introduced commit (inferred) → recurrence). Retro-analysis entry point; resolve by commit_sha, file_path or symptom keywords (spec memory-core §7.6)' + INCOMPLETE_NOTE, inputSchema: {
       query: GetBugCausalityInputSchema.shape.query,
       commit_sha: GetBugCausalityInputSchema.shape.commit_sha,
       file_path: GetBugCausalityInputSchema.shape.file_path,
@@ -553,24 +553,22 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: GetBugCausalityInputSchema.shape.workspacePath,
     }, },
     async (args) => {
-      const meta = await readResponseMeta('get_bug_causality', { workspacePath: args.workspacePath });
       const result = await handleGetBugCausality(args);
-      return metaContent(result, meta);
+      return metaContent(result, NO_AS_OF_META);
     },
   );
 
   server.registerTool(
     'get_plan_context',
-    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; sections that could not be read (activity.db not attached, ingest pipeline in error) are listed in `meta.incomplete` — an empty section is only "none" when `meta.incomplete` is absent (spec memory-core §7.7)' + META_NOTE, inputSchema: {
+    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; sections that could not be read (activity.db not attached, ingest pipeline in error) are listed in `meta.incomplete` — an empty section is only "none" when `meta.incomplete` is absent (spec memory-core §7.7)' + INCOMPLETE_NOTE, inputSchema: {
       target_paths: GetPlanContextInputSchema.shape.target_paths,
       token_budget: GetPlanContextInputSchema.shape.token_budget,
       exclude_trust: GetPlanContextInputSchema.shape.exclude_trust,
       workspacePath: GetPlanContextInputSchema.shape.workspacePath,
     }, },
     async (args) => {
-      const meta = await readResponseMeta('get_plan_context', { workspacePath: args.workspacePath });
       const result = await handleGetPlanContext(args);
-      return metaContent(result, meta);
+      return metaContent(result, NO_AS_OF_META);
     },
   );
 

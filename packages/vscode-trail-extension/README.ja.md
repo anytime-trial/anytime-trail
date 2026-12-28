@@ -49,20 +49,7 @@
 **使い方:** `Ctrl+Shift+P` → `C4: Analyze Code` でブラウザビューアが起動します。
 
 
-## 3. 品質の可視化（カバレッジ統合）
-
-**最終ビジョン:** テスト未到達・品質低下領域を構造マップ上で発見し、AI に修正を促す。
-
-**現在できること:**
-
-- カバレッジを C4 図に重ねて表示し、テスト不足モジュールを一目で特定
-- リリース時点のカバレッジと比較して変化を追跡
-
-**使い方:** 各パッケージでカバレッジ付きのテストを実行し、`packages/<パッケージ名>/coverage/coverage-summary.json` を生成します（Jest なら `--coverage --coverageReporters=json-summary`）。\
-解析時にこのファイルが自動で取り込まれ、C4 図に反映されます。パスの設定は不要です。
-
-
-## 4. 視覚情報での意思疎通（Anytime Agent 拡張へ移行しました）
+## 3. 視覚情報での意思疎通（Anytime Agent 拡張へ移行しました）
 
 Note パネルと `/anytime-note` 連携は **Anytime Agent** VS Code 拡張
 （`anytime-trial.anytime-agent`）に移行しました。\
@@ -71,7 +58,7 @@ Marketplace から導入すれば従来通り利用できます。\
 スキルはそのまま引き継がれます。
 
 
-## 5. Claude Code との連携（スキル・フック）
+## 4. Claude Code との連携（スキル・フック）
 
 拡張機能の起動時に、Trail 用の Claude Code スキルをワークスペースの `.claude/skills/` へ配置します。
 
@@ -89,7 +76,7 @@ Marketplace から導入すれば従来通り利用できます。\
 > 拡張のフックが記録します。表示するには Anytime Agent を併せて導入してください。
 
 
-## 6. リポジトリの解析手順
+## 5. リポジトリの解析手順
 
 現在 VS Code で開いているワークスペースの C4 アーキテクチャ図・コードグラフを解析し、各コミュニティに AI 要約を付与してカテゴライズするまでの一連の手順を示します。
 
@@ -114,7 +101,7 @@ Marketplace から導入すれば従来通り利用できます。\
 > Step 2 の AI 要約は外部 API（Anthropic）への送信を伴う。機密リポジトリで利用する場合は、ファイルパスやモジュール名等のコード構造情報が外部送信されることを事前確認すること。
 
 
-## 7. 主なコマンド
+## 6. 主なコマンド
 
 コマンドパレット（`Ctrl+Shift+P`）から実行します。
 
@@ -129,7 +116,7 @@ Marketplace から導入すれば従来通り利用できます。\
 | `Anytime Trail: MCP サーバーを登録` | `.mcp.json` に `mcp-trail` を書き出す |
 
 
-## 8. 設定一覧
+## 7. 設定一覧
 
 | 設定キー | デフォルト | 説明 |
 | --- | --- | --- |
@@ -143,6 +130,6 @@ Marketplace から導入すれば従来通り利用できます。\
 > `database.storagePath`（既定 `.anytime/trail/db`）で決まります。既定構成での実体は
 > `<ワークスペース>/.anytime/trail/db/activity.db` です。
 
-## 9. ライセンス
+## 8. ライセンス
 
 [MIT](https://github.com/anytime-trial/anytime-markdown/blob/master/LICENSE)

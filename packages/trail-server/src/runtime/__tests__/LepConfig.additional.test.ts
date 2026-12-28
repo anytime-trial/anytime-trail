@@ -7,7 +7,6 @@
  *   line 358: analyzers non-object → warn
  *   line 369: analyzer toggle invalid format → warn
  *   line 378: sources non-object → warn
- *   line 398-399: logs.minLevel invalid string → warn
  *
  * loadLepConfig:
  *   lines 645-646: file warnings piped through logger.warn
@@ -67,29 +66,10 @@ describe('validateLepConfigInput — additional warn branches', () => {
     expect(warnings.some((w) => w.includes('sources'))).toBe(true);
   });
 
-  it('warns when logs.minLevel is an invalid string', () => {
-    const { warnings } = validateLepConfigInput({ logs: { minLevel: 'verbose' } }, 'test');
-    expect(warnings.some((w) => w.includes('minLevel'))).toBe(true);
-  });
-
-  it('does not warn when logs.minLevel is absent (no minLevel key)', () => {
-    const { warnings } = validateLepConfigInput({ logs: {} }, 'test');
-    expect(warnings).toEqual([]);
-  });
-
-  it('accepts logs.minLevel=debug', () => {
-    const { value } = validateLepConfigInput({ logs: { minLevel: 'debug' } }, 'test');
-    expect(value.logs?.minLevel).toBe('debug');
-  });
-
-  it('accepts logs.minLevel=warn', () => {
-    const { value } = validateLepConfigInput({ logs: { minLevel: 'warn' } }, 'test');
-    expect(value.logs?.minLevel).toBe('warn');
-  });
-
-  it('accepts logs.minLevel=error', () => {
-    const { value } = validateLepConfigInput({ logs: { minLevel: 'error' } }, 'test');
-    expect(value.logs?.minLevel).toBe('error');
+  it('廃止した logs 節は、値を読まずに廃止済みの設定として警告する', () => {
+    const { value, warnings } = validateLepConfigInput({ logs: { minLevel: 'debug' } }, 'test');
+    expect(warnings).toEqual(['test: "logs" は廃止された設定のため使われません (削除して構いません)']);
+    expect(value).not.toHaveProperty('logs');
   });
 });
 

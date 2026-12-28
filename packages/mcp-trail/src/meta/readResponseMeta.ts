@@ -1,10 +1,9 @@
 import type { Database } from 'better-sqlite3';
-import { ingestErrorsFromRows, JUDGMENT_LOG_STATE_SQL, oldestIngest, type PipelineStateRow } from '@anytime-markdown/trail-caravan-book/query';
-import { resolveCaravanDbPath, resolveDbPath } from '../dbPath';
+import { resolveDbPath } from '../dbPath';
 import { resolveDefaultRepoName, resolveRepoName } from '../repoName';
 import { isHttpOnlyTool } from '../router';
-import { openCaravanDb, openTrailDb } from '../sqlite/openDb';
-import { all, get, tableExists } from '../sqlite/sqlJsUtil';
+import { openTrailDb } from '../sqlite/openDb';
+import { get } from '../sqlite/sqlJsUtil';
 import { META_SOURCES, type AsOfSourceKind, type MetaToolName, type ResponseMeta } from './responseMeta';
 
 export interface MetaContext {
@@ -21,26 +20,6 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-function readPipelineRows(db: Database): PipelineStateRow[] {
-  const log = tableExists(db, 'caravan_pipeline_runs') ? all<PipelineStateRow>(db, JUDGMENT_LOG_STATE_SQL) : [];
-  if (!tableExists(db, 'caravan_pipeline_state')) return log;
-  const state = all<PipelineStateRow>(
-    db,
-    `SELECT scope, status, COALESCE(last_processed_at, '') AS last_processed_at, COALESCE(error_detail, '') AS error_detail
-       FROM caravan_pipeline_state ORDER BY scope`,
-  );
-  return [...state, ...log];
-}
-
-async function withCaravanDb<T>(ctx: MetaContext, fn: (db: Database) => T): Promise<T> {
-  const opened = await openCaravanDb(resolveCaravanDbPath({ workspacePath: ctx.workspacePath }), 'readonly');
-  try {
-    return fn(opened.db);
-  } finally {
-    opened.close();
-  }
-}
-
 async function withTrailDb<T>(ctx: MetaContext, fn: (db: Database) => T): Promise<T> {
   const opened = await openTrailDb(resolveDbPath({ workspacePath: ctx.workspacePath }), 'readonly');
   try {
@@ -48,17 +27,6 @@ async function withTrailDb<T>(ctx: MetaContext, fn: (db: Database) => T): Promis
   } finally {
     opened.close();
   }
-}
-
-function ingestMeta(db: Database, scopes: readonly string[]): ResponseMeta {
-  const rows = readPipelineRows(db);
-  const errors = ingestErrorsFromRows(rows, scopes);
-  const oldest = oldestIngest(rows, scopes);
-  if (oldest === null) {
-    const none = unavailable('ingest', scopes.join(','), `no ingest recorded for scopes: ${scopes.join(', ')}`);
-    return { ...none, incomplete: [...errors, ...(none.incomplete ?? [])] };
-  }
-  return errors.length > 0 ? { ...oldest, incomplete: errors } : oldest;
 }
 
 /**
@@ -95,7 +63,7 @@ function sessionCommitsMeta(db: Database, tool: MetaToolName, ctx: MetaContext):
 }
 
 /**
- * ツールの応答に付ける meta を読む（FR-04）。
+ * R3（構造）のツールの応答に付ける meta を読む（FR-04）。R2（取得）は時点を持たず、ここを通らない。
  *
  * fail-open: 時点は応答本体の補助情報なので、読めなくても応答を止めない。代わりに asOf を null にし、
  * 理由を incomplete に載せる（時点を推測で埋めると、古いデータを新しく見せる方向に誤るため）。
@@ -104,8 +72,6 @@ export async function readResponseMeta(tool: MetaToolName, ctx: MetaContext): Pr
   const source = META_SOURCES[tool];
   try {
     switch (source.kind) {
-      case 'ingest':
-        return await withCaravanDb(ctx, (db) => ingestMeta(db, source.scopes));
       case 'code_graph':
         return await withTrailDb(ctx, (db) => codeGraphMeta(db, tool, ctx));
       case 'session_commits':
@@ -118,7 +84,6 @@ export async function readResponseMeta(tool: MetaToolName, ctx: MetaContext): Pr
   } catch (err) {
     const detail = errorMessage(err);
     console.error(`[mcp-trail] response meta unavailable (tool=${tool}, source=${source.kind}): ${detail}`);
-    const asOfSource = source.kind === 'ingest' ? source.scopes.join(',') : source.kind;
-    return unavailable(source.kind, asOfSource, detail);
+    return unavailable(source.kind, source.kind, detail);
   }
 }

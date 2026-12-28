@@ -55,8 +55,6 @@ export const KNOWN_ANALYZER_IDS: readonly string[] = [
   ...MEMORY_ANALYZER_IDS,
 ];
 
-export type LepLogLevel = 'debug' | 'info' | 'warn' | 'error';
-
 export interface LepScheduleConfig {
   intervalSec: number;
   runOnStart: boolean;
@@ -154,7 +152,6 @@ export interface LepConfig {
   sources: LepSourcesConfig;
   database: LepDatabaseConfig;
   workspace: LepWorkspaceConfig;
-  logs: { minLevel: LepLogLevel };
 }
 
 /**
@@ -255,7 +252,6 @@ export interface PartialLepConfig {
     excludeRoot?: string;
     configPaths?: Partial<LepWorkspaceConfigPaths>;
   };
-  logs?: { minLevel?: LepLogLevel };
 }
 
 /** 内蔵 default schema (tier 4)。stage は安全側に `disabled` (設計書 9 章)。 */
@@ -283,7 +279,6 @@ export const DEFAULT_LEP_CONFIG: LepConfig = {
       metricsThresholds: '',
     },
   },
-  logs: { minLevel: 'info' },
 };
 
 /** lep.json の version / stage 等の致命的バリデーション違反。起動を中止する。 */
@@ -303,15 +298,14 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   'sources',
   'database',
   'workspace',
-  'logs',
   '$schema',
 ]);
 
 /**
- * 廃止した機能（ローカル LLM・設計書の取り込み・横断集計・知識グラフ）のキー。既存の lep.json に残っていても起動を止めず、
+ * 廃止した機能（ローカル LLM・設計書の取り込み・横断集計・知識グラフ・ログの DB 保存）のキー。既存の lep.json に残っていても起動を止めず、
  * 綴り違いの「未知のキー」とは区別して、消してよいことを伝える。
  */
-const RETIRED_TOP_LEVEL_KEYS = new Set(['llm', 'throttle']);
+const RETIRED_TOP_LEVEL_KEYS = new Set(['llm', 'throttle', 'logs']);
 const RETIRED_MEMORY_KEYS = ['rag', 'conversation', 'workspaceScope', 'fts'] as const;
 const RETIRED_ANALYZER_IDS = new Set([
   'ConversationCaravanAnalyzer',
@@ -328,8 +322,6 @@ const RETIRED_ANALYZER_IDS = new Set([
 function retiredKeyWarning(sourceLabel: string, key: string): string {
   return `${sourceLabel}: "${key}" は廃止された設定のため使われません (削除して構いません)`;
 }
-
-const VALID_LOG_LEVELS = new Set<LepLogLevel>(['debug', 'info', 'warn', 'error']);
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -511,22 +503,6 @@ function validateWorkspaceSection(
   return workspace;
 }
 
-function validateLogsSection(
-  raw: unknown,
-  sourceLabel: string,
-  warnings: string[],
-): NonNullable<PartialLepConfig['logs']> | undefined {
-  if (raw === undefined || !isPlainObject(raw)) return undefined;
-  const level = raw['minLevel'];
-  if (typeof level === 'string' && VALID_LOG_LEVELS.has(level as LepLogLevel)) {
-    return { minLevel: level as LepLogLevel };
-  }
-  if (level !== undefined) {
-    warnings.push(`${sourceLabel}: logs.minLevel="${describeUnknown(level)}" は不正です (無視)`);
-  }
-  return undefined;
-}
-
 /** Validates top-level keys and returns any unknown-key warnings. */
 function collectUnknownKeyWarnings(raw: Record<string, unknown>, sourceLabel: string): string[] {
   const warnings: string[] = [];
@@ -600,9 +576,6 @@ export function validateLepConfigInput(
   const workspaceResult = validateWorkspaceSection(raw['workspace'], sourceLabel, warnings);
   if (workspaceResult !== undefined) value.workspace = workspaceResult;
 
-  const logsResult = validateLogsSection(raw['logs'], sourceLabel, warnings);
-  if (logsResult !== undefined) value.logs = logsResult;
-
   return { value, warnings };
 }
 
@@ -638,7 +611,6 @@ export function mergeLepConfig(base: LepConfig, override: PartialLepConfig): Lep
       excludeRoot: override.workspace?.excludeRoot ?? base.workspace.excludeRoot,
       configPaths: mergeWorkspaceConfigPaths(base.workspace.configPaths, override.workspace?.configPaths),
     },
-    logs: { minLevel: override.logs?.minLevel ?? base.logs.minLevel },
   };
 }
 
@@ -895,7 +867,6 @@ export function serializeLepConfigWithComments(config: LepConfig): string {
         'docsPath=C4 ドキュメントリンク用ディレクトリ。空文字=未設定。変更は Reload Window で反映。excludeRoot=code graph/C4 解析の analyze-exclude を読むディレクトリ。空文字=解析対象リポ自身にフォールバック。configPaths=commit/tool/skill カテゴリ・metrics 閾値の定義ファイルパス(空文字=内蔵デフォルト)。',
       ...config.workspace,
     },
-    logs: { ...config.logs },
   };
   return JSON.stringify(obj, null, 2) + '\n';
 }

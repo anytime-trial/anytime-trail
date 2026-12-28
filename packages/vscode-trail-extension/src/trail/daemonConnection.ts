@@ -1,16 +1,12 @@
 import type { DaemonLifecycleEvent } from '@anytime-markdown/trail-server/daemon';
 
-import { DaemonSinkLogger } from '../utils/DaemonSinkLogger';
-import { TrailLogger } from '../utils/TrailLogger';
 import { TrailPanel } from './TrailPanel';
-
-type LogLevel = NonNullable<ConstructorParameters<typeof DaemonSinkLogger>[0]['minLevel']>;
 
 export interface DaemonConnection {
   connect(url: string): void;
   /**
    * 接続先なしに戻す。停止中の daemon のポートは別ウィンドウの daemon が取り得るため、
-   * 古い URL を使い続けると記録やログがその DB に混ざる。
+   * 古い URL を使い続けると、別のワークスペースのデータを表示してしまう。
    */
   disconnect(): void;
   handleLifecycle(event: DaemonLifecycleEvent): void;
@@ -18,25 +14,18 @@ export interface DaemonConnection {
 }
 
 /**
- * このウィンドウが使う daemon の接続先を、利用側（ビューア・ログ送信）へまとめて反映する。
- * 個別に更新すると、切断時に一部だけ古い URL を使い続ける。
+ * このウィンドウが使う daemon の接続先を、利用側（ビューア）へ反映する。
  */
 export function createDaemonConnection(options: {
-  readonly minLevel: LogLevel;
-  /** 接続先が決まった直後に呼ぶ。ここで書いたログは daemon へ送られる。 */
+  /** 接続先が決まった直後に呼ぶ。 */
   readonly onConnected?: () => void;
-}): DaemonConnection {
-  const sink = new DaemonSinkLogger({ baseUrl: undefined, component: 'TrailLogger', minLevel: options.minLevel });
-  TrailLogger.addSink(sink);
-
+} = {}): DaemonConnection {
   const disconnect = (): void => {
     TrailPanel.setDaemonUrl(undefined);
-    sink.setBaseUrl(undefined);
   };
   return {
     connect(url) {
       TrailPanel.setDaemonUrl(url);
-      sink.setBaseUrl(url);
       options.onConnected?.();
     },
     disconnect,
@@ -44,8 +33,7 @@ export function createDaemonConnection(options: {
       if (event.kind === 'crashed' || event.kind === 'gaveUp') disconnect();
     },
     dispose() {
-      TrailLogger.removeSink(sink);
-      void sink.dispose();
+      // 解放するものは無い。context.subscriptions へ積めるように持つ
     },
   };
 }

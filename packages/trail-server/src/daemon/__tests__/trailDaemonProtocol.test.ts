@@ -134,7 +134,8 @@ describe('trailDaemonProtocol JSON round-trip', () => {
       distPath: '/ext/dist',
       trailDbPath: '/workspace/my-repo/.anytime/trail/db/activity.db',
       gitRoot: '/workspace/my-repo',
-      caravanDbPath: '/home/user/.anytime/memory.db',
+      caravanDbPath: '/workspace/my-repo/.anytime/trail/db/caravan-book.db',
+      caravanNativeBinding: '/ext/dist/node_modules/better-sqlite3/build/Release/better_sqlite3.node',
       preferredPort: 19841,
       pythonWasmPath: '/ext/dist/wasm/tree-sitter-python.wasm',
       configPaths: {
@@ -226,22 +227,6 @@ describe('trailDaemonProtocol JSON round-trip', () => {
       type: 'event',
       channel: 'openFile',
       payload: { filePath: 'src/main.ts' },
-    };
-    expect(JSON.parse(JSON.stringify(msg))).toEqual(msg);
-  });
-
-  it('startHttpServer: logService config が JSON round-trip 可', () => {
-    const msg: HostMessage = {
-      type: 'request',
-      id: 'r-http-ls',
-      method: 'startHttpServer',
-      params: {
-        distPath: '/ext/dist',
-        trailDbPath: '/ext/dist/activity.db',
-        logService: {
-          nativeBinding: '/ext/dist/node_modules/better-sqlite3/build/Release/better_sqlite3.node',
-        },
-      } satisfies SerializableHttpServerOptions,
     };
     expect(JSON.parse(JSON.stringify(msg))).toEqual(msg);
   });

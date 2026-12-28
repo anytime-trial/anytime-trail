@@ -16,7 +16,6 @@ import { attachTrailDbReadOnly } from '../db/attach';
 import { backupCaravanBookDbFile } from '../db/backup';
 import { getCaravanBookDbPath } from '../db/paths';
 import { countForeignKeyViolations } from '../maintenance/foreignKeyViolations';
-import { runPipelineWatchdog } from '../pipeline/pipelineWatchdog';
 import { PipelineStatusWriter } from '../status/PipelineStatusWriter';
 import { CaravanDbSession } from './CaravanDbSession';
 import { PIPELINE_SCOPES } from './pipelineScopes';
@@ -70,14 +69,6 @@ export async function openCaravanDbSession(
   try {
     logger.info(`Attaching trail DB: ${ctx.trailDbPath}`);
     await attachTrailDbReadOnly(memDb.db, ctx.trailDbPath);
-
-    // crash / reload で 'running' のまま残った pipeline state を回収。
-    const pipelineWd = runPipelineWatchdog({ db: memDb.db, logger });
-    if (pipelineWd.stale_runs > 0 || pipelineWd.stale_states > 0) {
-      logger.info(
-        `Pipeline watchdog: ${pipelineWd.stale_runs} stale run(s), ${pipelineWd.stale_states} orphan state(s) cleaned`,
-      );
-    }
 
     // 参照先を失った行の常設検知。エラーにならず静かに溜まるので、取り込みのたびに数える。
     // 直す機能は無い。ここは気づくための計測に徹する。

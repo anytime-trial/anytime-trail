@@ -22,9 +22,9 @@ describe('migrations', () => {
     const tables = db.exec("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name");
     const names = (tables[0]?.values ?? []).map((r) => r[0] as string);
 
-    expect(names).toContain('caravan_pipeline_state');
-    expect(names).toContain('caravan_pipeline_runs');
     expect(names).toContain('_migrations');
+    // 060 が取り込みの実行の記録 3 表を消す
+    expect(names.filter((n) => n.startsWith('caravan_pipeline_'))).toEqual([]);
 
     // 058 が知識グラフの 6 表と、ノードを指す 3 列を消す
     for (const table of [

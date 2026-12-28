@@ -61,21 +61,17 @@ import type {
 import type { CodeGraphService } from '../analyze/CodeGraphService';
 import { runC4SourceAnalyze } from '../analyze/runC4SourceAnalyze';
 import type { AnalyzeAllRunner } from '../runner/AnalyzeAllRunner';
-import type { Logger, LogLevel } from '../runtime/Logger';
-import type { LogService } from '../services/LogService';
-import { combineLoggers,LogSink } from '../services/LogSink';
+import type { Logger } from '../runtime/Logger';
 import { CommunityApiHandler } from './CommunityApiHandler';
 import { CodeGraphApiHandler } from './CodeGraphApiHandler';
 import { sumDailyTokensFromJsonl } from './dailyTokensFromJsonl';
 import { DocsApiHandler } from './DocsApiHandler';
 import { sendServerError } from './errorResponse';
-import { handlePostLogs } from './logsApi';
 import { PromptsApiHandler } from './PromptsApiHandler';
 import { badRequestMessage, isForbiddenMutation, isLocalhostOrigin, parseRequestUrl } from './requestGuards';
 import { ANY_METHOD, createRouteContext, type RouteDescriptor, RouteTable } from './routing';
 import type { ClientMessage, ServerMessage } from './types';
 
-const LOG_CLEANUP_INTERVAL_MS = 24 * 3600 * 1000;
 
 // ---------------------------------------------------------------------------
 //  Constants
@@ -283,8 +279,6 @@ export class TrailDataServer {
 
   private codeGraphService: CodeGraphService | undefined;
   private analyzeAllRunner: AnalyzeAllRunner | undefined;
-  private logService: LogService | undefined;
-  private logCleanupTimer: NodeJS.Timeout | null = null;
   private dailyTokensCache: { value: number; expiresAt: number } | null = null;
   private readonly promptsApi: PromptsApiHandler;
   private readonly communityApi: CommunityApiHandler;
@@ -389,25 +383,6 @@ export class TrailDataServer {
     this.analyzeAllRunner = runner;
   }
 
-  /**
-   * caravan_pipeline_run_logs 永続化用の LogService を wire する。設定後は
-   * `POST /api/logs` が有効化され、内部 logger が
-   * composite (OutputChannel + caravan_pipeline_run_logs) に置き換わる。未設定のうちは 503 を返す。
-   *
-   * `TRAIL_LOGS_MIN_LEVEL` 環境変数で LogSink の閾値を制御できる ('info'/'warn'/'error'/'debug')。
-   */
-  setLogService(service: LogService): void {
-    this.logService = service;
-    const envMin = process.env.TRAIL_LOGS_MIN_LEVEL;
-    const minLevel: LogLevel = (envMin === 'info' || envMin === 'warn' || envMin === 'error')
-      ? envMin
-      : 'debug';
-    this.logger = combineLoggers(
-      this.logger,
-      new LogSink({ service, scope: 'TrailDataServer', minLevel }),
-    );
-  }
-
   // -------------------------------------------------------------------------
   //  Public API
   // -------------------------------------------------------------------------
@@ -459,7 +434,6 @@ export class TrailDataServer {
       });
       this.sendC4CurrentState(ws);
     });
-    this.startLogCleanupTimer();
   }
 
   private listen(server: http.Server, port: number): Promise<void> {
@@ -475,31 +449,7 @@ export class TrailDataServer {
     });
   }
 
-  /**
-   * live ログと run 行の刈り込みタイマー。ログは system run（daemon / 拡張の垂れ流し）の分だけを、
-   * run 行は全 wave を期限で刈る。ログが残る run は消さない（LogService.cleanup 参照）。
-   */
-  private startLogCleanupTimer(): void {
-    if (this.logCleanupTimer) return;
-    // 起動直後 1 回 + 24h 周期で cleanup
-    this.runLogCleanup();
-    this.logCleanupTimer = setInterval(() => this.runLogCleanup(), LOG_CLEANUP_INTERVAL_MS);
-  }
-
-  private runLogCleanup(): void {
-    if (!this.logService) return;
-    try {
-      this.logService.cleanup();
-    } catch (err) {
-      this.logger.error('log cleanup failed', err);
-    }
-  }
-
   async stop(): Promise<void> {
-    if (this.logCleanupTimer) {
-      clearInterval(this.logCleanupTimer);
-      this.logCleanupTimer = null;
-    }
     for (const ws of this.clients) {
       ws.close();
     }
@@ -751,7 +701,6 @@ export class TrailDataServer {
 
   /** ログ・設定。 */
   private registerOpsRoutes(t: RouteTable): void {
-    t.exact('POST', '/api/logs', ({ req, res }) => this.handlePostLogsRoute(req, res));
     t.exact('GET', '/api/config/commit-categories', ({ res }) =>
       this.respondCategories(res, this.options?.configPaths?.commitCategories,
         loadCommitCategories, loadCommitCategoriesFromFile, loadCommitCategoryLabels, loadCommitCategoryLabelsFromFile));
@@ -2685,34 +2634,6 @@ export class TrailDataServer {
     const status = this.analyzeAllRunner.getStatus();
     res.writeHead(200, JSON_HEADERS);
     res.end(JSON.stringify(status));
-  }
-
-  private handlePostLogsRoute(req: http.IncomingMessage, res: http.ServerResponse): void {
-    const logService = this.logService;
-    if (!logService) {
-      res.writeHead(503, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'log service not registered' }));
-      return;
-    }
-    const chunks: Buffer[] = [];
-    req.on('data', (c) => chunks.push(c as Buffer));
-    req.on('end', () => {
-      const body = Buffer.concat(chunks).toString('utf-8');
-      const result = handlePostLogs(body, logService);
-      const headers = result.headers ?? {};
-      res.writeHead(result.status, headers);
-      if (result.body) res.end(result.body);
-      else res.end();
-    });
-    req.on('error', (err) => {
-      this.logger.error('handlePostLogsRoute request error', err);
-      try {
-        res.writeHead(500, JSON_HEADERS);
-        res.end(JSON.stringify({ error: 'request error' }));
-      } catch {
-        // best-effort
-      }
-    });
   }
 
   /**

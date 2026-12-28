@@ -46,12 +46,7 @@ export type {
 export type { Logger, LogLevel } from './runtime/Logger';
 export { ConsoleLogger, FileLogger } from './runtime/Logger';
 
-export { LogService } from './services/LogService';
-export type {
-  LogEntry,
-  LogSource,
-} from './services/LogService';
-export { LogSink, combineLoggers } from './services/LogSink';
+export { combineLoggers } from './runtime/combineLoggers';
 
 export {
   DEFAULT_LEP_CONFIG,
@@ -78,7 +73,6 @@ export type {
   LepConfigLoadResult,
   LepAnalyzersConfig,
   LepAnalyzerToggle,
-  LepLogLevel,
   LepScheduleConfig,
   LepSourcesConfig,
   LegacyLepConfigInput,

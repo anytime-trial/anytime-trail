@@ -55,8 +55,8 @@ export interface CaravanDbSessionDeps {
  * trail-caravan-book DB セッション。全 memory analyzer がこのインスタンスを共有し、
  * 各 scope メソッドを呼ぶ (analyzer ごとに DB を open すると ATTACH 競合・性能劣化)。
  *
- * 各 scope メソッドは `run*Incremental` を呼ぶ薄いラッパで、cursor 管理
- * (`caravan_pipeline_state`) は `run*Incremental` 内に閉じたまま。メソッドは
+ * 各 scope メソッドは `run*Incremental` を呼ぶ薄いラッパで、再開位置の管理は
+ * `run*Incremental` 内に閉じたまま。メソッドは
  * 内部で例外を捕捉し `ScopeResult.status==='error'` を返す (throw しない)。
  * 呼び出し側 (analyzer / runCaravanBookPipeline) が error を見て throw する。
  *

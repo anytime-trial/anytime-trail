@@ -13,12 +13,19 @@
 
 ### 修正
 
-- 再起動前の daemon が書いたログが削除されずに残り続けていました。保持期間（debug は 3 日、info は 30 日、警告とエラーは 90 日）を、これらのログにも適用します。
-- パイプラインの実行履歴が無期限に残っていました。成功した実行は 30 日、失敗・一部成功・スキップした実行は 90 日で削除します。ログが残っている実行は消しません。
 - リリースごとの C4 モデルと DSM の元データが、全リリース分溜まり続けていました。リポジトリごとに直近 5 リリース分だけを残し、古い分は次のリリース解析のときに消します。C4 モデルのリリース選択に出るのも直近 5 件になります。リリースの記録と統計は消えません。同期先（Supabase・PostgreSQL）の古い分も、次の同期で消えます。
 
 ### 削除
 
+- 取り込みの実行の記録 3 表（`caravan_pipeline_runs`・`caravan_pipeline_run_logs`・`caravan_pipeline_state`）を廃止しました。**この版で DB を最初に開いたときに、行が残っていても表ごと消えます（戻せません）。** 旧版の拡張と同じ DB を使い続けないでください。
+  - daemon と拡張のログを DB へ保存しません。ログは出力チャネルとログファイルで確認してください。API `POST /api/logs` と、`lep.json` の `logs.minLevel`、環境変数 `TRAIL_LOGS_MIN_LEVEL` を削除しました。`lep.json` に `logs` が残っていると、廃止済みの設定として警告が出ます。行ごと消してください。
+  - パイプラインの実行履歴と、止まった実行の監視を削除しました。「Pipelines」ツリーの表示は変わりません。
+  - MCP ツール `get_bug_history`・`list_recurring_bugs`・`get_bug_causality`・`list_review_target_hints`・`get_review_history`・`list_unaddressed_review_findings`・`get_plan_context` は、`meta.asOf`・`meta.asOfSource` と、取り込み停止の申告（`meta.incomplete` の `ingest_error`）を返しません。`meta.incomplete` のほかの申告（上限での打ち切りなど）は変わりません。
+  - 不具合履歴の取り込みは、再開位置を取り込み済みの不具合修正から求めます。
+- テストカバレッジの取り込みと表示を廃止しました。`activity.db` の `activity_current_coverage` と `activity_release_coverage` は、DB の初期化時に表ごと消えます。
+  - C4 図のカバレッジの色分けと凡例、要素の詳細の Lines・Branches・Functions、カバレッジマトリクスのポップアップを削除しました。
+  - `coverage-summary.json` を取り込みません。API `/api/c4/coverage` を削除しました。`lep.json` に `analyzers.CoverageImporter` が残っていると、廃止済みの設定として警告が出ます。
+  - Supabase へ同期しません。リモートに残る `trail_current_coverage` と `trail_release_coverage` は自動では消えません。不要なら Supabase の SQL エディタで `DROP TABLE IF EXISTS trail_current_coverage, trail_release_coverage;` を実行してください。
 - 承認の論点への回答の表（`caravan_doctrine_point_resolutions`）と、取り込みの失敗・警告の表（`caravan_failed_items`）を廃止しました。**この版で DB を最初に開いたときに、表ごと消えます。元には戻せません。** 残したい場合は、更新の前に `caravan-book.db` を複製してください。
   - MCP ツール `get_acceptance_review` は、指示から定まらない論点を「解消済み / 未解消」に分けず、回答も出しません。回答はタスクの記録（`log.md`）の `論点: <論点> → <回答>` で確かめてください。
   - MCP ツール `get_doctrine_agreement` から `underspecifiedResolved`・`judgmentLogWarnings`・`missingMaterials` がなくなります。論点を申告した判断は、回答した後も一致率の分母に入りません。`unreadableDeclarations` は、申告列を読めなかった件数だけになります。

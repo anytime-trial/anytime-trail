@@ -8,6 +8,7 @@
 
 ### 削除
 
+- `get_bug_history`・`list_recurring_bugs`・`get_bug_causality`・`list_review_target_hints`・`get_review_history`・`list_unaddressed_review_findings`・`get_plan_context` の `meta` から、`asOf`・`asOfSource` と `incomplete` の `ingest_error` を削除した。元の表 `caravan_pipeline_state` と `caravan_pipeline_runs` の廃止による。これらのツールの `meta` は `incomplete` だけを持ち、理由が無ければ空のオブジェクトになる。コードグラフ系のツールの `meta` は変わらない。
 - `get_doctrine_agreement` から `underspecifiedResolved`・`judgmentLogWarnings`・`missingMaterials` を削除した。元の表 `caravan_doctrine_point_resolutions` と `caravan_failed_items` の廃止による。論点を申告した判断は、回答後も一致率の分母に入らない。`unreadableDeclarations` は申告列を読めなかった件数だけになる。
 - `get_acceptance_review` の判断から `pointResolutions` を削除した。Markdown は、指示から定まらない論点を「解消済み / 未解消」に分けず、回答も出さない。
 - `list_review_target_hints` の `medium`（直近 7 日に変更）と `low`（90 日レビューなし）の候補を削除した。`priority` は常に `high` になる。

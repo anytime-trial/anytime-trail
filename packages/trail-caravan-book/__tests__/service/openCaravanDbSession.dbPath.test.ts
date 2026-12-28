@@ -24,10 +24,6 @@ jest.mock('../../src/db/attach', () => ({
   attachTrailDbReadOnly: jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('../../src/pipeline/pipelineWatchdog', () => ({
-  runPipelineWatchdog: jest.fn().mockReturnValue({ stale_runs: 0, stale_states: 0 }),
-}));
-
 import { openCaravanDbSession } from '../../src/service/openCaravanDbSession';
 
 function makeLogger() {

@@ -14,7 +14,6 @@ import * as bugHistoryTool from '../tools/getBugHistory';
 import { createMcpServer } from '../server';
 
 const GRAPH_AT = '2026-09-30T02:39:50.811Z';
-const BUG_AT = '2026-11-23T09:12:18.000Z';
 
 let ws: string;
 let client: Client;
@@ -33,10 +32,7 @@ function seedDbs(): void {
   `);
   activity.close();
   const caravan = openBetterSqlite3(path.join(dir, 'caravan-book.db'), { readonly: false });
-  caravan.exec(`
-    CREATE TABLE caravan_pipeline_state (scope TEXT PRIMARY KEY, status TEXT, last_processed_at TEXT, error_detail TEXT);
-    INSERT INTO caravan_pipeline_state VALUES ('bug_history_incremental', 'idle', '${BUG_AT}', '');
-  `);
+  caravan.exec('CREATE TABLE caravan_bug_fixes (id TEXT PRIMARY KEY)');
   caravan.close();
 }
 
@@ -85,22 +81,11 @@ describe('R3: 解析の時点を meta に載せる', () => {
   });
 });
 
-describe('R2: 取込の時点を meta に載せ、incomplete を meta へ寄せる', () => {
-  it('配列応答の get_bug_history は { items, meta } になり、依存スコープの時点が付く', async () => {
+describe('R2: 時点を載せず、incomplete だけを meta へ寄せる', () => {
+  it('配列応答の get_bug_history は { items, meta } になり、meta に時点を載せない', async () => {
     jest.spyOn(bugHistoryTool, 'handleGetBugHistory').mockResolvedValue({ items: [] });
     const body = await call('get_bug_history', { workspacePath: ws });
-    expect(body).toEqual({ items: [], meta: { asOf: BUG_AT, asOfSource: 'bug_history_incremental' } });
-  });
-
-  it('meta は本体より先に読む: 本体の取得中に取込が進んでも、asOf は本体が読んだ時点より新しくならない', async () => {
-    jest.spyOn(bugHistoryTool, 'handleGetBugHistory').mockImplementation(async () => {
-      const db = openBetterSqlite3(path.join(ws, '.anytime', 'trail', 'db', 'caravan-book.db'), { readonly: false });
-      db.prepare("UPDATE caravan_pipeline_state SET last_processed_at = '2026-11-29T23:00:00.000Z' WHERE scope = 'bug_history_incremental'").run();
-      db.close();
-      return { items: [] };
-    });
-    const body = await call('get_bug_history', { workspacePath: ws });
-    expect(body['meta']).toEqual({ asOf: BUG_AT, asOfSource: 'bug_history_incremental' });
+    expect(body).toEqual({ items: [], meta: {} });
   });
 
   it('上限で打ち切った R2 の応答は、meta.incomplete に truncated_by_limit が載る（AC-11）', async () => {
@@ -109,7 +94,7 @@ describe('R2: 取込の時点を meta に載せ、incomplete を meta へ寄せ�
     const body = await call('get_bug_history', { workspacePath: ws, limit: 1 });
     expect(body).toEqual({
       items: [],
-      meta: { asOf: BUG_AT, asOfSource: 'bug_history_incremental', incomplete: [truncated] },
+      meta: { incomplete: [truncated] },
     });
   });
 
@@ -124,7 +109,7 @@ describe('R2: 取込の時点を meta に載せ、incomplete を meta へ寄せ�
     } as unknown as Awaited<ReturnType<typeof planContextTool.handleGetPlanContext>>);
     const body = await call('get_plan_context', { target_paths: ['x'], workspacePath: ws });
     expect(body).not.toHaveProperty('incomplete');
-    expect(body['meta']).toEqual(expect.objectContaining({ asOf: BUG_AT, incomplete: [other] }));
+    expect(body['meta']).toEqual({ incomplete: [other] });
   });
 });
 
