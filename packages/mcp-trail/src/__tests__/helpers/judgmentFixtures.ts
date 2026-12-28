@@ -149,3 +149,18 @@ export function insertInstructionRow(db: Database, input: InstructionRowInput): 
     ).run(sessionId, input.id, i + 1, startedAt);
   });
 }
+
+/** 判断ログの項目表に「承認」を 1 行入れる（取り込めた・取り込めないを問わず、原文は必ず残る）。 */
+export function insertApprovalEntryRow(
+  db: Database,
+  input: { readonly taskId: string; readonly body: string; readonly lineNo: number; readonly entryAt?: string },
+): void {
+  db.exec(`CREATE TABLE IF NOT EXISTS caravan_judgment_log_entries (
+    id INTEGER PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT NOT NULL, entry_at TEXT NOT NULL,
+    label TEXT NOT NULL, body TEXT NOT NULL, source_path TEXT NOT NULL, line_no INTEGER NOT NULL
+  ) STRICT`);
+  db.prepare(
+    `INSERT INTO caravan_judgment_log_entries (task_id, session_id, entry_at, label, body, source_path, line_no)
+     VALUES (?, 's', ?, '承認', ?, ?, ?)`,
+  ).run(input.taskId, input.entryAt ?? NOW, input.body, `/docs/${input.taskId}/log.md`, input.lineNo);
+}

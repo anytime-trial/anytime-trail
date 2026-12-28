@@ -6,6 +6,15 @@
 
 ## [Unreleased]
 
+### 追加
+
+- `get_doctrine_agreement` に `unrecordedApprovals`（件数）、`list_instruction_judgments` に `unrecordedApprovals`（場所と本文の一覧）を追加した。`log.md` に「承認」と書かれたが、書式が合わず判断として取り込めなかったものを示す。数えられなければ `null` になる。
+
+### 修正
+
+- `get_plan_context` の `cochange_partners` が、削除済み・改名前のファイルを返していた。改名をたどって現在のパスにまとめ、現存しないファイルは除いて件数を `missing_files_excluded` に返す。変更予定のパスの配下にあるファイルも、共変更の相手に含めない。
+- `get_plan_context` の `recurring_bugs` が、1 回だけの不具合を含んでいた。2 件以上のまとまりだけを返す。改名前のパスに付いた不具合も数える。
+
 ### 削除
 
 - `get_bug_history`・`list_recurring_bugs`・`get_bug_causality`・`list_review_target_hints`・`get_review_history`・`list_unaddressed_review_findings`・`get_plan_context` の `meta` から、`asOf`・`asOfSource` と `incomplete` の `ingest_error` を削除した。元の表 `caravan_pipeline_state` と `caravan_pipeline_runs` の廃止による。これらのツールの `meta` は `incomplete` だけを持ち、理由が無ければ空のオブジェクトになる。コードグラフ系のツールの `meta` は変わらない。

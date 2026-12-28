@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Added `unrecordedApprovals` to `get_doctrine_agreement` (a count) and `list_instruction_judgments` (a list with location and text). It shows the `承認` entries in `log.md` that could not be ingested as judgments because of their format. It is `null` when they could not be counted.
+
+### Fixed
+
+- `cochange_partners` of `get_plan_context` returned deleted files and paths from before a rename. Renames are now followed to the current path, and files that no longer exist are left out and counted in `missing_files_excluded`. Files under the target paths are no longer listed as partners.
+- `recurring_bugs` of `get_plan_context` included bugs that occurred only once. It now returns only groups of 2 or more, and also counts bugs recorded under the path from before a rename.
+
 ### Removed
 
 - Removed `asOf`, `asOfSource`, and the `ingest_error` entry of `incomplete` from the `meta` of `get_bug_history`, `list_recurring_bugs`, `get_bug_causality`, `list_review_target_hints`, `get_review_history`, `list_unaddressed_review_findings`, and `get_plan_context`, because the tables `caravan_pipeline_state` and `caravan_pipeline_runs` were retired. The `meta` of these tools now carries only `incomplete`, and is an empty object when there is nothing to report. The `meta` of the code graph tools is unchanged.

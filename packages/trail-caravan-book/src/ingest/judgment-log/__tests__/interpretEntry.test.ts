@@ -53,6 +53,28 @@ describe('interpretEntry: 承認', () => {
     expect(later.warnings.map((w) => w.kind)).toEqual(['invalid_child_value']);
   });
 
+  it.each([
+    ['主題（人: 承認。「実施して」）', '「実施して」'],
+    ['主題（人: 承認。「実施して」）。続き', '「実施して」。続き'],
+    ['主題（人: 承認。直近 5 件（既定）のみ）', '直近 5 件（既定）のみ'],
+  ])('人の承認は、括弧の中に書いた理由も読む: %s', (body, reason) => {
+    const r = run('承認', body, MATERIALS);
+    expect(r.warnings).toEqual([]);
+    expect(r.detail).toMatchObject({ kind: 'approval', subject: '主題', decision: { kind: 'human', outcome: 'approve' }, reason });
+  });
+
+  it('代行は、括弧の中に理由を書いた形を受け付けない', () => {
+    expect(run('承認', '主題（代行: 承認。理由）', MATERIALS).detail.kind).toBe('invalid');
+  });
+
+  it.each([
+    '設計書（代行: 承認。根拠は前回の承認（人: 承認。「進めて」）。同じ範囲）',
+    '設計書（代行：承認）。前回は（人: 承認。「進めて」）',
+    '設計書（代行: 承認。前回（人: 承認）。同じ）',
+  ])('崩れた代行を、理由の中の人の承認として読まない: %s', (body) => {
+    expect(run('承認', body, MATERIALS).detail.kind).toBe('invalid');
+  });
+
   it('理由は省ける', () => {
     const r = run('承認', '主題（人: 承認）');
     expect(r.detail).toMatchObject({ kind: 'approval', subject: '主題', reason: '' });
