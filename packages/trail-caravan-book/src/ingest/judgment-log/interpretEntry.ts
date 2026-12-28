@@ -118,6 +118,31 @@ function warning(lineNo: number, kind: JudgmentLogWarningKind, message: string):
 
 /** `<主題>（<判断者>: <結果>）。<理由>`。主題に全角括弧を含めても最初の判断者の括弧で区切る。 */
 const APPROVAL_BODY = /^(.+?)（(人|代行): (承認|修正して承認|差し戻し)）(?:。(.*))?$/;
+/** 人の承認で、理由を括弧の中に書いた形（`（人: 承認。<理由>）`）。代行は fail-closed のため受け付けない。 */
+const APPROVAL_BODY_INNER_REASON = /^(.+?)（(人): (承認|修正して承認|差し戻し)。(.+)$/;
+
+function matchApprovalBody(body: string): readonly [subject: string, who: string, result: string, reason: string] | null {
+  const m = APPROVAL_BODY.exec(body);
+  if (m) return [m[1], m[2], m[3], m[4] ?? ''];
+  const inner = APPROVAL_BODY_INNER_REASON.exec(body);
+  if (!inner) return null;
+  const close = closingParenIndex(inner[4]);
+  if (close < 0) return null;
+  const after = inner[4].slice(close + 1);
+  // 閉じ括弧の後は、行末か「。」に続く理由だけを認める（外に書く形と同じ）
+  if (after !== '' && !after.startsWith('。')) return null;
+  return [inner[1], inner[2], inner[3], `${inner[4].slice(0, close)}${after}`];
+}
+
+/** 開いた状態から始めて、対応する閉じ括弧の位置を返す。無ければ -1 */
+function closingParenIndex(text: string): number {
+  let depth = 1;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '（') depth += 1;
+    else if (text[i] === '）' && --depth === 0) return i;
+  }
+  return -1;
+}
 
 const AGENT_JUDGMENT_WORDS: Readonly<Record<string, AgentJudgment>> = {
   承認: 'approve',
@@ -161,11 +186,11 @@ interface ApprovalChildren extends MaterialsAccumulator {
 }
 
 function interpretApproval(entry: JudgmentLogRawEntry): InterpretedEntry {
-  const m = APPROVAL_BODY.exec(entry.body);
+  const m = matchApprovalBody(entry.body);
   if (!m) {
     return invalid(entry, '承認の本文は「<主題>（人: 承認 | 人: 修正して承認 | 人: 差し戻し | 代行: 承認）。<理由>」です');
   }
-  const [, subject, who, result, reason] = m;
+  const [subject, who, result, reason] = m;
   if (who === '代行' && result !== '承認') {
     return invalid(entry, `代行できるのは承認だけです（代行: ${result}）`);
   }
@@ -189,7 +214,7 @@ function interpretApproval(entry: JudgmentLogRawEntry): InterpretedEntry {
       kind: 'approval',
       subject: subject.trim(),
       decision,
-      reason: (reason ?? '').trim(),
+      reason: reason.trim(),
       agentJudgment: children.agentJudgment,
       coverage: children.coverage,
       gate: children.gate,

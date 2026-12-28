@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { handleGetDoctrineAgreement } from '../../tools/getDoctrineAgreement';
-import { insertJudgmentRow } from '../helpers/judgmentFixtures';
+import { insertApprovalEntryRow, insertJudgmentRow } from '../helpers/judgmentFixtures';
 
 /**
  * 縮退可視化の regression test（proposal 20260815-adlc-evals-adoption 改善案 1）。
@@ -106,5 +106,28 @@ describe('handleGetDoctrineAgreement degradation visibility', () => {
     expect(result).not.toHaveProperty('judgmentLogWarnings');
     expect(result).not.toHaveProperty('missingMaterials');
     expect(result.sourceErrors).toEqual([]);
+  });
+
+  test('判断として取り込めなかった承認の件数を、期間で絞って返す', async () => {
+    writeEmptyValidDb('activity.db');
+    const db = new Database(path.join(dbDir(), 'caravan-book.db'));
+    const instructionId = 'TASK-20261221-x';
+    insertJudgmentRow(db, { sessionId: 's', subject: '主題', judgment: 'approve', coverage: 'silent', citations: [], instructionId });
+    insertApprovalEntryRow(db, { taskId: instructionId, body: '主題（人: 承認）。ok', lineNo: 1 });
+    insertApprovalEntryRow(db, { taskId: instructionId, body: '書式外', lineNo: 2 });
+    insertApprovalEntryRow(db, { taskId: instructionId, body: '古い書式外', lineNo: 3, entryAt: '2026-12-01T00:00:00.000Z' });
+    db.close();
+
+    expect((await handleGetDoctrineAgreement({ workspacePath: ws })).unrecordedApprovals).toBe(2);
+    const ranged = await handleGetDoctrineAgreement({ workspacePath: ws, since: '2026-12-20' });
+    expect(ranged.unrecordedApprovals).toBe(1);
+  });
+
+  test('項目表が無い DB と読めない DB では unrecordedApprovals は null', async () => {
+    writeEmptyValidDb('activity.db');
+    writeEmptyValidDb('caravan-book.db');
+    expect((await handleGetDoctrineAgreement({ workspacePath: ws })).unrecordedApprovals).toBeNull();
+    writeGarbageDb('caravan-book.db');
+    expect((await handleGetDoctrineAgreement({ workspacePath: ws })).unrecordedApprovals).toBeNull();
   });
 });

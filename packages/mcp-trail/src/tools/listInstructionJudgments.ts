@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { workspacePathParam } from './workspaceParam';
 import { resolveCaravanDbPath, resolveWorkspacePath } from '../dbPath';
 import { openCaravanDb } from '../sqlite/openDb';
+import { listUnrecordedApprovals, type UnrecordedApproval } from '../sqlite/unrecordedApprovals';
 import { listDoctrineJudgmentsByInstruction, type DoctrineJudgmentView } from '../sqlite/doctrineJudgments';
 
 export const ListInstructionJudgmentsInputSchema = z.object({
@@ -13,6 +14,8 @@ export interface ListInstructionJudgmentsResult {
   readonly instructionId: string;
   readonly summary: string | null;
   readonly judgments: readonly DoctrineJudgmentView[];
+  /** log.md に在るが判断にならなかった承認。null は調べられなかったこと（0 件ではない） */
+  readonly unrecordedApprovals: readonly UnrecordedApproval[] | null;
   readonly sourceErrors: readonly string[];
 }
 
@@ -23,6 +26,7 @@ export async function handleListInstructionJudgments(
   const sourceErrors: string[] = [];
   let summary: string | null = null;
   let judgments: DoctrineJudgmentView[] = [];
+  let unrecordedApprovals: UnrecordedApproval[] | null = null;
   try {
     const workspacePath = resolveWorkspacePath(input.workspacePath).path;
     const opened = await openCaravanDb(resolveCaravanDbPath({ workspacePath }), 'readonly');
@@ -41,6 +45,7 @@ export async function handleListInstructionJudgments(
         sourceErrors.push('caravan-book.db: caravan_doctrine_judgments.instruction_id column not found');
       } else {
         judgments = listDoctrineJudgmentsByInstruction(opened.db, input.instruction_id);
+        unrecordedApprovals = listUnrecordedApprovals(opened.db, { taskId: input.instruction_id });
       }
     } finally {
       opened.close();
@@ -48,5 +53,5 @@ export async function handleListInstructionJudgments(
   } catch (error) {
     sourceErrors.push(`caravan-book.db read failed: ${error instanceof Error ? error.message : String(error)}`);
   }
-  return { instructionId: input.instruction_id, summary, judgments, sourceErrors };
+  return { instructionId: input.instruction_id, summary, judgments, unrecordedApprovals, sourceErrors };
 }

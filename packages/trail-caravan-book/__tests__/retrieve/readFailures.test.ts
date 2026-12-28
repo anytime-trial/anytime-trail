@@ -100,8 +100,9 @@ describe('縮退は incomplete で申告する', () => {
       `INSERT INTO caravan_bug_fixes
          (id, commit_sha, package, category, subject_summary,
           affected_file_paths_json, committed_at, recorded_at, workspace)
-       VALUES ('bf1', 'sha1', 'web-app', 'logic', 'crash', '["src/a.ts"]', ?, ?, 'test-repo')`,
-      [TS, TS],
+       VALUES ('bf1', 'sha1', 'web-app', 'logic', 'crash', '["src/a.ts"]', ?, ?, 'test-repo'),
+              ('bf2', 'sha2', 'web-app', 'logic', 'crash again', '["src/a.ts"]', ?, ?, 'test-repo')`,
+      [TS, TS, TS, TS],
     );
     const trailHandle = BetterSqlite3CaravanDb.openInCaravan();
     // activity_commit_files が無い trail を接続する（スキーマ不整合の代理）

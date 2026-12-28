@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import BetterSqlite3 from 'better-sqlite3';
-import { insertInstructionRow, insertJudgmentRow } from '../../__tests__/helpers/judgmentFixtures';
+import { insertApprovalEntryRow, insertInstructionRow, insertJudgmentRow } from '../../__tests__/helpers/judgmentFixtures';
 import { handleListInstructionJudgments } from '../listInstructionJudgments';
 describe('handleListInstructionJudgments', () => {
   let root: string;
@@ -39,5 +39,27 @@ describe('handleListInstructionJudgments', () => {
     expect(result.summary).toBeNull();
     expect(result.sourceErrors.join()).toContain('caravan_doctrine_judgments');
     expect(fs.readFileSync(dbPath)).toEqual(before);
+  });
+  it('判断として取り込めなかった承認を、場所と本文つきで返す', async () => {
+    const db = new BetterSqlite3(dbPath);
+    const instructionId = 'TASK-20261221-work';
+    insertInstructionRow(db, { id: instructionId, sessionIds: ['s'], summary: 'w', workspacePath: root });
+    insertJudgmentRow(db, { sessionId: 's', subject: 'scope', instructionId, judgment: 'approve', coverage: 'silent', citations: [] });
+    insertApprovalEntryRow(db, { taskId: instructionId, body: 'scope（人: 承認）。ok', lineNo: 3 });
+    insertApprovalEntryRow(db, { taskId: instructionId, body: '「進めて」と返された', lineNo: 9 });
+    insertApprovalEntryRow(db, { taskId: 'TASK-20261221-other', body: '別のタスク', lineNo: 4 });
+    db.close();
+    const result = await handleListInstructionJudgments({ instruction_id: instructionId, workspacePath: root });
+    expect(result.unrecordedApprovals).toEqual([
+      { sourcePath: '/docs/TASK-20261221-work/log.md', lineNo: 9, entryAt: '2026-12-21T10:00:00.000Z', body: '「進めて」と返された' },
+    ]);
+    expect(result.sourceErrors).toEqual([]);
+  });
+  it('項目表が無ければ unrecordedApprovals は null（0 件と区別する）', async () => {
+    const db = new BetterSqlite3(dbPath);
+    insertJudgmentRow(db, { sessionId: 's', subject: 'x', instructionId: 'T', judgment: 'approve', coverage: 'silent', citations: [] });
+    db.close();
+    const result = await handleListInstructionJudgments({ instruction_id: 'T', workspacePath: root });
+    expect(result.unrecordedApprovals).toBeNull();
   });
 });

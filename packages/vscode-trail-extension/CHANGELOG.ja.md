@@ -6,6 +6,16 @@
 
 ## [Unreleased]
 
+### 追加
+
+- `get_doctrine_agreement` に `unrecordedApprovals`（件数）、`list_instruction_judgments` に `unrecordedApprovals`（場所と本文の一覧）を追加した。`log.md` に「承認」と書かれたが、書式が合わず判断として取り込めなかったものを示す。数えられなければ `null` になる。
+
+### 修正
+
+- 判断ログの `承認` で、理由を括弧の中に書いた形（`（人: 承認。<理由>）`）を取り込めなかった。次の取り込みで、既存の `log.md` も読み直す。代行の承認は、これまでどおり決まった書式だけを受け付ける。
+- `get_plan_context` の `cochange_partners` が、削除済み・改名前のファイルを返していた。改名をたどって現在のパスにまとめ、現存しないファイルは除いて件数を `missing_files_excluded` に返す。変更予定のパスの配下にあるファイルも、共変更の相手に含めない。
+- `get_plan_context` の `recurring_bugs` が、1 回だけの不具合を含んでいた。2 件以上のまとまりだけを返す。改名前のパスに付いた不具合も数える。
+
 ## [2.5.0] - 2026-12-28
 
 ### 変更

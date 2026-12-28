@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { workspacePathParam } from './workspaceParam';
 import { resolveDbPath, resolveCaravanDbPath, resolveWorkspacePath } from '../dbPath';
 import { openCaravanDb, openTrailDb } from '../sqlite/openDb';
+import { listUnrecordedApprovals } from '../sqlite/unrecordedApprovals';
 import {
   aggregateDoctrineAgreement,
   fetchDoctrineAgreementRows,
@@ -26,6 +27,11 @@ export type GetDoctrineAgreementResult = DoctrineAgreementMetrics & {
    * 無言故障になる（2026-08-15 実測: caravan-book.db malformed で 74 件が 0 件に見えた）。
    */
   readonly sourceErrors: readonly string[];
+  /**
+   * log.md に「承認」と書かれたが判断にならず、上の指標に入っていない件数（since・until は記入時刻に掛ける）。
+   * null は項目表が無いか読めず、数えられなかったこと。
+   */
+  readonly unrecordedApprovals: number | null;
 };
 
 /**
@@ -50,11 +56,13 @@ export async function handleGetDoctrineAgreement(
   const sourceErrors: string[] = [];
 
   let caravanRows: DoctrineAgreementRow[] = [];
+  let unrecordedApprovals: number | null = null;
   try {
     const caravanDbPath = resolveCaravanDbPath({ workspacePath });
     const openedCaravan = await openCaravanDb(caravanDbPath, 'readonly');
     try {
       caravanRows = fetchDoctrineAgreementRows(openedCaravan.db, range);
+      unrecordedApprovals = listUnrecordedApprovals(openedCaravan.db, range)?.length ?? null;
     } finally {
       openedCaravan.close();
     }
@@ -89,6 +97,7 @@ export async function handleGetDoctrineAgreement(
   const metrics = aggregateDoctrineAgreement(mergeDoctrineAgreementRows(caravanRows, trailRows));
   return {
     ...metrics,
+    unrecordedApprovals,
     sourceErrors,
   };
 }
