@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-28
+
 ### 変更
 
 - MCP ツール `get_bug_causality` を `get_bug_history` へ、`list_unaddressed_review_findings` と `get_review_history` を新しい `list_review_findings` へ統合し、元の 3 ツールを削除した。

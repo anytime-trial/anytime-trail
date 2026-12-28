@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-28
+
 ### Added
 
 - Added conversion to and from the compressed storage format for graphs (`encodeGraphPayload` and `decodeGraphPayload` in `graphPayload`).

@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-28
+
 ### 追加
 
 - グラフを圧縮して保存する形式の変換（`graphPayload` の `encodeGraphPayload`・`decodeGraphPayload`）を追加しました。
