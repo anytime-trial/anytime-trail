@@ -78,6 +78,10 @@ export class PathHistory {
     for (const r of this.renames) append(this.forward, r.from, r.to);
   }
 
+  get hasRenames(): boolean {
+    return this.renames.length > 0;
+  }
+
   /** 現在のパス。改名をたどっても現存するファイルに着かなければ null */
   toCurrent(recorded: string): string | null {
     const start = parseRenameNotation(recorded)?.to ?? recorded;

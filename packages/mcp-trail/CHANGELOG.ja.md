@@ -14,7 +14,7 @@
 
 ### 削除
 
-- `get_bug_history`・`list_recurring_bugs`・`get_bug_causality`・`list_review_target_hints`・`get_review_history`・`list_unaddressed_review_findings`・`get_plan_context` の `meta` から、`asOf`・`asOfSource` と `incomplete` の `ingest_error` を削除した。元の表 `caravan_pipeline_state` と `caravan_pipeline_runs` の廃止による。これらのツールの `meta` は `incomplete` だけを持ち、理由が無ければ空のオブジェクトになる。コードグラフ系のツールの `meta` は変わらない。
+- `get_bug_history`・`get_bug_causality`・`get_review_history`・`list_unaddressed_review_findings`・`get_plan_context` の `meta` から、`asOf`・`asOfSource` と `incomplete` の `ingest_error` を削除した。元の表 `caravan_pipeline_state` と `caravan_pipeline_runs` の廃止による。これらのツールの `meta` は `incomplete` だけを持ち、理由が無ければ空のオブジェクトになる。コードグラフ系のツールの `meta` は変わらない。
 - MCP ツール `evaluate_approval_policy`・`get_odd_policy`・`record_plan_snapshot`・`verify_plan_snapshot`・`get_threat_framework`・`get_doctrine_agreement`・`list_instruction_judgments`・`evaluate_doctrine_gate`・`get_acceptance_review`・`list_review_target_hints`・`evaluate_reverse_spec`・`list_recurring_bugs`・`get_cochange_partners` を削除した。再発と共変更は `get_plan_context` で引く。`odd.json` は読まなくなる。プランの指紋のテーブル `caravan_plan_snapshots` は消さない。
 - ツール `detect_drift` と `explain_drift` を、ドリフト検出の廃止に合わせて削除した。
 - ツール `list_boundary_drift` を、境界ドリフト検出の廃止に合わせて削除した。

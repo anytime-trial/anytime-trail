@@ -117,6 +117,14 @@ describe('get_plan_context の recurring_bugs', () => {
     expect(result.missing_files_excluded).toBe(1);
   });
 
+  it('対象がワークスペースに無ければ、activity.db が無くても、実在を確かめていないことを申告する', () => {
+    fix('一', [A]);
+    const { incomplete } = recurring([A], () => false);
+    expect(incomplete).toContainEqual(
+      expect.objectContaining({ kind: 'existence_unchecked', sections: ['recurring_bugs', 'cochange_partners'] }),
+    );
+  });
+
   it('上限の 20 件で切り、切った件数を truncated に載せる', () => {
     const many = Array.from({ length: 22 }, (_, i) => `packages/trail-db/src/f${i}.ts`);
     fix('一', many);

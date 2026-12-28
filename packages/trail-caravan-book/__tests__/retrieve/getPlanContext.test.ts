@@ -220,7 +220,7 @@ describe('getPlanContext (integration)', () => {
     const { db, close } = await openSeededDb();
     const result = getPlanContext(db, { target_paths: ['packages/web-app/src/auth.ts'], fileExists: () => false });
     expect(result.cochange_partners).toHaveLength(2);
-    expect(result.incomplete).toEqual([expect.objectContaining({ kind: 'existence_unchecked', sections: ['cochange_partners'] })]);
+    expect(result.incomplete).toEqual([expect.objectContaining({ kind: 'existence_unchecked', sections: ['recurring_bugs', 'cochange_partners'] })]);
     close();
   }, 30000);
 
@@ -255,6 +255,17 @@ describe('getPlanContext (integration)', () => {
     const files = new Set(['packages/web-app', 'packages/web-app/src/session.ts']);
     const result = getPlanContext(db, { target_paths: ['packages/web-app'], fileExists: (p) => files.has(p) });
     expect(result.recurring_bugs.map((b) => [b.file_path, b.count])).toEqual([['packages/web-app/src/session.ts', 3]]);
+    close();
+  }, 30000);
+
+  test('対象のフォルダの外へ移したファイルを、現存しないファイルに数えない', async () => {
+    const { db, close } = await openSeededDb([['c9', 'packages/{web-app => portal}/src/auth.ts']]);
+    const files = new Set([
+      'packages/web-app', 'packages/portal/src/auth.ts', 'packages/web-app/src/login.ts', 'packages/web-app/src/other.ts',
+    ]);
+    const result = getPlanContext(db, { target_paths: ['packages/web-app'], fileExists: (p) => files.has(p) });
+    expect(result.recurring_bugs).toEqual([]);
+    expect(result).not.toHaveProperty('missing_files_excluded');
     close();
   }, 30000);
 

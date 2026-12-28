@@ -275,13 +275,6 @@ function collectCochangeSection(
   }
   try {
     if (loaded.error !== undefined) throw loaded.error;
-    if (loaded.existenceUnchecked) {
-      sink.incomplete.push({
-        kind: 'existence_unchecked',
-        sections: ['cochange_partners'],
-        detail: 'none of target_paths exists in the workspace, so partners may no longer exist',
-      });
-    }
     return collectCochangePartners(db, loaded.scopes, sink.noteCapDrop);
   } catch (err) {
     warnQueryFailure('cochange', err);
@@ -365,8 +358,9 @@ function readBugFixes(db: CaravanDbConnection, loaded: LoadedHistory): BugFixes 
   let renamesRead = loaded.error === undefined && isTrailDbAttached(db);
   try {
     for (const { repoId, history, targets } of loaded.scopes) {
-      if (targets.exact.length <= loaded.baseTargets.exact.length) continue;
-      // 広げた対象は元の対象を含むので、同じコミットは改名をたどった結果で置き換える
+      if (!history.hasRenames) continue;
+      // 広げた対象は元の対象を含むので、同じコミットは改名をたどった結果で置き換える。対象が広がらなくても、
+      // 対象の外へ移したファイルを「現存しない」と数えないために引き直す
       collect(
         targets,
         history,
@@ -461,6 +455,15 @@ export function collectPlanContext(
       ...capSources(fixes.map((f) => sourceRef('commit', f.sha))),
     }));
   noteCapDrop('recurring_bugs', recurring.files.length, recurringBugs.length);
+
+  if (loaded.existenceUnchecked && !primaryExcluded) {
+    incomplete.push({
+      kind: 'existence_unchecked',
+      sections: ['recurring_bugs', 'cochange_partners'],
+      detail:
+        'none of target_paths exists in the workspace, so files may no longer exist and fixes before and after a rename are counted separately',
+    });
+  }
 
   // 3. 共変更（縮退時の申告は collectCochangeSection）
   // 共変更はコミットの記録だけで決まる primary。除外したら照会せず、未接続の申告も要らない
