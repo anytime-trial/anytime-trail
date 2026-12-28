@@ -1,4 +1,5 @@
 import {
+  CREATE_INSTRUCTION_INDEXES,
   CREATE_INSTRUCTION_SESSIONS,
   CREATE_INSTRUCTIONS,
 } from '@anytime-markdown/trail-activity';
@@ -42,6 +43,7 @@ describe('migration 056: 旧名の指示の表の削除', () => {
   }
 
   beforeEach(() => {
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mig056-test-'));
     db = new BetterSqlite3CaravanDb({ filePath: path.join(tmpDir, 'caravan-book.db') });
     db.run('PRAGMA foreign_keys = ON');
@@ -49,6 +51,7 @@ describe('migration 056: 旧名の指示の表の削除', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     db.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
@@ -77,10 +80,40 @@ describe('migration 056: 旧名の指示の表の削除', () => {
     expect(ids(db, 'SELECT session_id FROM instruction_sessions')).toEqual(['s-old']);
   });
 
-  it('改名済みの子の表が旧名の instructions を参照する DB では、何も消さない', () => {
-    seed('instructions', 'caravan_instruction_sessions', 'old');
+  it('新名の表が空で、旧名の表に行がある DB では、何も消さず警告を出す', () => {
+    seed('instructions', 'instruction_sessions', 'old');
+    db.execMany(CREATE_INSTRUCTIONS);
+    db.execMany(CREATE_INSTRUCTION_SESSIONS);
+
+    runMigrations(db);
+
+    expect(ids(db, 'SELECT id FROM instructions')).toEqual(['old']);
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('[WARN] trail-caravan-book: migration 056 kept'));
+  });
+
+  it('旧名の表が持っていた索引を、新名の表に作り直す', () => {
+    seed('instructions', 'instruction_sessions', 'old');
+    for (const sql of CREATE_INSTRUCTION_INDEXES) db.execMany(sql.replace(' ON caravan_', ' ON '));
+    seed('caravan_instructions', 'caravan_instruction_sessions', 'new');
+
+    runMigrations(db);
+
+    const indexed = `SELECT tbl_name || '.' || name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_instruction%' ORDER BY 1`;
+    expect(ids(db, indexed)).toEqual([
+      'caravan_instruction_sessions.idx_instruction_sessions_instruction',
+      'caravan_instructions.idx_instructions_started_at',
+      'caravan_instructions.idx_instructions_workspace_open',
+    ]);
+  });
+
+  it.each(['instructions', 'INSTRUCTIONS'])('改名済みの子の表が旧名の %s を参照する DB では、何も消さない', (parent) => {
+    seed('instructions', 'caravan_instruction_sessions', 'old', parent);
     addSession('caravan_instruction_sessions', 'old');
     db.execMany(CREATE_INSTRUCTIONS);
+    db.run(
+      `INSERT INTO caravan_instructions (id, origin_session_id, started_at, created_at, updated_at) VALUES ('new', 's', ?, ?, ?)`,
+      [AT, AT, AT],
+    );
 
     runMigrations(db);
 
