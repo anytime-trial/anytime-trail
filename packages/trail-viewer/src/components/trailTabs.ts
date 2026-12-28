@@ -42,7 +42,7 @@ export function normalizeTrailInitialTab(
 }
 
 /**
- * C4 データソース（model / dsm / coverage 等の取得と WS 接続）を必要とするタブか。
+ * C4 データソース（model / dsm 等の取得と WS 接続）を必要とするタブか。
  * C4 データに依存するのは model(4) だけである。
  * その初回訪問まで `useC4DataSource` の取得を遅延するために使う。
  */

@@ -3,10 +3,9 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
-import { computeBusFactor, type CurrentCoverageRow, type ReleaseCoverageRow, type TrailGraph } from '@anytime-markdown/trail-activity';
+import { computeBusFactor, type TrailGraph } from '@anytime-markdown/trail-activity';
 import type { C4Model, C4ModelPayload, DsmMatrix, FeatureMatrix,MessageInput } from '@anytime-markdown/trail-activity/c4';
 import {
-  aggregateCoverageFromDb,
   aggregateHeatmapColumnsToC4,
   buildC4ElementById,
   buildElementTree,
@@ -62,21 +61,17 @@ import type {
 import type { CodeGraphService } from '../analyze/CodeGraphService';
 import { runC4SourceAnalyze } from '../analyze/runC4SourceAnalyze';
 import type { AnalyzeAllRunner } from '../runner/AnalyzeAllRunner';
-import type { Logger, LogLevel } from '../runtime/Logger';
-import type { LogService } from '../services/LogService';
-import { combineLoggers,LogSink } from '../services/LogSink';
+import type { Logger } from '../runtime/Logger';
 import { CommunityApiHandler } from './CommunityApiHandler';
 import { CodeGraphApiHandler } from './CodeGraphApiHandler';
 import { sumDailyTokensFromJsonl } from './dailyTokensFromJsonl';
 import { DocsApiHandler } from './DocsApiHandler';
 import { sendServerError } from './errorResponse';
-import { handlePostLogs } from './logsApi';
 import { PromptsApiHandler } from './PromptsApiHandler';
 import { badRequestMessage, isForbiddenMutation, isLocalhostOrigin, parseRequestUrl } from './requestGuards';
 import { ANY_METHOD, createRouteContext, type RouteDescriptor, RouteTable } from './routing';
 import type { ClientMessage, ServerMessage } from './types';
 
-const LOG_CLEANUP_INTERVAL_MS = 24 * 3600 * 1000;
 
 // ---------------------------------------------------------------------------
 //  Constants
@@ -109,8 +104,6 @@ export interface AnalyzeAllPipelineResult {
   commitsResolved: number;
   releasesResolved: number;
   releasesAnalyzed: number;
-  coverageImported: number;
-  currentCoverageImported: number;
   messageCommitsBackfilled: number;
   durationMs: number;
 }
@@ -286,8 +279,6 @@ export class TrailDataServer {
 
   private codeGraphService: CodeGraphService | undefined;
   private analyzeAllRunner: AnalyzeAllRunner | undefined;
-  private logService: LogService | undefined;
-  private logCleanupTimer: NodeJS.Timeout | null = null;
   private dailyTokensCache: { value: number; expiresAt: number } | null = null;
   private readonly promptsApi: PromptsApiHandler;
   private readonly communityApi: CommunityApiHandler;
@@ -392,25 +383,6 @@ export class TrailDataServer {
     this.analyzeAllRunner = runner;
   }
 
-  /**
-   * caravan_pipeline_run_logs 永続化用の LogService を wire する。設定後は
-   * `POST /api/logs` が有効化され、内部 logger が
-   * composite (OutputChannel + caravan_pipeline_run_logs) に置き換わる。未設定のうちは 503 を返す。
-   *
-   * `TRAIL_LOGS_MIN_LEVEL` 環境変数で LogSink の閾値を制御できる ('info'/'warn'/'error'/'debug')。
-   */
-  setLogService(service: LogService): void {
-    this.logService = service;
-    const envMin = process.env.TRAIL_LOGS_MIN_LEVEL;
-    const minLevel: LogLevel = (envMin === 'info' || envMin === 'warn' || envMin === 'error')
-      ? envMin
-      : 'debug';
-    this.logger = combineLoggers(
-      this.logger,
-      new LogSink({ service, scope: 'TrailDataServer', minLevel }),
-    );
-  }
-
   // -------------------------------------------------------------------------
   //  Public API
   // -------------------------------------------------------------------------
@@ -462,7 +434,6 @@ export class TrailDataServer {
       });
       this.sendC4CurrentState(ws);
     });
-    this.startLogCleanupTimer();
   }
 
   private listen(server: http.Server, port: number): Promise<void> {
@@ -478,31 +449,7 @@ export class TrailDataServer {
     });
   }
 
-  /**
-   * live ログと run 行の刈り込みタイマー。ログは system run（daemon / 拡張の垂れ流し）の分だけを、
-   * run 行は全 wave を期限で刈る。ログが残る run は消さない（LogService.cleanup 参照）。
-   */
-  private startLogCleanupTimer(): void {
-    if (this.logCleanupTimer) return;
-    // 起動直後 1 回 + 24h 周期で cleanup
-    this.runLogCleanup();
-    this.logCleanupTimer = setInterval(() => this.runLogCleanup(), LOG_CLEANUP_INTERVAL_MS);
-  }
-
-  private runLogCleanup(): void {
-    if (!this.logService) return;
-    try {
-      this.logService.cleanup();
-    } catch (err) {
-      this.logger.error('log cleanup failed', err);
-    }
-  }
-
   async stop(): Promise<void> {
-    if (this.logCleanupTimer) {
-      clearInterval(this.logCleanupTimer);
-      this.logCleanupTimer = null;
-    }
     for (const ws of this.clients) {
       ws.close();
     }
@@ -754,7 +701,6 @@ export class TrailDataServer {
 
   /** ログ・設定。 */
   private registerOpsRoutes(t: RouteTable): void {
-    t.exact('POST', '/api/logs', ({ req, res }) => this.handlePostLogsRoute(req, res));
     t.exact('GET', '/api/config/commit-categories', ({ res }) =>
       this.respondCategories(res, this.options?.configPaths?.commitCategories,
         loadCommitCategories, loadCommitCategoriesFromFile, loadCommitCategoryLabels, loadCommitCategoryLabelsFromFile));
@@ -777,8 +723,6 @@ export class TrailDataServer {
     t.exact('GET', '/api/c4/tree', ({ res }) => this.handleC4TreeEndpoint(res));
     t.exact('GET', '/api/c4/doc-links', ({ res }) => this.docsApi.handleListDocLinks(res));
     t.exact('GET', '/api/docs-index', (ctx) => this.docsApi.handleDocsIndex(ctx.res, ctx.queryOpt('repo')));
-    t.exact('GET', '/api/c4/coverage', (ctx) =>
-      this.handleC4CoverageEndpoint(ctx.res, ctx.query('release', 'current'), ctx.queryOpt('repo')));
   }
 
   /** C4 解析系（複雑度・関数一覧・呼び出し関係）。 */
@@ -1622,80 +1566,6 @@ export class TrailDataServer {
 
     res.writeHead(200, JSON_HEADERS);
     res.end(JSON.stringify({ tree }));
-  }
-
-  private async handleC4CoverageEndpoint(res: http.ServerResponse, releaseId: string, repo?: string): Promise<void> {
-    try {
-      const provider = this.getC4Provider?.();
-      const repoName = repo ?? (this.defaultRepo());
-      const store = this.trailDb.asC4ModelStore();
-      const payload = await fetchC4Model(store, releaseId, repoName, provider?.featureMatrix);
-      if (!payload) {
-        res.writeHead(200, JSON_HEADERS);
-        res.end(JSON.stringify({ coverageMatrix: null, coverageDiff: null }));
-        return;
-      }
-
-      // 特定リリース要求: activity_release_coverage を repo 帰属確認のうえ取得
-      // ファイルスキャンへのフォールバックは行わない（過去スナップショットと現在ファイルが混ざる不整合を防止）
-      if (releaseId !== 'current') {
-        const releaseTagBelongsToRepo = this.trailDb.getReleases()
-          .some((r) => r.tag === releaseId && (!repoName || r.repo_name === repoName));
-        if (!releaseTagBelongsToRepo) {
-          res.writeHead(200, JSON_HEADERS);
-          res.end(JSON.stringify({ coverageMatrix: null, coverageDiff: null }));
-          return;
-        }
-        const dbRows = this.trailDb.getCoverageByTag(releaseId);
-        if (dbRows.length === 0) {
-          res.writeHead(200, JSON_HEADERS);
-          res.end(JSON.stringify({ coverageMatrix: null, coverageDiff: null }));
-          return;
-        }
-        const coverageMatrix = aggregateCoverageFromDb(dbRows, payload.model);
-        res.writeHead(200, JSON_HEADERS);
-        res.end(JSON.stringify({ coverageMatrix, coverageDiff: null }));
-        return;
-      }
-
-      // current 要求: activity_current_coverage を読む (他の current 系と同じく DB-only)。
-      if (repoName) {
-        const currentRows = this.trailDb.getCurrentCoverage(repoName);
-        if (currentRows.length > 0) {
-          const asReleaseRows: ReleaseCoverageRow[] = currentRows.map((r: CurrentCoverageRow) => ({
-            release_tag: '__current__',
-            package: r.package,
-            file_path: r.file_path,
-            lines_total: r.lines_total,
-            lines_covered: r.lines_covered,
-            lines_pct: r.lines_pct,
-            statements_total: r.statements_total,
-            statements_covered: r.statements_covered,
-            statements_pct: r.statements_pct,
-            functions_total: r.functions_total,
-            functions_covered: r.functions_covered,
-            functions_pct: r.functions_pct,
-            branches_total: r.branches_total,
-            branches_covered: r.branches_covered,
-            branches_pct: r.branches_pct,
-          }));
-          const coverageMatrix = aggregateCoverageFromDb(asReleaseRows, payload.model);
-          res.writeHead(200, JSON_HEADERS);
-          res.end(JSON.stringify({ coverageMatrix, coverageDiff: null }));
-          return;
-        }
-      }
-
-      // activity_current_coverage が空 (import 未実行) の場合は他の current 系と同じく空を返す。
-      // 旧 FS フォールバック (packages/*/coverage/coverage-final.json スキャン) は廃止し DB-only に統一。
-      // これにより current 系の表示は「DB が単一の真実源」に一本化され、gitRoot 依存も解消する。
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify({ coverageMatrix: null, coverageDiff: null }));
-    } catch (e) {
-      this.logger.error('[/api/c4/coverage] failed', e);
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify({ coverageMatrix: null, coverageDiff: null }));
-    }
   }
 
   private async handleC4ComplexityEndpoint(res: http.ServerResponse, repo?: string): Promise<void> {
@@ -2764,34 +2634,6 @@ export class TrailDataServer {
     const status = this.analyzeAllRunner.getStatus();
     res.writeHead(200, JSON_HEADERS);
     res.end(JSON.stringify(status));
-  }
-
-  private handlePostLogsRoute(req: http.IncomingMessage, res: http.ServerResponse): void {
-    const logService = this.logService;
-    if (!logService) {
-      res.writeHead(503, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'log service not registered' }));
-      return;
-    }
-    const chunks: Buffer[] = [];
-    req.on('data', (c) => chunks.push(c as Buffer));
-    req.on('end', () => {
-      const body = Buffer.concat(chunks).toString('utf-8');
-      const result = handlePostLogs(body, logService);
-      const headers = result.headers ?? {};
-      res.writeHead(result.status, headers);
-      if (result.body) res.end(result.body);
-      else res.end();
-    });
-    req.on('error', (err) => {
-      this.logger.error('handlePostLogsRoute request error', err);
-      try {
-        res.writeHead(500, JSON_HEADERS);
-        res.end(JSON.stringify({ error: 'request error' }));
-      } catch {
-        // best-effort
-      }
-    });
   }
 
   /**

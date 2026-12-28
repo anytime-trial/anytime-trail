@@ -10,25 +10,5 @@ export const PIPELINE_SCOPES = [
   'judgment_log_incremental',
 ] as const;
 
-/** `PIPELINE_SCOPES` のいずれか。台帳へ skip を書くときの scope 名もこの集合に閉じる。 */
+/** `PIPELINE_SCOPES` のいずれか。 */
 export type PipelineScope = (typeof PIPELINE_SCOPES)[number];
-
-/**
- * 取り込み自体を廃止した scope。既存 DB の `caravan_pipeline_state` には行が残るため、
- * 停止状態のまま残っていても「今の応答が不完全」と申告しないよう除外する。
- */
-export const RETIRED_PIPELINE_SCOPES: readonly string[] = [
-  'code_reconciliation',
-  'conversation_backfill',
-  'conversation_incremental',
-  'conversation_failed_items_retry',
-  'embedding_backfill',
-  'review_body_backfill',
-  'review_finding_extraction',
-  'review_incremental',
-  'review_session_incremental',
-  'spec_incremental',
-  'drift_detection',
-  'code_incremental',
-  'rag_fts_rebuild',
-];

@@ -1,4 +1,4 @@
-import { parseCoveragePayload, parseDocsPayload, parseReleasesPayload } from '../c4WsMessages';
+import { parseDocsPayload, parseReleasesPayload } from '../c4WsMessages';
 
 describe('parseReleasesPayload', () => {
   it('reads both the string form and the object form, and drops the rest', () => {
@@ -19,13 +19,5 @@ describe('parseDocsPayload', () => {
     expect(parseDocsPayload(null)).toBeNull();
     expect(parseDocsPayload({ docs: 'x' })).toBeNull();
     expect(parseDocsPayload({ docs: [] })).toEqual([]);
-  });
-});
-
-describe('parseCoveragePayload', () => {
-  it('falls back to null for missing parts', () => {
-    expect(parseCoveragePayload(null)).toEqual({ coverageMatrix: null, coverageDiff: null });
-    const coverageMatrix = { entries: [] };
-    expect(parseCoveragePayload({ coverageMatrix })).toEqual({ coverageMatrix, coverageDiff: null });
   });
 });

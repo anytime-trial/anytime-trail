@@ -3,17 +3,16 @@ import { Command } from 'commander';
 import { join, basename } from 'node:path';
 import { existsSync, statSync } from 'node:fs';
 import { removeServerEndpoint, writeServerEndpoint } from '@anytime-markdown/trail-activity/serverEndpoint';
-import { TrailDatabase } from '@anytime-markdown/trail-db';
-import { CaravanBookService, PipelineRunLedger, createPipelineRunLedgerFactory } from '@anytime-markdown/trail-caravan-book/pipeline';
+import { resolveBundledNativeBinding, TrailDatabase } from '@anytime-markdown/trail-db';
+import { CaravanBookService } from '@anytime-markdown/trail-caravan-book/pipeline';
 import {
   type CaravanBookLogSink,
   type LepStage,
   getCaravanBookDbPath,
-  getTrailHome,
   openCaravanBookDb,
+  getTrailHome,
 } from '@anytime-markdown/trail-caravan-book';
 import { TrailDataServer } from './server/TrailDataServer';
-import { LogService } from './services/LogService';
 import { DaemonLifecycle } from './runtime/DaemonLifecycle';
 import { ConsoleLogger, FileLogger, type Logger } from './runtime/Logger';
 import {
@@ -75,22 +74,7 @@ program
     // CLI は standalone（typescript 同梱）のため /api/trail/refresh の release 解析は
     // in-process `analyze` を analyzeReleaseFn として注入する（daemon は analyze-child へ委譲）。
     const { analyze } = await import('@anytime-markdown/trail-activity/analyze');
-    // caravan-book.db は activity.db と同じ dbStorageDir に置かれる。
-    const caravanDbPath = join(dbStorageDir, 'caravan-book.db');
     const server = new TrailDataServer(distPath, trailDb, logger, gitRoots[0], undefined, analyze);
-
-    // nativeBinding: webpack-bundled 実行時は bindings package の getFileName が
-    // call stack を辿って .node のパスを推測できず crash する。__dirname
-    // (= dist/) から native binary の絶対パスを組み立てて回避する
-    // (vscode-trail-extension の caravanBookNativeBinding と同等)。
-    const cliNativeBinding = join(
-      __dirname,
-      'node_modules',
-      'better-sqlite3',
-      'build',
-      'Release',
-      'better_sqlite3.node',
-    );
 
     // gitRoots の bootstrap (鶏卵回避): CLI --git-roots → home-tier ~/.anytime/trail/lep.json
     // の gitRoots → 空。workspace lep.json は gitRoots 解決後でないと読めないため home-tier を使う。
@@ -116,6 +100,8 @@ program
     const url = `http://${opts.host}:${actualPort}`;
     logger.info('daemon listening', { url });
 
+    await ensureCaravanBookDb(join(dbStorageDir, 'caravan-book.db'), logger);
+
     // CaravanBookService — daemon は trail-caravan-book ingest pipeline をホストする。
     // pause/resume 状態は `${TRAIL_HOME}/trail-caravan-book-runner.json` に永続化され、
     // VS Code 拡張 reload 後・daemon 再起動後も保持される。
@@ -128,40 +114,10 @@ program
       logger,
     });
 
-    const caravanLogger = {
-      info: (msg: string, ctx?: Record<string, unknown>) =>
-        logger.info(ctx ? `${msg} ${JSON.stringify(ctx)}` : msg),
-      error: (msg: string, err?: unknown) => logger.error(msg, err),
-    };
-
     // AnalyzeAllRunner は importAll → trail-caravan-book runOnce('periodic') を順次実行する
     // (= VS Code 拡張の anytime-trail.analyzeAll コマンドと同じデータフロー)。
     // メモリ取込が import より先に走ってしまうレースを避けるため 1 runner に統合済。
     // pause/resume は AnalyzeAllRunner が一元管理する (旧 trail-caravan-book 側の pause は使われない)。
-    // Wave 1/2/4 の実行台帳。Wave 3 のセッションと同じ caravan-book.db を共有するため
-    // WAL で開き、migration はここで走らせない (スキーマの所有は trail-caravan-book 側)。
-    // caravan-book.db が未作成の間は caravan_pipeline_runs が無いので記録を諦める (null 返し)。
-    const ledgerCoreDb = await openCaravanBookDb(caravanDbPath, {
-      ...(existsSync(cliNativeBinding) ? { nativeBinding: cliNativeBinding } : {}),
-    });
-    const ledgerDb = ledgerCoreDb.conn ?? ledgerCoreDb.db;
-    const openPipelineRunLedger = createPipelineRunLedgerFactory({
-      db: ledgerDb,
-      logger: caravanLogger,
-    });
-
-    const systemRunLedger = new PipelineRunLedger({
-      db: ledgerDb,
-      scope: 'daemon_session',
-      wave: 'system',
-      tier: 0,
-      logger: caravanLogger,
-    });
-    const systemRunId = systemRunLedger.start();
-    const logService = new LogService(ledgerDb, systemRunId);
-    server.setLogService(logService);
-    logger.info('log streaming service wired', { dbPath: caravanDbPath, runId: systemRunId });
-
     const analyzeAllRunner = new AnalyzeAllRunner({
       logSink: { appendLine: (msg: string) => logger.info(msg) },
       statePath: join(TRAIL_HOME, 'analyze-all-runner.json'),
@@ -180,7 +136,6 @@ program
       importAllStatusFilePath: join(dbStorageDir, 'importall-phase-status.json'),
       // stage が memory を含まない run 後に memory scope を skipped 記録する宛先。
       pipelineStatusFilePath: join(dbStorageDir, 'pipeline-status.json'),
-      openPipelineRunLedger,
     });
     server.setAnalyzeAllRunner(analyzeAllRunner);
     logger.info('analyze-all runner wired', {
@@ -218,8 +173,6 @@ program
       server,
       trailDb,
       trailDbPath,
-      systemRunLedger,
-      ledgerCoreDb,
     };
     const shutdown = async (signal: string) => shutdownDaemon(signal, shutdownDeps);
     process.on('SIGTERM', () => void shutdown('SIGTERM'));
@@ -502,6 +455,21 @@ function startAnalyzeAllScheduler(
 }
 
 /** daemon 停止時に破棄するリソース群。 */
+/**
+ * caravan-book.db を作り、移行を当てる。mcp-trail は読み取り専用で開くので、取り込みが一度も
+ * 走っていなくても表が揃っている必要がある。失敗しても daemon は止めない。
+ * バンドル実行時は bindings が .node のパスを推測できないので、dist（__dirname）から解決する。
+ */
+async function ensureCaravanBookDb(caravanDbPath: string, logger: Logger): Promise<void> {
+  const nativeBinding = resolveBundledNativeBinding(__dirname) ?? undefined;
+  try {
+    const opened = await openCaravanBookDb(caravanDbPath, { nativeBinding });
+    opened.close();
+  } catch (err) {
+    logger.error('failed to prepare caravan-book.db', err);
+  }
+}
+
 interface DaemonShutdownDeps {
   readonly logger: Logger;
   readonly lc: DaemonLifecycle;
@@ -510,8 +478,6 @@ interface DaemonShutdownDeps {
   readonly server: TrailDataServer;
   readonly trailDb: TrailDatabase;
   readonly trailDbPath: string;
-  readonly systemRunLedger: PipelineRunLedger;
-  readonly ledgerCoreDb: { close(): void };
 }
 
 /**
@@ -530,10 +496,6 @@ async function shutdownDaemon(signal: string, deps: DaemonShutdownDeps): Promise
     const closeFn = (trailDb as unknown as { close?: () => Promise<void> | void }).close;
     if (typeof closeFn === 'function') await closeFn.call(trailDb);
   } catch (err) { logger.error('trail db close failed', err); }
-  // daemon の生存期間を表す system run を正常終了として閉じる。閉じないと
-  // status='running' のまま残る（watchdog は system wave を失効させないため）。
-  try { deps.systemRunLedger.finish('success'); } catch (err) { logger.error('system run finish failed', err); }
-  try { deps.ledgerCoreDb.close(); } catch (err) { logger.error('pipeline run ledger db close failed', err); }
   process.exit(0);
 }
 

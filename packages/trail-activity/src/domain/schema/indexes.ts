@@ -29,18 +29,12 @@ export const CREATE_INDEXES = [
 export const CREATE_RELEASE_INDEXES = [
   'CREATE INDEX IF NOT EXISTS idx_releases_released_at ON activity_releases(released_at)',
   // Phase B-2b-iii flip: 子テーブルの FK 列は release_id へ移行。命名は新 FK 列に合わせる。
-  'CREATE INDEX IF NOT EXISTS idx_release_coverage_release_id ON activity_release_coverage(release_id)',
   'CREATE INDEX IF NOT EXISTS idx_release_code_graphs_release_id ON activity_release_code_graphs(release_id)',
   'CREATE INDEX IF NOT EXISTS idx_release_code_graph_communities_release_id ON activity_release_code_graph_communities(release_id)',
   // stable_key による「同じノード集合のコミュニティ」高速検索（mappings_json 引き継ぎ用）
   // Phase C-2 flip: activity_current_code_graph_communities の PK が repo_id 化されたため先頭列を repo_id へ。
   "CREATE INDEX IF NOT EXISTS idx_ccgc_stable_key ON activity_current_code_graph_communities(repo_id, stable_key) WHERE stable_key != ''",
   "CREATE INDEX IF NOT EXISTS idx_rcgc_stable_key ON activity_release_code_graph_communities(release_id, stable_key) WHERE stable_key != ''",
-];
-
-export const CREATE_CURRENT_COVERAGE_INDEXES = [
-  // Phase C-2 flip: activity_current_coverage の PK が repo_id 化されたため repo_id を索引する。
-  'CREATE INDEX IF NOT EXISTS idx_current_coverage_repo ON activity_current_coverage(repo_id)',
 ];
 
 export const CREATE_MESSAGE_TOOL_CALLS_INDEXES = [

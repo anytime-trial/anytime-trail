@@ -20,8 +20,6 @@ export type {
 export type { CaravanLogger } from './logger';
 export { noopLogger } from './logger';
 export { countForeignKeyViolations } from './maintenance/foreignKeyViolations';
-export { runPipelineWatchdog } from './pipeline/pipelineWatchdog';
-export type { PipelineWatchdogResult } from './pipeline/pipelineWatchdog';
 export { runBugHistoryIncremental } from './pipeline/runBugHistoryIncremental';
 export type { BugHistoryIncrementalResult } from './pipeline/runBugHistoryIncremental';
 export { runJudgmentLogIncremental, JUDGMENT_LOG_SCOPE } from './pipeline/runJudgmentLogIncremental';
@@ -89,7 +87,6 @@ export {
   topoSortByDependsOn,
 } from './lep';
 export type {
-  PipelineRunLedgerFactory,
   AnalyzerEvent,
   Analyzer,
   AnalyzerContext,

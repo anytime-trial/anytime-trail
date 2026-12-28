@@ -1,5 +1,5 @@
 /**
- * FR-04（mcp-trail 要件定義書）: R2 は最終取込日時、R3 は解析の実行日時を応答の meta.asOf に載せる。
+ * FR-04（mcp-trail 要件定義書）: R3 は解析の実行日時を応答の meta.asOf に載せる。R2 は時点を持たない。
  * 時点が読めないときは応答を止めず（補助情報のため fail-open）、asOf: null と理由を返す。
  */
 import * as fs from 'fs';
@@ -35,23 +35,6 @@ function writeActivityDb(opts: { generatedAt?: string | null; generatedAtB?: str
   db.close();
 }
 
-function writeCaravanDb(rows: Array<[string, string, string, string]>): void {
-  const db = openBetterSqlite3(path.join(dbDir(), 'caravan-book.db'), { readonly: false });
-  db.exec(`
-    CREATE TABLE caravan_pipeline_state (scope TEXT PRIMARY KEY, status TEXT, last_processed_at TEXT, error_detail TEXT);
-    CREATE TABLE caravan_pipeline_runs (scope TEXT, status TEXT, started_at TEXT, finished_at TEXT, error_detail TEXT);
-  `);
-  for (const [scope, status, at, detail] of rows) {
-    // 判断ログの取り込みは caravan_pipeline_state に行を持たず、実行の台帳にだけ残る
-    if (scope === 'judgment_log_incremental') {
-      db.prepare('INSERT INTO caravan_pipeline_runs VALUES (?, ?, ?, ?, ?)').run(scope, status, at, at, detail);
-    } else {
-      db.prepare('INSERT INTO caravan_pipeline_state VALUES (?, ?, ?, ?)').run(scope, status, at, detail);
-    }
-  }
-  db.close();
-}
-
 const savedRepoEnv = process.env.TRAIL_REPO_NAME;
 
 beforeEach(() => {
@@ -65,57 +48,6 @@ afterEach(() => {
   fs.rmSync(path.dirname(ws), { recursive: true, force: true });
   if (savedRepoEnv === undefined) delete process.env.TRAIL_REPO_NAME;
   else process.env.TRAIL_REPO_NAME = savedRepoEnv;
-});
-
-describe('readResponseMeta: R2（取込の時点）', () => {
-  it('ツールが依存する取込スコープのうち最も古い時点を返す', async () => {
-    writeActivityDb();
-    writeCaravanDb([
-      ['judgment_log_incremental', 'success', '2026-11-27T04:23:54.445Z', ''],
-      ['bug_history_incremental', 'idle', '2026-11-01T00:00:00.000Z', ''],
-      ['code_incremental', 'idle', '2026-09-30T02:39:50.833Z', ''],
-    ]);
-    const meta = await readResponseMeta('get_review_history', { workspacePath: ws });
-    expect(meta).toEqual({ asOf: '2026-11-27T04:23:54.445Z', asOfSource: 'judgment_log_incremental' });
-  });
-
-  it('依存スコープが止まっていれば ingest_error を incomplete に載せる。依存しないスコープの停止は載せない', async () => {
-    writeActivityDb();
-    writeCaravanDb([
-      ['bug_history_incremental', 'error', '2026-11-23T09:12:18.000Z', 'parse failed'],
-      ['code_incremental', 'quarantine', '2026-11-29T09:17:54.285Z', 'bad code'],
-    ]);
-    const meta = await readResponseMeta('get_bug_history', { workspacePath: ws });
-    expect(meta.asOf).toBe('2026-11-23T09:12:18.000Z');
-    expect(meta.incomplete).toEqual([
-      expect.objectContaining({ kind: 'ingest_error', scope: 'bug_history_incremental', status: 'error' }),
-    ]);
-  });
-
-  it('list_review_target_hints は修正コミットだけを読むので、レビュー取込の停止と時点に影響されない', async () => {
-    writeActivityDb();
-    writeCaravanDb([
-      ['bug_history_incremental', 'idle', '2026-11-29T09:12:18.000Z', ''],
-      ['review_incremental', 'quarantine', '2026-11-01T00:00:00.000Z', 'bad review'],
-      ['review_session_incremental', 'error', '2026-11-02T00:00:00.000Z', 'parse failed'],
-    ]);
-    const meta = await readResponseMeta('list_review_target_hints', { workspacePath: ws });
-    expect(meta).toEqual({ asOf: '2026-11-29T09:12:18.000Z', asOfSource: 'bug_history_incremental' });
-  });
-
-  it('依存スコープに時点が 1 つも無ければ asOf: null と理由を返す', async () => {
-    writeActivityDb();
-    writeCaravanDb([['review_incremental', 'idle', '', '']]);
-    const meta = await readResponseMeta('list_unaddressed_review_findings', { workspacePath: ws });
-    expect(meta.asOf).toBeNull();
-    expect(meta.incomplete).toEqual([expect.objectContaining({ kind: 'as_of_unavailable' })]);
-  });
-
-  it('caravan-book.db が無ければ例外にせず asOf: null と理由を返す', async () => {
-    const meta = await readResponseMeta('get_bug_history', { workspacePath: ws });
-    expect(meta.asOf).toBeNull();
-    expect(meta.incomplete).toEqual([expect.objectContaining({ kind: 'as_of_unavailable' })]);
-  });
 });
 
 describe('readResponseMeta: R3（解析の時点）', () => {

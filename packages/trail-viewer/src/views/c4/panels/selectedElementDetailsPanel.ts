@@ -12,7 +12,6 @@ import type { CodeGraph } from '@anytime-markdown/trail-activity/codeGraph';
 import type { FeatureMatrix } from '@anytime-markdown/trail-activity/c4';
 import { communityColor, layerColor, LAYER_LABEL_KEYS } from '../../../components/communityColors';
 import { COMMUNITY_ROLE_LABELS, getCommunityRoleBgColors } from '../../../c4/communityRoleColors';
-import { formatPct } from '../../../c4/utils/c4ViewerHelpers';
 import type { SelectedElementInfo } from './selectedElementInfo';
 
 export interface SelectedElementDetailColors {
@@ -31,11 +30,8 @@ export interface SelectedElementDetailOptions {
   readonly isDark: boolean;
   readonly codeGraph: CodeGraph | null;
   readonly featureMatrix: FeatureMatrix | null;
-  /** Matrix ジャンプアイコンの SVG path（呼び出し側 ICONS.tableChart） */
-  readonly matrixIconPath: string;
   /** Graph ジャンプアイコンの SVG path（呼び出し側 ICONS.accountTree） */
   readonly graphIconPath: string;
-  readonly onOpenMatrix: () => void;
   readonly onOpenGraph: () => void;
 }
 
@@ -101,15 +97,7 @@ function appendQualityRow(host: HTMLElement, info: SelectedElementInfo, opts: Se
   const label = el('div', `font-size:0.65rem;color:${c.textSecondary};font-weight:600;margin-bottom:4px;`);
   label.textContent = t('c4.popup.quality');
   block.appendChild(label);
-  const cov = info.coverage;
-  const covGrid = el('div', 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;');
-  covGrid.append(
-    metricCell(c, t('c4.popup.metric.coverage'), cov ? formatPct(cov.lines.pct) : '-'),
-    metricCell(c, t('c4.popup.metric.branches'), cov ? formatPct(cov.branches.pct) : '-'),
-    metricCell(c, t('c4.popup.metric.functions'), cov ? formatPct(cov.functions.pct) : '-'),
-  );
-  block.appendChild(covGrid);
-  const riskGrid = el('div', 'display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:6px;');
+  const riskGrid = el('div', 'display:grid;grid-template-columns:1fr 1fr;gap:4px;');
   riskGrid.append(
     metricCell(c, t('c4.popup.metric.defectRisk'), info.defectRisk != null ? String(Math.round(info.defectRisk)) : '-'),
     metricCell(c, t('c4.popup.metric.churn'), info.hotspot?.churn != null ? String(info.hotspot.churn) : '-'),
@@ -177,7 +165,7 @@ function appendMetricsSection(host: HTMLElement, info: SelectedElementInfo, opts
   const header = el('div', 'display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;');
   const title = el('div', `font-size:0.7rem;color:${c.textSecondary};font-weight:700;`);
   title.textContent = opts.t('c4.popup.metrics');
-  header.append(title, iconButton(c, opts.matrixIconPath, opts.t('viewer.tab.matrix'), opts.onOpenMatrix));
+  header.append(title);
   sec.appendChild(header);
   appendQualityRow(sec, info, opts);
   appendStructureRow(sec, info, opts);

@@ -14,8 +14,6 @@ import type {
   C4Model,
   C4ReleaseEntry,
   ComplexityMatrix,
-  CoverageDiffMatrix,
-  CoverageMatrix,
   DocLink,
   DsmMatrix,
   FeatureMatrix,
@@ -30,8 +28,6 @@ import {
   isWsAnalysisProgressMessage,
   isWsClaudeActivityMessage,
   isWsComplexityMessage,
-  isWsCoverageDiffMessage,
-  isWsCoverageMessage,
   isWsDocLinksMessage,
   isWsDsmMatrixMessage,
   isWsModelMessage,
@@ -39,7 +35,6 @@ import {
   isWsMultiAgentMessage,
   MAX_RETRIES,
   RECONNECT_DELAY_MS,
-  parseCoveragePayload,
   parseDocsPayload,
   parseReleasesPayload,
   readJson,
@@ -68,8 +63,6 @@ export interface C4DataSourceResult {
   c4Model: C4Model | null;
   boundaries: readonly BoundaryInfo[];
   featureMatrix: FeatureMatrix | null;
-  coverageMatrix: CoverageMatrix | null;
-  coverageDiff: CoverageDiffMatrix | null;
   complexityMatrix: ComplexityMatrix | null;
   docLinks: readonly DocLink[];
   dsmMatrix: DsmMatrix | null;
@@ -116,8 +109,6 @@ export function createC4DataStore(
   let remoteModel: C4Model | null = null;
   let remoteBoundaries: readonly BoundaryInfo[] = [];
   let featureMatrix: FeatureMatrix | null = null;
-  let coverageMatrix: CoverageMatrix | null = null;
-  let coverageDiff: CoverageDiffMatrix | null = null;
   let complexityMatrix: ComplexityMatrix | null = null;
   let dsmMatrix: DsmMatrix | null = null;
   let docLinks: readonly DocLink[] = [];
@@ -197,12 +188,6 @@ export function createC4DataStore(
       } else if (isWsDocLinksMessage(parsed)) {
         docLinks = parsed.docLinks;
         notify();
-      } else if (isWsCoverageMessage(parsed)) {
-        coverageMatrix = parsed.coverageMatrix;
-        notify();
-      } else if (isWsCoverageDiffMessage(parsed)) {
-        coverageDiff = parsed.coverageDiff;
-        notify();
       } else if (isWsComplexityMessage(parsed)) {
         complexityMatrix = parsed.complexityMatrix;
         notify();
@@ -278,7 +263,7 @@ export function createC4DataStore(
     initialFetchController.abort();
     initialFetchController = new AbortController();
     const { signal } = initialFetchController;
-    const { modelJson, dsmJson, covJson, complexityJson, docsJson, releasesRes } =
+    const { modelJson, dsmJson, complexityJson, docsJson, releasesRes } =
       await fetchC4InitialPayloads(serverUrl, selectedRelease, selectedRepo, signal);
     if (signal.aborted || disposed) return;
 
@@ -297,8 +282,6 @@ export function createC4DataStore(
     } else {
       dsmMatrix = null;
     }
-
-    ({ coverageMatrix, coverageDiff } = parseCoveragePayload(covJson));
 
     complexityMatrix = isComplexityPayload(complexityJson) ? complexityJson.complexityMatrix : null;
 
@@ -379,8 +362,6 @@ export function createC4DataStore(
       c4Model: remoteModel,
       boundaries: remoteBoundaries,
       featureMatrix,
-      coverageMatrix,
-      coverageDiff,
       complexityMatrix,
       docLinks,
       dsmMatrix,

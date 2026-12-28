@@ -185,29 +185,23 @@ describe('SupabaseTrailStore の洗い替えクリア', () => {
     const { store } = makeStore([{ error: { message: 'permission denied', code: '42501' } }]);
     await store.connect();
 
-    await expect(store.unsafeClearCurrentCoverage()).rejects.toThrow(/trail_current_coverage.*42501/);
+    await expect(store.unsafeClearCurrentGraphs()).rejects.toThrow(/trail_current_graphs.*42501/);
   });
 
   it('delete の DB 接続エラー (PGRST002) は再試行して成功する', async () => {
     const { store, calls } = makeStore([{ error: SCHEMA_CACHE_ERROR }, { error: null }]);
     await store.connect();
 
-    await expect(store.unsafeClearReleaseCoverage()).resolves.toBeUndefined();
+    await expect(store.unsafeClearCurrentGraphs()).resolves.toBeUndefined();
     expect(calls).toHaveLength(2);
   });
 
   it('upsert の DB 接続エラー (PGRST002) もチャンク単位で再試行し、行を取りこぼさない', async () => {
-    const rows = [{
-      release_id: 1, package: 'p', file_path: 'f',
-      lines_total: 0, lines_covered: 0, lines_pct: 0,
-      statements_total: 0, statements_covered: 0, statements_pct: 0,
-      functions_total: 0, functions_covered: 0, functions_pct: 0,
-      branches_total: 0, branches_covered: 0, branches_pct: 0,
-    }];
+    const rows = [{ repo_id: 1, commit_hash: 'h', file_path: 'f' }];
     const { store, calls } = makeStore([{ error: SCHEMA_CACHE_ERROR }, { error: null }]);
     await store.connect();
 
-    await expect(store.upsertReleaseCoverage(rows)).resolves.toBeUndefined();
+    await expect(store.upsertCommitFiles(rows)).resolves.toBeUndefined();
     expect(calls).toHaveLength(2);
   });
 

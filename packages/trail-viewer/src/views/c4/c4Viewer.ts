@@ -14,17 +14,13 @@
  *  - MUI/React: NONE. All UI is raw DOM + inline styles.
  */
 
-import { ROW_HEADER_WIDTH, type MatrixLevel } from '../../c4/matrixLevel';
 import type { Viewport } from '@anytime-trial/graph-core';
 import { DEFAULT_VIEWPORT, layoutWithSubgroups, state as graphState } from '@anytime-trial/graph-core';
 import {
   type C4Element,
   type C4ElementType,
   type C4GhostEdge,
-  type C4Model,
   type CommunityOverlayEntry,
-  type ComplexityMatrix,
-  type CoverageMatrix,
   type HotspotMap,
   type MetricOverlay,
   aggregateDsmToC4ComponentLevel,
@@ -33,7 +29,6 @@ import {
   aggregateGhostEdgesToC4,
   aggregateHotspotToC4,
   buildLayerMatrix,
-  buildC4ElementById,
   buildCommunityTree,
   buildElementTree,
   buildLevelView,
@@ -45,7 +40,6 @@ import {
   filterDsmMatrix,
   filterModelForDrill,
   filterTreeByLevel,
-  mapFileToC4Elements,
   sortDsmMatrixByName,
   type LayerMatrix,
 } from '@anytime-markdown/trail-activity/c4';
@@ -94,8 +88,6 @@ import { mountTemporalCouplingControls } from './overlays/temporalCouplingContro
 import type { TemporalCouplingControlsVanillaProps } from './overlays/temporalCouplingControls';
 import { mountOverlayLegend } from './overlays/overlayLegend';
 import type { OverlayLegendVanillaProps } from './overlays/overlayLegend';
-import { mountMatrixPanel } from './panels/matrixPanel';
-import type { MatrixPanelVanillaProps } from './panels/matrixPanel';
 import { mountReactIsland } from '../reactIsland';
 import { CodeGraphPanelIsland } from '../CodeGraphPanelIsland';
 import type { CodeGraphPanelIslandProps } from '../CodeGraphPanelIsland';
@@ -109,13 +101,8 @@ import { mountResizablePopup } from './widgets/resizablePopup';
 import { buildActivityTrendSeries } from '../../c4/components/panels/ActivityTrendChart';
 import { fetchActivityTrendApi } from '../../c4/hooks/fetchActivityTrendApi';
 import type { ActivityTrendResponse } from '../../c4/hooks/fetchActivityTrendApi';
-import { ACTIVITY_TREND_COLORS, getCoverageColor } from '../../c4/c4MetricColors';
+import { ACTIVITY_TREND_COLORS } from '../../c4/c4MetricColors';
 import type { ChartSpec, Series } from '@anytime-trial/chart-core';
-import {
-  createInMemorySheetAdapter,
-  type SpreadsheetGridOptions,
-} from '@anytime-trial/spreadsheet-viewer';
-import type { CellAlign, HeaderSpan } from '@anytime-trial/spreadsheet-core';
 
 import type { VanillaViewHandle } from '../../shared/vanillaIsland';
 import type { C4ViewerCoreProps } from '../../c4/components/types';
@@ -199,7 +186,6 @@ const ICONS = {
   trendingUp: 'M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z',
   layers: 'M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z',
   deleteSweep: 'M15 16h4v2h-4zm0-8h7v2h-7zm0 4h6v2h-6zM3 18c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V8H3v10zM14 5h-3l-1-1H6L5 5H2v2h12z',
-  tableChart: 'M20 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h15c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 2v3H5V5h15zm-8 14H5v-9h7v9zm8 0h-6v-9h6v9z',
   filterAltOff: 'M19.79 5.61C20.3 4.95 19.83 4 19 4H6.83l7.97 7.97 4.99-6.36zM2.81 2.81L1.39 4.22 10 13v6c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-2.17l5.78 5.78 1.41-1.41L2.81 2.81z',
   link: 'M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z',
   delete: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
@@ -207,218 +193,6 @@ const ICONS = {
   close: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
 } as const;
 
-// ---------------------------------------------------------------------------
-// Matrix grid computation helpers (port of MatrixPanel.tsx logic)
-// ---------------------------------------------------------------------------
-
-function matrixBuildSpansFromKey(keys: readonly string[]): HeaderSpan[] {
-  const spans: HeaderSpan[] = [];
-  let currentLabel = '';
-  let currentSpan = 0;
-  for (const key of keys) {
-    if (key === currentLabel) {
-      currentSpan++;
-    } else {
-      if (currentSpan > 0) spans.push({ label: currentLabel, span: currentSpan });
-      currentLabel = key;
-      currentSpan = 1;
-    }
-  }
-  if (currentSpan > 0) spans.push({ label: currentLabel, span: currentSpan });
-  return spans;
-}
-
-function matrixBuildCoverageBreadcrumb(
-  elementId: string,
-  level: MatrixLevel,
-  elementById: ReadonlyMap<string, C4Element>,
-): string {
-  const elem = elementById.get(elementId);
-  if (!elem) return elementId;
-  if (level === 'package') return elem.name;
-  if (level === 'component') {
-    const container = elem.boundaryId ? elementById.get(elem.boundaryId) : null;
-    return container ? `${container.name} / ${elem.name}` : elem.name;
-  }
-  const component = elem.boundaryId ? elementById.get(elem.boundaryId) : null;
-  const container = component?.boundaryId ? elementById.get(component.boundaryId) : null;
-  return [container?.name, component?.name, elem.name].filter(Boolean).join(' / ');
-}
-
-interface MatrixSheetData {
-  cells: string[][];
-  alignments: CellAlign[][];
-  range: { rows: number; cols: number };
-}
-
-function matrixCoverageToSheet(
-  matrix: CoverageMatrix,
-  c4Model: C4Model,
-  complexityMatrix: ComplexityMatrix | null,
-  churnCountMap: ReadonlyMap<string, number> | null,
-): MatrixSheetData {
-  const elementById = new Map(c4Model.elements.map(e => [e.id, e]));
-  const complexityMap = new Map(complexityMatrix?.entries.map(e => [e.elementId, e.totalCount]) ?? []);
-  const headerRow = ['Component', 'Lines%', 'Branches%', 'Functions%', 'Complexity', 'LOC', 'Commits'];
-  const dataRows = matrix.entries.map(e => {
-    const complexity = complexityMap.get(e.elementId);
-    const commits = churnCountMap?.get(e.elementId);
-    return [
-      elementById.get(e.elementId)?.name ?? e.elementId,
-      String(Math.round(e.lines.pct * 10) / 10),
-      String(Math.round(e.branches.pct * 10) / 10),
-      String(Math.round(e.functions.pct * 10) / 10),
-      complexity != null ? String(complexity) : '',
-      e.lines.total > 0 ? String(e.lines.total) : '',
-      commits != null ? String(commits) : '',
-    ];
-  });
-  const cells = [headerRow, ...dataRows];
-  const alignments = cells.map(r => r.map((): CellAlign => 'right'));
-  return { cells, alignments, range: { rows: cells.length, cols: 7 } };
-}
-
-function matrixMakeSheetResult(sheet: MatrixSheetData): {
-  colHeaders: string[];
-  rowHeaders: string[];
-  adapter: ReturnType<typeof createInMemorySheetAdapter>;
-} {
-  const colHeaders = sheet.cells[0]?.slice(1) ?? [];
-  const dataRows = sheet.cells.slice(1).map(r => r.slice(1));
-  const dataAligns = sheet.alignments.slice(1).map(r => r.slice(1));
-  const rowHeaders = sheet.cells.slice(1).map(r => r[0] ?? '');
-  const cols = Math.max(0, sheet.range.cols - 1);
-  const adapter = createInMemorySheetAdapter(
-    { cells: dataRows, alignments: dataAligns, range: { rows: dataRows.length, cols } },
-    { readOnly: true },
-  );
-  return { colHeaders, rowHeaders, adapter };
-}
-
-export function computeMatrixGridOptions(
-  level: MatrixLevel,
-  c4Model: C4Model | null,
-  coverageMatrix: CoverageMatrix | null,
-  complexityMatrix: ComplexityMatrix | null,
-  hotspotData: HotspotResponse | null,
-  codeGraph: CodeGraph | null,
-  selectedRepo: string,
-  filterElementId: string | null,
-  showCommunity: boolean,
-): Omit<SpreadsheetGridOptions, 'isDark'> | null {
-  if (!c4Model || !coverageMatrix) return null;
-
-  // Churn count map from hotspot data
-  const churnCountMap: ReadonlyMap<string, number> | null = (() => {
-    if (!hotspotData?.files.length) return null;
-    const elementById = buildC4ElementById(c4Model.elements);
-    const map = new Map<string, number>();
-    for (const entry of hotspotData.files) {
-      for (const m of mapFileToC4Elements(entry.filePath, elementById)) {
-        map.set(m.elementId, (map.get(m.elementId) ?? 0) + entry.churn);
-      }
-    }
-    return map.size > 0 ? map : null;
-  })();
-
-  // Filter scope by descendant element if requested
-  const filterScopeIds: ReadonlySet<string> | null = (() => {
-    if (!filterElementId) return null;
-    const ids = collectDescendantIds(c4Model.elements, filterElementId);
-    return ids.size > 0 ? ids : null;
-  })();
-
-  // Filter coverage matrix by level and scope
-  let typeFilter: Set<C4ElementType>;
-  if (level === 'package') {
-    typeFilter = new Set(['container', 'containerDb'] as C4ElementType[]);
-  } else if (level === 'code') {
-    typeFilter = new Set(['code'] as C4ElementType[]);
-  } else {
-    typeFilter = new Set(['component'] as C4ElementType[]);
-  }
-  let validIds = new Set(c4Model.elements.filter(e => typeFilter.has(e.type)).map(e => e.id));
-  if (filterScopeIds) {
-    validIds = new Set([...validIds].filter(id => filterScopeIds.has(id)));
-  }
-  const elementById = new Map(c4Model.elements.map(e => [e.id, e]));
-  const filteredEntries = coverageMatrix.entries
-    .filter(e => validIds.has(e.elementId))
-    .sort((a, b) =>
-      matrixBuildCoverageBreadcrumb(a.elementId, level, elementById)
-        .localeCompare(matrixBuildCoverageBreadcrumb(b.elementId, level, elementById)),
-    );
-
-  if (filteredEntries.length === 0) return null;
-
-  const filteredMatrix: CoverageMatrix = { ...coverageMatrix, entries: filteredEntries };
-  const sheetData = matrixCoverageToSheet(filteredMatrix, c4Model, complexityMatrix, churnCountMap);
-  const { colHeaders, rowHeaders, adapter } = matrixMakeSheetResult(sheetData);
-  const snap = adapter.getSnapshot();
-  const gridRows = snap.range.rows;
-  const gridCols = snap.range.cols;
-
-  // Row header groups (hierarchy spans)
-  const coverageRowHeaderGroups: readonly (readonly HeaderSpan[])[] | undefined = (() => {
-    if (level === 'package') return undefined;
-    if (level === 'component') {
-      const containerKeys = filteredEntries.map(e => {
-        const el = elementById.get(e.elementId);
-        return (el?.boundaryId ? elementById.get(el.boundaryId)?.name : undefined) ?? '';
-      });
-      return [matrixBuildSpansFromKey(containerKeys)];
-    }
-    // code: container + component spans
-    const containerKeys = filteredEntries.map(e => {
-      const el = elementById.get(e.elementId);
-      const comp = el?.boundaryId ? elementById.get(el.boundaryId) : null;
-      return (comp?.boundaryId ? elementById.get(comp.boundaryId)?.name : undefined) ?? '';
-    });
-    const componentKeys = filteredEntries.map(e => {
-      const el = elementById.get(e.elementId);
-      return (el?.boundaryId ? elementById.get(el.boundaryId)?.name : undefined) ?? '';
-    });
-    return [matrixBuildSpansFromKey(containerKeys), matrixBuildSpansFromKey(componentKeys)];
-  })();
-
-  // Community color per element
-  const communityColorByElement: ReadonlyMap<string, string> | null = (() => {
-    if (!showCommunity || !codeGraph) return null;
-    const overlay = computeCommunityOverlay(c4Model, codeGraph, 3, selectedRepo || null);
-    if (!overlay || overlay.size === 0) return null;
-    const map = new Map<string, string>();
-    for (const [elementId, entry] of overlay) {
-      map.set(elementId, communityColor(entry.dominantCommunity));
-    }
-    return map.size > 0 ? map : null;
-  })();
-
-  const getRowHeaderBackground = communityColorByElement
-    ? (rowIndex: number) => communityColorByElement.get(filteredEntries[rowIndex]?.elementId ?? '')
-    : undefined;
-
-  const getCellBackground = (_row: number, col: number, value: string): string | undefined => {
-    if (col > 2) return undefined;
-    const pct = Number.parseFloat(value);
-    if (Number.isNaN(pct)) return undefined;
-    return getCoverageColor(pct) + '55';
-  };
-
-  return {
-    adapter,
-    showApply: false,
-    showRange: false,
-    showToolbar: false,
-    columnHeaders: colHeaders,
-    rowHeaders,
-    rowHeaderWidth: ROW_HEADER_WIDTH[level],
-    rowHeaderGroups: coverageRowHeaderGroups,
-    gridRows,
-    gridCols,
-    getCellBackground,
-    getRowHeaderBackground: showCommunity ? getRowHeaderBackground : undefined,
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Vanilla async data fetchers (inline ports of the 6 hooks)
@@ -510,9 +284,7 @@ export function mountC4Viewer(
 
   // ── UI state ──
   let currentLevel = props.initialLevel ?? 1;
-  let showCoverage = false;
   let showAncestorEdges = false;
-  let matrixPopup: { initialLevel: MatrixLevel; filterElementId: string | null } | null = null;
   let showGraphPopup = false;
   let metricOverlay: MetricOverlay = 'none';
   let overlayCategory: OverlayCategory = 'none';
@@ -533,7 +305,6 @@ export function mountC4Viewer(
   let showCommunity = false;
   let codeGraphEnabled = false;
   let showActivityTrend = false;
-  let dsmLevel: MatrixLevel = 'component';
   let selectedRepoInternal = '';
 
   // ── Data states ──
@@ -687,33 +458,14 @@ export function mountC4Viewer(
   function toggleGraphPopup(): void {
     showGraphPopup = !showGraphPopup;
     if (showGraphPopup) {
-      matrixPopup = null;
       // The popup renders the code graph; ensure it is fetched/enabled.
       codeGraphEnabled = true;
       fetchCodeGraph();
     }
     scheduleRender();
   }
-  // 選択要素の type に応じて Matrix ポップアップを開く（React openMatrixForElement の移植）。
-  function openMatrixForElement(element: C4Element): void {
-    showGraphPopup = false;
-    if (element.type === 'container' || element.type === 'containerDb') {
-      matrixPopup = { initialLevel: 'component', filterElementId: element.id };
-    } else if (element.type === 'component') {
-      matrixPopup = { initialLevel: 'code', filterElementId: element.id };
-    } else if (element.type === 'code') {
-      matrixPopup = { initialLevel: 'code', filterElementId: element.boundaryId ?? null };
-    } else {
-      matrixPopup = { initialLevel: 'component', filterElementId: null };
-    }
-    scheduleRender();
-  }
   const graphPopupBtn = iconBtn('Code Graph', ICONS.accountTree, props.t('c4.graph.title'), toggleGraphPopup);
-  const matrixPopupBtn = iconBtn('Matrix', ICONS.tableChart, props.t('c4.matrix.title'), () => {
-    if (matrixPopup) { matrixPopup = null; } else { showGraphPopup = false; matrixPopup = { initialLevel: 'component', filterElementId: null }; }
-    scheduleRender();
-  });
-  popupBtnRow.append(graphPopupBtn, matrixPopupBtn);
+  popupBtnRow.append(graphPopupBtn);
   overlayHeader.append(overlayLabel, popupBtnRow);
 
   const overlaySelect = el('select', 'font-size:0.75rem;height:28px;width:100%;');
@@ -788,20 +540,6 @@ export function mountC4Viewer(
   let defectRiskControlsHandle: ReturnType<typeof mountDefectRiskControls> | null = null;
   let tcControlsHandle: ReturnType<typeof mountTemporalCouplingControls> | null = null;
   let overlayLegendHandle: ReturnType<typeof mountOverlayLegend> | null = null;
-  let matrixPopupHandle: ReturnType<typeof mountResizablePopup> | null = null;
-  let matrixInnerHandle: ReturnType<typeof mountMatrixPanel> | null = null;
-  // オブジェクト参照ごとに単調増加の版番号を割り当てる（Matrix のデータ世代署名用）。
-  // 非同期 fetch が新しいオブジェクトを代入すると版番号が変わり、matrixPanel が remount する。
-  const refVersion = (() => {
-    let seq = 0;
-    const map = new WeakMap<object, number>();
-    return (obj: unknown): number => {
-      if (obj == null || typeof obj !== 'object') return 0;
-      let v = map.get(obj as object);
-      if (v === undefined) { seq += 1; v = seq; map.set(obj as object, v); }
-      return v;
-    };
-  })();
   let graphPopupHandle: ReturnType<typeof mountResizablePopup> | null = null;
   let graphInnerHandle: { update(props: CodeGraphPanelIslandProps): void; destroy(): void } | null = null;
   let trendPanelHandle: ReturnType<typeof mountActivityTrendPanel> | null = null;
@@ -1290,7 +1028,6 @@ export function mountC4Viewer(
     drillStack = [];
     checkedPackageIds = null;
     checkResetState = { key: checkResetState.key + 1, ids: null, expanded: null };
-    dsmLevel = level <= 2 ? 'package' : 'component';
     if (level !== 5) { fnGraphState.data = null; fnGraphState.error = null; }
     scheduleRender();
     rebuildDocument();
@@ -1450,7 +1187,7 @@ export function mountC4Viewer(
 
   // ── Computed overlay maps ──
   function computeEffectiveOverlayMap(): ReadonlyMap<string, string> | null {
-    const { c4Model, coverageMatrix, complexityMatrix, dsmMatrix } = props;
+    const { c4Model, complexityMatrix, dsmMatrix } = props;
     if (!c4Model) return null;
     const levelTargetType = getLevelTargetType();
     const elementTypeById = getElementTypeById();
@@ -1473,20 +1210,6 @@ export function mountC4Viewer(
       }
       return out;
     };
-
-    const filteredCoverage = (() => {
-      if (!coverageMatrix) return null;
-      let targetType: 'container' | 'component' | 'code';
-      if (currentLevel === 2) {
-        targetType = 'container';
-      } else if (currentLevel === 3) {
-        targetType = 'component';
-      } else {
-        targetType = 'code';
-      }
-      const typeById = new Map(c4Model.elements.map(e => [e.id, e.type]));
-      return { ...coverageMatrix, entries: coverageMatrix.entries.filter(e => typeById.get(e.elementId) === targetType) };
-    })();
 
     const filteredComplexity = (() => {
       if (!complexityMatrix) return null;
@@ -1544,7 +1267,6 @@ export function mountC4Viewer(
 
     const map = computeColorMap(
       metricOverlay,
-      filteredCoverage,
       filteredDsm,
       filteredComplexity,
       filteredDefectRisk,
@@ -1698,9 +1420,6 @@ export function mountC4Viewer(
     graphPopupBtn.style.cssText = btnStyle(showGraphPopup);
     graphPopupBtn.setAttribute('aria-pressed', String(showGraphPopup));
     graphPopupBtn.setAttribute('aria-label', t('c4.graph.title'));
-    matrixPopupBtn.style.cssText = btnStyle(!!matrixPopup);
-    matrixPopupBtn.setAttribute('aria-pressed', String(!!matrixPopup));
-    matrixPopupBtn.setAttribute('aria-label', t('c4.matrix.title'));
     // Frame filter button
     if (soloFrameId !== null) {
       frameFilterBtn.style.display = 'block';
@@ -1791,7 +1510,6 @@ export function mountC4Viewer(
         element,
         c4Model,
         dsmDegreeMap: dsmDegreeMemo([props.dsmMatrix, c4Model.elements], () => buildDsmDegreeMap(props.dsmMatrix ?? null, c4Model.elements)),
-        coverageMatrix: props.coverageMatrix ?? null,
         complexityMatrix: props.complexityMatrix ?? null,
         defectRiskMap: computeDefectRiskMapData(),
         busFactorMap: computeBusFactorMapData(),
@@ -2187,118 +1905,6 @@ export function mountC4Viewer(
       trendPanelHandle = null;
     }
 
-    // ── Matrix popup ──
-    const matrixGridOptions = computeMatrixGridOptions(
-      dsmLevel,
-      props.c4Model ?? null,
-      props.coverageMatrix ?? null,
-      props.complexityMatrix ?? null,
-      hotspotState.data,
-      codeGraphState.graph,
-      selectedRepo,
-      matrixPopup?.filterElementId ?? null,
-      showCommunity,
-    );
-    // grid はデータを mount 時に固定するため、セル値・色に効くデータの世代を署名化して
-    // matrixPanel へ渡す（構造不変でもデータ確定時に remount させる）。
-    const matrixDataSig = JSON.stringify([
-      refVersion(props.coverageMatrix ?? null),
-      refVersion(props.complexityMatrix ?? null),
-      refVersion(hotspotState.data),
-      refVersion(codeGraphState.graph),
-      showCommunity,
-      selectedRepo,
-      matrixPopup?.filterElementId ?? null,
-      dsmLevel,
-    ]);
-    const matrixPanelColors: MatrixPanelVanillaProps['colors'] = {
-      bg: colors.bg,
-      border: colors.border,
-      accent: colors.accent,
-      hover: colors.hover,
-      focus: colors.focus,
-      textMuted: colors.textMuted,
-      textSecondary: colors.textSecondary,
-    };
-    if (matrixPopup) {
-      if (!matrixPopupHandle) {
-        matrixPopupHandle = mountResizablePopup(popupHost, {
-          title: props.t('c4.matrix.title'),
-          ariaLabel: 'Matrix panel',
-          onClose: () => { matrixPopup = null; scheduleRender(); },
-          isDark,
-          colors,
-          size: null,
-          onSizeChange: () => { /* managed internally */ },
-          maximized: false,
-          onMaximizedChange: () => { /* managed internally */ },
-          i18nMaximize: props.t('c4.popup.maximize'),
-          i18nRestore: props.t('c4.popup.restore'),
-          i18nClose: props.t('c4.popup.close'),
-          i18nResize: props.t('c4.popup.resize'),
-          mountContent: (c: HTMLElement) => {
-            const mpProps: MatrixPanelVanillaProps = {
-              gridOptions: matrixGridOptions,
-              dataSig: matrixDataSig,
-              isDark,
-              level: dsmLevel,
-              onLevelChange: (lv: MatrixLevel) => { dsmLevel = lv; scheduleRender(); },
-              colors: matrixPanelColors,
-              t: props.t,
-            };
-            const handle = mountMatrixPanel(c, mpProps);
-            matrixInnerHandle = handle;
-            return handle;
-          },
-        });
-      } else {
-        matrixPopupHandle.update({
-          title: props.t('c4.matrix.title'),
-          ariaLabel: 'Matrix panel',
-          onClose: () => { matrixPopup = null; scheduleRender(); },
-          isDark,
-          colors,
-          size: null,
-          onSizeChange: () => { /* managed internally */ },
-          maximized: false,
-          onMaximizedChange: () => { /* managed internally */ },
-          i18nMaximize: props.t('c4.popup.maximize'),
-          i18nRestore: props.t('c4.popup.restore'),
-          i18nClose: props.t('c4.popup.close'),
-          i18nResize: props.t('c4.popup.resize'),
-          mountContent: (c: HTMLElement) => {
-            // mountContent is only called once by resizablePopup; this branch is unreachable
-            // but kept for API compatibility.
-            const mpProps: MatrixPanelVanillaProps = {
-              gridOptions: matrixGridOptions,
-              dataSig: matrixDataSig,
-              isDark,
-              level: dsmLevel,
-              onLevelChange: (lv: MatrixLevel) => { dsmLevel = lv; scheduleRender(); },
-              colors: matrixPanelColors,
-              t: props.t,
-            };
-            const handle = mountMatrixPanel(c, mpProps);
-            matrixInnerHandle = handle;
-            return handle;
-          },
-        });
-        // Update the inner matrix panel handle directly with current data
-        matrixInnerHandle?.update({
-          gridOptions: matrixGridOptions,
-          dataSig: matrixDataSig,
-          isDark,
-          level: dsmLevel,
-          onLevelChange: (lv: MatrixLevel) => { dsmLevel = lv; scheduleRender(); },
-          colors: matrixPanelColors,
-          t: props.t,
-        });
-      }
-    } else {
-      if (matrixPopupHandle) { matrixPopupHandle.destroy(); matrixPopupHandle = null; }
-      if (matrixInnerHandle) { matrixInnerHandle = null; /* destroyed via matrixPopupHandle.destroy() */ }
-    }
-
     // ── Graph popup (code graph) ──
     if (showGraphPopup) {
       const repo = getSelectedRepo();
@@ -2372,7 +1978,7 @@ export function mountC4Viewer(
   }
 
   function updateOverlaySelects(colors: C4ThemeColors): void {
-    const { coverageMatrix, complexityMatrix, dsmMatrix } = props;
+    const { complexityMatrix, dsmMatrix } = props;
     const t = props.t;
 
     // Rebuild overlay category options
@@ -2380,7 +1986,6 @@ export function mountC4Viewer(
     const opts: Array<{ value: string; label: string; disabled?: boolean }> = [
       { value: 'none', label: t('c4.overlay.none') },
       { value: 'dsm', label: t('c4.overlay.groupDsm'), disabled: !dsmMatrix || dsmMatrix.nodes.length === 0 },
-      { value: 'coverage', label: t('c4.overlay.groupCoverage'), disabled: !coverageMatrix || coverageMatrix.entries.length === 0 },
       { value: 'risk', label: t('c4.overlay.groupRisk') },
       { value: 'edit-complexity', label: t('c4.overlay.groupEditComplexity'), disabled: !complexityMatrix || complexityMatrix.entries.length === 0 },
       { value: 'hotspot', label: t('c4.overlay.groupHotspot') },
@@ -2397,8 +2002,7 @@ export function mountC4Viewer(
 
     // Sub-select
     const subOpts: Array<{ value: string; label: string }> = [];
-    if (overlayCategory === 'coverage') subOpts.push({ value: 'coverage-lines', label: t('c4.overlay.coverageLines') }, { value: 'coverage-branches', label: t('c4.overlay.coverageBranches') }, { value: 'coverage-functions', label: t('c4.overlay.coverageFunctions') });
-    else if (overlayCategory === 'dsm') subOpts.push({ value: 'dsm-cyclic', label: t('c4.overlay.dsmCyclic') }, { value: 'dsm-out', label: t('c4.overlay.dsmOut') }, { value: 'dsm-in', label: t('c4.overlay.dsmIn') });
+    if (overlayCategory === 'dsm') subOpts.push({ value: 'dsm-cyclic', label: t('c4.overlay.dsmCyclic') }, { value: 'dsm-out', label: t('c4.overlay.dsmOut') }, { value: 'dsm-in', label: t('c4.overlay.dsmIn') });
     else if (overlayCategory === 'edit-complexity') subOpts.push({ value: 'edit-complexity-most', label: t('c4.overlay.editComplexityMost') }, { value: 'edit-complexity-highest', label: t('c4.overlay.editComplexityHighest') });
     else if (overlayCategory === 'risk') subOpts.push({ value: 'defect-risk', label: t('c4.overlay.defectRisk') }, { value: 'bus-factor', label: t('c4.overlay.busFactor') });
     else if (overlayCategory === 'hotspot') subOpts.push({ value: 'hotspot-frequency', label: t('c4.overlay.hotspotFrequency') }, { value: 'hotspot-risk', label: t('c4.overlay.hotspotRisk') });
@@ -2557,9 +2161,7 @@ export function mountC4Viewer(
         isDark: props.isDark ?? false,
         codeGraph: codeGraphState.graph,
         featureMatrix: props.featureMatrix ?? null,
-        matrixIconPath: ICONS.tableChart,
         graphIconPath: ICONS.accountTree,
-        onOpenMatrix: () => openMatrixForElement(detail.element),
         onOpenGraph: toggleGraphPopup,
       });
     }
@@ -2765,7 +2367,6 @@ export function mountC4Viewer(
     defectRiskControlsHandle?.destroy();
     tcControlsHandle?.destroy();
     overlayLegendHandle?.destroy();
-    matrixPopupHandle?.destroy();
     graphPopupHandle?.destroy();
     trendPanelHandle?.destroy();
 

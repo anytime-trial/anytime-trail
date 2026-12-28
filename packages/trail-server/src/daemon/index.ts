@@ -22,6 +22,5 @@ export type {
   SerializableAnalyzeAllConfig,
   SerializableCaravanBookConfig,
   SerializableHttpServerOptions,
-  SerializableLogServiceConfig,
   SerializableSetDocsPathRequest,
 } from './trailDaemonProtocol';

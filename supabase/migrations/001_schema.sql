@@ -17,6 +17,7 @@ DROP TABLE IF EXISTS trail_current_file_analysis CASCADE;
 DROP TABLE IF EXISTS trail_release_file_analysis CASCADE;
 DROP TABLE IF EXISTS trail_current_function_analysis CASCADE;
 DROP TABLE IF EXISTS trail_release_function_analysis CASCADE;
+-- テストカバレッジ (trail_current_coverage / trail_release_coverage) は 2026-12-28 に廃止。再作成せず、適用時に DROP だけを行う。
 DROP TABLE IF EXISTS trail_current_coverage CASCADE;
 DROP TABLE IF EXISTS trail_release_coverage CASCADE;
 DROP TABLE IF EXISTS trail_c4_manual_groups CASCADE;
@@ -274,47 +275,6 @@ CREATE TABLE IF NOT EXISTS trail_c4_manual_groups (
     PRIMARY KEY (repo_id, group_id)
 );
 
--- カバレッジ最新スナップショット（ローカル activity_current_coverage と対応）
-CREATE TABLE IF NOT EXISTS trail_current_coverage (
-  repo_id            INTEGER NOT NULL DEFAULT 0 REFERENCES trail_repos(repo_id) ON DELETE CASCADE,
-  package            TEXT    NOT NULL,
-  file_path          TEXT    NOT NULL,
-  lines_total        INTEGER NOT NULL DEFAULT 0,
-  lines_covered      INTEGER NOT NULL DEFAULT 0,
-  lines_pct          REAL    NOT NULL DEFAULT 0,
-  statements_total   INTEGER NOT NULL DEFAULT 0,
-  statements_covered INTEGER NOT NULL DEFAULT 0,
-  statements_pct     REAL    NOT NULL DEFAULT 0,
-  functions_total    INTEGER NOT NULL DEFAULT 0,
-  functions_covered  INTEGER NOT NULL DEFAULT 0,
-  functions_pct      REAL    NOT NULL DEFAULT 0,
-  branches_total     INTEGER NOT NULL DEFAULT 0,
-  branches_covered   INTEGER NOT NULL DEFAULT 0,
-  branches_pct       REAL    NOT NULL DEFAULT 0,
-  updated_at         TEXT,
-  PRIMARY KEY (repo_id, package, file_path)
-);
-
--- カバレッジ リリーススナップショット（ローカル activity_release_coverage と対応）
-CREATE TABLE IF NOT EXISTS trail_release_coverage (
-  release_id         INTEGER NOT NULL REFERENCES trail_releases(release_id) ON DELETE CASCADE,
-  package            TEXT    NOT NULL,
-  file_path          TEXT    NOT NULL,
-  lines_total        INTEGER NOT NULL DEFAULT 0,
-  lines_covered      INTEGER NOT NULL DEFAULT 0,
-  lines_pct          REAL    NOT NULL DEFAULT 0,
-  statements_total   INTEGER NOT NULL DEFAULT 0,
-  statements_covered INTEGER NOT NULL DEFAULT 0,
-  statements_pct     REAL    NOT NULL DEFAULT 0,
-  functions_total    INTEGER NOT NULL DEFAULT 0,
-  functions_covered  INTEGER NOT NULL DEFAULT 0,
-  functions_pct      REAL    NOT NULL DEFAULT 0,
-  branches_total     INTEGER NOT NULL DEFAULT 0,
-  branches_covered   INTEGER NOT NULL DEFAULT 0,
-  branches_pct       REAL    NOT NULL DEFAULT 0,
-  PRIMARY KEY (release_id, package, file_path)
-);
-
 -- コードグラフ最新スナップショット（ローカル activity_current_code_graphs と対応）
 CREATE TABLE IF NOT EXISTS trail_current_code_graphs (
   repo_id      INTEGER PRIMARY KEY REFERENCES trail_repos(repo_id) ON DELETE CASCADE,
@@ -377,7 +337,6 @@ CREATE INDEX IF NOT EXISTS idx_trail_commit_files_hash ON trail_commit_files(com
 CREATE INDEX IF NOT EXISTS idx_trail_commit_files_repo_hash ON trail_commit_files(repo_id, commit_hash);
 CREATE INDEX IF NOT EXISTS idx_trail_releases_released_at ON trail_releases(released_at);
 CREATE INDEX IF NOT EXISTS idx_trail_release_features_rid ON trail_release_features(release_id);
-CREATE INDEX IF NOT EXISTS idx_trail_release_coverage_rid ON trail_release_coverage(release_id);
 CREATE INDEX IF NOT EXISTS idx_trail_release_code_graphs_rid ON trail_release_code_graphs(release_id);
 CREATE INDEX IF NOT EXISTS idx_trail_release_code_graph_communities_rid ON trail_release_code_graph_communities(release_id);
 -- stable_key（ノード集合コンテンツハッシュ）による「同じノード集合のコミュニティ」高速検索
@@ -467,16 +426,6 @@ ALTER TABLE trail_c4_manual_groups ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "trail_c4_manual_groups_all" ON trail_c4_manual_groups;
 DROP POLICY IF EXISTS "trail_c4_manual_groups_select" ON trail_c4_manual_groups;
 CREATE POLICY "trail_c4_manual_groups_select" ON trail_c4_manual_groups FOR SELECT USING (true);
-
-ALTER TABLE trail_current_coverage ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "trail_current_coverage_all" ON trail_current_coverage;
-DROP POLICY IF EXISTS "trail_current_coverage_select" ON trail_current_coverage;
-CREATE POLICY "trail_current_coverage_select" ON trail_current_coverage FOR SELECT USING (true);
-
-ALTER TABLE trail_release_coverage ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "trail_release_coverage_all" ON trail_release_coverage;
-DROP POLICY IF EXISTS "trail_release_coverage_select" ON trail_release_coverage;
-CREATE POLICY "trail_release_coverage_select" ON trail_release_coverage FOR SELECT USING (true);
 
 ALTER TABLE trail_current_code_graphs ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "trail_current_code_graphs_all" ON trail_current_code_graphs;

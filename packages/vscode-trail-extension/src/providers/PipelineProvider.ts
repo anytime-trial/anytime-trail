@@ -53,7 +53,6 @@ export const WAVE3_GROUP_LABEL = 'Wave 3 · memory';
 export const WAVE1_SOURCE_IDS: readonly string[] = [
   'JsonlIngester',
   'GitIngester',
-  'CoverageIngester',
   'MetaJsonIngester',
 ];
 
@@ -96,7 +95,6 @@ export const IMPORT_ALL_PHASE_ORDER: readonly ImportAllPhase[] = [
   'import_sessions',
   'resolve_releases',
   'analyze_releases',
-  'import_coverage',
   'rebuild_costs',
   'analyze_behavior',
   'rebuild_counts',

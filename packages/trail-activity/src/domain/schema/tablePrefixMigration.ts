@@ -29,7 +29,7 @@ export const ACTIVITY_TABLE_RENAMES: readonly TableRename[] = withPrefix('activi
   'commit_files',
   'current_code_graph_communities',
   'current_code_graphs',
-  'current_coverage',
+  // current_coverage / release_coverage は対象外: 2026-12-28 に廃止した（RETIRED_ACTIVITY_TABLES が新旧の名前とも DROP する）。
   'current_graphs',
   'daily_counts',
   'message_commits',
@@ -40,7 +40,6 @@ export const ACTIVITY_TABLE_RENAMES: readonly TableRename[] = withPrefix('activi
   // migrateLegacyDerivedTables が旧名のまま扱い、消さずに残す。
   'release_code_graph_communities',
   'release_code_graphs',
-  'release_coverage',
   // release_files は対象外: 2026-12-28 に廃止した（RETIRED_ACTIVITY_TABLES が新旧の名前とも DROP する）。
   'release_graphs',
   'releases',

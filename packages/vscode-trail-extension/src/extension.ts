@@ -250,9 +250,9 @@ export async function activate(context: vscode.ExtensionContext) {
 		return;
 	}
 
-	// LEP 設定 (lep.json) — 唯一の設定ソース (設計書 13 章)。storagePath / docsPath /
-	// logs.minLevel も lep.json に集約したため、TrailDatabase 構築・docsPath 適用・
-	// DaemonSinkLogger より前にロードする。旧 config.json は migrateConfigJsonIntoLepJson
+	// LEP 設定 (lep.json) — 唯一の設定ソース (設計書 13 章)。storagePath / docsPath も
+	// lep.json に集約したため、TrailDatabase 構築・docsPath 適用より前にロードする。
+	// 旧 config.json は migrateConfigJsonIntoLepJson
 	// で一度きり lep.json へ移行し、以後読まない。
 	const lepLogger = { warn: (m: string) => TrailLogger.warn(m), info: (m: string) => TrailLogger.info(m) };
 	let lepConfig: LepConfig = DEFAULT_LEP_CONFIG;
@@ -358,7 +358,6 @@ export async function activate(context: vscode.ExtensionContext) {
 		.getConfiguration('anytimeTrail.daemon')
 		.get<boolean>('useExternalDaemon', false);
 	const daemonConnection = createDaemonConnection({
-		minLevel: lepConfig.logs.minLevel,
 		onConnected: () => flushPendingRestoreLogs(context.workspaceState),
 	});
 	context.subscriptions.push(daemonConnection);
@@ -514,7 +513,7 @@ export async function activate(context: vscode.ExtensionContext) {
 		}
 
 		// trail-daemon child process を spawn する。
-		// AnalyzeAllRunner + TrailDataServer + CodeGraphService + LogService は
+		// AnalyzeAllRunner + TrailDataServer + CodeGraphService は
 		// すべて daemon 内で構築する。extension 側は IPC client のみを使う。
 		if (!externalDaemonInfo && trailDb && hostCaravanBookLocally && dbStorageDir && wsRootForDb) {
 			const daemonPath = path.join(extensionDistPath, 'trail-daemon.js');
@@ -639,7 +638,7 @@ export async function activate(context: vscode.ExtensionContext) {
 			httpClient.onKbShrink(notifyKbShrink);
 			httpClient.onIntegrityAlert(({ alerts }) => logIntegrityAlerts(alerts));
 
-			// daemon 内で TrailDataServer + CodeGraphService + LogService を起動する。
+			// daemon 内で TrailDataServer + CodeGraphService を起動する。
 			// httpReady イベントで URL を受け取る。
 			try {
 				await httpClient.start({
@@ -648,14 +647,11 @@ export async function activate(context: vscode.ExtensionContext) {
 					// activity.db パスを直接渡すことで stage='disabled' でも起動できる (上で導出した定数を共有)。
 					trailDbPath,
 					gitRoot: wsRootForDb,
+					// daemon が起動時に caravan-book.db を作って移行を当てる（mcp-trail は読み取り専用で開く）。
 					caravanDbPath: caravanDbPathForServer,
+					caravanNativeBinding: caravanBookNativeBinding,
 					preferredPort: trailPort,
 					pythonWasmPath: path.join(extensionDistPath, 'wasm', 'tree-sitter-python.wasm'),
-					logService: caravanDbPathForServer
-						? {
-								nativeBinding: caravanBookNativeBinding,
-							}
-						: undefined,
 					docsPath: lepWorkspaceDocsPath || undefined,
 						// lep.json workspace.configPaths を絶対パス化して渡す (categories / metrics を gitRoot 非依存で読む)。
 						configPaths: {
@@ -729,14 +725,14 @@ export async function activate(context: vscode.ExtensionContext) {
 				);
 				const status = await analyzeAllRunner.getStatus();
 				const rawResult = await analyzeAllRunner.getLastImportResult();
-				const result = rawResult as { imported?: number; skipped?: number; commitsResolved?: number; releasesResolved?: number; releasesAnalyzed?: number; coverageImported?: number } | null;
+				const result = rawResult as { imported?: number; skipped?: number; commitsResolved?: number; releasesResolved?: number; releasesAnalyzed?: number } | null;
 				if (status.lastError) {
 					TrailLogger.error(`Trail DB [${repoName}]: import failed - ${status.lastError}`);
 					vscode.window.showWarningMessage(`Trail: refresh failed - ${status.lastError}`);
 				} else if (result) {
 					TrailLogger.info(`Trail DB [${repoName}]: import complete - imported=${result.imported}, skipped=${result.skipped}, commits=${result.commitsResolved}, releases=${result.releasesResolved}, analyzed=${result.releasesAnalyzed}`);
 					vscode.window.showInformationMessage(
-						`Trail: imported ${result.imported} sessions, ${result.commitsResolved} commits linked, ${result.releasesResolved} releases resolved, ${result.releasesAnalyzed} releases analyzed, ${result.coverageImported} coverage entries (${result.skipped} skipped)`,
+						`Trail: imported ${result.imported} sessions, ${result.commitsResolved} commits linked, ${result.releasesResolved} releases resolved, ${result.releasesAnalyzed} releases analyzed (${result.skipped} skipped)`,
 					);
 				} else {
 					TrailLogger.info(`Trail DB [${repoName}]: import complete (no result)`);

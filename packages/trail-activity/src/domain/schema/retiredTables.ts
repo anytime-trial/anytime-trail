@@ -56,4 +56,9 @@ export const RETIRED_ACTIVITY_TABLES: readonly string[] = [
   // リリース間の変更ファイル（2026-12-28 廃止）。Supabase / PostgreSQL への同期だけが読み、画面も MCP も読んでいなかった。
   'activity_release_files',
   'release_files',
+  // テストカバレッジ（2026-12-28 廃止）。coverage-summary.json の取り込み・C4 の色分け・マトリクス・Supabase への同期を機能ごと廃止した。
+  'activity_current_coverage',
+  'activity_release_coverage',
+  'current_coverage',
+  'release_coverage',
 ];

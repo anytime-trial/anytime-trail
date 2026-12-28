@@ -1,5 +1,5 @@
 import type { CaravanDbConnection } from '../db/connection/types';
-import { isTrailDbAttached, readIngestErrors, toIncompleteField, truncateDetail, type IncompleteReason } from './incomplete';
+import { isTrailDbAttached, toIncompleteField, truncateDetail, type IncompleteReason } from './incomplete';
 import { capSources, sourceRef, type CappedSources, type SourceRef } from './sourceRef';
 import { isTrustExcluded, type Trust } from './trust';
 import { findingTrustSql, toTrust, trustExclusionSql } from './trustSql';
@@ -331,7 +331,6 @@ export function collectPlanContext(
   const incomplete: IncompleteReason[] = [];
   // 共変更はコミットの記録だけで決まる primary。除外したら照会せず、未接続の申告も要らない
   const cochangePartners = primaryExcluded ? [] : collectCochangeSection(db, targetPaths, { noteCapDrop, incomplete });
-  incomplete.push(...readIngestErrors(db));
 
   return {
     sections: {

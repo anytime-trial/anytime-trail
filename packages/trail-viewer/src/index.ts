@@ -61,7 +61,6 @@ export type { C4ThemeColors } from './theme/c4Tokens';
 export { GraphCanvas } from './c4/components/canvases/GraphCanvas';
 export { DsmCanvas } from './c4/components/canvases/DsmCanvas';
 export { FcMapCanvas } from './c4/components/canvases/FcMapCanvas';
-export { CoverageCanvas } from './c4/components/canvases/CoverageCanvas';
 export { C4ElementTree } from './c4/components/panels/C4ElementTree';
 export { useC4DataSource } from './c4/hooks/useC4DataSource';
 export type { AnalysisProgress } from './c4/hooks/useC4DataSource';

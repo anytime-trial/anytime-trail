@@ -8,7 +8,6 @@ import type { RunReason } from '../runner/types';
  * - `jsonl_message`: 個別メッセージ単位の event (Step 2b 以降の SessionImporter で消費)
  * - `git_commit`: gitRoot 内の 1 コミット
  * - `git_tag`: gitRoot 内の 1 タグ
- * - `coverage_report`: 1 package の coverage-summary.json
  * - `meta_json`: subagent meta.json 1 件
  */
 export type SourceEvent =
@@ -43,12 +42,6 @@ export type SourceEvent =
       repo: string;
       tag: string;
       commitHash: string;
-    }
-  | {
-      kind: 'coverage_report';
-      pkg: string;
-      filePath: string;
-      gitRoot: string;
     }
   | {
       kind: 'meta_json';

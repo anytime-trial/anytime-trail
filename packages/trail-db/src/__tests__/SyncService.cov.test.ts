@@ -53,10 +53,6 @@ class FakeRemoteStore implements IRemoteTrailStore {
   }
   async unsafeClearMessageToolCalls(): Promise<void> {}
   async upsertMessageToolCalls(): Promise<void> {}
-  async unsafeClearCurrentCoverage(): Promise<void> {}
-  async upsertCurrentCoverage(): Promise<void> {}
-  async unsafeClearReleaseCoverage(): Promise<void> {}
-  async upsertReleaseCoverage(): Promise<void> {}
   async unsafeClearCurrentCodeGraphs(): Promise<void> {}
   async upsertCurrentCodeGraphs(): Promise<void> {}
   async upsertCurrentCodeGraphCommunities(): Promise<void> {}

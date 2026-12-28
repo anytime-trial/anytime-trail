@@ -7,7 +7,6 @@ export interface TrailI18n {
   'viewer.tab.prompts': string;
   'viewer.tab.releases': string;
   'viewer.tab.model': string;
-  'viewer.tab.matrix': string;
   'viewer.tab.graph': string;
   'viewer.loading': string;
   'viewer.selectSession': string;
@@ -212,12 +211,8 @@ export interface TrailI18n {
   'c4.showSequence': string;
   'c4.overlay.label': string;
   'c4.overlay.none': string;
-  'c4.overlay.groupCoverage': string;
   'c4.overlay.groupDsm': string;
   'c4.overlay.groupEditComplexity': string;
-  'c4.overlay.coverageLines': string;
-  'c4.overlay.coverageBranches': string;
-  'c4.overlay.coverageFunctions': string;
   'c4.overlay.dsmOut': string;
   'c4.overlay.dsmIn': string;
   'c4.overlay.dsmCyclic': string;
@@ -230,8 +225,6 @@ export interface TrailI18n {
   'c4.overlay.hotspotFrequency': string;
   'c4.overlay.hotspotRisk': string;
   'c4.overlay.groupArchitecture': string;
-  'c4.overlayHelp.coverage': string;
-  'c4.overlayHelp.coverage.description': string;
   'c4.overlayHelp.dsmNeighbors': string;
   'c4.overlayHelp.dsmNeighbors.description': string;
   'c4.overlayHelp.dsmCyclic': string;
@@ -336,7 +329,6 @@ export interface TrailI18n {
   'c4.showOnlyThisFrame': string;
   'c4.clearFrameFilter': string;
   'c4.copyPath': string;
-  'c4.matrix.title': string;
   'c4.graph.title': string;
   'c4.frameFilter.reset': string;
   'c4.elementPanel.searchPlaceholder': string;
@@ -345,13 +337,9 @@ export interface TrailI18n {
   'c4.elementPanel.tabCommunity': string;
   'c4.elementPanel.communityUnavailable': string;
   'c4.popup.metrics': string;
-  'c4.popup.coverage': string;
   'c4.popup.quality': string;
   'c4.popup.structure': string;
   'c4.popup.layer': string;
-  'c4.popup.metric.coverage': string;
-  'c4.popup.metric.branches': string;
-  'c4.popup.metric.functions': string;
   'c4.popup.metric.complexity': string;
   'c4.popup.metric.defectRisk': string;
   'c4.popup.metric.busFactor': string;

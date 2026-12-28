@@ -16,8 +16,7 @@ import { getBugHistory } from '../../src/retrieve/getBugHistory';
 import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
 import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
 import { getPlanContext } from '../../src/retrieve/getPlanContext';
-import { runMigrations } from '../../src/db/migrations/runner';
-import { readIngestErrors, readPipelineState, INCOMPLETE_DETAIL_MAX_CHARS } from '../../src/retrieve/incomplete';
+import { truncateDetail, INCOMPLETE_DETAIL_MAX_CHARS } from '../../src/retrieve/incomplete';
 
 const TS = '2026-01-01T00:00:00.000Z';
 const silentLogger = { info: jest.fn(), error: jest.fn(), warn: jest.fn() };
@@ -125,106 +124,12 @@ describe('縮退は incomplete で申告する', () => {
       trailHandle.close();
     }
   });
-
-  test('getPlanContext にも ingest_error を載せる', () => {
-    db.run(
-      `INSERT INTO caravan_pipeline_state (scope, status, last_processed_at, error_detail)
-       VALUES ('bug_history_incremental', 'quarantine', ?, 'x')
-       ON CONFLICT(scope) DO UPDATE SET status = excluded.status, last_processed_at = excluded.last_processed_at,
-         error_detail = excluded.error_detail`,
-      [TS],
-    );
-    const result = getPlanContext(db, { target_paths: ['src/a.ts'] });
-    expect(result.incomplete).toContainEqual({
-      kind: 'ingest_error',
-      scope: 'bug_history_incremental',
-      status: 'quarantine',
-      last_processed_at: TS,
-      detail: 'x',
-    });
-  });
 });
 
-describe('readIngestErrors', () => {
-  function memDb(): BetterSqlite3CaravanDb {
-    return BetterSqlite3CaravanDb.openInCaravan();
-  }
-
-  test('caravan_pipeline_state が無い DB では空を返す', () => {
-    const db = memDb();
-    try {
-      expect(readIngestErrors(db)).toEqual([]);
-    } finally {
-      db.close();
-    }
-  });
-
-  test('廃止した取り込みの停止状態は載せない', () => {
-    const db = memDb();
-    try {
-      db.run(`CREATE TABLE caravan_pipeline_state (
-        scope TEXT PRIMARY KEY, last_processed_at TEXT NOT NULL DEFAULT '', last_cursor TEXT,
-        status TEXT NOT NULL DEFAULT 'idle', error_detail TEXT NOT NULL DEFAULT ''
-      )`);
-      db.run(`INSERT INTO caravan_pipeline_state (scope, status) VALUES ('conversation_incremental', 'error')`);
-      expect(readIngestErrors(db)).toEqual([]);
-    } finally {
-      db.close();
-    }
-  });
-
-  test('idle / running は載せず、error と quarantine だけを scope 順に返す。detail は上限で切る', () => {
-    const db = memDb();
-    try {
-      db.run(`CREATE TABLE caravan_pipeline_state (
-        scope TEXT PRIMARY KEY, last_processed_at TEXT NOT NULL DEFAULT '', last_cursor TEXT,
-        status TEXT NOT NULL DEFAULT 'idle', error_detail TEXT NOT NULL DEFAULT ''
-      )`);
-      const long = 'e'.repeat(INCOMPLETE_DETAIL_MAX_CHARS + 50);
-      for (const [scope, status, detail] of [
-        ['idle_scope', 'idle', ''],
-        ['running_scope', 'running', ''],
-        ['bug_history_incremental', 'quarantine', 'q'],
-        ['judgment_log_incremental', 'error', long],
-        // 廃止した scope は停止状態でも載せない
-        ['code_incremental', 'error', 'retired'],
-      ]) {
-        db.run(
-          `INSERT INTO caravan_pipeline_state (scope, status, last_processed_at, error_detail) VALUES (?, ?, ?, ?)`,
-          [scope, status, TS, detail],
-        );
-      }
-      const reasons = readIngestErrors(db);
-      expect(reasons.map((r) => (r.kind === 'ingest_error' ? [r.scope, r.status] : null))).toEqual([
-        ['bug_history_incremental', 'quarantine'],
-        ['judgment_log_incremental', 'error'],
-      ]);
-      const first = reasons[1];
-      expect(first.kind === 'ingest_error' && first.detail.length).toBe(INCOMPLETE_DETAIL_MAX_CHARS + 1);
-    } finally {
-      db.close();
-    }
-  });
-});
-
-describe('判断ログの取り込みの状態', () => {
-  it('caravan_pipeline_runs から、最後に終わった時刻と最後の結果を読む（実行中とスキップは数えない）', () => {
-    const db = BetterSqlite3CaravanDb.openInCaravan();
-    runMigrations(db);
-    const run = (id: string, at: string, status: string, detail = ''): void =>
-      db.run(
-        `INSERT INTO caravan_pipeline_runs (id, scope, started_at, finished_at, status, error_detail)
-         VALUES (?, 'judgment_log_incremental', ?, ?, ?, ?)`,
-        [id, at, at, status, detail],
-      );
-    expect(readPipelineState(db)).toEqual([]);
-    run('a', '2026-12-01T00:00:00.000Z', 'partial');
-    run('b', '2026-12-02T00:00:00.000Z', 'error', 'boom');
-    run('c', '2026-12-03T00:00:00.000Z', 'skipped');
-    expect(readPipelineState(db)).toEqual([
-      { scope: 'judgment_log_incremental', status: 'error', last_processed_at: '2026-12-01T00:00:00.000Z', error_detail: 'boom' },
-    ]);
-    expect(readIngestErrors(db)).toHaveLength(1);
-    db.close();
+describe('truncateDetail', () => {
+  test('上限を超えた detail は切り、上限以内はそのまま返す', () => {
+    const long = 'e'.repeat(INCOMPLETE_DETAIL_MAX_CHARS + 50);
+    expect(truncateDetail(long)).toHaveLength(INCOMPLETE_DETAIL_MAX_CHARS + 1);
+    expect(truncateDetail('short')).toBe('short');
   });
 });

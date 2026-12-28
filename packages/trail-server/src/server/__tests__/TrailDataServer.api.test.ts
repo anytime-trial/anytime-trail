@@ -723,7 +723,7 @@ describe('GET /api/analyze-all/* — runner not registered', () => {
   });
 });
 
-describe('POST /api/logs — service not registered', () => {
+describe('POST /api/logs — 廃止した経路', () => {
   let server: TrailDataServer;
   let db: TrailDatabase;
   let port: number;
@@ -740,9 +740,9 @@ describe('POST /api/logs — service not registered', () => {
     db.close();
   });
 
-  it('returns 503 for POST /api/logs when log service not set', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/logs`, { method: 'POST' });
-    expect(res.status).toBe(503);
+  it('ログの DB 保存を廃止したので、POST /api/logs は 404 を返す', async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/logs`, { method: 'POST', body: '{"logs":[]}' });
+    expect(res.status).toBe(404);
   });
 });
 

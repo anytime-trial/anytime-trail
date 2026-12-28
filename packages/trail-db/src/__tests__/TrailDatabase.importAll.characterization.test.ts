@@ -131,7 +131,6 @@ describe('TrailDatabase.importAll — phase sequence golden master', () => {
       { phase: 'import_sessions', action: 'finish', count: 3 },
       { phase: 'resolve_releases', action: 'skip', message: 'no gitRoot' },
       { phase: 'analyze_releases', action: 'skip', message: 'no gitRoot' },
-      { phase: 'import_coverage', action: 'skip', message: 'no gitRoot' },
       { phase: 'rebuild_costs', action: 'start' },
       { phase: 'rebuild_costs', action: 'finish' },
       { phase: 'analyze_behavior', action: 'start', count: 2 },
@@ -149,8 +148,6 @@ describe('TrailDatabase.importAll — phase sequence golden master', () => {
       commitsResolved: 0,
       releasesResolved: 0,
       releasesAnalyzed: 0,
-      coverageImported: 0,
-      currentCoverageImported: 0,
       messageCommitsBackfilled: 0,
     });
   });
@@ -226,18 +223,14 @@ describe('TrailDatabase.importAll — phase sequence golden master', () => {
         skipped: 5,
         commitsResolved: 3,
         releasesResolved: 2,
-        coverageImported: 1,
-        currentCoverageImported: 4,
       },
     });
 
     expect(counters.imported).toBe(7);
     expect(counters.skipped).toBe(5);
     expect(counters.commitsResolved).toBe(3);
-    // gitRoot が無いと resolve_releases / import_coverage は skip され、外部値がそのまま出る。
+    // gitRoot が無いと resolve_releases は skip され、外部値がそのまま出る。
     expect(counters.releasesResolved).toBe(2);
-    expect(counters.coverageImported).toBe(1);
-    expect(counters.currentCoverageImported).toBe(4);
   });
 
   it('honours externalSessionsToAnalyze when phase 1 is delegated', async () => {
@@ -261,13 +254,9 @@ describe('TrailDatabase.importAll — phase sequence golden master', () => {
     function stubGitRootPhases(over: {
       resolveReleases?: () => number;
       resolveReleaseTimes?: () => number;
-      importCoverage?: () => number;
-      importCurrentCoverage?: () => number;
     } = {}): void {
       jest.spyOn(db, 'resolveReleases').mockImplementation(over.resolveReleases ?? (() => 2));
       jest.spyOn(db, 'resolveReleaseTimes').mockImplementation(over.resolveReleaseTimes ?? (() => 1));
-      jest.spyOn(db, 'importCoverage').mockImplementation(over.importCoverage ?? (() => 3));
-      jest.spyOn(db, 'importCurrentCoverage').mockImplementation(over.importCurrentCoverage ?? (() => 4));
       // 既定ではコミット解決を「済み」にして実 git の起動を避ける。
       // 解決件数を検証するテストだけが明示的に上書きする。
       jest.spyOn(db, 'isCommitResolutionDone').mockReturnValue(true);
@@ -277,43 +266,41 @@ describe('TrailDatabase.importAll — phase sequence golden master', () => {
       return phases.filter((p) => p.phase === phase);
     }
 
-    it('全段が成功したら start → finish で、finish の count は合計', async () => {
+    it('全段が成功したら start → finish で、finish の count は解決したリリース数', async () => {
       stubGitRootPhases();
       const { phases, counters } = await runImportAll(db, undefined, ['/repo-a']);
 
-      expect(phaseEvents(phases, 'import_coverage')).toEqual([
-        { phase: 'import_coverage', action: 'start' },
-        { phase: 'import_coverage', action: 'finish', count: 7 },
+      expect(phaseEvents(phases, 'resolve_releases')).toEqual([
+        { phase: 'resolve_releases', action: 'start' },
+        { phase: 'resolve_releases', action: 'finish', count: 2 },
       ]);
-      expect(counters.coverageImported).toBe(3);
-      expect(counters.currentCoverageImported).toBe(4);
       expect(counters.releasesResolved).toBe(2);
     });
 
     it('1 段目が失敗したら error は 1 度だけで finish を出さない', async () => {
       stubGitRootPhases({
-        importCoverage: () => { throw new Error('boom-1'); },
+        resolveReleases: () => { throw new Error('boom-1'); },
       });
       const { phases } = await runImportAll(db, undefined, ['/repo-a']);
 
-      expect(phaseEvents(phases, 'import_coverage')).toEqual([
-        { phase: 'import_coverage', action: 'start' },
-        { phase: 'import_coverage', action: 'error', message: 'boom-1' },
+      expect(phaseEvents(phases, 'resolve_releases')).toEqual([
+        { phase: 'resolve_releases', action: 'start' },
+        { phase: 'resolve_releases', action: 'error', message: 'boom-1' },
       ]);
     });
 
     it('2 段目だけ失敗した場合も error は 1 度で finish は出ない', async () => {
       stubGitRootPhases({
-        importCurrentCoverage: () => { throw new Error('boom-2'); },
+        resolveReleaseTimes: () => { throw new Error('boom-2'); },
       });
       const { phases, counters } = await runImportAll(db, undefined, ['/repo-a']);
 
-      expect(phaseEvents(phases, 'import_coverage')).toEqual([
-        { phase: 'import_coverage', action: 'start' },
-        { phase: 'import_coverage', action: 'error', message: 'boom-2' },
+      expect(phaseEvents(phases, 'resolve_releases')).toEqual([
+        { phase: 'resolve_releases', action: 'start' },
+        { phase: 'resolve_releases', action: 'error', message: 'boom-2' },
       ]);
       // 1 段目の結果は残る（2 段目の失敗で巻き戻さない）
-      expect(counters.coverageImported).toBe(3);
+      expect(counters.releasesResolved).toBe(2);
     });
 
     it('両方の段が失敗しても error は最初の 1 度だけ', async () => {
@@ -333,13 +320,12 @@ describe('TrailDatabase.importAll — phase sequence golden master', () => {
       stubGitRootPhases();
       const { phases } = await runImportAll(
         db,
-        { phasesToSkip: new Set(['resolve_releases', 'import_coverage'] as const) },
+        { phasesToSkip: new Set(['resolve_releases'] as const) },
         ['/repo-a'],
       );
 
       // gitRoot があっても skip 指定が優先される。skip イベントすら出ない。
       expect(phaseEvents(phases, 'resolve_releases')).toEqual([]);
-      expect(phaseEvents(phases, 'import_coverage')).toEqual([]);
     });
 
     it('セッションごとに解決したコミット数を合計して返す', async () => {
@@ -394,12 +380,12 @@ describe('TrailDatabase.importAll — phase sequence golden master', () => {
         if (opts.throwAt === i) throw new Error(`step-${i}`);
       });
       await (db as unknown as PhaseRunner).runGitRootPhase(
-        'import_coverage',
+        'resolve_releases',
         {
           onProgress: undefined,
           onPhase: (e) => { events.push(e); },
           yieldForUi: async () => { yields++; },
-          phasesToSkip: new Set(opts.skip ? ['import_coverage'] : []),
+          phasesToSkip: new Set(opts.skip ? ['resolve_releases'] : []),
         },
         { gitRoot: opts.gitRoot, steps, finishCount: () => 42 },
       );
@@ -413,7 +399,7 @@ describe('TrailDatabase.importAll — phase sequence golden master', () => {
     it('gitRoot が無ければ 1 回・skip イベントだけ', async () => {
       expect(await run({})).toEqual({
         yields: 1,
-        events: [{ phase: 'import_coverage', action: 'skip', message: 'no gitRoot' }],
+        events: [{ phase: 'resolve_releases', action: 'skip', message: 'no gitRoot' }],
       });
     });
 
@@ -421,8 +407,8 @@ describe('TrailDatabase.importAll — phase sequence golden master', () => {
       expect(await run({ gitRoot: '/x' })).toEqual({
         yields: 2,
         events: [
-          { phase: 'import_coverage', action: 'start' },
-          { phase: 'import_coverage', action: 'finish', count: 42 },
+          { phase: 'resolve_releases', action: 'start' },
+          { phase: 'resolve_releases', action: 'finish', count: 42 },
         ],
       });
     });
@@ -431,8 +417,8 @@ describe('TrailDatabase.importAll — phase sequence golden master', () => {
       expect(await run({ gitRoot: '/x', throwAt: 0 })).toEqual({
         yields: 2,
         events: [
-          { phase: 'import_coverage', action: 'start' },
-          { phase: 'import_coverage', action: 'error', message: 'step-0' },
+          { phase: 'resolve_releases', action: 'start' },
+          { phase: 'resolve_releases', action: 'error', message: 'step-0' },
         ],
       });
     });
@@ -459,8 +445,6 @@ describe('TrailDatabase.importAll — phase sequence golden master', () => {
       commitsResolved: 0,
       releasesResolved: 0,
       releasesAnalyzed: 0,
-      coverageImported: 0,
-      currentCoverageImported: 0,
       messageCommitsBackfilled: 0,
     });
     // readdirSync に失敗した時点で即 return するため、フェーズは 1 つも出ない。

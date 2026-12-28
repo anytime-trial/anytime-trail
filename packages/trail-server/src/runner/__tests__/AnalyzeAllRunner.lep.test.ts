@@ -134,8 +134,6 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
       commitsResolved: 0,
       releasesResolved: 0,
       releasesAnalyzed: 0,
-      coverageImported: 0,
-      currentCoverageImported: 0,
       messageCommitsBackfilled: 0,
     });
   });
@@ -180,7 +178,6 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     const allLines = logSink.lines.join('\n');
     expect(allLines).toContain('[JsonlIngester]');
     expect(allLines).toContain('[GitIngester]');
-    expect(allLines).toContain('[CoverageIngester]');
     expect(allLines).toContain('[MetaJsonIngester]');
     expect(allLines).toContain('[SessionImporter] start');
     expect(allLines).toContain('[SessionImporter] done');

@@ -140,12 +140,11 @@ it('別の log.md が付けた対処は、元の log.md を読み直しても残
   expect(findings()[0]).toEqual(['null 参照\n\n落ちる', 'fixed', SHA, 1]);
 });
 
-it('コミット・バグとの結び付けに失敗したら、取り込みと実行台帳を partial にする', async () => {
+it('コミット・バグとの結び付けに失敗したら、取り込みの結果を partial にする', async () => {
   // activity.db の代わりに、必要な表の無い空の DB をつなぐ
   book.db.run(`ATTACH DATABASE ':memory:' AS trail`);
   book.db.run(`CREATE TABLE trail.activity_session_commits (commit_hash TEXT)`);
   fs.writeFileSync(file, BASE);
   const result = await runJudgmentLogIncremental({ db: book.db, tasksDir: dir, workspacePath: dir, logger: noop });
   expect(result).toMatchObject({ status: 'partial', items_processed: 1, items_failed: 0 });
-  expect(query(`SELECT status FROM caravan_pipeline_runs WHERE scope = 'judgment_log_incremental'`)).toEqual([['partial']]);
 });

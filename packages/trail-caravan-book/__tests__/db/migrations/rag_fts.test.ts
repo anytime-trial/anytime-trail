@@ -32,21 +32,6 @@ describe('migration 013 (rag_fts)', () => {
     db.close();
   }, 30000);
 
-  test('caravan_pipeline_state.scope に rag_fts_rebuild を INSERT できる', async () => {
-    const { db, close } = await openCaravanBookDb(tmpDb);
-
-    expect(() => {
-      db.run(`INSERT OR REPLACE INTO caravan_pipeline_state(scope) VALUES ('rag_fts_rebuild')`);
-    }).not.toThrow();
-
-    const result = db.exec(
-      `SELECT scope FROM caravan_pipeline_state WHERE scope = 'rag_fts_rebuild'`,
-    );
-    expect(result[0]?.values[0][0]).toBe('rag_fts_rebuild');
-
-    close();
-  }, 30000);
-
   test('PRAGMA integrity_check が ok を返す', async () => {
     const { db, close } = await openCaravanBookDb(tmpDb);
 

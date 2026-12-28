@@ -11,7 +11,6 @@ import { makeMockLogger } from '../../__test-helpers__/mockLogger';
 import { TrailDataServer } from '../TrailDataServer';
 import { createTestTrailDatabase } from '../../__tests__/support/createTestDb';
 import type { TrailDatabase } from '@anytime-markdown/trail-db';
-import type { LogService } from '../../services/LogService';
 import { fetchC4Model } from '@anytime-markdown/trail-activity/c4';
 
 const mockedFetchC4Model = fetchC4Model as jest.MockedFunction<typeof fetchC4Model>;
@@ -23,37 +22,6 @@ async function makeServer(): Promise<{ server: TrailDataServer; db: TrailDatabas
   const port = server.port;
   return { server, db, port };
 }
-
-// ---------------------------------------------------------------------------
-// setLogService + /api/logs with registered service
-// ---------------------------------------------------------------------------
-
-describe('setLogService + /api/logs', () => {
-  let server: TrailDataServer;
-  let db: TrailDatabase;
-  let port: number;
-
-  const mockLogService = {
-    insertBatch: jest.fn(),
-    cleanup: jest.fn(),
-  } as unknown as LogService;
-
-  beforeEach(async () => {
-    ({ server, db, port } = await makeServer());
-    server.setLogService(mockLogService);
-  });
-  afterEach(async () => { await server.stop(); db.close(); });
-
-  it('POST /api/logs returns valid status when service registered', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/logs`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ logs: [{ level: 'info', message: 'test', timestamp: new Date().toISOString(), component: 'test' }] }),
-    });
-    expect([200, 201, 204, 400]).toContain(res.status);
-  });
-});
-
 
 // ---------------------------------------------------------------------------
 // setDocsPath + scanDocLinks

@@ -14,7 +14,6 @@ import { clearJudgmentLogDerivedRows, existingTables } from './judgmentLog/clear
 import { ensureJudgmentLogTargetTables } from './judgmentLog/ensureJudgmentLogTargetTables';
 import { type DerivationIssue,insertJudgmentLogDerivedRows } from './judgmentLog/insertJudgmentLogDerivedRows';
 import { deleteReviewsOfSource } from './judgmentLog/upsertReviews';
-import { PipelineRunLedger } from './PipelineRunLedger';
 import { runReviewLinks } from './runReviewLinks';
 
 /**
@@ -27,7 +26,7 @@ export const JUDGMENT_LOG_INTERPRETER_VERSION = 'judgment-log-interpreter/7';
  * 判断ログ（`<docsRoot>/records/tasks/<タスク ID>/log.md`）の取り込み（spec 31.trail/24 FR-JL-1〜5）。
  *
  * - 内容ハッシュ（log.md と index.md の行の説明）が変わったファイルだけを読み直す。ハッシュは
- *   caravan_judgment_log_sources に持つ（caravan_pipeline_state は scope の CHECK でこの取り込みを受けない）
+ *   caravan_judgment_log_sources に持つ
  * - 参照先が見つからなかったファイル（pending_refs > 0）は、ハッシュが同じでも毎回読み直す
  * - ファイル単位で、派生行の削除と入れ直しを 1 トランザクションで行う（FR-JL-2）
  * - 1 ファイルの失敗は他を止めない（fail-open。§4.3）。失敗したファイルはハッシュを進めず、次の回に読み直す
@@ -87,8 +86,6 @@ export function runJudgmentLogIncremental(input: RunJudgmentLogIncrementalInput)
   const now = input.now ?? (() => new Date().toISOString());
   const readDoc = input.readDoc ?? readDocFromFs(logger);
   const startMs = Date.now();
-  const ledger = new PipelineRunLedger({ db, scope: JUDGMENT_LOG_SCOPE, wave: 'memory', tier: 3, logger });
-  ledger.start(now());
   const totals: Totals = { processed: 0, skipped: 0, removed: 0, failed: 0, entries: 0, warnings: 0 };
 
   let dirMissing = false;
@@ -125,16 +122,6 @@ export function runJudgmentLogIncremental(input: RunJudgmentLogIncrementalInput)
   } else {
     status = 'success';
   }
-  const detail = [
-    dirMissing ? `tasks_dir_missing: ${tasksDir}` : '',
-    totals.failed > 0 ? `${totals.failed} file(s) failed to ingest` : '',
-    linkFailures > 0 ? `${linkFailures} review link step(s) failed` : '',
-  ].filter((s) => s !== '');
-  ledger.finish(
-    status,
-    { items_processed: totals.processed, entities_inserted: totals.entries, edges_inserted: 0, items_failed: totals.failed },
-    detail.join('; '),
-  );
   const result: JudgmentLogIncrementalResult = {
     status,
     items_processed: totals.processed,

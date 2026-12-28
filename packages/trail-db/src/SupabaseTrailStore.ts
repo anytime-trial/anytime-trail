@@ -144,7 +144,7 @@ export class SupabaseTrailStore implements IRemoteTrailStore {
     // trail_repos は upsertRepos で冪等に再投入するためここではクリアしない (clear すると FK CASCADE で全子が消える)。
     // trail_releases / trail_release_graphs は差分同期のため消さない (graph は 1 件十数 MB あり、毎回の
     // 送り直しがゲートウェイで落ちる)。不要な release は unsafePruneReleases で消す。release の子のうち
-    // 行の軽い files / features は従来どおり洗い替える (coverage / code graphs は各同期ステップで洗い替える)。
+    // 行の軽い files / features は従来どおり洗い替える (code graphs は各同期ステップで洗い替える)。
     await this.deleteAllPaged('trail_messages', 'uuid');
     await this.deleteAllPaged('trail_sessions', 'id');
     await this.unsafeDeleteAllRows('trail_release_features', 'release_id', 0);
@@ -584,58 +584,6 @@ export class SupabaseTrailStore implements IRemoteTrailStore {
       { onConflict: 'session_id,message_uuid,call_index' },
     );
     SupabaseTrailStore.throwIfAnyFailed('trail_message_tool_calls', failed, rows.length);
-  }
-
-  async unsafeClearCurrentCoverage(): Promise<void> {
-    await this.unsafeDeleteAllRows('trail_current_coverage', 'repo_id', 0);
-  }
-
-  async upsertCurrentCoverage(rows: readonly {
-    repo_id?: number; package: string; file_path: string;
-    lines_total: number; lines_covered: number; lines_pct: number;
-    statements_total: number; statements_covered: number; statements_pct: number;
-    functions_total: number; functions_covered: number; functions_pct: number;
-    branches_total: number; branches_covered: number; branches_pct: number;
-    updated_at: string;
-  }[]): Promise<void> {
-    if (rows.length === 0) return;
-    const { failed } = await this.upsertChunked(
-      'upsert activity_current_coverage',
-      'trail_current_coverage',
-      rows,
-      // additive な repo_name を Supabase に送らないよう除外し repo_id を送る。
-      (row) => {
-        const { repo_name: _omit, repo_id, ...rest } = row as Record<string, unknown>;
-        return { repo_id: repo_id ?? 0, ...rest };
-      },
-      { onConflict: 'repo_id,package,file_path' },
-    );
-    SupabaseTrailStore.throwIfAnyFailed('activity_current_coverage', failed, rows.length);
-  }
-
-  async unsafeClearReleaseCoverage(): Promise<void> {
-    await this.unsafeDeleteAllRows('trail_release_coverage', 'release_id', 0);
-  }
-
-  async upsertReleaseCoverage(rows: readonly {
-    release_id?: number; package: string; file_path: string;
-    lines_total: number; lines_covered: number; lines_pct: number;
-    statements_total: number; statements_covered: number; statements_pct: number;
-    functions_total: number; functions_covered: number; functions_pct: number;
-    branches_total: number; branches_covered: number; branches_pct: number;
-  }[]): Promise<void> {
-    if (rows.length === 0) return;
-    const { failed } = await this.upsertChunked(
-      'upsert activity_release_coverage',
-      'trail_release_coverage',
-      rows,
-      (row) => {
-        const { release_tag: _t, release_id, ...rest } = row as Record<string, unknown>;
-        return { release_id: release_id ?? 0, ...rest };
-      },
-      { onConflict: 'release_id,package,file_path' },
-    );
-    SupabaseTrailStore.throwIfAnyFailed('activity_release_coverage', failed, rows.length);
   }
 
   async unsafeClearCurrentCodeGraphs(): Promise<void> {

@@ -228,7 +228,7 @@ describe('POST /api/analyze/all — handler registered', () => {
   it('calls handler and returns result', async () => {
     server.onAnalyzeAll = jest.fn().mockResolvedValue({
       imported: 0, skipped: 0, commitsResolved: 0, releasesResolved: 0,
-      releasesAnalyzed: 0, coverageImported: 0, currentCoverageImported: 0,
+      releasesAnalyzed: 0,
       messageCommitsBackfilled: 0, durationMs: 100,
     });
     const res = await fetch(`http://127.0.0.1:${port}/api/analyze/all`, { method: 'POST' });

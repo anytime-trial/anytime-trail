@@ -110,45 +110,6 @@ export interface C4TreeNode {
   readonly children: readonly C4TreeNode[];
 }
 
-// ---------------------------------------------------------------------------
-//  Coverage types
-// ---------------------------------------------------------------------------
-
-export interface CoverageMetric {
-  readonly covered: number;
-  readonly total: number;
-  readonly pct: number;
-}
-
-export interface CoverageEntry {
-  readonly elementId: string;
-  readonly lines: CoverageMetric;
-  readonly branches: CoverageMetric;
-  readonly functions: CoverageMetric;
-}
-
-export interface CoverageMatrix {
-  readonly entries: readonly CoverageEntry[];
-  readonly generatedAt: number;
-}
-
-export interface CoverageDelta {
-  readonly pctDelta: number;
-}
-
-export interface CoverageDiffEntry {
-  readonly elementId: string;
-  readonly lines: CoverageDelta;
-  readonly branches: CoverageDelta;
-  readonly functions: CoverageDelta;
-}
-
-export interface CoverageDiffMatrix {
-  readonly entries: readonly CoverageDiffEntry[];
-  readonly baseGeneratedAt: number;
-  readonly currentGeneratedAt: number;
-}
-
 /**
  * C4 ビューのリリースパネルに表示するエントリ。
  * tag は trail_graphs のスナップショット ID（'current' を含む）。
@@ -166,9 +127,6 @@ export interface C4ReleaseEntry {
 /** C4グラフノードに適用できる色分け指標 */
 export type MetricOverlay =
   | 'none'
-  | 'coverage-lines'
-  | 'coverage-branches'
-  | 'coverage-functions'
   | 'dsm-out'
   | 'dsm-in'
   | 'dsm-cyclic'

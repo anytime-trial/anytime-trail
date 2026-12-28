@@ -164,9 +164,8 @@ describe('migration 023/024 (table prefix)', () => {
       )[0]?.values ?? []
     ).map((r) => r[0] as string);
     expect(names.filter((n) => n.startsWith('memory_'))).toEqual([]);
-    expect(names).toContain('caravan_pipeline_state');
-    expect(names).toContain('caravan_pipeline_runs');
-    expect(names).toContain('caravan_pipeline_run_logs');
+    // 060 が取り込みの実行の記録 3 表を消す
+    expect(names.filter((n) => n.startsWith('caravan_pipeline_'))).toEqual([]);
     // 058 が知識グラフの 6 表を消す
     expect(
       names.filter((n) =>

@@ -4,11 +4,6 @@
 // ここには値 (value) のみ置く。型は root の index.ts が `export type` で再公開しており
 // (型は erase され runtime 汚染しないため)、型のみ必要な consumer は root のままでよい。
 
-export { PipelineRunLedger } from './pipeline/PipelineRunLedger';
-export {
-  createPipelineRunLedgerFactory,
-  type CreatePipelineRunLedgerFactoryOptions,
-} from './pipeline/createPipelineRunLedgerFactory';
 export { CaravanBookService, defaultStatePath } from './service/CaravanBookService';
 export { CaravanDbSession } from './service/CaravanDbSession';
 export { runCaravanBookPipeline } from './service/defaultCaravanBookPipelineRunner';

@@ -5,7 +5,6 @@ import {
   BaseRunner,
   EventBus,
   LepOrchestrator,
-  type PipelineRunLedgerFactory,
   PipelineStatusWriter,
   PIPELINE_SCOPES,
   stageIncludesMemory,
@@ -29,13 +28,11 @@ import { CommitFilesBackfiller } from '../lep/analyzers/primary/CommitFilesBackf
 import { CommitResolver } from '../lep/analyzers/primary/CommitResolver';
 import { CostRebuilder } from '../lep/analyzers/primary/CostRebuilder';
 import { CountsRebuilder } from '../lep/analyzers/primary/CountsRebuilder';
-import { CoverageImporter } from '../lep/analyzers/primary/CoverageImporter';
 import { MessageCommitMatcher } from '../lep/analyzers/primary/MessageCommitMatcher';
 import { PersistAnalyzer } from '../lep/analyzers/primary/PersistAnalyzer';
 import { ReleaseResolver } from '../lep/analyzers/primary/ReleaseResolver';
 import { SessionImporter } from '../lep/analyzers/primary/SessionImporter';
 import { SubagentTypeBackfiller } from '../lep/analyzers/primary/SubagentTypeBackfiller';
-import { CoverageIngester } from '../lep/ingesters/CoverageIngester';
 import { GitIngester } from '../lep/ingesters/GitIngester';
 import { JsonlIngester } from '../lep/ingesters/JsonlIngester';
 import { MetaJsonIngester } from '../lep/ingesters/MetaJsonIngester';
@@ -70,7 +67,7 @@ export interface AnalyzeAllRunnerOptions {
   gitRoot?: string;
   /** activity.db ハンドル (省略時は activity.db import パイプラインをスキップ) */
   trailDb?: TrailDatabase;
-  /** 監視対象 gitRoot 集合 (commit / release / coverage / codegraph 解析対象) */
+  /** 監視対象 gitRoot 集合 (commit / release / codegraph 解析対象) */
   gitRoots?: readonly string[];
   /**
    * コミット取込**だけ**を行う追加リポジトリ (lep.json `sources.docs.root` 由来の設計書
@@ -93,11 +90,6 @@ export interface AnalyzeAllRunnerOptions {
   /** trail-caravan-book ingest pipeline を実行する service (省略時は trail-caravan-book ステップをスキップ) */
   caravanBookService?: CaravanBookService;
   /**
-   * Wave 1/2/4 の analyzer 実行を `caravan_pipeline_runs` へ記録するファクトリ。
-   * 未指定なら記録しない (既存の呼び出し元は挙動不変)。
-   */
-  openPipelineRunLedger?: PipelineRunLedgerFactory;
-  /**
    * 実行する Wave 範囲を決める stage (設計書 9 章)。省略時 `'primary+memory'`
    * (旧 analyzeAll enabled=true 相当)。`disabled` なら何も実行しない。
    */
@@ -106,7 +98,7 @@ export interface AnalyzeAllRunnerOptions {
   disabledCaravanAnalyzers?: readonly string[];
   /**
    * lep.json で `enabled:false` の toggle 可能 Layer 2 (primary) analyzer id。
-   * Wave 2 で登録・実行しない (ReleaseResolver / CoverageImporter / BehaviorAnalyzer /
+   * Wave 2 で登録・実行しない (ReleaseResolver / BehaviorAnalyzer /
    * CommitFilesBackfiller / SubagentTypeBackfiller / MessageCommitMatcher)。
    * 核 analyzer (SessionImporter / CommitResolver / CostRebuilder / CountsRebuilder /
    * PersistAnalyzer / CodeGraphBuilder) は本リストに id があっても無視され、常時登録される。
@@ -155,13 +147,12 @@ export interface AnalyzeAllRunnerOptions {
  * 内部実装 (Step 2d 以降): LepOrchestrator に委譲する。`ImportAllLegacyAnalyzer` は廃止され、
  * activity.db への取込・解析は全て個別の LEP analyzer が担う。
  *
- * - Layer 1 (sources): 4 種 Ingester (`Jsonl/Git/Coverage/MetaJson`) が `onRunStart` で event 発火
+ * - Layer 1 (sources): 3 種 Ingester (`Jsonl/Git/MetaJson`) が `onRunStart` で event 発火
  * - Layer 2 (primary):
  *   - `SessionImporter`         ← jsonl_session_discovered (旧 Phase 1)
  *   - `CommitResolver`          ← session_imported / session_skipped (旧 Phase 1 内 resolveCommits)
  *   - `ReleaseResolver`         ← git_tag (旧 Phase 2)
  *   - `CodeGraphBuilder`        ← release_resolved / self-read (旧 Phase 3)
- *   - `CoverageImporter`        ← coverage_report (旧 Phase 4)
  *   - `CostRebuilder`           ← session_imported / Wave 末端 1 回 (旧 Phase 5)
  *   - `BehaviorAnalyzer`        ← session_imported (旧 Phase 6)
  *   - `CountsRebuilder`         ← Wave 末端 1 回 (旧 Phase 7)
@@ -180,7 +171,6 @@ interface ImportPipelineCoreAnalyzers {
   readonly commitResolver: CommitResolver | null;
   readonly releaseResolver: ReleaseResolver | null;
   readonly codeGraphBuilder: CodeGraphBuilder | null;
-  readonly coverageImporter: CoverageImporter | null;
   readonly messageCommitMatcher: MessageCommitMatcher | null;
 }
 
@@ -190,14 +180,12 @@ const EMPTY_IMPORT_PIPELINE_CORE: ImportPipelineCoreAnalyzers = {
   commitResolver: null,
   releaseResolver: null,
   codeGraphBuilder: null,
-  coverageImporter: null,
   messageCommitMatcher: null,
 };
 
 /** toggle 可能な Layer 2 analyzer。無効化されたものは null。 */
 interface TogglePrimaryAnalyzers {
   readonly releaseResolver: ReleaseResolver | null;
-  readonly coverageImporter: CoverageImporter | null;
   readonly behaviorAnalyzer: BehaviorAnalyzer | null;
   readonly commitFilesBackfiller: CommitFilesBackfiller | null;
   readonly subagentTypeBackfiller: SubagentTypeBackfiller | null;
@@ -225,9 +213,6 @@ function buildTogglePrimaryAnalyzers(args: {
     releaseResolver: primaryEnabled('ReleaseResolver')
       ? new ReleaseResolver({ trailDb, gitRoots, onPhase, onProgress })
       : null,
-    coverageImporter: primaryEnabled('CoverageImporter')
-      ? new CoverageImporter({ trailDb, gitRoots, onPhase, onProgress })
-      : null,
     behaviorAnalyzer: primaryEnabled('BehaviorAnalyzer')
       ? new BehaviorAnalyzer({ trailDb, onPhase, onProgress })
       : null,
@@ -249,7 +234,6 @@ export class AnalyzeAllRunner extends BaseRunner {
   private readonly trailDb: TrailDatabase | undefined;
   private readonly importPipelineEnabled: boolean;
   private readonly pipelineStatusFilePath: string | undefined;
-  private readonly openPipelineRunLedger: PipelineRunLedgerFactory | undefined;
 
   // Layer 3 (memory) analyzer (7 個) の error 集約に使う id 一覧。
   // Wave 3 完了後に provider.closeIfOpen() を呼ぶ。
@@ -264,7 +248,6 @@ export class AnalyzeAllRunner extends BaseRunner {
   private readonly commitResolver: CommitResolver | null;
   private readonly releaseResolver: ReleaseResolver | null;
   private readonly codeGraphBuilder: CodeGraphBuilder | null;
-  private readonly coverageImporter: CoverageImporter | null;
   private readonly messageCommitMatcher: MessageCommitMatcher | null;
 
   private lastImportResult: ImportAllResult | null = null;
@@ -293,7 +276,6 @@ export class AnalyzeAllRunner extends BaseRunner {
     this.commitResolver = core.commitResolver;
     this.releaseResolver = core.releaseResolver;
     this.codeGraphBuilder = core.codeGraphBuilder;
-    this.coverageImporter = core.coverageImporter;
     this.messageCommitMatcher = core.messageCommitMatcher;
 
     // Layer 3 (memory): memory analyzer を dependsOn topo 順で subscribe
@@ -317,7 +299,6 @@ export class AnalyzeAllRunner extends BaseRunner {
 
     this.stage = opts.stage ?? 'primary+memory';
     this.pipelineStatusFilePath = opts.pipelineStatusFilePath;
-    this.openPipelineRunLedger = opts.openPipelineRunLedger;
 
     this.registeredAnalyzerIds = analyzers.map((a) => a.id);
 
@@ -328,9 +309,6 @@ export class AnalyzeAllRunner extends BaseRunner {
         info: (msg) => this.log(msg),
         error: (msg) => this.log(`[ERROR] ${msg}`),
       },
-      // Wave 1/2/4 の実行台帳。DB 接続の生存期間は daemon が持つため、ここでは
-      // 開かずに注入されたファクトリを渡すだけにする (trailDb / caravanBookService と同じ方針)。
-      this.openPipelineRunLedger,
     );
 
     this.onAfterRun = opts.onAfterRun;
@@ -385,7 +363,6 @@ export class AnalyzeAllRunner extends BaseRunner {
       commitResolver,
       toggles.releaseResolver,
       codeGraphBuilder,
-      toggles.coverageImporter,
       costRebuilder,
       toggles.behaviorAnalyzer,
       countsRebuilder,
@@ -406,7 +383,6 @@ export class AnalyzeAllRunner extends BaseRunner {
         commitResolver,
         releaseResolver: toggles.releaseResolver,
         codeGraphBuilder,
-        coverageImporter: toggles.coverageImporter,
         messageCommitMatcher: toggles.messageCommitMatcher,
       },
     };
@@ -422,7 +398,6 @@ export class AnalyzeAllRunner extends BaseRunner {
         codexSessionsDir: opts.codexSessionsDir,
       }),
       new GitIngester({ gitRoots }),
-      new CoverageIngester({ gitRoots }),
       new MetaJsonIngester({ claudeProjectsDir: opts.claudeProjectsDir }),
     ];
   }
@@ -521,15 +496,6 @@ export class AnalyzeAllRunner extends BaseRunner {
   }
 
   /**
-   * Wave 1/2/4 の実行を `caravan_pipeline_runs` へ記録する台帳が配線されているか。
-   * `importEnabled` と同じく、ホスト (CLI / daemon) 側の注入漏れを検証するために公開する
-   * (台帳は fail-open で、落ちていても ingest は成功したように見えるため外から観測できない)。
-   */
-  get runLedgerEnabled(): boolean {
-    return this.openPipelineRunLedger !== undefined;
-  }
-
-  /**
    * 登録済み全 analyzer の id 一覧 (Layer 1-4、toggle 反映後)。
    * lep.json `analyzers.<id>.enabled:false` で除外された analyzer は含まれない。
    * 主に toggle 配線の検証に使う。
@@ -540,18 +506,12 @@ export class AnalyzeAllRunner extends BaseRunner {
 
   private aggregateImportResult(): ImportAllResult {
     const sessionCounters = this.sessionImporter?.getCounters() ?? { imported: 0, skipped: 0 };
-    const coverageCounters = this.coverageImporter?.getCounters() ?? {
-      coverageImported: 0,
-      currentCoverageImported: 0,
-    };
     return {
       imported: sessionCounters.imported,
       skipped: sessionCounters.skipped,
       commitsResolved: this.commitResolver?.getCommitsResolved() ?? 0,
       releasesResolved: this.releaseResolver?.getReleasesResolved() ?? 0,
       releasesAnalyzed: this.codeGraphBuilder?.getReleasesAnalyzed() ?? 0,
-      coverageImported: coverageCounters.coverageImported,
-      currentCoverageImported: coverageCounters.currentCoverageImported,
       messageCommitsBackfilled: this.messageCommitMatcher?.getMessageCommitsBackfilled() ?? 0,
     };
   }

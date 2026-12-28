@@ -13,12 +13,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
-- Logs from earlier daemon sessions were never deleted. The retention periods (3 days for debug, 30 days for info, 90 days for warnings and errors) now apply to them as well.
-- Pipeline run history was kept forever. Successful runs are now deleted after 30 days, and failed, partial, and skipped runs after 90 days. Runs that still have logs are kept.
 - The data behind the C4 model and DSM of every release was kept forever. Only the 5 most recent releases of each repository are kept now, and older ones are deleted the next time releases are analyzed. The release selector of the C4 model therefore lists only those 5. Release records and statistics are kept. Older data on the sync target (Supabase or PostgreSQL) is removed by the next sync.
 
 ### Removed
 
+- The three pipeline run tables (`caravan_pipeline_runs`, `caravan_pipeline_run_logs`, `caravan_pipeline_state`). **They are dropped when the database is first opened with this version, even if they contain rows, and cannot be restored.** Do not keep using the same database with an older version of the extension.
+  - Daemon and extension logs are no longer stored in the database. Read them in the output channel and the log files. The API `POST /api/logs`, the `logs.minLevel` setting in `lep.json`, and the `TRAIL_LOGS_MIN_LEVEL` environment variable are removed. A `logs` entry left in `lep.json` is reported as a retired setting; delete it.
+  - Pipeline run history and the watchdog for stalled runs are removed. The Pipelines tree is unchanged.
+  - The MCP tools `get_bug_history`, `list_recurring_bugs`, `get_bug_causality`, `list_review_target_hints`, `get_review_history`, `list_unaddressed_review_findings`, and `get_plan_context` no longer return `meta.asOf`, `meta.asOfSource`, or the stalled-ingest notice (`ingest_error` in `meta.incomplete`). Other entries in `meta.incomplete`, such as truncation by a limit, are unchanged.
+  - Bug history ingestion now resumes from the newest bug fix already ingested.
+- Test coverage ingestion and display. The `activity_current_coverage` and `activity_release_coverage` tables in `activity.db` are dropped when the database is initialized.
+  - The coverage overlay and legend on the C4 diagram, the Lines, Branches, and Functions rows in the element details, and the coverage matrix popup are removed.
+  - `coverage-summary.json` is no longer ingested. The API `/api/c4/coverage` is removed. An `analyzers.CoverageImporter` entry left in `lep.json` is reported as a retired setting.
+  - Coverage is no longer synced to Supabase. The remote tables `trail_current_coverage` and `trail_release_coverage` are not dropped automatically. If you do not need them, run `DROP TABLE IF EXISTS trail_current_coverage, trail_release_coverage;` in the Supabase SQL editor.
 - The table of answers to approval points (`caravan_doctrine_point_resolutions`) and the table of ingest failures and warnings (`caravan_failed_items`). **They are dropped when the database is first opened with this version. This cannot be undone.** Copy `caravan-book.db` before updating if you want to keep them.
   - The MCP tool `get_acceptance_review` no longer splits the points the instruction did not determine into resolved and unresolved, and no longer shows the answers. Read the answers in the task log (`log.md`), in `論点: <point> → <answer>`.
   - The MCP tool `get_doctrine_agreement` no longer returns `underspecifiedResolved`, `judgmentLogWarnings`, or `missingMaterials`. A judgment that declared points stays out of the agreement-rate denominator even after the points are answered. `unreadableDeclarations` now counts only unreadable declaration columns.

@@ -4,7 +4,6 @@ import type {
   C4Model,
   CommunityOverlayEntry,
   ComplexityMatrix,
-  CoverageMatrix,
   DsmMatrix,
   HotspotMap,
   LayerMatrix,
@@ -55,17 +54,6 @@ describe('buildSelectedElementInfo', () => {
   const codeEl = c4Model.elements.find((e) => e.type === 'code')!;
 
   test('resolves all metrics for the selected element', () => {
-    const coverageMatrix: CoverageMatrix = {
-      entries: [
-        {
-          elementId: codeEl.id,
-          lines: { covered: 8, total: 10, pct: 80 },
-          branches: { covered: 5, total: 10, pct: 50 },
-          functions: { covered: 2, total: 4, pct: 50 },
-        },
-      ],
-      generatedAt: 0,
-    };
     const complexityMatrix: ComplexityMatrix = {
       entries: [{ elementId: codeEl.id, mostFrequent: 'high-complexity', highest: 'high-complexity', totalCount: 3 }],
       generatedAt: 0,
@@ -82,7 +70,6 @@ describe('buildSelectedElementInfo', () => {
       element: codeEl,
       c4Model,
       dsmDegreeMap,
-      coverageMatrix,
       complexityMatrix,
       defectRiskMap: new Map([[codeEl.id, 55]]),
       busFactorMap: null,
@@ -94,7 +81,6 @@ describe('buildSelectedElementInfo', () => {
 
     expect(info.incoming).toBe(2);
     expect(info.outgoing).toBe(3);
-    expect(info.coverage?.lines.pct).toBe(80);
     expect(info.complexity?.highest).toBe('high-complexity');
     expect(info.defectRisk).toBe(55);
     expect(info.hotspot?.churn).toBe(42);
@@ -107,7 +93,6 @@ describe('buildSelectedElementInfo', () => {
       element: codeEl,
       c4Model,
       dsmDegreeMap: null,
-      coverageMatrix: null,
       complexityMatrix: null,
       defectRiskMap: null,
       busFactorMap: null,
@@ -119,7 +104,6 @@ describe('buildSelectedElementInfo', () => {
 
     expect(info.incoming).toBeNull();
     expect(info.outgoing).toBeNull();
-    expect(info.coverage).toBeNull();
     expect(info.complexity).toBeNull();
     expect(info.defectRisk).toBeNull();
     expect(info.hotspot).toBeNull();

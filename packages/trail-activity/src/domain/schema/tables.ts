@@ -251,47 +251,6 @@ export const CREATE_RELEASES = `CREATE TABLE IF NOT EXISTS activity_releases (
   UNIQUE (repo_id, tag)
 ) STRICT`;
 
-export const CREATE_RELEASE_COVERAGE = `CREATE TABLE IF NOT EXISTS activity_release_coverage (
-  release_id         INTEGER NOT NULL REFERENCES activity_releases(release_id) ON DELETE CASCADE,
-  package            TEXT    NOT NULL,
-  file_path          TEXT    NOT NULL,
-  lines_total        INTEGER NOT NULL DEFAULT 0,
-  lines_covered      INTEGER NOT NULL DEFAULT 0,
-  lines_pct          REAL    NOT NULL DEFAULT 0,
-  statements_total   INTEGER NOT NULL DEFAULT 0,
-  statements_covered INTEGER NOT NULL DEFAULT 0,
-  statements_pct     REAL    NOT NULL DEFAULT 0,
-  functions_total    INTEGER NOT NULL DEFAULT 0,
-  functions_covered  INTEGER NOT NULL DEFAULT 0,
-  functions_pct      REAL    NOT NULL DEFAULT 0,
-  branches_total     INTEGER NOT NULL DEFAULT 0,
-  branches_covered   INTEGER NOT NULL DEFAULT 0,
-  branches_pct       REAL    NOT NULL DEFAULT 0,
-  PRIMARY KEY (release_id, package, file_path)
-) STRICT`;
-
-// Phase C-2 flip: PK の repo_name → repo_id へ置換。
-// Phase H-3: 非正規化キャッシュの repo_name 列を物理撤去。read で repo_name が要る箇所は JOIN activity_repos。
-export const CREATE_CURRENT_COVERAGE = `CREATE TABLE IF NOT EXISTS activity_current_coverage (
-  repo_id            INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-  package            TEXT    NOT NULL,
-  file_path          TEXT    NOT NULL,
-  lines_total        INTEGER NOT NULL DEFAULT 0,
-  lines_covered      INTEGER NOT NULL DEFAULT 0,
-  lines_pct          REAL    NOT NULL DEFAULT 0,
-  statements_total   INTEGER NOT NULL DEFAULT 0,
-  statements_covered INTEGER NOT NULL DEFAULT 0,
-  statements_pct     REAL    NOT NULL DEFAULT 0,
-  functions_total    INTEGER NOT NULL DEFAULT 0,
-  functions_covered  INTEGER NOT NULL DEFAULT 0,
-  functions_pct      REAL    NOT NULL DEFAULT 0,
-  branches_total     INTEGER NOT NULL DEFAULT 0,
-  branches_covered   INTEGER NOT NULL DEFAULT 0,
-  branches_pct       REAL    NOT NULL DEFAULT 0,
-  updated_at         TEXT CHECK (updated_at IS NULL OR updated_at = '' OR updated_at GLOB ${TS_GLOB_MS} OR updated_at GLOB ${TS_GLOB_NO_MS}),
-  PRIMARY KEY (repo_id, package, file_path)
-) STRICT`;
-
 // AUTOINCREMENT は撤去。INTEGER PRIMARY KEY は ROWID と同義で再利用される可能性があるが、
 // 別カラムで一意性が保たれているため実害はなく、書き込み性能が改善する。
 export const CREATE_MESSAGE_TOOL_CALLS = `CREATE TABLE IF NOT EXISTS activity_message_tool_calls (

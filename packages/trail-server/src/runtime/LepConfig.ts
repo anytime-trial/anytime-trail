@@ -36,7 +36,6 @@ export type CaravanAnalyzerId = (typeof MEMORY_ANALYZER_IDS)[number];
  */
 export const PRIMARY_TOGGLEABLE_ANALYZER_IDS = [
   'ReleaseResolver',
-  'CoverageImporter',
   'BehaviorAnalyzer',
   'CommitFilesBackfiller',
   'SubagentTypeBackfiller',
@@ -55,8 +54,6 @@ export const KNOWN_ANALYZER_IDS: readonly string[] = [
   ...PRIMARY_TOGGLEABLE_ANALYZER_IDS,
   ...MEMORY_ANALYZER_IDS,
 ];
-
-export type LepLogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 export interface LepScheduleConfig {
   intervalSec: number;
@@ -155,7 +152,6 @@ export interface LepConfig {
   sources: LepSourcesConfig;
   database: LepDatabaseConfig;
   workspace: LepWorkspaceConfig;
-  logs: { minLevel: LepLogLevel };
 }
 
 /**
@@ -256,7 +252,6 @@ export interface PartialLepConfig {
     excludeRoot?: string;
     configPaths?: Partial<LepWorkspaceConfigPaths>;
   };
-  logs?: { minLevel?: LepLogLevel };
 }
 
 /** 内蔵 default schema (tier 4)。stage は安全側に `disabled` (設計書 9 章)。 */
@@ -284,7 +279,6 @@ export const DEFAULT_LEP_CONFIG: LepConfig = {
       metricsThresholds: '',
     },
   },
-  logs: { minLevel: 'info' },
 };
 
 /** lep.json の version / stage 等の致命的バリデーション違反。起動を中止する。 */
@@ -304,15 +298,14 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   'sources',
   'database',
   'workspace',
-  'logs',
   '$schema',
 ]);
 
 /**
- * 廃止した機能（ローカル LLM・設計書の取り込み・横断集計・知識グラフ）のキー。既存の lep.json に残っていても起動を止めず、
+ * 廃止した機能（ローカル LLM・設計書の取り込み・横断集計・知識グラフ・ログの DB 保存）のキー。既存の lep.json に残っていても起動を止めず、
  * 綴り違いの「未知のキー」とは区別して、消してよいことを伝える。
  */
-const RETIRED_TOP_LEVEL_KEYS = new Set(['llm', 'throttle']);
+const RETIRED_TOP_LEVEL_KEYS = new Set(['llm', 'throttle', 'logs']);
 const RETIRED_MEMORY_KEYS = ['rag', 'conversation', 'workspaceScope', 'fts'] as const;
 const RETIRED_ANALYZER_IDS = new Set([
   'ConversationCaravanAnalyzer',
@@ -323,13 +316,12 @@ const RETIRED_ANALYZER_IDS = new Set([
   'ReviewFindingCaravanAnalyzer',
   'DriftCaravanAnalyzer',
   'CodeCaravanAnalyzer',
+  'CoverageImporter',
 ]);
 
 function retiredKeyWarning(sourceLabel: string, key: string): string {
   return `${sourceLabel}: "${key}" は廃止された設定のため使われません (削除して構いません)`;
 }
-
-const VALID_LOG_LEVELS = new Set<LepLogLevel>(['debug', 'info', 'warn', 'error']);
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -511,22 +503,6 @@ function validateWorkspaceSection(
   return workspace;
 }
 
-function validateLogsSection(
-  raw: unknown,
-  sourceLabel: string,
-  warnings: string[],
-): NonNullable<PartialLepConfig['logs']> | undefined {
-  if (raw === undefined || !isPlainObject(raw)) return undefined;
-  const level = raw['minLevel'];
-  if (typeof level === 'string' && VALID_LOG_LEVELS.has(level as LepLogLevel)) {
-    return { minLevel: level as LepLogLevel };
-  }
-  if (level !== undefined) {
-    warnings.push(`${sourceLabel}: logs.minLevel="${describeUnknown(level)}" は不正です (無視)`);
-  }
-  return undefined;
-}
-
 /** Validates top-level keys and returns any unknown-key warnings. */
 function collectUnknownKeyWarnings(raw: Record<string, unknown>, sourceLabel: string): string[] {
   const warnings: string[] = [];
@@ -600,9 +576,6 @@ export function validateLepConfigInput(
   const workspaceResult = validateWorkspaceSection(raw['workspace'], sourceLabel, warnings);
   if (workspaceResult !== undefined) value.workspace = workspaceResult;
 
-  const logsResult = validateLogsSection(raw['logs'], sourceLabel, warnings);
-  if (logsResult !== undefined) value.logs = logsResult;
-
   return { value, warnings };
 }
 
@@ -638,7 +611,6 @@ export function mergeLepConfig(base: LepConfig, override: PartialLepConfig): Lep
       excludeRoot: override.workspace?.excludeRoot ?? base.workspace.excludeRoot,
       configPaths: mergeWorkspaceConfigPaths(base.workspace.configPaths, override.workspace?.configPaths),
     },
-    logs: { minLevel: override.logs?.minLevel ?? base.logs.minLevel },
   };
 }
 
@@ -829,7 +801,7 @@ const LEP_TOP_COMMENT = {
     '実行する Wave (Layer) 範囲。disabled=何もしない / sources=Wave1のみ / primary=Wave1+2 / memory=Wave3のみ / primary+memory=Wave1+2+3 / all=全Wave(現在は primary+memory と同じ)。Wave1=sources取込, Wave2=primary解析, Wave3=memory(記憶)。',
   schedule: 'パイプラインの定期実行設定。',
   analyzers:
-    '各 analyzer の有効/無効。Layer2(primary)=Release/Coverage/Behavior/CommitFiles/SubagentType/MessageCommit(取込・解析を個別抑止可), Layer3(memory)=2個。SessionImporter 等の核 analyzer は toggle 不可。enabled以外のキーは無視される。',
+    '各 analyzer の有効/無効。Layer2(primary)=Release/Behavior/CommitFiles/SubagentType/MessageCommit(取込・解析を個別抑止可), Layer3(memory)=2個。SessionImporter 等の核 analyzer は toggle 不可。enabled以外のキーは無視される。',
   sources:
     '外部ソース取込設定 (Layer1)。gitRoots=解析対象 git リポジトリのルート群(拡張・daemon 共通。拡張は anytimeTrail.workspace.path も追加) / claude=セッションログ探索元 / codex=Codexセッション探索元。',
 } as const;
@@ -839,7 +811,6 @@ const LEP_ANALYZER_COMMENTS: Record<string, string> = {
   BugHistoryCaravanAnalyzer: 'Layer3 memory。バグ履歴→記憶。',
   JudgmentLogCaravanAnalyzer: 'Layer3 memory。判断ログ(log.md)→判断・指示・レビュー指摘・レビュー対処。',
   ReleaseResolver: 'Layer2 primary。git tag→releases 解決 + release codegraph 連動。無効化でリリース取込を停止。',
-  CoverageImporter: 'Layer2 primary。カバレッジレポート取込。無効化でカバレッジ取込を停止。',
   BehaviorAnalyzer: 'Layer2 primary。ツール使用挙動の集計。無効化で behavior 解析を停止。',
   CommitFilesBackfiller: 'Layer2 primary。commit のファイル一覧補完。無効化で activity_commit_files 補完を停止。',
   SubagentTypeBackfiller: 'Layer2 primary。subagent 種別の補完。無効化で subagent 種別補完を停止。',
@@ -896,7 +867,6 @@ export function serializeLepConfigWithComments(config: LepConfig): string {
         'docsPath=C4 ドキュメントリンク用ディレクトリ。空文字=未設定。変更は Reload Window で反映。excludeRoot=code graph/C4 解析の analyze-exclude を読むディレクトリ。空文字=解析対象リポ自身にフォールバック。configPaths=commit/tool/skill カテゴリ・metrics 閾値の定義ファイルパス(空文字=内蔵デフォルト)。',
       ...config.workspace,
     },
-    logs: { ...config.logs },
   };
   return JSON.stringify(obj, null, 2) + '\n';
 }
