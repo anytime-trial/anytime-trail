@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.6.1] - 2026-12-31
+
 ### Fixed
 
 - Sessions that used several models of the same family (such as Opus 5.5 and 5.6) kept only the last model's tokens and cost in `activity_session_costs`. They are now added together.
