@@ -666,10 +666,17 @@ const INSERT_SESSION = `INSERT OR REPLACE INTO activity_sessions
    file_path, file_size, imported_at, source)
   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`;
 
-const INSERT_SESSION_COST = `INSERT OR REPLACE INTO activity_session_costs
+// model は family 単位の集計キーなので、同じセッションの別世代（Opus 5.5 と 5.6 など）が同じ行へ来る。上書きせず足す。
+const INSERT_SESSION_COST = `INSERT INTO activity_session_costs
   (session_id, model, input_tokens, output_tokens,
    cache_read_tokens, cache_creation_tokens, estimated_cost_usd)
-  VALUES (?,?,?,?,?,?,?)`;
+  VALUES (?,?,?,?,?,?,?)
+  ON CONFLICT(session_id, model) DO UPDATE SET
+    input_tokens = activity_session_costs.input_tokens + excluded.input_tokens,
+    output_tokens = activity_session_costs.output_tokens + excluded.output_tokens,
+    cache_read_tokens = activity_session_costs.cache_read_tokens + excluded.cache_read_tokens,
+    cache_creation_tokens = activity_session_costs.cache_creation_tokens + excluded.cache_creation_tokens,
+    estimated_cost_usd = activity_session_costs.estimated_cost_usd + excluded.estimated_cost_usd`;
 
 
 export const INSERT_MESSAGE = `INSERT OR REPLACE INTO activity_messages

@@ -101,12 +101,31 @@ describe('pricing', () => {
       expect(calculateCost('claude-sonnet-4-6', M(1_000_000, 1_000_000))).toBeCloseTo(3 + 15, 3);
     });
 
-    it('Sonnet 5.5 は Sonnet 5 と同じ $2/$10・キャッシュ読取 0.1 倍で計算する', () => {
-      expect(calculateCost('claude-sonnet-5-5', M(1_000_000, 1_000_000, 1_000_000, 0))).toBeCloseTo(2 + 10 + 0.2, 3);
-      expect(resolveRateModelName('claude-sonnet-5-5[1m]')).toBe('sonnet-5');
-      expect(resolveRateModelName('claude-sonnet-5-5-20260928')).toBe('sonnet-5');
-      expect(resolveRateModelName('claude-sonnet-5-5-latest')).toBe('sonnet-5');
-      expect(resolveRateModelName('claude-sonnet-5.5')).toBe('sonnet-5');
+    it('Sonnet 5.5 と 5.6 は $2/$10・キャッシュ読取 $0.10 で計算する（Sonnet 5 は $0.20 のまま）', () => {
+      for (const model of ['claude-sonnet-5-5', 'claude-sonnet-5-6']) {
+        expect(calculateCost(model, M(1_000_000, 1_000_000, 1_000_000, 0))).toBeCloseTo(2 + 10 + 0.1, 3);
+      }
+      expect(calculateCost('claude-sonnet-5', M(0, 0, 1_000_000, 0))).toBeCloseTo(0.2, 3);
+      expect(resolveRateModelName('claude-sonnet-5-5[1m]')).toBe('sonnet-5.5');
+      expect(resolveRateModelName('claude-sonnet-5-5-20260928')).toBe('sonnet-5.5');
+      expect(resolveRateModelName('claude-sonnet-5-5-latest')).toBe('sonnet-5.5');
+      expect(resolveRateModelName('claude-sonnet-5.5')).toBe('sonnet-5.5');
+    });
+
+    it('Opus 5.6 は Opus 5.5 と同じ $4/$20・キャッシュ読取 $0.20 で計算する', () => {
+      expect(calculateCost('claude-opus-5-6', M(1_000_000, 1_000_000, 1_000_000, 1_000_000))).toBeCloseTo(4 + 20 + 0.2 + 5, 3);
+      expect(resolveRateModelName('claude-opus-5-6[1m]')).toBe('opus-5.5');
+    });
+
+    it('Fable 5.2 と Mythos 5.2 は $8/$40・キャッシュ読取 $0.20 で計算する', () => {
+      for (const model of ['claude-fable-5-2', 'claude-mythos-5-2']) {
+        expect(calculateCost(model, M(1_000_000, 1_000_000, 1_000_000, 1_000_000))).toBeCloseTo(8 + 40 + 0.2 + 10, 3);
+      }
+    });
+
+    it('Haiku 5.5 は $0.10/$0.50・キャッシュ読取 $0.01 で計算する（Haiku 4.5 は $1/$5 のまま）', () => {
+      expect(calculateCost('claude-haiku-5-5', M(1_000_000, 1_000_000, 1_000_000, 1_000_000))).toBeCloseTo(0.1 + 0.5 + 0.01 + 0.125, 4);
+      expect(calculateCost('claude-haiku-4-5-20251001', M(1_000_000, 1_000_000))).toBeCloseTo(1 + 5, 3);
     });
 
     it('Opus 5 と Opus 4.x は従来の $5/$25 のまま', () => {
@@ -114,12 +133,15 @@ describe('pricing', () => {
       expect(calculateCost('claude-opus-4-8', M(1_000_000, 1_000_000))).toBeCloseTo(5 + 25, 3);
     });
 
-    it('Mythos 5.1 はキャッシュ読取単価が未公表のため Fable 5 と同じ単価で計算する', () => {
-      expect(calculateCost('claude-mythos-5-1', M(0, 0, 1_000_000, 0))).toBeCloseTo(1, 3);
+    it('Mythos 5.1 は Fable 5.1 と同じくキャッシュ読取を $0.25 で計算する', () => {
+      expect(calculateCost('claude-mythos-5-1', M(0, 0, 1_000_000, 0))).toBeCloseTo(0.25, 3);
     });
 
     it('集計キー（resolvePricingModelName）は family のまま変えない', () => {
       expect(resolvePricingModelName('claude-opus-5-5')).toBe('opus');
+      expect(resolvePricingModelName('claude-opus-5-6')).toBe('opus');
+      expect(resolvePricingModelName('claude-fable-5-2')).toBe('fable');
+      expect(resolvePricingModelName('claude-haiku-5-5')).toBe('haiku');
       expect(resolvePricingModelName('claude-fable-5-1')).toBe('fable');
       expect(resolvePricingModelName('claude-sonnet-5')).toBe('sonnet');
     });
@@ -145,6 +167,37 @@ describe('pricing', () => {
       expect(resolveRateModelName('claude-opus-5')).toBe('opus');
       expect(resolveRateModelName('claude-sonnet-4-6')).toBe('sonnet');
       expect(resolveRateModelName('gpt-5.1-codex', 'codex')).toBe('gpt-5.1-codex');
+    });
+  });
+
+  describe('Codex で使う OpenAI のモデル（2026-12-29 時点の公式単価）', () => {
+    it.each([
+      ['gpt-6.3-astra', 8, 0.4, 40],
+      ['gpt-6.2-astra', 8, 0.4, 40],
+      ['gpt-6-astra', 10, 1, 50],
+      ['gpt-6.2-sol', 2, 0.1, 10],
+      ['gpt-6.1-sol', 2, 0.1, 10],
+      ['gpt-6-sol', 2, 0.2, 10],
+      ['gpt-6.1-terra', 1, 0.05, 5],
+      ['gpt-6-luna', 0.1, 0.01, 0.5],
+      ['gpt-5.6-sol', 5, 0.5, 30],
+      ['gpt-5.6-terra', 2, 0.2, 12],
+      ['gpt-5.6-luna', 0.2, 0.02, 1.2],
+      ['gpt-5.5', 5, 0.5, 30],
+      ['gpt-5.4', 2.5, 0.25, 15],
+      ['gpt-5.4-mini', 0.75, 0.075, 4.5],
+      ['gpt-5.3-codex', 1.75, 0.175, 14],
+    ])('%s を自身の単価で計算し、既定単価へ落とさない', (model, input, cacheRead, output) => {
+      expect(calculateCost(model, M(1_000_000, 0), 'codex')).toBeCloseTo(input, 4);
+      expect(calculateCost(model, M(0, 0, 1_000_000), 'codex')).toBeCloseTo(cacheRead, 4);
+      expect(calculateCost(model, M(0, 1_000_000), 'codex')).toBeCloseTo(output, 4);
+      expect(resolvePricingModelName(model, 'codex')).toBe(model);
+      expect(isKnownPricingModel(model)).toBe(true);
+    });
+
+    it('日付のスナップショットは本体の単価、単価の違う派生モデルは未知のまま扱う', () => {
+      expect(resolvePricingModelName('gpt-5.5-2026-04-23', 'codex')).toBe('gpt-5.5');
+      expect(isKnownPricingModel('gpt-5.5-pro')).toBe(false);
     });
   });
 

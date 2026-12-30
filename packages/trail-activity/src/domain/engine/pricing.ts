@@ -29,6 +29,14 @@ export const MODEL_PRICING: Readonly<Record<string, ModelPricing>> = {
     cacheReadMultiplier: 0.1,
     cacheCreationMultiplier: 1.25,
   },
+  // Haiku 5.5（プロンプト 100K トークン以下の単価。超えたリクエストは 0.5/2.5 になるが、
+  // 集計後のトークン数からはリクエストごとの長さが分からないため反映しない）
+  'haiku-5.5': {
+    inputPerM: 0.1,
+    outputPerM: 0.5,
+    cacheReadMultiplier: 0.1,
+    cacheCreationMultiplier: 1.25,
+  },
   // Haiku 4.5
   haiku: {
     inputPerM: 1,
@@ -43,10 +51,17 @@ export const MODEL_PRICING: Readonly<Record<string, ModelPricing>> = {
     cacheReadMultiplier: 0.1,
     cacheCreationMultiplier: 1.25,
   },
-  // Opus 5.5（2026-09。Opus 5 より安い。キャッシュ読取 $0.20 = 入力の 5%）
+  // Opus 5.5 / 5.6（同価格。Opus 5 より安い。キャッシュ読取 $0.20 = 入力の 5%）
   'opus-5.5': {
     inputPerM: 4,
     outputPerM: 20,
+    cacheReadMultiplier: 0.05,
+    cacheCreationMultiplier: 1.25,
+  },
+  // Sonnet 5.5 / 5.6（同価格。入出力は Sonnet 5 と同じで、キャッシュ読取だけ $0.20 → $0.10）
+  'sonnet-5.5': {
+    inputPerM: 2,
+    outputPerM: 10,
     cacheReadMultiplier: 0.05,
     cacheCreationMultiplier: 1.25,
   },
@@ -57,7 +72,14 @@ export const MODEL_PRICING: Readonly<Record<string, ModelPricing>> = {
     cacheReadMultiplier: 0.1,
     cacheCreationMultiplier: 1.25,
   },
-  // Fable 5.1（2026-09-01。入出力は Fable 5 と同じで、キャッシュ読取だけ $1.00 → $0.25）
+  // Fable 5.2 / Mythos 5.2（同価格。キャッシュ読取 $0.20 = 入力の 2.5%）
+  'fable-5.2': {
+    inputPerM: 8,
+    outputPerM: 40,
+    cacheReadMultiplier: 0.025,
+    cacheCreationMultiplier: 1.25,
+  },
+  // Fable 5.1 / Mythos 5.1（同価格。入出力は Fable 5 と同じで、キャッシュ読取だけ $1.00 → $0.25）
   'fable-5.1': {
     inputPerM: 10,
     outputPerM: 50,
@@ -70,6 +92,99 @@ export const MODEL_PRICING: Readonly<Record<string, ModelPricing>> = {
     outputPerM: 50,
     cacheReadMultiplier: 0.1,
     cacheCreationMultiplier: 1.25,
+  },
+  // OpenAI（developers.openai.com/api/docs/pricing の Standard・入力 272K トークン以下。2026-12-29 確認）。
+  // 272K を超えたリクエストの割増（入力 2 倍・出力 1.5 倍）は、上の Haiku 5.5 と同じ理由で反映しない。
+  'gpt-6.3-astra': {
+    inputPerM: 8,
+    outputPerM: 40,
+    cacheReadMultiplier: 0.05,
+    cacheCreationMultiplier: 1.25,
+  },
+  'gpt-6.2-astra': {
+    inputPerM: 8,
+    outputPerM: 40,
+    cacheReadMultiplier: 0.05,
+    cacheCreationMultiplier: 1.25,
+  },
+  'gpt-6-astra': {
+    inputPerM: 10,
+    outputPerM: 50,
+    cacheReadMultiplier: 0.1,
+    cacheCreationMultiplier: 1.25,
+  },
+  'gpt-6.2-sol': {
+    inputPerM: 2,
+    outputPerM: 10,
+    cacheReadMultiplier: 0.05,
+    cacheCreationMultiplier: 1.25,
+  },
+  'gpt-6.1-sol': {
+    inputPerM: 2,
+    outputPerM: 10,
+    cacheReadMultiplier: 0.05,
+    cacheCreationMultiplier: 1.25,
+  },
+  'gpt-6-sol': {
+    inputPerM: 2,
+    outputPerM: 10,
+    cacheReadMultiplier: 0.1,
+    cacheCreationMultiplier: 1.25,
+  },
+  'gpt-6.1-terra': {
+    inputPerM: 1,
+    outputPerM: 5,
+    cacheReadMultiplier: 0.05,
+    cacheCreationMultiplier: 1.25,
+  },
+  'gpt-6-luna': {
+    inputPerM: 0.1,
+    outputPerM: 0.5,
+    cacheReadMultiplier: 0.1,
+    cacheCreationMultiplier: 1.25,
+  },
+  // 2026-08-21 から期間限定で 4/20 だったが、定価で統一する方針に従い 5/30 とする
+  'gpt-5.6-sol': {
+    inputPerM: 5,
+    outputPerM: 30,
+    cacheReadMultiplier: 0.1,
+    cacheCreationMultiplier: 1.25,
+  },
+  'gpt-5.6-terra': {
+    inputPerM: 2,
+    outputPerM: 12,
+    cacheReadMultiplier: 0.1,
+    cacheCreationMultiplier: 1.25,
+  },
+  'gpt-5.6-luna': {
+    inputPerM: 0.2,
+    outputPerM: 1.2,
+    cacheReadMultiplier: 0.1,
+    cacheCreationMultiplier: 1.25,
+  },
+  'gpt-5.5': {
+    inputPerM: 5,
+    outputPerM: 30,
+    cacheReadMultiplier: 0.1,
+    cacheCreationMultiplier: 1,
+  },
+  'gpt-5.4': {
+    inputPerM: 2.5,
+    outputPerM: 15,
+    cacheReadMultiplier: 0.1,
+    cacheCreationMultiplier: 1,
+  },
+  'gpt-5.4-mini': {
+    inputPerM: 0.75,
+    outputPerM: 4.5,
+    cacheReadMultiplier: 0.1,
+    cacheCreationMultiplier: 1,
+  },
+  'gpt-5.3-codex': {
+    inputPerM: 1.75,
+    outputPerM: 14,
+    cacheReadMultiplier: 0.1,
+    cacheCreationMultiplier: 1,
   },
   'gpt-5.2-codex': {
     inputPerM: 1.75,
@@ -117,12 +232,18 @@ const DEFAULT_CODEX_MODEL = 'gpt-5.1-codex';
 const LEGACY_OPUS_RE = /claude-3-opus|opus-4-0|opus-4-1(?![0-9.])|opus-4-2025/;
 const LEGACY_HAIKU_RE = /claude-3-5-haiku|claude-3-haiku/;
 
+// 料金表のキーと同じ OpenAI のモデル ID。日付のスナップショット（-2026-04-23）だけを許す。
+// Why not: 前方一致にしない。gpt-5.5-pro のように単価の違う派生モデルを取り違えるため。
+const GPT_ID_RE = /^(gpt-\d[a-z0-9.-]*?)(?:-\d{4}-\d{2}-\d{2})?$/;
+
 export function normalizeModelName(model: string): string {
   const lower = model.toLowerCase().trim();
   if (lower.includes('gpt-5.2-codex')) return 'gpt-5.2-codex';
   if (lower.includes('gpt-5.1-codex-mini')) return 'gpt-5.1-codex-mini';
   if (lower.includes('codex-mini-latest')) return 'codex-mini-latest';
   if (lower.includes('gpt-5.1-codex') || lower.includes('gpt-5-codex')) return 'gpt-5.1-codex';
+  const gptId = GPT_ID_RE.exec(lower)?.[1];
+  if (gptId && MODEL_PRICING[gptId]) return gptId;
   if (lower.includes('fable') || lower.includes('mythos')) return 'fable';
   if (lower.includes('opus')) return LEGACY_OPUS_RE.test(lower) ? 'opus-legacy' : 'opus';
   if (lower.includes('haiku')) return LEGACY_HAIKU_RE.test(lower) ? 'haiku-legacy' : 'haiku';
@@ -143,16 +264,17 @@ export function resolvePricingModelName(model: string, source?: PricingSource): 
  *
  * Why not: 集計キー自体を世代で分けない。activity_session_costs.model や日次集計は family キーで
  * 蓄積されており、Opus 占有率などの時系列が世代交代のたびに別系列へ割れる。
- * Mythos 5.1 はキャッシュ読取単価が未公表のため fable（Fable 5 と同じ単価）に残す。
  */
 // 世代トークンの直後は「終端・数字/ドット/ハイフン以外（[1m] 等）・日付 8 桁・英字で始まる別名（-latest 等）」を許す。
 // Why not: 数字やドットの続きは許さない。sonnet-5-5 や opus-5-50 のような別世代の ID を取り違えるため。
 const GENERATION_END = String.raw`(?:$|[^0-9.\-]|-(?:\d{8}(?!\d)|[a-z]))`;
 const RATE_GENERATIONS: ReadonlyArray<readonly [RegExp, string]> = [
-  [new RegExp(`opus-5[-.]5` + GENERATION_END), 'opus-5.5'],
-  [new RegExp(`fable-5[-.]1` + GENERATION_END), 'fable-5.1'],
-  // Sonnet 5.5 は Sonnet 5 と同額（2/10・キャッシュ読取 0.1 倍）なので単価キーを共有する
-  [new RegExp(`sonnet-5[-.]5` + GENERATION_END), 'sonnet-5'],
+  // 単価が同じ世代はキーを共有する（Opus 5.5 / 5.6、Sonnet 5.5 / 5.6、Fable と Mythos の 5.1 / 5.2）
+  [new RegExp(`opus-5[-.][56]` + GENERATION_END), 'opus-5.5'],
+  [new RegExp(`(?:fable|mythos)-5[-.]2` + GENERATION_END), 'fable-5.2'],
+  [new RegExp(`(?:fable|mythos)-5[-.]1` + GENERATION_END), 'fable-5.1'],
+  [new RegExp(`haiku-5[-.]5` + GENERATION_END), 'haiku-5.5'],
+  [new RegExp(`sonnet-5[-.][56]` + GENERATION_END), 'sonnet-5.5'],
   [new RegExp(`sonnet-5` + GENERATION_END), 'sonnet-5'],
 ];
 
