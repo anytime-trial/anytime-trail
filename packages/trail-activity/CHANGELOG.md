@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.6.1] - 2026-12-31
+
+### Fixed
+
+- Costs for newer models now use their official rates. Added Claude Opus 5.6, Sonnet 5.6, Haiku 5.5, Fable 5.2 and Mythos 5.2, and corrected the cache read rates of Sonnet 5.5 and Mythos 5.1. Added 15 Codex models from GPT-5.3-Codex to GPT-6.3 Astra, which were priced and grouped as the default gpt-5.1-codex.
+
 ## [2.6.0] - 2026-12-28
 
 ### Added
