@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- Sessions that used several models of the same family (such as Opus 5.5 and 5.6) kept only the last model's tokens and cost in `activity_session_costs`. They are now added together.
 - Costs for newer models now use their official rates (Claude 5.6, Haiku 5.5, Fable 5.2, and Codex GPT-5.3 to 6.3). Codex models are now grouped by model instead of under the default gpt-5.1-codex.
 
 ## [2.6.0] - 2026-12-28

@@ -334,6 +334,32 @@ describe('TrailDatabase.importSession - Codex token usage', () => {
   });
 });
 
+describe('TrailDatabase.rebuildSessionCosts', () => {
+  it('adds up models of one session that resolve to the same family key', async () => {
+    const db = await createTestTrailDatabase();
+    const inner = (db as unknown as { db: import('sql.js').Database }).db;
+    inner.run(
+      `INSERT INTO activity_sessions (id, slug, version, entrypoint, model, start_time, end_time, message_count, file_path, file_size, imported_at, source) VALUES ('mixed-opus', '', '', '', '', '2026-12-22T00:00:00Z', '2026-12-22T00:01:00Z', 2, '/tmp/mixed-opus.jsonl', 1, '', 'claude_code')`,
+    );
+    inner.run(
+      `INSERT INTO activity_messages
+         (uuid, session_id, type, model, timestamp, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens)
+       VALUES
+         ('m-old','mixed-opus','assistant','claude-opus-5','2026-12-22T00:00:10Z',1000000,0,0,0),
+         ('m-new','mixed-opus','assistant','claude-opus-5-5','2026-12-22T00:00:20Z',1000000,0,0,0)`,
+    );
+
+    (db as unknown as Record<string, () => void>).rebuildSessionCosts();
+
+    const rows = inner.exec(
+      `SELECT model, input_tokens, estimated_cost_usd FROM activity_session_costs WHERE session_id = 'mixed-opus'`,
+    )[0]?.values;
+    expect(rows).toEqual([['opus', 2000000, 9]]);
+
+    db.close();
+  });
+});
+
 describe('TrailDatabase.rebuildDailyCounts', () => {
   it('merges rows that resolve to the same daily count key', async () => {
     const db = await createTestTrailDatabase();
