@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed the README language links (日本語 | English), which pointed to files that no longer exist; the `graph-core` link in the ER diagram section now points to its current location.
+
 ## [0.5.1] - 2026-12-28
 
 ### Fixed

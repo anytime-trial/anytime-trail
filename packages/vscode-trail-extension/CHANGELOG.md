@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed the README language links (日本語 | English), which pointed to files that no longer exist.
+
 ## [2.6.1] - 2026-12-31
 
 ### Fixed
