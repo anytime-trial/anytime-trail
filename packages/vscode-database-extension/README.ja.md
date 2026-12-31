@@ -2,7 +2,7 @@
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=anytime-trial_anytime-markdown&metric=alert_status)![Bugs](https://sonarcloud.io/api/project_badges/measure?project=anytime-trial_anytime-markdown&metric=bugs)![Code Smells](https://sonarcloud.io/api/project_badges/measure?project=anytime-trial_anytime-markdown&metric=code_smells)![Coverage](https://sonarcloud.io/api/project_badges/measure?project=anytime-trial_anytime-markdown&metric=coverage)![Duplicated Lines (%)](https://sonarcloud.io/api/project_badges/measure?project=anytime-trial_anytime-markdown&metric=duplicated_lines_density)
 
-[日本語](https://github.com/anytime-trial/anytime-markdown/blob/master/packages/vscode-database-extension/README.ja.md) | [English](https://github.com/anytime-trial/anytime-markdown/blob/master/packages/vscode-database-extension/README.md)
+[日本語](https://github.com/anytime-trial/anytime-trail/blob/main/packages/vscode-database-extension/README.ja.md) | [English](https://github.com/anytime-trial/anytime-trail/blob/main/packages/vscode-database-extension/README.md)
 
 **VS Code から離れずに SQLite データベースを閲覧・クエリ。**
 
@@ -46,7 +46,7 @@ Anytime Database は `.db` / `.sqlite` / `.sqlite3` / `.db3` ファイルを Cus
 
 - TableTree でデータベースルートを右クリック → **ER 図を表示** で ERD タブを開く
 - 外部キーは `PRAGMA foreign_key_list`（複合 FK 含む）から推定し、直交エッジで描画
-- [`graph-core`](https://github.com/anytime-trial/anytime-markdown/tree/master/packages/graph-core) の階層レイアウトで関連テーブルを近接配置
+- [`graph-core`](https://github.com/anytime-trial/anytime-markdown/tree/master/libs/graph-core) の階層レイアウトで関連テーブルを近接配置
 - マウスドラッグでパン、ホイールでズーム、ミニマップで全体を常時表示
 - テーブルをクリックすると関連しないカードをフェードアウト、直接接続するテーブルを強調
 - エッジは障害物回避ルーティングで重なりを抑制し、参照先カラム行にアンカー菱形を描画

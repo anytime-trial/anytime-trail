@@ -2,7 +2,7 @@
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=anytime-trial_anytime-markdown&metric=alert_status)![Bugs](https://sonarcloud.io/api/project_badges/measure?project=anytime-trial_anytime-markdown&metric=bugs)![Code Smells](https://sonarcloud.io/api/project_badges/measure?project=anytime-trial_anytime-markdown&metric=code_smells)![Coverage](https://sonarcloud.io/api/project_badges/measure?project=anytime-trial_anytime-markdown&metric=coverage)![Duplicated Lines (%)](https://sonarcloud.io/api/project_badges/measure?project=anytime-trial_anytime-markdown&metric=duplicated_lines_density)
 
-[日本語](https://github.com/anytime-trial/anytime-markdown/blob/master/packages/vscode-database-extension/README.ja.md) | [English](https://github.com/anytime-trial/anytime-markdown/blob/master/packages/vscode-database-extension/README.md)
+[日本語](https://github.com/anytime-trial/anytime-trail/blob/main/packages/vscode-database-extension/README.ja.md) | [English](https://github.com/anytime-trial/anytime-trail/blob/main/packages/vscode-database-extension/README.md)
 
 **Browse and query SQLite databases without leaving VS Code.**
 
@@ -45,7 +45,7 @@ Anytime Database opens `.db` / `.sqlite` / `.sqlite3` / `.db3` files in a Custom
 
 - Right-click the database root in TableTree → **Show ER Diagram** to open an ERD tab
 - Foreign keys are inferred from `PRAGMA foreign_key_list` (composite FKs supported) and rendered as orthogonal edges
-- Hierarchical layout via [`graph-core`](https://github.com/anytime-trial/anytime-markdown/tree/master/packages/graph-core) keeps related tables close
+- Hierarchical layout via [`graph-core`](https://github.com/anytime-trial/anytime-markdown/tree/master/libs/graph-core) keeps related tables close
 - Pan / zoom with mouse drag and wheel; minimap shows the full graph at all times
 - Click a table to dim unrelated cards and emphasize directly connected tables
 - Edges route around obstacles to reduce overlap, with anchor diamonds drawn on the exact column row each FK references
